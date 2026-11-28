@@ -310,6 +310,7 @@ class Controller:
         except Exception:
             assistant = {}
         workload_state = 'unknown'
+        reservation = {}
         try:
             reservation_path = workload.storage.safe_local(
                 Path(self.home) / '.local/state/argos-live/workload/reservation.json')
@@ -317,6 +318,19 @@ class Controller:
             workload_state = reservation.get('state', 'released')
         except (OSError, ValueError, TypeError, KeyError):
             workload_state = 'unverified'
+        prior_boot = (reservation.get('worker_identity') or {}).get('boot_id') if isinstance(reservation, dict) else None
+        current_boot = workload.current_boot_id()
+        cross_boot_recovery_pending = bool(
+            workload_state == 'quarantined' and
+            isinstance(prior_boot, str) and workload.BOOT_ID_PATTERN.fullmatch(prior_boot) and
+            isinstance(current_boot, str) and workload.BOOT_ID_PATTERN.fullmatch(current_boot) and
+            prior_boot != current_boot
+        )
+        recovery_required = bool(
+            phase == 'recovery-failed' or
+            workload_state in {'active', 'unverified'} or
+            (workload_state == 'quarantined' and not cross_boot_recovery_pending)
+        )
         can_start = (not closed and not active and phase not in {'recovery-failed'} and
                      not getattr(self.startup, 'lab_active', False) and
                      assistant.get('active') is True and assistant.get('phase') == 'ready' and
@@ -331,7 +345,7 @@ class Controller:
         # nothing about this quarantine and must never stand in for it.
         readonly_recovery_watch_id = None
         recovery_steps = []
-        if workload_state == 'quarantined':
+        if workload_state == 'quarantined' and not cross_boot_recovery_pending:
             try:
                 candidates = []
                 if record_saved is True:
@@ -430,6 +444,9 @@ class Controller:
                 message = ('The drained attempt was recovered in this boot after confirming the host refused '
                            'its evaluation requests before any evaluation started. No evaluation or score was '
                            'produced; a new campaign may now be started.')
+        elif cross_boot_recovery_pending and not active and phase != 'recovery-failed':
+            pending = 'A prior-boot quarantine will settle when the next host workload starts.'
+            message = pending if phase == 'idle' else f'{message} {pending}'
         elif not active and not readonly_recovery_candidate and phase != 'recovery-failed':
             reboot = ('The last campaign reservation is still quarantined, and its saved records do not '
                       'qualify for safe recovery in this boot. A reboot is needed before another campaign '
@@ -445,6 +462,9 @@ class Controller:
         return {
             'available': True, 'active': active, 'phase': phase, 'message': message,
             'can_start': can_start, 'can_recover': can_recover,
+            'workload_state': workload_state,
+            'recovery_required': recovery_required,
+            'cross_boot_recovery_pending': cross_boot_recovery_pending,
             'recovery_watch_id': readonly_recovery_watch_id if steady_recovery else None,
             'recovery_kind': ('refused-evaluation-incomplete-turn' if refused_evaluation_recovery else
                              'rejected-edit-incomplete-turn' if rejected_edit_recovery else

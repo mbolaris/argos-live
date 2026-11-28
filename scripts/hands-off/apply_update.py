@@ -55,12 +55,63 @@ def openclaw_version():
     p = subprocess.run([exe, '--version'], capture_output=True, text=True, timeout=30)
     return p.returncode, p.stdout
 
+def workload_recovery_refusal():
+    """Read-only check of durable workload reservation state on Toronado."""
+    res_path = HOME / '.local/state/argos-live/workload/reservation.json'
+    if not res_path.exists():
+        return None, {'workload_state': 'none'}
+    try:
+        res = json.loads(res_path.read_text())
+    except Exception:
+        return 'host workload reservation could not be read; refusing before any change', {'workload_state': 'unreadable'}
+    if not isinstance(res, dict):
+        return 'host workload reservation is invalid; refusing before any change', {'workload_state': 'invalid'}
+    state = res.get('state')
+    info = {'workload_state': state, 'generation': res.get('generation')}
+    if state in (None, 'released'):
+        return None, info
+    if state == 'active':
+        return 'a host workload reservation is active', info
+    if state == 'quarantined':
+        prior_boot = (res.get('worker_identity') or {}).get('boot_id')
+        try:
+            current_boot = pathlib.Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+        except Exception:
+            current_boot = None
+        info['prior_boot_id'] = prior_boot
+        info['current_boot_id'] = current_boot
+        boot_re = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+        if (isinstance(prior_boot, str) and boot_re.fullmatch(prior_boot) and
+                isinstance(current_boot, str) and boot_re.fullmatch(current_boot) and
+                prior_boot != current_boot):
+            info['pending_reboot_recovery'] = True
+            return None, info
+        return 'host workload reservation is quarantined in this boot; recovery is required', info
+    return f'host workload reservation is in unexpected state {state!r}', info
+
 def preflight_checks():
     """Read-only. None when it is safe to apply this bundle, else the first reason to refuse."""
     c = campaign()
-    say(stage='preflight-idle', active=bool(c.get('active')), phase=c.get('phase'))
+    say(stage='preflight-idle', active=bool(c.get('active')), phase=c.get('phase'),
+        can_start=c.get('can_start'), can_recover=c.get('can_recover'),
+        recovery_required=c.get('recovery_required'), assistant_ready=c.get('assistant_ready'),
+        storage_confirmed=c.get('storage_confirmed'))
     if c.get('active'):
         return 'an evaluation is active'
+    if c.get('phase') == 'recovery-failed':
+        return 'assistant recovery failed; recovery is required'
+    if c.get('recovery_required') is True or c.get('can_recover') is True:
+        return 'host workload requires recovery before deployment'
+    if c.get('assistant_ready') is False:
+        return 'assistant is not ready'
+    if c.get('storage_confirmed') is False:
+        return 'persistent storage is not confirmed'
+    res_refusal, res_info = workload_recovery_refusal()
+    say(stage='preflight-workload', **res_info, ok=res_refusal is None)
+    if res_refusal:
+        return res_refusal
+    if c.get('can_start') is False and not res_info.get('pending_reboot_recovery'):
+        return 'campaign start is blocked; host workload or assistant is not ready'
     code, out = openclaw_version()
     refusal = host_pin_refusal(ARGS['openclaw_host_version'], code, out)
     say(stage='preflight-openclaw', pin=ARGS['openclaw_host_version'], reported=re.findall(r'\d{4}\.\d+\.\d+', out or ''), ok=refusal is None)

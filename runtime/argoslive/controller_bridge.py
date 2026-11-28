@@ -96,6 +96,23 @@ def _settled_campaign_note_or_read(item):
              item.get('status') == 'failed' and item.get('appended') is False))
 
 
+def _settled_campaign_status_or_wait(item):
+    """A settled evaluation_status or completed evaluation_wait read on the host job.
+
+    Neither starts an evaluation or mutates workspace or journal state; only
+    non-busy status reads and completed wait calls are accepted as settled.
+    """
+    if not isinstance(item, dict):
+        return False
+    kind = item.get('kind')
+    status = item.get('status')
+    if kind == 'evaluation_status':
+        return status in {'idle', 'running', 'completed'}
+    if kind == 'evaluation_wait':
+        return status == 'completed'
+    return False
+
+
 def _validation_refusal(item):
     """A host-tool failure the host raised while validating the request.
 
@@ -305,6 +322,13 @@ class Bridge:
                 value['admission_diagnostics'] = self.active['diagnostics']
             value['host_tool_requests'] = self.active.get('host_tool_requests', 0)
             value['host_tool_failures'] = self.active.get('host_tool_failures', [])
+            settled_readonly = self.active.get('settled_readonly_calls')
+            if isinstance(settled_readonly, dict) and settled_readonly:
+                value['settled_readonly_calls'] = [
+                    {'call_id': call_id, **{k: entry[k] for k in ('kind', 'status', 'job_id') if k in entry}}
+                    for call_id, entry in list(settled_readonly.items())[:MAX_WORKER_TURN_RECORDS]
+                    if isinstance(entry, dict)
+                ]
         value['tools'] = self.outcomes
         value['worker_turns'] = self.worker_turns[-MAX_WORKER_TURN_RECORDS:]
         value['sdk_runs_started'] = self.sdk_runs_started
@@ -757,9 +781,16 @@ class Bridge:
                 value = self.wait_evaluation(params['job_id'], on_update=on_update)
                 if value.get('status') == 'running':
                     return value
+                self._record_settled_readonly_call(
+                    request, call, {'kind': 'evaluation_wait', 'status': 'completed', 'job_id': params['job_id']})
                 return {'status': 'completed', 'value': value}
             if kind == 'evaluation_status':
                 value = self.evaluation_status()
+                if value.get('status') in {'idle', 'running', 'completed'}:
+                    entry = {'kind': 'evaluation_status', 'status': value['status']}
+                    if isinstance(value.get('job_id'), str):
+                        entry['job_id'] = value['job_id']
+                    self._record_settled_readonly_call(request, call, entry)
                 if value.get('status') == 'running':
                     return value
                 return {'status': 'completed', 'value': value}
@@ -1512,6 +1543,14 @@ class Bridge:
                 history_requests == 0 and history_failures == 0 and
                 (job is None or job.get('consumed')))
 
+    def _record_settled_readonly_call(self, request, call, entry):
+        """Record a read-only status/wait call on the active turn without altering `self.outcomes`."""
+        with self.lock:
+            if (self.active is not None and
+                    self.active.get('run_id') == request.get('run_id') and
+                    self.active.get('token') == request.get('turn_token')):
+                self.active.setdefault('settled_readonly_calls', {})[call] = entry
+
     def _campaign_turn_has_only_completed_readonly_calls(self, active):
         """Allow a drained incomplete campaign turn to continue after proven reads and notes only.
 
@@ -1519,7 +1558,9 @@ class Bridge:
         side-effecting host call to be repeated. Successful read-only calls and
         settled log notes (see `_settled_campaign_note_or_read`) are safe because
         their outcomes are already recorded with the active turn's call IDs;
-        missing or failed outcomes remain quarantined.
+        settled read-only evaluation status/wait calls are tracked per active
+        turn so they do not alter `self.outcomes`. Missing or failed outcomes
+        remain quarantined.
         """
         requests = active.get('host_tool_requests', 0)
         calls = active.get('calls')
@@ -1529,10 +1570,25 @@ class Bridge:
             return False
         if requests == 0:
             return True
-        recorded = [item for item in self.outcomes if isinstance(item, dict) and item.get('call_id') in calls]
-        return (len(recorded) == requests and
-                {item.get('call_id') for item in recorded} == calls and
-                all(_settled_campaign_note_or_read(item) for item in recorded))
+        recorded_list = [item for item in self.outcomes
+                         if isinstance(item, dict) and item.get('call_id') in calls]
+        recorded = {item.get('call_id'): item for item in recorded_list}
+        if len(recorded) != len(recorded_list):
+            return False
+        settled_readonly = active.get('settled_readonly_calls')
+        settled_calls = set()
+        for call_id in calls:
+            item = recorded.get(call_id)
+            if item is not None:
+                if not _settled_campaign_note_or_read(item):
+                    return False
+                settled_calls.add(call_id)
+                continue
+            if isinstance(settled_readonly, dict) and _settled_campaign_status_or_wait(settled_readonly.get(call_id)):
+                settled_calls.add(call_id)
+                continue
+            return False
+        return settled_calls == calls
 
     def _is_blocked_practice_turn(self, value):
         """Accept only an admitted, ended, side-effect-free practice hook block for retry."""
@@ -1751,6 +1807,10 @@ class Bridge:
                     self.closed or self.uncertain or self.pending or self.tool_lock.locked() or
                     not self.active):
                 raise workload.Busy(recovery=True)
+            if evidence_complete_exit and not clean_exit:
+                self.parent.complete()
+                self.closed = True
+                return
         self._complete()
 
     def _accepted_evidence_complete_campaign_exit(self):
