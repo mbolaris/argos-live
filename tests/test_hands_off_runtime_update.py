@@ -1,5 +1,5 @@
 """The Toronado runtime installer: apply, rollback and its refusals, on a throwaway tree."""
-import hashlib, importlib.util, io, os, pathlib, sys, tarfile, tempfile, unittest
+import hashlib, importlib.util, io, json, os, pathlib, sys, tarfile, tempfile, unittest
 
 HERE = pathlib.Path(__file__).resolve().parents[1] / 'scripts' / 'hands-off'
 os.environ.setdefault('ARGOS_HANDS_OFF_DIR', tempfile.mkdtemp())
@@ -91,7 +91,13 @@ class PreflightTests(unittest.TestCase):
     RECEIPT = {'verified': True, 'file': 'unused.tar', 'bundle_sha256': 'a' * 64, 'expect_before': 'b' * 64,
                'expect_after': 'c' * 64, 'openclaw_host_version': '2026.11.3'}
 
-    def remote(self, step='preflight', receipt=None, *, active=False, reported='OpenClaw 2026.11.3 (x)', current=None):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+
+    def remote(self, step='preflight', receipt=None, *, active=False, reported='OpenClaw 2026.11.3 (x)',
+               current=None, campaign_extra=None, reservation=None, boot_id=None):
         """Load a step's remote script with Toronado stubbed out; return (namespace, calls, body)."""
         receipt = dict(self.RECEIPT if receipt is None else receipt)
         if step == 'apply':
@@ -101,8 +107,31 @@ class PreflightTests(unittest.TestCase):
         body = au.STEPS[step]
         ns, calls = {}, []
         exec(compile(script[:-len(body)], 'setup', 'exec'), ns)  # ARGS, pin rule and helpers only
+        fake_home = self.root / 'home'
+        res_file = fake_home / '.local/state/argos-live/workload/reservation.json'
+        res_file.parent.mkdir(parents=True, exist_ok=True)
+        if reservation is not None:
+            res_file.write_text(json.dumps(reservation))
+        elif res_file.exists():
+            res_file.unlink()
+        ns['HOME'] = fake_home
+        if boot_id is not None:
+            fake_boot = self.root / 'boot_id'
+            fake_boot.write_text(boot_id + '\n')
+            orig_path = ns['pathlib'].Path
+            class BootAwarePath(type(pathlib.Path())):
+                def __new__(cls, *args, **kwargs):
+                    if args == ('/proc/sys/kernel/random/boot_id',):
+                        return fake_boot
+                    return orig_path(*args, **kwargs)
+            ns['pathlib'] = type(ns['pathlib'])('pathlib')
+            for attr in dir(pathlib):
+                if not attr.startswith('__'):
+                    setattr(ns['pathlib'], attr, getattr(pathlib, attr))
+            ns['pathlib'].Path = BootAwarePath
         ns['say'] = lambda **v: calls.append(('say', v))
-        ns['campaign'] = lambda: calls.append(('campaign',)) or {'active': active, 'phase': 'idle'}
+        campaign_payload = {'active': active, 'phase': 'idle', **(campaign_extra or {})}
+        ns['campaign'] = lambda: calls.append(('campaign',)) or dict(campaign_payload)
         ns['openclaw_version'] = lambda: calls.append(('openclaw',)) or (0, reported)
         ns['installer'] = lambda action, **e: calls.append(('installer', action)) or (
             0, {'current': current or receipt['expect_before'], 'files': 3}, '')
@@ -145,6 +174,43 @@ class PreflightTests(unittest.TestCase):
         self.assertIn('preflight_checks()', au.script_for('preflight', {**self.RECEIPT, 'verified': False}, 't'))
         # Rollback must still work for receipts that predate the pin.
         self.assertIn("installer('rollback')", au.script_for('rollback', old, 't'))
+
+    def test_preflight_refuses_idle_when_recovery_is_required(self):
+        boot_a = '11111111-1111-1111-1111-111111111111'
+        boot_b = '22222222-2222-2222-2222-222222222222'
+        for label, extra in (
+                ('recovery_required', {'recovery_required': True, 'can_start': False}),
+                ('can_recover', {'can_recover': True, 'can_start': False}),
+                ('recovery_failed_phase', {'phase': 'recovery-failed', 'can_start': False}),
+                ('can_start_blocked', {'can_start': False}),
+                ('assistant_not_ready', {'assistant_ready': False}),
+                ('storage_unconfirmed', {'storage_confirmed': False})):
+            with self.subTest(label=label):
+                ns, calls, _ = self.remote(campaign_extra=extra)
+                reason = ns['preflight_checks']()
+                self.assertIsNotNone(reason)
+                self.assertNotIn(('installer', 'state'), calls)
+
+        # Even against an older runtime whose /api/proctor-campaign omits recovery_required,
+        # a same-boot quarantine in reservation.json must still refuse when idle.
+        ns, calls, _ = self.remote(
+            campaign_extra={'can_start': False},
+            reservation={'state': 'quarantined', 'generation': 1045,
+                         'worker_identity': {'boot_id': boot_a}},
+            boot_id=boot_a)
+        reason = ns['preflight_checks']()
+        self.assertIn('quarantined in this boot', reason)
+        self.assertNotIn(('installer', 'state'), calls)
+
+        # After a reboot (distinct boot_id), a prior-boot quarantine waiting for first admission is allowed.
+        ns, calls, _ = self.remote(
+            campaign_extra={'can_start': False, 'recovery_required': False,
+                            'assistant_ready': True, 'storage_confirmed': True},
+            reservation={'state': 'quarantined', 'generation': 1045,
+                         'worker_identity': {'boot_id': boot_a}},
+            boot_id=boot_b)
+        self.assertIsNone(ns['preflight_checks']())
+        self.assertIn(('installer', 'state'), calls)
 
 
 if __name__ == '__main__':

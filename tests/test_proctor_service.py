@@ -859,6 +859,67 @@ class ProctorServiceTests(unittest.TestCase):
         self.assertTrue(bridge.released)
         self.assertFalse(bridge.completed)
 
+    def test_final_turn_incomplete_preserves_measured_evidence_and_releases(self):
+        (self.home / '.openclaw/workspace').mkdir(parents=True)
+        bridge = SimpleNamespace(session_key='agent:main:argos_proctor_improvement_health', outcomes=[],
+                                 launches=0, continuations=0, completed_args=None, released=False,
+                                 worker_outcome=None)
+
+        def launch(_executable, _prompt, **_kwargs):
+            bridge.launches += 1
+
+        def finish(**_kwargs):
+            if bridge.launches == 1:
+                bridge.outcomes.extend([
+                    {'kind': 'inspect', 'call_id': 'inspect-1'},
+                    evaluation_outcome('health-run'),
+                    log_outcome('health-run'),
+                    {'kind': 'audit', 'status': 'verified', 'passed': True},
+                ])
+                bridge.worker_outcome = 'completed'
+                return {'status': 'ok', 'result': {'payloads': []}}, ''
+            bridge.worker_outcome = 'incomplete-turn'
+            return {'status': 'error', 'result': {'payloads': []}}, ''
+
+        def next_turn(session_key):
+            bridge.continuations += 1
+            bridge.session_key = session_key
+
+        bridge.launch = launch
+        bridge.finish = finish
+        bridge.next_campaign_turn = next_turn
+        bridge.drain_campaign_evaluation = Mock()
+        bridge.drain_before_backends_stop = Mock()
+        bridge.complete_campaign = lambda **kwargs: setattr(bridge, 'completed_args', kwargs)
+        bridge.release_unmeasured_incomplete_campaign = lambda: setattr(bridge, 'released', True)
+
+        @contextmanager
+        def owned_bridge(*_args, **_kwargs):
+            yield bridge, {}
+
+        @contextmanager
+        def owned_resource(*_args, **_kwargs):
+            yield object()
+
+        with patch.object(proctor_service, 'private_profile', return_value=(
+                 self.home, self.home, self.owner_config, 'a' * 64)), \
+             patch.object(proctor_service, 'refuse_live_gateway'), \
+             patch.object(proctor_service, 'refuse_live_backend'), \
+             patch.object(proctor_service.controller_bridge, 'owned', owned_bridge), \
+             patch.object(proctor_service.owned_ollama, 'owned', owned_resource), \
+             patch.object(proctor_service.owned_gateway, 'owned', owned_resource):
+            result = proctor_service.run_campaign(self.home, 'qwen3.8:27b', self.home,
+                owner_task='runtime health check only',
+                success_criteria='one complete quick baseline and audit',
+                measurement_suite='quick', evaluation_limit=1, executable='openclaw')
+
+        self.assertEqual(result['status'], 'incomplete')
+        self.assertEqual(result['outcome'], 'no_change_audited')
+        self.assertEqual(result['audit_status'], 'verified')
+        self.assertEqual(result['saved_evaluation_ids'], ['health-run'])
+        self.assertFalse(bridge.released)
+        self.assertEqual(bridge.completed_args, {'evidence_allows_release': True})
+
     def test_run_improvement_reports_campaign_incomplete(self):
         state_path = self.home / '.config/argos-live/state.json'
         state_path.parent.mkdir(parents=True)

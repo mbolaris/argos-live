@@ -1037,7 +1037,8 @@ def run_campaign(home, model, target, *, owner_task, success_criteria, executabl
                     'missing': ['the host admission hook blocked before any host tool ran'],
                     'saved_evaluation_ids': [], 'audit_status': None, 'safe_to_release': False}
             elif (incomplete_turn and turn == CAMPAIGN_MAX_TURNS and
-                  not assessment.get('ready')):
+                  not assessment.get('ready') and
+                  not (assessment.get('safe_to_release') and assessment.get('saved_evaluation_ids'))):
                 # If bounded turns never produced auditable evidence, release
                 # only when the bridge proves every completed host call was
                 # read-only. An evaluation, edit, log, or uncertain child keeps

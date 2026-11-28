@@ -1568,6 +1568,120 @@ class ControllerBridgeTests(unittest.TestCase):
             self.assertEqual(bridge.outcomes[0]['correct'], 70)
             parent.complete()
 
+    def test_incomplete_campaign_gate_accepts_settled_evaluation_status_and_wait(self):
+        # Field incident 2026-11-28 (generation 1045): turn 3 ran inspect, evaluation_status,
+        # and evaluation_wait on an already-consumed evaluation job, then exited incomplete_turn.
+        outcomes = [{'kind': 'inspect', 'call_id': 'inspect-three', 'status': 'inspected'}]
+        active = {
+            'host_tool_requests': 4,
+            'host_tool_successes': 4,
+            'host_tool_failures': [],
+            'calls': {'inspect-three', 'status-one', 'status-two', 'wait-one'},
+            'settled_readonly_calls': {
+                'status-one': {'kind': 'evaluation_status', 'status': 'completed', 'job_id': 'a' * 32},
+                'status-two': {'kind': 'evaluation_status', 'status': 'idle'},
+                'wait-one': {'kind': 'evaluation_wait', 'status': 'completed', 'job_id': 'a' * 32},
+            },
+        }
+        bridge = SimpleNamespace(outcomes=outcomes)
+        self.assertTrue(controller_bridge.Bridge._campaign_turn_has_only_completed_readonly_calls(
+            bridge, active))
+        for bad_entry in (
+                {'kind': 'evaluation_status', 'status': 'busy'},
+                {'kind': 'evaluation_wait', 'status': 'running'},
+                {'kind': 'evaluation', 'status': 'completed'}):
+            with self.subTest(bad_entry=bad_entry):
+                bad_active = {**active, 'settled_readonly_calls': {
+                    **active['settled_readonly_calls'], 'wait-one': bad_entry}}
+                self.assertFalse(controller_bridge.Bridge._campaign_turn_has_only_completed_readonly_calls(
+                    bridge, bad_active))
+
+    def test_evaluation_status_and_wait_are_recorded_on_active_turn_only(self):
+        with workload.reserve(self.home, 'controller') as parent:
+            bridge = controller_bridge.Bridge(
+                self.home, parent, session_key='agent:main:argos_proctor_improvement_status',
+                task_campaign=True, owner_task_suite='quick', evaluation_limit=1)
+            finished = threading.Event()
+            finished.set()
+            bridge.evaluation_job = {
+                'job_id': 'b' * 32, 'suite': 'quick', 'completed': 20, 'total': 20,
+                'thread': SimpleNamespace(is_alive=lambda: False, join=lambda _t=None: None),
+                'value': {'status': 'completed', 'value': {'result': {
+                    'id': 'c' * 32, 'state': 'completed', 'suite': 'openclaw-quick',
+                    'suite_version': 'argos-openclaw-ability/quick/1.0.0',
+                    'coverage': {'completed': 20, 'total': 20, 'complete': True},
+                    'summary': {'correct': 20, 'total': 20, 'format_errors': 0}},
+                    'path': 'saved.json'}},
+                'error': None, 'recorded': True, 'consumed': True, 'on_update': None,
+            }
+            _, turn = self.begin(bridge)
+            bridge.session_id = 'framework-session'
+            status = bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'status-call',
+                                      'kind': 'evaluation_status', 'params': {}})
+            self.assertEqual(status['value']['status'], 'completed')
+            wait = bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'wait-call',
+                                    'kind': 'evaluation_wait', 'params': {'job_id': 'b' * 32}})
+            self.assertEqual(wait['value']['result']['id'], 'c' * 32)
+            self.assertEqual(bridge.outcomes, [])
+            self.assertEqual(bridge.active['host_tool_requests'], 2)
+            self.assertEqual(bridge.active['host_tool_successes'], 2)
+            self.assertEqual(bridge.active['calls'], {'status-call', 'wait-call'})
+            self.assertTrue(bridge._campaign_turn_has_only_completed_readonly_calls(bridge.active))
+            bridge.dispatch({**turn, 'op': 'ended'})
+            bridge.worker = SimpleNamespace(returncode=1)
+            self.assertTrue(bridge._is_incomplete_turn({
+                'status': 'error',
+                'result': {'payloads': [], 'meta': {
+                    'agentMeta': {'sessionId': bridge.session_id},
+                    'error': {'kind': 'incomplete_turn'}}}}))
+            parent.complete()
+
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux host-owned worker drainage')
+    def test_incomplete_campaign_after_evaluation_wait_and_status_continues_and_releases(self):
+        session_key = 'agent:main:argos_proctor_improvement_owner-task'
+        with workload.reserve(self.home, 'controller') as parent:
+            bridge = controller_bridge.Bridge(self.home, parent, session_key=session_key,
+                task_campaign=True, owner_task_suite='quick', evaluation_limit=1)
+            bridge.evaluation_job = {
+                'job_id': 'd' * 32, 'suite': 'quick', 'completed': 20, 'total': 20,
+                'thread': SimpleNamespace(is_alive=lambda: False, join=lambda _t=None: None),
+                'value': {'status': 'completed', 'value': {'result': {
+                    'id': 'e' * 32, 'state': 'completed', 'suite': 'openclaw-quick',
+                    'suite_version': 'argos-openclaw-ability/quick/1.0.0',
+                    'coverage': {'completed': 20, 'total': 20, 'complete': True},
+                    'summary': {'correct': 20, 'total': 20, 'format_errors': 0}},
+                    'path': 'saved.json'}},
+                'error': None, 'recorded': True, 'consumed': True, 'on_update': None,
+            }
+            bridge.outcomes.extend([
+                {'kind': 'inspect', 'call_id': 'inspect-1', 'status': 'inspected'},
+                {'kind': 'evaluation', 'job_id': 'd' * 32, 'result_id': 'e' * 32,
+                 'state': 'completed', 'suite': 'openclaw-quick'},
+                {'kind': 'log', 'call_id': 'log-1', 'status': 'appended', 'appended': True,
+                 'logged_result_ids': ['e' * 32]},
+                {'kind': 'audit', 'call_id': 'audit-1', 'status': 'verified', 'passed': True},
+            ])
+            request, turn = self.begin(bridge)
+            bridge.session_id = request['session_id']
+            bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'status-3',
+                             'kind': 'evaluation_status', 'params': {}})
+            bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'wait-3',
+                             'kind': 'evaluation_wait', 'params': {'job_id': 'd' * 32}})
+            bridge.dispatch({**turn, 'op': 'ended'})
+            response = {'status': 'error', 'result': {'payloads': [], 'meta': {
+                'agentMeta': {'sessionId': bridge.session_id},
+                'error': {'kind': 'incomplete_turn', 'message': 'private model detail'}}}}
+            bridge.worker = SimpleNamespace(returncode=1, pid=2**31 - 1, poll=lambda: 1,
+                communicate=lambda timeout: (json.dumps(response), ''))
+
+            bridge.finish(timeout=1, finalize=False, retain_controller=True)
+            self.assertEqual(bridge.worker_outcome, 'incomplete-turn')
+            self.assertFalse(bridge.uncertain)
+            self.assertTrue(bridge._accepted_campaign_worker_exit())
+            bridge.complete_campaign(evidence_allows_release=True)
+            self.assertTrue(parent.drained)
+            self.assertTrue(bridge.closed)
+
 
 if __name__ == '__main__':
     unittest.main()

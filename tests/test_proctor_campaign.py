@@ -550,6 +550,30 @@ class ProctorCampaignControllerTests(unittest.TestCase):
         self.release.set()
         self.wait_finished()
 
+    def test_snapshot_reports_recovery_required_for_same_boot_quarantine_and_clears_after_reboot(self):
+        self.idle_controller()
+        root = self.home / '.local/state/argos-live/workload'
+        root.mkdir(parents=True, exist_ok=True)
+        boot_a = '11111111-1111-1111-1111-111111111111'
+        boot_b = '22222222-2222-2222-2222-222222222222'
+        (root / 'reservation.json').write_text(json.dumps({
+            'id': 'a' * 32, 'generation': 1045, 'kind': 'controller',
+            'state': 'quarantined', 'phase': 'running',
+            'worker_identity': {'boot_id': boot_a, 'start_ticks': '1'}}))
+        with patch.object(proctor_campaign.workload, 'current_boot_id', return_value=boot_a):
+            same_boot = self.controller.snapshot()
+        self.assertEqual(same_boot['phase'], 'idle')
+        self.assertFalse(same_boot['can_start'])
+        self.assertTrue(same_boot['recovery_required'])
+        self.assertFalse(same_boot['cross_boot_recovery_pending'])
+        self.assertIn('reboot is needed', same_boot['message'])
+        with patch.object(proctor_campaign.workload, 'current_boot_id', return_value=boot_b):
+            next_boot = self.controller.snapshot()
+        self.assertEqual(next_boot['phase'], 'idle')
+        self.assertFalse(next_boot['recovery_required'])
+        self.assertTrue(next_boot['cross_boot_recovery_pending'])
+        self.assertIn('prior-boot quarantine', next_boot['message'])
+
     def test_readonly_recovery_watch_accepts_host_refused_evaluations_and_appended_log(self):
         watch = {'id': 'a' * 32, 'phase': 'incomplete', 'failure_code': 'campaign-invalid-state',
                  'result': {'status': 'incomplete', 'failure_code': 'campaign-invalid-state',
