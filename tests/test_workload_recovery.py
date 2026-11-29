@@ -150,6 +150,27 @@ class RecoveryTests(unittest.TestCase):
         self.assertFalse(self.host.terminated)
         self.assertEqual(read_json(self.root / 'reservation.json'), self.record)
 
+    def test_registration_is_bound_to_active_owner_ancestry(self):
+        owner_pid = os.getpid()
+        self.record.update(state='active', pid=owner_pid)
+        write_json(self.root / 'reservation.json', self.record)
+        table = {owner_pid: dict(pid=owner_pid, ppid=1, start_ticks='1')}
+        with patch.object(recovery, 'process_table', return_value=table), patch.object(
+                workload, 'worker_identity', return_value={'boot_id': BOOT, 'start_ticks': '2'}):
+            recovery.register_process(self.home, 123, 'owned-service')
+        row = read_json(self.root / 'processes/9-123-2.json')
+        self.assertEqual(row['parent_id'], self.record['id'])
+        self.assertEqual(row['worker_identity']['start_ticks'], '2')
+
+    def test_unrelated_service_is_not_registered_as_campaign_child(self):
+        self.record.update(state='active', pid=99999)
+        write_json(self.root / 'reservation.json', self.record)
+        table = {99999: dict(pid=99999, ppid=1, start_ticks='1'),
+                 os.getpid(): dict(pid=os.getpid(), ppid=1, start_ticks='2')}
+        with patch.object(recovery, 'process_table', return_value=table):
+            recovery.register_process(self.home, 123, 'owned-service')
+        self.assertFalse((self.root / 'processes').exists())
+
     def test_pid_reuse_never_authorizes_kill(self):
         row = dict(pid=123, ppid=1, session=123, group=123, start_ticks='2', state='S', uid=0)
         records = [{'pid': 123, 'worker_identity': {'boot_id': BOOT, 'start_ticks': '1'}}]
