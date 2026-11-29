@@ -37,6 +37,8 @@ class AbilityTests(unittest.TestCase):
             self.assertEqual(ability.load(suite), generator.build(suite))
         self.assertEqual(ability.load('challenge', version='1.0.0'),
                          generator.build('challenge', version='1.0.0'))
+        self.assertEqual(ability.load('mission-ops', version='1.0.0'),
+                         generator.build('mission-ops', version='1.0.0'))
         self.assertEqual(ability.load('challenge', version='1.1.0'),
                          generator.build('challenge', version='1.1.0'))
         self.assertEqual(ability.load('challenge', version='1.2.0'),
