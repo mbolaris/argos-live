@@ -15,6 +15,7 @@ on:
       - 'runtime/argoslive/doc_trial.py'
       - 'runtime/argoslive/model_verify.py'
       - 'runtime/argoslive/owned_ollama.py'
+      - 'runtime/argoslive/workload_recovery.py'
       - 'runtime/argoslive/starter.py'
       - 'scripts/smoke-readonly-starter.py'
       - 'runtime/argoslive/bench_speed.py'

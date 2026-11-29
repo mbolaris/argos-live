@@ -53,6 +53,8 @@ on:
       - 'runtime/argoslive/evaluation_context.py'
       - 'scripts/fetch-catalog-model.py'
       - 'runtime/argoslive/controller_bridge.py'
+      - 'runtime/argoslive/workload.py'
+      - 'runtime/argoslive/workload_recovery.py'
       - 'runtime/argoslive/proctor_service.py'
       - 'runtime/argoslive/data/proctor-practice-*.json'
       - 'runtime/argoslive/proctor/**'

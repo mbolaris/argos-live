@@ -17,6 +17,8 @@ on:
       - runtime/argoslive/instruction_changes.py
       - runtime/argoslive/workload.py
       - runtime/argoslive/workload_worker.py
+      - runtime/argoslive/workload_recovery.py
+      - runtime/argoslive/workload_status.py
       - scripts/smoke-evaluation-config.py
       - scripts/smoke-evaluation-liveness.mjs
       - runtime/argoslive/evaluation_context.py
