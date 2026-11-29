@@ -44,8 +44,13 @@ The cold-idle baseline is deliberately conservative. The managed assistant is
 stopped before this gate, so a warm model is not itself a fault. On a device where
 the display or surviving service exceeds the limit, reset fails closed. Establish and review a safe
 device-specific baseline before enabling unattended recovery on that device;
-there is no caller-controlled threshold override. Older deployments without birth
-records may also require reboot when orphan process ownership cannot be proven.
+there is no caller-controlled threshold override. Reservations from older deployments
+without `process_tracking: journaled-launches/1` require reboot recovery.
+Embedded standalone evaluation turns, controller workers, delegated workers, and
+owned services write a launch intent before Popen and settle it only after recording
+the process birth. Unresolved launch intents block soft-reset even when GPU memory
+is idle: a crash between launch and registration cannot prove the absence of an
+orphaned CPU process.
 
 Snapshots and receipts live in `.local/state/argos-live/workload/recovery/`, with
 UTC creation times and unique attempt IDs. Snapshots contain reservation/child

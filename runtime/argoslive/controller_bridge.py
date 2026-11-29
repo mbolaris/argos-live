@@ -1146,7 +1146,8 @@ class Bridge:
         env = {key: os.environ[key] for key in ('PATH', 'LANG', 'LC_ALL', 'TZ') if key in os.environ}
         env.update(PATH=self.worker_path, PYTHONPATH=str(Path(__file__).resolve().parents[1]), PYTHONUTF8='1')
         try:
-            process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            from .workload_recovery import spawn
+            process = spawn(self.home, 'delegated-worker', command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                        stderr=subprocess.PIPE, env=env,
                                        start_new_session=os.name == 'posix')
         except OSError:
@@ -1156,8 +1157,6 @@ class Bridge:
         with self.lock:
             self.pending = process
         try:
-            from .workload_recovery import register_process
-            register_process(self.parent.path.parents[4], getattr(process, 'pid', None), 'delegated-worker')
             stdout_parts, stderr_parts = [], []
             output_lock = threading.Lock()
             overflow = threading.Event()
@@ -1338,13 +1337,12 @@ class Bridge:
             arguments.extend(['--agent', 'main', '--session-id', self.session_id,
                 '--session-key', self.session_key, '--message', message,
                 '--timeout', str(timeout), '--json'])
-            self.worker = subprocess.Popen(arguments, env=env, stdin=subprocess.DEVNULL,
+            from .workload_recovery import spawn
+            self.worker = spawn(self.home, 'controller-worker', arguments, env=env, stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
             self.sdk_runs_started = 0
             self.sdk_run_history = []
             try:
-                from .workload_recovery import register_process
-                register_process(self.parent.path.parents[4], self.worker.pid, 'controller-worker')
                 write_json(self.parent.path.parent / 'controller-worker.json', {
                     'schema': 'argos-controller-worker/1', 'parent_id': self.parent.record['id'],
                     'generation': self.parent.record['generation'], 'pid': self.worker.pid,

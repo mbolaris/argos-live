@@ -175,7 +175,8 @@ def _owned(target, *, executable=None, timeout=180, lease_store=None, port=0, co
     # Supervisor emits only the child PID, never backend logs or credentials.
     deadline = time.monotonic() + timeout
     with private_log(lease / 'supervisor.log') as supervisor_log:
-        process = subprocess.Popen([sys.executable, '-m', 'argoslive.owned_ollama',
+        from .workload_recovery import spawn
+        process = spawn(Path.home(), 'owned-service-supervisor', [sys.executable, '-m', 'argoslive.owned_ollama',
                                     '--supervise', executable, str(lease), str(log_path)], env=env,
                                    stdout=subprocess.PIPE, stderr=supervisor_log,
                                    text=True, start_new_session=True)
@@ -226,12 +227,10 @@ def supervise(executable, lease, *, arguments=None, log=None, report_exit=False)
             if stopping or os.getppid() != parent:
                 return
             output = subprocess.DEVNULL if log is None else log
-            child = subprocess.Popen([executable, *(arguments if arguments is not None else ['serve'])],
-                                     stdout=output, stderr=output, start_new_session=True)
-            from .workload_recovery import register_process
+            from .workload_recovery import spawn
             recovery_home = Path(os.environ.get('ARGOS_RECOVERY_HOME', str(Path.home())))
-            register_process(recovery_home, os.getpid(), 'owned-service-supervisor')
-            register_process(recovery_home, child.pid, 'owned-service')
+            child = spawn(recovery_home, 'owned-service', [executable, *(arguments if arguments is not None else ['serve'])],
+                                     stdout=output, stderr=output, start_new_session=True)
             print(child.pid, flush=True)
             while not stopping and child.poll() is None:
                 time.sleep(0.1)

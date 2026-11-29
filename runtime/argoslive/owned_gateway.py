@@ -118,7 +118,8 @@ def owned(home=None, *, executable=None, config_path=None, timeout=600, cancel=N
     # Supervisor alone holds the lease until the gateway group has stopped.
     deadline = time.monotonic() + timeout
     with private_log(root / 'gateway-supervisor.log') as supervisor_log:
-        process = subprocess.Popen([sys.executable, '-m', 'argoslive.owned_gateway', '--supervise',
+        from .workload_recovery import spawn
+        process = spawn(Path.home(), 'owned-service-supervisor', [sys.executable, '-m', 'argoslive.owned_gateway', '--supervise',
                                     executable, str(lease)], env=env, stdout=subprocess.PIPE,
                                    stderr=supervisor_log, text=True, start_new_session=True)
     try:
