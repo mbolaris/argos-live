@@ -489,14 +489,14 @@ class ProctorCampaignControllerTests(unittest.TestCase):
         self.assertIsNone(state['recovery_watch_id'])
         self.assertIsNone(state['recovery_kind'])
         self.assertFalse(state['can_start'])
-        self.assertIn('reboot is needed', state['message'])
+        self.assertIn('verified host soft-reset', state['message'])
         self.assertNotIn('recovered in this boot', state['message'])
         # A finished campaign still shows its result, followed by the reboot need.
         self.controller.phase = 'incomplete'
         state = self.controller.snapshot()
         self.assertFalse(state['can_recover'])
         self.assertTrue(state['message'].startswith(proctor_campaign.MESSAGES['incomplete']))
-        self.assertIn('reboot is needed', state['message'])
+        self.assertIn('verified host soft-reset', state['message'])
         # Once the quarantine is released, the earlier recovery message is accurate again.
         (root / 'reservation.json').write_text(json.dumps({'state': 'released'}))
         self.controller.phase = 'idle'
@@ -535,7 +535,7 @@ class ProctorCampaignControllerTests(unittest.TestCase):
         self.write_quarantine([('other-inspect', 'inspect')])
         state = self.controller.snapshot()
         self.assertFalse(state['can_recover'])
-        self.assertIn('reboot is needed', state['message'])
+        self.assertIn('verified host soft-reset', state['message'])
         self.write_quarantine(self.REFUSED_LEDGER, refused=2)
         state = self.controller.snapshot()
         self.assertTrue(state['can_recover'])
@@ -566,7 +566,7 @@ class ProctorCampaignControllerTests(unittest.TestCase):
         self.assertFalse(same_boot['can_start'])
         self.assertTrue(same_boot['recovery_required'])
         self.assertFalse(same_boot['cross_boot_recovery_pending'])
-        self.assertIn('reboot is needed', same_boot['message'])
+        self.assertIn('verified host soft-reset', same_boot['message'])
         with patch.object(proctor_campaign.workload, 'current_boot_id', return_value=boot_b):
             next_boot = self.controller.snapshot()
         self.assertEqual(next_boot['phase'], 'idle')

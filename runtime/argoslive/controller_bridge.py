@@ -1156,6 +1156,8 @@ class Bridge:
         with self.lock:
             self.pending = process
         try:
+            from .workload_recovery import register_process
+            register_process(self.parent.path.parents[4], getattr(process, 'pid', None), 'delegated-worker')
             stdout_parts, stderr_parts = [], []
             output_lock = threading.Lock()
             overflow = threading.Event()
@@ -1341,6 +1343,8 @@ class Bridge:
             self.sdk_runs_started = 0
             self.sdk_run_history = []
             try:
+                from .workload_recovery import register_process
+                register_process(self.parent.path.parents[4], self.worker.pid, 'controller-worker')
                 write_json(self.parent.path.parent / 'controller-worker.json', {
                     'schema': 'argos-controller-worker/1', 'parent_id': self.parent.record['id'],
                     'generation': self.parent.record['generation'], 'pid': self.worker.pid,

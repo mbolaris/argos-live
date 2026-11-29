@@ -5018,7 +5018,8 @@ async function refreshProctorCampaign() {
           : ' No evaluation suite selected; no quiz score can justify a change.')
       : '';
     document.getElementById('proctor-campaign-message').textContent =
-      (data.message || 'Proctor status unavailable.') + measurementNote;
+      (data.message || 'Proctor status unavailable.') + measurementNote +
+      (data.evaluation_status ? ` Evaluation: ${data.evaluation_status}. Controller: ${data.controller_status}. Reservation: ${data.reservation_status}.` : '');
     document.getElementById('proctor-campaign-elapsed').textContent = data.active && Number.isFinite(data.elapsed_seconds)
       ? `${Math.floor(data.elapsed_seconds / 60)}m ${data.elapsed_seconds % 60}s` : '';
     renderProctorCampaignProgress(data.progress);

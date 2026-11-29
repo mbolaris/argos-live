@@ -1,5 +1,79 @@
 # Auto Climb watch and recovery findings
 
+## Verified host workload soft-reset
+
+Use `argos workload soft-reset --home /home/argos` as the trusted host owner.
+The equivalent module command is `python3 -m argoslive.workload_recovery soft-reset --home /home/argos`.
+It is not an agent tool, does not run automatically, and does not reset Auto Climb's
+instruction/model rollback state. Resolve any outstanding mutation through its
+existing journal before resuming a climb.
+
+Reservation `state` remains `quarantined` for compatibility. The additive
+`quarantine_level` is `soft_quarantine` for uncertain software/worker teardown or
+`hard_quarantine` after a failed reset. Legacy quarantine is eligible for the same
+strict verification, never automatically released by age. Hard quarantine cannot
+use existing same-boot evidence recovery or this command; the existing verified
+kernel reboot boundary is required. There is no force option.
+
+The command acquires the parent and child OS locks, saves an owner-only diagnostic
+snapshot, stops the managed assistant through its birth/port-verified authenticated
+desktop stop control (including warm model unloading), then tears down birth-verified worker/service processes with TERM and
+KILL. Lock files are never deleted: acquiring their OS locks proves exclusion.
+An occupied lock returns `busy` without disturbing its owner. The desktop owner
+itself is never killed. Process records preserve boot ID and start ticks, including
+owned gateway/backend supervisors and delegated workers. Unknown surviving members
+of a former worker session block recovery rather than authorizing a guessed kill.
+Temporary controller socket directories are not reused; retained stale sockets
+remain forensic artifacts and carry no admission authority.
+
+All three gates must pass:
+
+1. Recorded processes have drained, including former worker sessions/groups.
+2. Both bounded NVIDIA queries succeed, no compute PIDs remain, and each GPU uses
+   at most 256 MiB. This conservative cold-idle baseline does **not** permit a warm
+   loaded assistant model. GPU state is checked again after runtime health.
+3. Parent/child exclusion is still held and runtime health passes. If the assistant
+   is stopped, the normal pinned owned backend and gateway contexts are started
+   for a bounded health probe and shut down cleanly. Existing listeners are never
+   adopted or killed. Normal desktop startup owns the next persistent assistant.
+
+The cold-idle baseline is deliberately conservative. The managed assistant is
+stopped before this gate, so a warm model is not itself a fault. On a device where
+the display or surviving service exceeds the limit, reset fails closed. Establish and review a safe
+device-specific baseline before enabling unattended recovery on that device;
+there is no caller-controlled threshold override. Older deployments without birth
+records may also require reboot when orphan process ownership cannot be proven.
+
+Snapshots and receipts live in `.local/state/argos-live/workload/recovery/`, with
+UTC creation times and unique attempt IDs. Snapshots contain reservation/child
+metadata, PID ancestry, and bounded NVIDIA output, never argv, environment,
+gateway configuration, or agent text. A hard marker is written before teardown;
+an interrupted reset cannot leave admission open. Any verification failure retains
+quarantine and records its gate and reason. Result-store files are never changed.
+
+JSON receipts use `schema: argos-soft-reset/1`, `status`, `id`, `reservation_id`,
+`generation`, `boot_id`, `created`, `snapshot`, `receipt`, and `gates` with boolean
+`process`, `gpu`, `lock_health` entries for attempted gates. Failures include
+`failed_gate`, `reason`, and `error_type`; GPU receipts retain bounded query output.
+Success exits 0 with `status: ready`; an idempotent repeat exits 0 with
+`status: already_ready`. Hard quarantine, busy exclusion and diagnostic refusal
+exit 1. Refusals before an attempt have a reduced receipt with no snapshot path.
+
+Every actual reset consumes one durable attempt, including manually invoked ones.
+After two resets without a successful standalone evaluation or a released,
+audited controller containing a validated complete evaluation, the next attempt
+escalates without teardown. Successful maintenance or repeated CLI calls do not
+reset this budget. No background retry loop is installed by this change.
+
+A valid changed boot returns `reboot_recovery_pending` without teardown or escalation:
+normal workload admission already knows how to settle that prior-boot reservation.
+Hard quarantine records the boot of the failed reset separately from the original
+worker boot, so an older worker identity cannot bypass a new hard quarantine.
+
+Before Toronado deployment: require Linux process/service tests and CI, review
+the cold-idle GPU limit on the actual hardware, and use the normal backed-up
+runtime deployment path. Local mock tests do not establish GPU drainage on hardware.
+
 Observed on a physical persistent boot of the OpenClaw 2026.10.1 image. The initial eight practice checks passed five; three answers lacked exact supporting quotes. No candidate gain was accepted.
 
 The 8B acquisition ended interrupted near the advertised total. The coordinator imposes a 300-second operation limit and cancels its child when exceeded; the session duration and interrupted state are consistent with that path, but the old session did not retain the precise cancellation cause. This change preserves an explicit limit explanation for future occurrences without increasing budgets or retrying automatically.

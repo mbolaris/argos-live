@@ -136,6 +136,22 @@ before changing the production card.
 
 ## Evidence policy
 
+Campaign status now exposes independent `evaluation_status`, `controller_status`,
+`reservation_status`, `quarantine_level`, and `phase_status` fields. A valid saved
+complete run plus a verified campaign audit is `completed_verified`; controller
+failure alongside it is `eval_passed_controller_incomplete`. Here “passed” means
+execution and evidence checks, not every answer correct or a keep decision.
+Incomplete or invalid saved runs are `eval_failed`; complete unaudited runs remain
+`saved_unverified`. Controller timeouts have their own `controller_timeout` status.
+The existing bounded failure code remains for compatibility and diagnostics.
+
+The evaluator already saves its immutable result and records its ID before
+reservation teardown. Recovery preserves these files byte-for-byte. Status reloads
+and validates each saved result rather than treating the controller's claim as
+proof. A verified single evaluation does not establish paired-baseline comparison,
+campaign completion, or permission to keep an experiment. See the verified
+soft-reset procedure in `AUTO-CLIMB-WATCH-RECOVERY.md` for admission recovery.
+
 A terminal job is not necessarily a completed ability test. Use the saved run's
 state and complete coverage for ability claims. Partial 67/70 correctness cannot
 establish a 70-item result. Keep practice feedback separate from private held-out

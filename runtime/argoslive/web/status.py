@@ -155,4 +155,11 @@ def snapshot(home=None, *, run=hw.command, hardware=hw.snapshot, client=None,
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         result['assistant'] = 'configuration-needs-attention'
     result['probe_seconds'] = round(time.monotonic() - started, 3)
+    from ..workload_recovery import level
+    try:
+        reservation = read_json(home / '.local/state/argos-live/workload/reservation.json')
+        result['workload'] = {'state': reservation.get('state', 'released'),
+                              'quarantine_level': level(reservation)}
+    except (OSError, ValueError, TypeError):
+        result['workload'] = {'state': 'unverified', 'quarantine_level': None}
     return result
