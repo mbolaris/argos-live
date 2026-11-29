@@ -61,6 +61,8 @@ def successful_evaluation(home, run_id):
 
 def successful_controller(home, reservation):
     """A child evaluation cannot replenish a failing controller's reset budget."""
+    if reservation.get('state') != 'released':
+        return
     try:
         turn = read_json(Path(home) / '.local/state/argos-live/workload/controller-turn.json')
         if ((turn.get('parent_id'), turn.get('generation')) !=
@@ -81,7 +83,8 @@ def successful_controller(home, reservation):
 def level(record):
     if record.get('state') != 'quarantined':
         return None
-    return record.get('quarantine_level', 'soft_quarantine')
+    value = record.get('quarantine_level', 'soft_quarantine')
+    return value if value in ('soft_quarantine', 'hard_quarantine') else 'hard_quarantine'
 
 
 def process_table():
@@ -203,6 +206,16 @@ class LinuxHost:
 def drained(targets, current):
     return not any(pid in current and current[pid]['start_ticks'] == row['start_ticks']
                    and current[pid]['state'] not in ('Z', 'X') for pid, row in targets.items())
+
+
+def no_new_processes(before, after):
+    # A worker can fork a new session during TERM handling. Its descendants
+    # might no longer retain ancestry when the parent exits. Fail closed on
+    # any new live same-user birth; never guess that an escaped CPU process is
+    # harmless just because NVIDIA reports no compute work.
+    return not any(row['state'] not in ('Z', 'X') and row['uid'] == os.getuid() and
+                   (pid not in before or before[pid]['start_ticks'] != row['start_ticks'])
+                   for pid, row in after.items())
 
 
 def gpu_idle(value):
@@ -330,6 +343,8 @@ def soft_reset(home, *, host=None):
             current = host.processes()
             if not drained(targets, current):
                 raise ValueError('processes-still-alive')
+            if not no_new_processes(table, current):
+                raise ValueError('unproven-new-process-after-teardown')
             # Detached members of old dedicated worker sessions cannot be
             # signalled without birth evidence, but must still block recovery.
             worker_pids = {x.get('pid') for x in records if type(x.get('pid')) is int}
@@ -351,6 +366,9 @@ def soft_reset(home, *, host=None):
             if not gpu_idle(receipt['gpu_after_health']):
                 gate = 'gpu'
                 raise ValueError('gpu-not-idle-after-health')
+            if not no_new_processes(table, host.processes()):
+                gate = 'process'
+                raise ValueError('unproven-new-process-after-health')
             receipt['gates'][gate] = True
             receipt.update(status='ready', failed_gate=None)
             write_json(receipt_path, receipt)

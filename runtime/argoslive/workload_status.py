@@ -7,7 +7,7 @@ from .pull_jobs import read_json
 
 def phases(home, reservation, result=None, *, active=False):
     result = result if isinstance(result, dict) else {}
-    campaign = result.get('campaign') or {}
+    campaign = result.get('campaign') if isinstance(result.get('campaign'), dict) else {}
     # Publish saved evidence while the controller is still running, and recover
     # its display after a host restart without depending on a final SDK reply.
     if not campaign.get('saved_evaluation_ids'):
@@ -25,7 +25,8 @@ def phases(home, reservation, result=None, *, active=False):
                             'audit_status': 'verified' if audited else 'pending'}
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             pass
-    ids = campaign.get('saved_evaluation_ids') or []
+    ids = campaign.get('saved_evaluation_ids')
+    ids = ids if isinstance(ids, list) else []
     verified, incomplete, invalid = [], [], []
     store = Store(Path(home) / '.local/share/argos-live/results')
     for run_id in ids[:32]:

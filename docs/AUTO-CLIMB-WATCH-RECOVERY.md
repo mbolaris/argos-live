@@ -23,6 +23,9 @@ An occupied lock returns `busy` without disturbing its owner. The desktop owner
 itself is never killed. Process records preserve boot ID and start ticks, including
 owned gateway/backend supervisors and delegated workers. Unknown surviving members
 of a former worker session block recovery rather than authorizing a guessed kill.
+New live same-user process births during teardown or the health probe also block
+release: a worker may fork a detached CPU process that a GPU-only check would miss.
+Run recovery during a quiet maintenance window to avoid unrelated process launches.
 Temporary controller socket directories are not reused; retained stale sockets
 remain forensic artifacts and carry no admission authority.
 

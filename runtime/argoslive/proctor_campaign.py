@@ -457,6 +457,8 @@ class Controller:
             message = reboot if phase == 'idle' else f'{message} {reboot}'
         steady_recovery = (readonly_recovery_candidate and not closed and not active and
                            not getattr(self.startup, 'lab_active', False))
+        if reservation.get('quarantine_level') == 'hard_quarantine' and not cross_boot_recovery_pending:
+            can_recover = steady_recovery = False
         refused_evaluation_recovery = steady_recovery and any(
             workload.host_refused_evaluation_step(step) for step in recovery_steps)
         rejected_edit_recovery = steady_recovery and any(

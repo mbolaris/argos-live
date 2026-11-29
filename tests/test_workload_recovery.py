@@ -124,6 +124,9 @@ class RecoveryTests(unittest.TestCase):
         turn['ended'] = True
         write_json(self.root / 'controller-turn.json', turn)
         recovery.successful_controller(self.home, self.record)
+        self.assertEqual(read_json(self.root / 'soft-reset-counter.json')['consecutive'], 2)
+        self.record['state'] = 'released'
+        recovery.successful_controller(self.home, self.record)
         self.assertEqual(read_json(self.root / 'soft-reset-counter.json')['consecutive'], 0)
 
     def test_cap_is_durable_and_successful_evaluation_resets_it(self):
@@ -168,8 +171,19 @@ class RecoveryTests(unittest.TestCase):
                    {'parent_id': self.record['id'], 'generation': 9, 'pid': 123})
         self.host.table = {124: dict(pid=124, ppid=1, session=123, group=123,
                                     start_ticks='2', state='S', uid=1000)}
-        value = self.reset()
+        with patch.object(recovery.os, 'getuid', return_value=1000, create=True):
+            value = self.reset()
         self.assertEqual(value['reason'], 'unproven-orphan-process-group')
+
+    def test_new_detached_process_during_teardown_blocks_release(self):
+        def escaping_worker(targets):
+            self.host.table = {456: dict(pid=456, ppid=1, session=456, group=456,
+                                        start_ticks='10', state='S', uid=1000)}
+        self.host.terminate = escaping_worker
+        with patch.object(recovery.os, 'getuid', return_value=1000, create=True):
+            value = self.reset()
+        self.assertEqual(value['reason'], 'unproven-new-process-after-teardown')
+        self.assertEqual(value['status'], 'hard_quarantined')
 
     def test_same_boot_hard_quarantine_cannot_use_evidence_recovery(self):
         self.record['quarantine_level'] = 'hard_quarantine'
