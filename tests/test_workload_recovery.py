@@ -6,7 +6,7 @@ import sys
 import tempfile
 import subprocess
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'runtime'))
 from argoslive import workload_recovery as recovery, workload_status, workload
@@ -40,6 +40,7 @@ class RecoveryTests(unittest.TestCase):
         self.root = self.home / '.local/state/argos-live/workload'
         self.root.mkdir(parents=True)
         self.record = {'id': 'a'*32, 'generation': 9, 'kind': 'controller',
+                       'process_tracking': 'journaled-launches/1',
                        'state': 'quarantined', 'pid': 99999,
                        'worker_identity': {'boot_id': BOOT, 'start_ticks': '1'}}
         write_json(self.root / 'reservation.json', self.record)
@@ -76,6 +77,69 @@ class RecoveryTests(unittest.TestCase):
         self.host.healthy = False
         self.assertEqual(self.reset()['failed_gate'], 'lock_health')
         self.assertEqual(read_json(self.root / 'reservation.json')['state'], 'quarantined')
+
+    def test_legacy_reservation_without_complete_tracking_cannot_soft_reset(self):
+        self.record.pop('process_tracking')
+        write_json(self.root / 'reservation.json', self.record)
+        self.assertEqual(self.reset()['reason'], 'legacy-process-provenance-unverified')
+        self.assertFalse(self.host.terminated)
+
+    def test_unresolved_launch_keeps_unknown_children_quarantined(self):
+        (self.root / 'launches').mkdir()
+        write_json(self.root / 'launches/intent.json',
+                   {'parent_id': self.record['id'], 'generation': 9, 'state': 'prepared'})
+        self.assertEqual(self.reset()['reason'], 'unresolved-process-launch')
+        self.assertFalse(self.host.terminated)
+
+    def test_spawn_journals_before_creation_and_registers_birth(self):
+        owner_pid = os.getpid()
+        self.record.update(state='active', pid=owner_pid)
+        write_json(self.root / 'reservation.json', self.record)
+        table = {owner_pid: dict(pid=owner_pid, ppid=1, start_ticks='1')}
+        process = Mock(pid=123)
+        def create(*args, **kwargs):
+            intents = list((self.root / 'launches').glob('*.json'))
+            self.assertEqual(len(intents), 1)
+            self.assertEqual(read_json(intents[0])['state'], 'prepared')
+            return process
+        with patch.object(recovery, 'process_table', return_value=table), patch.object(
+                workload, 'worker_identity', return_value={'boot_id': BOOT, 'start_ticks': '2'}), patch.object(
+                recovery.subprocess, 'Popen', side_effect=create):
+            self.assertIs(recovery.spawn(self.home, 'evaluation-turn', ['fake']), process)
+        saved = read_json(next((self.root / 'launches').glob('*.json')))
+        self.assertEqual(saved['state'], 'registered')
+        self.assertEqual(saved['worker_identity']['start_ticks'], '2')
+
+    def test_registration_failure_retains_unresolved_intent(self):
+        owner_pid = os.getpid()
+        self.record.update(state='active', pid=owner_pid)
+        write_json(self.root / 'reservation.json', self.record)
+        table = {owner_pid: dict(pid=owner_pid, ppid=1, start_ticks='1')}
+        process = Mock(pid=123)
+        with patch.object(recovery, 'process_table', return_value=table), patch.object(
+                recovery.subprocess, 'Popen', return_value=process), patch.object(
+                recovery, 'register_process', side_effect=ValueError('registration-failed')), patch.object(
+                workload, '_process_group_drained', return_value=False):
+            with self.assertRaises(ValueError):
+                recovery.spawn(self.home, 'evaluation-turn', ['fake'])
+        saved = read_json(next((self.root / 'launches').glob('*.json')))
+        self.assertEqual(saved['state'], 'prepared')
+        process.terminate.assert_called_once()
+
+    def test_fast_worker_may_settle_only_after_reaping_and_group_drainage(self):
+        self.record.update(state='active', pid=os.getpid())
+        write_json(self.root / 'reservation.json', self.record)
+        table = {os.getpid(): dict(pid=os.getpid(), ppid=1, start_ticks='1')}
+        process = Mock(pid=123, returncode=0)
+        process.poll.return_value = 0
+        with patch.object(recovery, 'process_table', return_value=table), patch.object(
+                recovery.subprocess, 'Popen', return_value=process), patch.object(
+                recovery, 'register_process', side_effect=ValueError('exited')), patch.object(
+                workload, '_process_group_drained', return_value=True):
+            self.assertIs(recovery.spawn(self.home, 'evaluation-turn', ['fake']), process)
+        intent = read_json(next((self.root / 'launches').glob('*.json')))
+        self.assertEqual(intent['state'], 'exited-drained')
+        process.terminate.assert_not_called()
 
     def test_warm_owned_service_is_stopped_before_gpu_gate(self):
         self.host.gpu_value['compute']['output'] = '123'

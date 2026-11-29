@@ -17,6 +17,65 @@ MAX_RESETS = 2
 IDLE_VRAM_MIB = 256
 
 
+def spawn(home, role, command, **options):
+    """Fence the spawn/register crash window with an unresolved launch intent."""
+    root = storage.safe_local(Path(home) / '.local/state/argos-live/workload')
+    reservation_path = root / 'reservation.json'
+    intent_path = None
+    if workload.current_boot_id() and reservation_path.exists():
+        record = read_json(reservation_path)
+        if record.get('state') == 'active':
+            table = process_table()
+            owner = table.get(record.get('pid'))
+            ancestor, seen = os.getpid(), set()
+            while ancestor in table and ancestor not in seen and ancestor != record.get('pid'):
+                seen.add(ancestor)
+                ancestor = table[ancestor]['ppid']
+            if owner and ancestor == owner['pid']:
+                if record.get('worker_identity') != {'boot_id': workload.current_boot_id(),
+                                                    'start_ticks': owner['start_ticks']}:
+                    raise ValueError('reservation-owner-unverified')
+                directory = storage.safe_local(root / 'launches')
+                directory.mkdir(mode=0o700, exist_ok=True)
+                intent_path = directory / (secrets.token_hex(16) + '.json')
+                intent = {'parent_id': record['id'], 'generation': record['generation'],
+                          'role': role, 'state': 'prepared'}
+                write_json(intent_path, intent)
+    try:
+        process = subprocess.Popen(command, **options)
+    except OSError:
+        if intent_path:
+            write_json(intent_path, dict(intent, state='not-started'))
+        raise
+    if intent_path:
+        try:
+            try:
+                if register_process(home, process.pid, role) is not True:
+                    raise ValueError('launch-owner-no-longer-active')
+                identity = workload.worker_identity(process.pid)
+            except (OSError, ValueError):
+                # A tiny worker can exit before /proc registration. Reap only
+                # our Popen child, then independently prove group drainage.
+                if process.poll() is None or not workload._process_group_drained(process.pid):
+                    raise
+                write_json(intent_path, dict(intent, state='exited-drained', pid=process.pid,
+                                             returncode=process.returncode))
+            else:
+                write_json(intent_path, dict(intent, state='registered', pid=process.pid,
+                                             worker_identity=identity))
+        except BaseException:
+            # Keep the unresolved intent. Normal caller cleanup is not entered
+            # until this returns, so stop the exact newly launched process here.
+            try:
+                process.terminate()
+                process.wait(timeout=3)
+            except (OSError, subprocess.TimeoutExpired):
+                process.kill()
+                process.wait(timeout=3)
+            raise
+    return process
+
+
 def register_process(home, pid, role):
     """Record a birth-bound process launched by a live reservation's descendant."""
     if pid is None:
@@ -45,6 +104,7 @@ def register_process(home, pid, role):
     write_json(directory / f"{record['generation']}-{pid}-{process_identity['start_ticks']}.json",
                {'parent_id': record['id'], 'generation': record['generation'], 'pid': pid,
                 'worker_identity': process_identity, 'role': role})
+    return True
 
 
 def successful_evaluation(home, run_id):
@@ -301,6 +361,9 @@ def soft_reset(home, *, host=None):
         registered = [row for row in registered if (row.get('parent_id'), row.get('generation')) ==
                       (prior.get('id'), prior.get('generation'))]
         records.extend(registered)
+        launches = [read_json(p) for p in storage.safe_local(root / 'launches').glob('*.json')]
+        launches = [row for row in launches if (row.get('parent_id'), row.get('generation')) ==
+                    (prior.get('id'), prior.get('generation'))]
         # The reservation owner can be a desktop hosting unrelated chat. It is
         # never a kill target; an active orphan must have lost its owner first.
         table, before_gpu = host.processes(), host.gpu()
@@ -309,6 +372,7 @@ def soft_reset(home, *, host=None):
             'children': [{k:v for k,v in row.items() if k != 'capability_sha256'} for row in children],
             'controller_worker': {k:v for k,v in worker.items() if k not in ('tools', 'session_key')},
             'registered_processes': registered,
+            'launches': launches,
             'processes': list(table.values()), 'gpu': before_gpu})
         counter_path = root / 'soft-reset-counter.json'
         counter = read_json(counter_path) if counter_path.exists() else {}
@@ -322,6 +386,10 @@ def soft_reset(home, *, host=None):
                 raise ValueError('invalid-reservation-id')
             if prior.get('state') not in ('active', 'quarantined'):
                 raise ValueError('unsupported-reservation-state')
+            if prior.get('process_tracking') != 'journaled-launches/1':
+                raise ValueError('legacy-process-provenance-unverified')
+            if any(row.get('state') not in ('registered', 'not-started', 'exited-drained') for row in launches):
+                raise ValueError('unresolved-process-launch')
             if prior.get('state') == 'active' and targets_for([prior], table, boot):
                 raise ValueError('owner-still-alive')
             if type(attempts) is not int or not 0 <= attempts < MAX_RESETS:

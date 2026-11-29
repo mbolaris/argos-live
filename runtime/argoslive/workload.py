@@ -866,6 +866,7 @@ def reserve(home, kind, *, delegation=None):
                              recovered=receipt['recovered'], recovery_reason=receipt['reason'])
                 write_json(path, prior)
         record = {'schema': 'argos-workload/1', 'id': secrets.token_hex(16),
+                  'process_tracking': 'journaled-launches/1',
                   'generation': prior.get('generation', 0) + 1, 'kind': kind,
                   'pid': os.getpid(), 'worker_identity': worker_identity(os.getpid()),
                   'started': datetime.now(timezone.utc).isoformat(),

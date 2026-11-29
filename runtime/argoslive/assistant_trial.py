@@ -730,7 +730,8 @@ class OpenClawRunner:
         command = [str(executable), 'agent', '--local', '--agent', 'main', '--session-id', session,
                    '--session-key', 'agent:main:argos-trial-' + session,
                    '--message', text, '--timeout', str(timeout), '--json']
-        with subprocess.Popen(command, env=env, cwd=workspace, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        from .workload_recovery import spawn
+        with spawn(self.home, 'evaluation-turn', command, env=env, cwd=workspace, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               start_new_session=os.name == 'posix') as process:
             deadline = time.monotonic() + timeout
             while True:
