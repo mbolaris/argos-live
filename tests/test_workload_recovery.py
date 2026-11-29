@@ -118,12 +118,28 @@ class RecoveryTests(unittest.TestCase):
         process = Mock(pid=123)
         with patch.object(recovery, 'process_table', return_value=table), patch.object(
                 recovery.subprocess, 'Popen', return_value=process), patch.object(
-                recovery, 'register_process', side_effect=ValueError('registration-failed')):
+                recovery, 'register_process', side_effect=ValueError('registration-failed')), patch.object(
+                workload, '_process_group_drained', return_value=False):
             with self.assertRaises(ValueError):
                 recovery.spawn(self.home, 'evaluation-turn', ['fake'])
         saved = read_json(next((self.root / 'launches').glob('*.json')))
         self.assertEqual(saved['state'], 'prepared')
         process.terminate.assert_called_once()
+
+    def test_fast_worker_may_settle_only_after_reaping_and_group_drainage(self):
+        self.record.update(state='active', pid=os.getpid())
+        write_json(self.root / 'reservation.json', self.record)
+        table = {os.getpid(): dict(pid=os.getpid(), ppid=1, start_ticks='1')}
+        process = Mock(pid=123, returncode=0)
+        process.poll.return_value = 0
+        with patch.object(recovery, 'process_table', return_value=table), patch.object(
+                recovery.subprocess, 'Popen', return_value=process), patch.object(
+                recovery, 'register_process', side_effect=ValueError('exited')), patch.object(
+                workload, '_process_group_drained', return_value=True):
+            self.assertIs(recovery.spawn(self.home, 'evaluation-turn', ['fake']), process)
+        intent = read_json(next((self.root / 'launches').glob('*.json')))
+        self.assertEqual(intent['state'], 'exited-drained')
+        process.terminate.assert_not_called()
 
     def test_warm_owned_service_is_stopped_before_gpu_gate(self):
         self.host.gpu_value['compute']['output'] = '123'

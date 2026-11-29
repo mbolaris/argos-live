@@ -49,11 +49,20 @@ def spawn(home, role, command, **options):
         raise
     if intent_path:
         try:
-            if register_process(home, process.pid, role) is not True:
-                raise ValueError('launch-owner-no-longer-active')
-            identity = workload.worker_identity(process.pid)
-            write_json(intent_path, dict(intent, state='registered', pid=process.pid,
-                                         worker_identity=identity))
+            try:
+                if register_process(home, process.pid, role) is not True:
+                    raise ValueError('launch-owner-no-longer-active')
+                identity = workload.worker_identity(process.pid)
+            except (OSError, ValueError):
+                # A tiny worker can exit before /proc registration. Reap only
+                # our Popen child, then independently prove group drainage.
+                if process.poll() is None or not workload._process_group_drained(process.pid):
+                    raise
+                write_json(intent_path, dict(intent, state='exited-drained', pid=process.pid,
+                                             returncode=process.returncode))
+            else:
+                write_json(intent_path, dict(intent, state='registered', pid=process.pid,
+                                             worker_identity=identity))
         except BaseException:
             # Keep the unresolved intent. Normal caller cleanup is not entered
             # until this returns, so stop the exact newly launched process here.
@@ -379,7 +388,7 @@ def soft_reset(home, *, host=None):
                 raise ValueError('unsupported-reservation-state')
             if prior.get('process_tracking') != 'journaled-launches/1':
                 raise ValueError('legacy-process-provenance-unverified')
-            if any(row.get('state') not in ('registered', 'not-started') for row in launches):
+            if any(row.get('state') not in ('registered', 'not-started', 'exited-drained') for row in launches):
                 raise ValueError('unresolved-process-launch')
             if prior.get('state') == 'active' and targets_for([prior], table, boot):
                 raise ValueError('owner-still-alive')
