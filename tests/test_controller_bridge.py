@@ -1023,7 +1023,9 @@ class ControllerBridgeTests(unittest.TestCase):
             bridge = controller_bridge.Bridge(self.home, parent,
                 session_key='agent:main:host-session')
             _, turn = self.begin(bridge)
-            with patch.object(controller_bridge.subprocess, 'Popen', return_value=FailedBeforeAdmission()):
+            # This fixture tests revocation after a launch failure, separately
+            # from the real launch journal's birth-identity contract.
+            with patch('argoslive.workload_recovery.spawn', return_value=FailedBeforeAdmission()):
                 value = bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'inspect-worker-failed',
                     'kind': 'inspect', 'params': {}})
 

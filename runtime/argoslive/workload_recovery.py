@@ -49,16 +49,11 @@ def spawn(home, role, command, **options):
         raise
     if intent_path:
         try:
-            # A launcher test double can represent failure before admission.
-            # Real Popen returns a PID on every successful creation.
-            if getattr(process, 'pid', None) is None and process.returncode is not None:
-                write_json(intent_path, dict(intent, state='not-started'))
-            else:
-                if register_process(home, process.pid, role) is not True:
-                    raise ValueError('launch-owner-no-longer-active')
-                identity = workload.worker_identity(process.pid)
-                write_json(intent_path, dict(intent, state='registered', pid=process.pid,
-                                             worker_identity=identity))
+            if register_process(home, process.pid, role) is not True:
+                raise ValueError('launch-owner-no-longer-active')
+            identity = workload.worker_identity(process.pid)
+            write_json(intent_path, dict(intent, state='registered', pid=process.pid,
+                                         worker_identity=identity))
         except BaseException:
             # Keep the unresolved intent. Normal caller cleanup is not entered
             # until this returns, so stop the exact newly launched process here.
