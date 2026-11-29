@@ -70,20 +70,32 @@ instruction change. A strong score would still be evidence only about these dete
 not GED/SAT/IQ performance, general intelligence, or successful real-world tool execution. Establish
 and report a fresh baseline before interpreting Argos results.
 
-`mission-ops` 1.0.0 is the harder campaign suite written after challenge-deep proved too easy for
-qwen3.8:27b (practice 50/50 on the assistant path). It has 60 original operations items in five
+`mission-ops` 1.0.1 retunes 1.0.0 after a complete standalone assistant-path run on
+qwen3.8:27b scored practice 28/30 and held-out 30/30, above the 40–80% practice target.
+That run took 1,313 seconds with think=true; its two misses were state/count and
+event-ordering errors, with zero format errors. Version 1.0.0 is archived byte-for-byte;
+its results remain readable and must not be compared as matched evidence with 1.0.1.
+The new version has 60 original operations items in five
 families of 12, with six practice and six held-out items each:
-- a telemetry ledger with seven dependent entries, including a cancelled entry and a retroactive correction;
-- a go/no-go call that resolves conflicting records under a stated authority order and a conditional waiver;
-- a state replay of 12 out-of-order events with rejected unauthorized events;
-- a stowage-table query with three filters, a grouped sum and an alphabetical tie-break;
-- a conditional procedure of four to eight tool calls that branches on the stated readings.
+- a telemetry ledger with 13 entries, three percentage deductions, two fractional transfers,
+  two cancellations, two resupplies and a retroactive correction;
+- a go/no-go call with 12 authority-ranked records, including calibration offsets applied
+  after record resolution and before comparing measured values;
+- a replay of 20 out-of-order events, including authorization and state prerequisites;
+- a 24-row stowage query with three filters, net quantities after allocations, grouped sums
+  and an alphabetical tie-break;
+- a four-to-eight-call procedure using adjusted readings and enabled-loop restrictions.
 Practice is set on an orbital station and held-out on a lunar base, and their tool names and keys are
 disjoint. Every prompt names its exact output keys or call shape, because challenge-deep's only misses
 came from unstated formats. Each expected answer is re-derived from the prompt text alone by an
 independent solver in `tests/test_mission_ops.py`, and every go/no-go item has exactly one option
 that holds. The suite can be measured in campaigns but is not calibrated, has no keep-policy
-threshold, and cannot keep an instruction change. The same limits on interpretation apply as above.
+threshold, and cannot keep an instruction change. Retuning is a difficulty hypothesis,
+not proof that the 40–80% gate will pass. Retime 1.0.1 outside a campaign before
+calibration: retain 60 items only if its observed mean projects at most 1,500 seconds;
+otherwise reduce it through a new reviewed version. Then require two campaigns with
+two evaluations each, spread of at most two items per partition, and a miss audit.
+The same limits on interpretation apply as above.
 
 Tool-schema 1.2.0 states the exact JSON call shape (`name` and `arguments`),
 rejects the common `tool` alias, and forbids Markdown fences. Its scores are a

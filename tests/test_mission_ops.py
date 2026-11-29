@@ -1,4 +1,4 @@
-"""mission-ops 1.0.0: every expected answer is re-derived from the prompt text alone.
+"""mission-ops: every expected answer is re-derived from the prompt text alone.
 
 The solvers here share no code with the generator, so a generator bug that makes an
 expected answer wrong, or a prompt that leaves the answer ambiguous, fails this test.
@@ -6,6 +6,7 @@ expected answer wrong, or a prompt that leaves the answer ambiguous, fails this 
 from collections import Counter
 import copy
 import json
+import hashlib
 from pathlib import Path
 import re
 import sys
@@ -47,7 +48,9 @@ def solve_gonogo(prompt):
     rank = {source.lower(): position for position, source in enumerate(order)}
     facts = {}
     for _, source, time, text in re.findall(r'^\((\d+)\) (.+?) (\d\d:\d\d): (.*)$', prompt, re.M):
-        if match := re.search(r'raises the .+ limit by (\d+) ', text):
+        if match := re.fullmatch(r'calibration offset (\d+) \S+\.', text):
+            fact, value = 'offset', int(match.group(1))
+        elif match := re.search(r'raises the .+ limit by (\d+) ', text):
             fact, value = 'waiver', int(match.group(1))
         elif match := re.fullmatch(r'.+ limit (\d+) \S+\.', text):
             fact, value = 'limit', int(match.group(1))
@@ -67,6 +70,8 @@ def solve_gonogo(prompt):
         return max(record for record in records if record[0] == top)[2]
 
     limit, measured = resolve('limit'), resolve('measured')
+    if 'Subtract the resolved calibration offset' in prompt:
+        measured -= resolve('offset')
     waiver, signed = resolve('waiver'), resolve('signature')
     effective = limit + waiver if waiver is not None and signed else limit
     decision = 'GO' if measured <= effective else 'NO-GO'
@@ -86,7 +91,7 @@ def solve_replay(prompt):
     flips = {'on': 'off', 'off': 'on', 'open': 'closed', 'closed': 'open'}
     rejected, applied = [], 0
     for event in sorted(events, key=lambda event: event['t']):
-        if event['auth'] is not True:
+        if event['auth'] is not True or ('requires' in event and state[event['target']] != event['requires']):
             rejected.append(event['id'])
             continue
         state[event['target']] = event['value'] if event['action'] == 'set' else flips[state[event['target']]]
@@ -97,12 +102,13 @@ def solve_replay(prompt):
 def manifest_sums(prompt):
     rows = json.loads(prompt.split('\n', 1)[0].split(': ', 1)[1])
     rule = re.search(r'whose (\w+) is "verified", whose (\w+) is day (\d+) or later, and whose (\w+) is not '
-                     r'"([^"]+)"\. For each (\w+), add up (\w+) over', prompt)
+                     r'"([^"]+)"\. For each (\w+), add up (?:net quantity \()?([a-z_]+)', prompt)
     status, day, cutoff, item, excluded, group, qty = rule.groups()
     sums, counts = Counter(), Counter()
+    net = re.search(r'net quantity \(\w+ minus (\w+)\)', prompt)
     for row in rows:
         if row[status] == 'verified' and row[day] >= int(cutoff) and row[item] != excluded:
-            sums[row[group]] += row[qty]
+            sums[row[group]] += row[qty] - (row[net.group(1)] if net else 0)
             counts[row[group]] += 1
     return sums, counts
 
@@ -122,6 +128,12 @@ def solve_procedure(prompt):
     readings = dict((name, int(value)) for name, value in
                     re.findall(r'([A-Z]{2}-\d) = (\d+) ', re.search(r'Current readings: (.*)\.\n', prompt).group(1)))
     read = re.search(r'1\. Call (\w+) once for each of (.*), in that order\.', prompt)
+    enabled = None
+    if 'Adjustments:' in prompt:
+        for name, offset in re.findall(r'([A-Z]{2}-\d) = (-?\d+) ',
+                                      re.search(r'Adjustments: (.*)\.\n', prompt).group(1)):
+            readings[name] += int(offset)
+        enabled = re.search(r'Enabled loops: (.*)\.\n', prompt).group(1).split(', ')
     act = re.search(r'call (\w+) for every one whose reading is strictly (greater|less) than (\d+) \S+, '
                     r'with (\w+) "([^"]+)"', prompt)
     ticket = re.search(r'call (\w+) with (\w+) "([^"]+)" and (\w+) equal to 1 plus', prompt)
@@ -133,8 +145,8 @@ def solve_procedure(prompt):
     read_key, = tools[read_name]['arguments']
     loop_key, = [key for key in tools[act_name]['arguments'] if key != cause_key]
     steps = [{'name': read_name, 'arguments': {read_key: loop}} for loop in loops]
-    chosen = [loop for loop in loops if (readings[loop] > int(threshold) if relation == 'greater'
-                                         else readings[loop] < int(threshold))]
+    chosen = [loop for loop in loops if (enabled is None or loop in enabled) and
+              (readings[loop] > int(threshold) if relation == 'greater' else readings[loop] < int(threshold))]
     steps += [{'name': act_name, 'arguments': {loop_key: loop, cause_key: cause}} for loop in chosen]
     notify_name, who_key, high, low, ref_key, ref_prefix, ref_suffix = notify.groups()
     if chosen:
@@ -162,8 +174,55 @@ class MissionOpsTests(unittest.TestCase):
             with self.subTest(item=item['id']):
                 self.assertEqual(SOLVERS[family](item['prompt']), item['scorer']['expected'])
 
+    def test_original_version_is_preserved_and_still_independently_solvable(self):
+        path = ability.DATA / 'archive/mission-ops-1.0.0.json'
+        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),
+                         '0c8bba67066316f1d5d0f5b6808eb4e7443747a16d343c90ebca45d5b68d3915')
+        for item in ability.load('mission-ops', version='1.0.0')['items']:
+            self.assertEqual(SOLVERS[item['id'].split('-')[0]](item['prompt']), item['scorer']['expected'])
+
+    def test_new_rules_change_answers_in_both_partitions(self):
+        for partition in ('practice', 'heldout'):
+            changed = Counter()
+            for item in self.data['items']:
+                if item['scorer']['partition'] != partition:
+                    continue
+                family = item['id'].split('-')[0]
+                prompt, expected = item['prompt'], item['scorer']['expected']
+                if family == 'ledger':
+                    self.assertEqual(len(re.findall(r'^E\d+:', prompt, re.M)), 13)
+                    self.assertEqual(prompt.count('% of the amount'), 3)
+                elif family == 'gonogo':
+                    self.assertEqual(prompt.count('calibration offset '), 4)  # three records plus instruction
+                    raw = prompt.replace('Subtract the resolved calibration offset', 'Ignore calibration offset')
+                    # The options encode corrected readings, so ignoring offset
+                    # may select a distractor or leave no matching option.
+                    try:
+                        changed[family] += solve_gonogo(raw) != expected
+                    except AssertionError:
+                        changed[family] += 1
+                elif family == 'replay':
+                    events = json.loads(re.search(r'Events \(listed in no particular order\): (\[.*\])\n', prompt).group(1))
+                    self.assertEqual(len(events), 20)
+                    self.assertEqual(sum('requires' in row for row in events), 10)
+                    without_guards = [{k:v for k,v in event.items() if k != 'requires'} for event in events]
+                    raw = prompt.replace(json.dumps(events, separators=(',', ':')), json.dumps(without_guards, separators=(',', ':')))
+                    changed[family] += solve_replay(raw) != expected
+                elif family == 'manifest':
+                    rows = json.loads(prompt.split('\n', 1)[0].split(': ', 1)[1])
+                    self.assertEqual(len(rows), 24)
+                    raw = re.sub(r'net quantity \((\w+) minus \w+\)', r'\1', prompt)
+                    changed[family] += solve_manifest(raw) != expected
+                else:
+                    raw = re.sub(r'Adjustments: .*?\.\nEnabled loops: .*?\.\n', '', prompt)
+                    changed[family] += solve_procedure(raw) != expected
+            self.assertEqual(changed['gonogo'], 6)
+            self.assertEqual(changed['manifest'], 6)
+            self.assertGreaterEqual(changed['replay'], 4)
+            self.assertGreaterEqual(changed['procedure'], 3)
+
     def test_families_are_balanced_and_fit_the_campaign_limit(self):
-        self.assertEqual(self.data['version'], '1.0.0')
+        self.assertEqual(self.data['version'], '1.0.1')
         self.assertEqual(len(self.data['items']), 60)
         counts = Counter((item['id'].split('-')[0], item['scorer']['partition']) for item in self.data['items'])
         self.assertEqual(set(counts.values()), {6})

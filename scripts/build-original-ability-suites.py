@@ -1016,13 +1016,16 @@ def tool_sequence_items():
     return result
 
 
-def mission_ops_items():
+def mission_ops_items(version='1.0.1'):
     """Build 60 original deep operations probes: five families, six practice and six held-out each.
 
     Difficulty comes from dependency depth, conflicting records and tracked state. Every prompt
     states its data, its rules and the exact output shape, so each answer is unique and checkable.
     """
     import hashlib
+    hard = version == '1.0.1'
+    def label(family, index):
+        return f'mission-ops/{family}/{index}' + ('/1.0.1' if hard else '')
 
     class Draw:
         """Small deterministic generator, stable across Python versions."""
@@ -1077,11 +1080,15 @@ def mission_ops_items():
     for index, partition in sides():
         side = ledger_sides[partition]
         unit = side['unit']
-        draw = Draw(f'mission-ops/ledger/{index}')
+        draw = Draw(label('ledger', index))
         while True:
             start = draw.between(1500, 3200)
             reserve = draw.between(30, 80) * 10
             kinds = draw.shuffle(['use', 'use', 'cancel', 'pct', 'frac', 'resupply'])
+            if hard:
+                start *= 3
+                kinds = draw.shuffle(['use'] * 3 + ['cancel'] * 2 + ['pct'] * 3 +
+                                     ['frac'] * 2 + ['resupply'] * 2)
             entries = []
             for kind in kinds:
                 if kind == 'use':
@@ -1166,7 +1173,7 @@ def mission_ops_items():
     for index, partition in sides():
         side = gonogo_sides[partition]
         unit, quantity, signer = side['unit'], side['quantity'], side['signer']
-        draw = Draw(f'mission-ops/gonogo/{index}')
+        draw = Draw(label('gonogo', index))
         want_letter = letters[(index - 1) % 4] if partition == 'practice' else letters[(index + 3) % 4]
         while True:
             order = draw.shuffle(side['sources'])
@@ -1200,7 +1207,15 @@ def mission_ops_items():
             record(top_signature, 'signature', signed)
             record(other_signature, 'signature', not signed)
             effective = limit + waiver if signed else limit
+            offset = draw.between(2, 7) if hard else 0
+            if hard:
+                record(order[0], 'offset', offset + 2)
+                record(order[0], 'offset', offset)
+                if records[-2]['time'] > records[-1]['time']:
+                    records[-2]['time'], records[-1]['time'] = records[-1]['time'], records[-2]['time']
+                record(order[-1], 'offset', offset + 4)
             measured = effective + draw.pick([-3, -2, -1, 0, 1, 2, 3])
+            measured += offset
             measured_source = draw.pick(order[:2])
             measured_low = draw.pick([source for source in order if rank[source] > rank[measured_source]])
             stale = measured + draw.pick([-1, 1]) * draw.between(3, 7)
@@ -1210,6 +1225,8 @@ def mission_ops_items():
             m_old, m_new = records[-3], records[-2]
             if m_old['time'] > m_new['time']:
                 m_old['time'], m_new['time'] = m_new['time'], m_old['time']
+            measured -= offset
+            stale -= offset
             correct = (measured, effective)
             alternates = [(measured, (low_limit + waiver) if signed else low_limit),
                           (measured, (old_limit + waiver) if signed else old_limit),
@@ -1233,6 +1250,7 @@ def mission_ops_items():
         lines = [f'({i}) {r["source"][0].upper() + r["source"][1:]} {clock(r["time"])}: ' + (
             f'{quantity} limit {r["value"]} {unit}.' if r['fact'] == 'limit' else
             f'measured {quantity} {r["value"]} {unit}.' if r['fact'] == 'measured' else
+            f'calibration offset {r["value"]} {unit}.' if r['fact'] == 'offset' else
             f'a waiver raises the {quantity} limit by {r["value"]} {unit} only if the {signer} signature is received.'
             if r['fact'] == 'waiver' else
             f'{signer} signature {"received" if r["value"] else "not received"}.')
@@ -1247,6 +1265,12 @@ def mission_ops_items():
                   'signature is received; otherwise it is the limit. GO only if the measured value is at or '
                   'below the effective limit.\nRecords:\n' + '\n'.join(lines) + '\nOptions: ' + option_text
                   + '\nAnswer with one letter only.')
+        if hard:
+            prompt = prompt.replace('For each fact (the limit, the measured value, the waiver, and the signature)',
+                'For each fact (the limit, the measured value, the calibration offset, the waiver, and the signature)')
+            prompt = prompt.replace('The effective limit is',
+                'Subtract the resolved calibration offset from the resolved measured value; '
+                'use this corrected measured value in the decision and options. The effective limit is')
         add('gonogo', index, 'choice', prompt, want_letter, want_letter,
             letters[(letters.index(want_letter) + 1) % 4], f'Option {want_letter}')
 
@@ -1265,11 +1289,12 @@ def mission_ops_items():
     for index, partition in sides():
         side = replay_sides[partition]
         systems = side['systems']
-        draw = Draw(f'mission-ops/replay/{index}')
+        draw = Draw(label('replay', index))
+        event_count = 20 if hard else 12
         while True:
             initial = {name: draw.pick(states[kind]) for name, kind in systems.items()}
-            times = sorted(draw.shuffle(list(range(9 * 60, 11 * 60, 3)))[:12])
-            denied = set(draw.shuffle(range(12))[:draw.between(3, 4)])
+            times = sorted(draw.shuffle(list(range(9 * 60, 11 * 60, 3)))[:event_count])
+            denied = set(draw.shuffle(range(event_count))[:draw.between(3, 4)])
             events = []
             for position, minute in enumerate(times):
                 target = draw.pick(list(systems))
@@ -1279,6 +1304,8 @@ def mission_ops_items():
                     event = {'t': clock(minute), 'target': target, 'action': 'set',
                              'value': draw.pick(states[systems[target]])}
                 event['auth'] = position not in denied
+                if hard and position % 2 == 0:
+                    event['requires'] = draw.pick(states[systems[target]])
                 events.append(event)
             listed = draw.shuffle(events)
             for number, event in enumerate(listed, 1):
@@ -1288,7 +1315,8 @@ def mission_ops_items():
                 state = dict(initial)
                 rejected, applied = [], 0
                 for event in sequence:
-                    if check_auth and not event['auth']:
+                    if check_auth and (not event['auth'] or
+                                       'requires' in event and state[event['target']] != event['requires']):
                         rejected.append(event['id'])
                         continue
                     if event['action'] == 'set':
@@ -1308,7 +1336,7 @@ def mission_ops_items():
             if final != ignoring_auth and final != listed_order and id_order != rejected:
                 break
         expected = dict(final, **{side['rejected']: rejected, side['applied']: applied})
-        shown_events = [{key: event[key] for key in ('id', 't', 'target', 'action', 'value', 'auth') if key in event}
+        shown_events = [{key: event[key] for key in ('id', 't', 'target', 'action', 'value', 'auth', 'requires') if key in event}
                         for event in listed]
         key_text = ', '.join(f'"{name}" ("{states[kind][0]}" or "{states[kind][1]}")'
                              for name, kind in systems.items())
@@ -1318,6 +1346,11 @@ def mission_ops_items():
                   f'open/closed. Return JSON only, with exactly these keys: {key_text}, "{side["rejected"]}" '
                   f'(the rejected event IDs in time order) and "{side["applied"]}" (the integer count of applied '
                   'events). No other keys or text.')
+        if hard:
+            prompt = prompt.replace('"set" sets the target to value;',
+                'An event with "requires" is also rejected unless its target has exactly that state '
+                'immediately before the event; rejected events never change state or count as applied. '
+                'Events without "requires" need only authorization. "set" sets the target to value;')
         wrong = dict(expected, **{side['applied']: applied + 1})
         add('replay', index, 'json', prompt, expected, compact(expected), compact(wrong), '{bad json}')
 
@@ -1334,17 +1367,23 @@ def mission_ops_items():
     }
     for index, partition in sides():
         side = manifest_sides[partition]
-        draw = Draw(f'mission-ops/manifest/{index}')
+        draw = Draw(label('manifest', index))
+        allocated = 'allocated' if partition == 'practice' else 'committed'
         tie = index in (3, 10)
         while True:
             excluded = draw.pick(side['items'])
             cutoff = draw.between(110, 160)
             rows = []
-            for number in range(1, 15):
+            for number in range(1, 25 if hard else 15):
                 rows.append({'id': f'R{number:02}', side['group']: draw.pick(side['groups']),
                              side['item']: draw.pick(side['items']), side['qty']: draw.between(3, 40),
                              side['status']: draw.pick(['verified', 'verified', 'pending', 'rejected']),
                              side['day']: draw.between(cutoff - 40, cutoff + 60)})
+                if hard:
+                    rows[-1][allocated] = draw.between(0, rows[-1][side['qty']] - 1)
+
+            def quantity(row):
+                return row[side['qty']] - (row[allocated] if hard else 0)
 
             def counted(row):
                 return (row[side['status']] == 'verified' and row[side['day']] >= cutoff
@@ -1354,7 +1393,7 @@ def mission_ops_items():
                 sums = {}
                 for row in rows:
                     if counted(row):
-                        sums[row[side['group']]] = sums.get(row[side['group']], 0) + row[side['qty']]
+                        sums[row[side['group']]] = sums.get(row[side['group']], 0) + quantity(row)
                 return sums
 
             def best(use_status=True, use_day=True, use_item=True):
@@ -1367,7 +1406,7 @@ def mission_ops_items():
                     if use_item and row[side['item']] == excluded:
                         continue
                     group = row[side['group']]
-                    totals[group] = totals.get(group, 0) + row[side['qty']]
+                    totals[group] = totals.get(group, 0) + quantity(row)
                     counts[group] = counts.get(group, 0) + 1
                 if not totals:
                     return None
@@ -1409,6 +1448,10 @@ def mission_ops_items():
                   f'sum; if sums tie, choose the {side["group"]} name that comes first alphabetically. Return JSON '
                   f'only, with exactly these keys: "{out_group}" (the name), "{out_total}" (that integer sum) and '
                   f'"{out_rows}" (the integer number of rows counted for it). No other keys or text.')
+        if hard:
+            prompt = prompt.replace(f'add up {side["qty"]} over those rows.',
+                f'add up net quantity ({side["qty"]} minus {allocated}) over those rows. '
+                f'Count each qualifying row once, regardless of its net quantity.')
         wrong = dict(expected, **{out_total: top + 1})
         add('manifest', index, 'json', prompt, expected, compact(expected), compact(wrong), '{bad json}')
 
@@ -1435,7 +1478,7 @@ def mission_ops_items():
     }
     for index, partition in sides():
         side = procedure_sides[partition]
-        draw = Draw(f'mission-ops/procedure/{index}')
+        draw = Draw(label('procedure', index))
         acted_target = (index - 1) % 4 if partition == 'practice' else (index + 1) % 4
         threshold = draw.between(40, 70) if partition == 'practice' else draw.between(180, 240)
         while True:
@@ -1443,10 +1486,13 @@ def mission_ops_items():
             readings = {}
             for loop in loops:
                 readings[loop] = threshold + draw.pick([-7, -4, -2, 0, 0, 2, 5, 9])
+            adjustments = {loop: draw.pick([-6, -3, 2, 5]) for loop in loops} if hard else dict.fromkeys(loops, 0)
+            enabled = [loop for loop in loops if not hard or draw.below(4) != 0]
+            effective_readings = {loop: readings[loop] + adjustments[loop] for loop in loops}
             if side['compare'] == 'above':
-                acted = [loop for loop in loops if readings[loop] > threshold]
+                acted = [loop for loop in loops if loop in enabled and effective_readings[loop] > threshold]
             else:
-                acted = [loop for loop in loops if readings[loop] < threshold]
+                acted = [loop for loop in loops if loop in enabled and effective_readings[loop] < threshold]
             if len(acted) == acted_target:
                 break
         read_name, read_desc, read_key = side['read']
@@ -1492,6 +1538,12 @@ def mission_ops_items():
                   f'Never call {decoy_name}. Each call must have exactly "name" and "arguments". Return only a JSON '
                   'object with exactly one top-level key "steps", containing the calls in order. Add no extra '
                   'fields or commentary.')
+        if hard:
+            prompt = prompt.replace('\n1. Call',
+                '\nAdjustments: ' + ', '.join(f'{loop} = {adjustments[loop]} {side["unit"]}' for loop in loops) +
+                '.\nEnabled loops: ' + ', '.join(enabled) + '.\n'
+                'In rule 2, use each raw reading plus its adjustment. Only enabled loops may receive '
+                f'{act_name}; read every listed loop in rule 1 even if disabled.\n1. Call')
         wrong_steps = [dict(step) for step in steps]
         last = wrong_steps[-1]
         last['arguments'] = dict(last['arguments'], **{who_key: high if last['arguments'][who_key] == low else low})
@@ -1516,10 +1568,10 @@ def build(suite, version=None):
         selected = challenge_deep_items()
         version = '1.0.0'
     elif suite == 'mission-ops':
-        if version not in (None, '1.0.0'):
+        if version not in (None, '1.0.0', '1.0.1'):
             raise ValueError('No alternate version requested')
-        selected = mission_ops_items()
-        version = '1.0.0'
+        version = version or '1.0.1'
+        selected = mission_ops_items(version)
     elif suite == 'tool-schema':
         if version is not None:
             raise ValueError('No alternate version requested')
@@ -1555,6 +1607,8 @@ if __name__ == '__main__':
     for version in ('1.2.0', '1.3.0'):
         path = archive / f'challenge-{version}.json'
         path.write_bytes((json.dumps(build('challenge', version=version), indent=2) + '\n').encode('utf-8'))
+    (archive / 'mission-ops-1.0.0.json').write_bytes(
+        (json.dumps(build('mission-ops', version='1.0.0'), indent=2) + '\n').encode('utf-8'))
     for suite in ('quick', 'standard', 'challenge', 'challenge-hard', 'challenge-deep', 'tool-schema', 'tool-plan', 'tool-sequence',
                   'mission-ops'):
         (destination / (suite + '.json')).write_bytes(

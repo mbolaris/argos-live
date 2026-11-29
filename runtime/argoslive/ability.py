@@ -358,7 +358,8 @@ def _validate_mission_ops(items):
         raise ValueError('Mission-ops practice and held-out tool names and keys must be disjoint')
 
 
-ARCHIVED_SUITE_FILES = {('challenge', '1.0.0'): 'archive/challenge-1.0.0.json',
+ARCHIVED_SUITE_FILES = {('mission-ops', '1.0.0'): 'archive/mission-ops-1.0.0.json',
+                        ('challenge', '1.0.0'): 'archive/challenge-1.0.0.json',
                         ('challenge', '1.1.0'): 'archive/challenge-1.1.0.json',
                         ('challenge', '1.2.0'): 'archive/challenge-1.2.0.json',
                         ('challenge', '1.3.0'): 'archive/challenge-1.3.0.json',
