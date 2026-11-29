@@ -192,6 +192,8 @@ def _evidence_complete_controller(root, prior, boot_id):
 
 def _recover_evidence_complete_controller(root, prior, boot_id):
     """Publish a recovery receipt before releasing a provably finished controller."""
+    if prior.get('quarantine_level') == 'hard_quarantine':
+        return False
     if (prior.get('state') != 'quarantined' or prior.get('kind') != 'controller' or
             prior.get('phase') != 'running' or prior.get('child_id') is not None or
             (prior.get('worker_identity') or {}).get('boot_id') != boot_id):
@@ -380,6 +382,8 @@ def recover_owner_approved_readonly_incomplete_controller(home, watch_record, *,
         raise Busy() from None
     try:
         prior = read_json(storage.safe_local(root / 'reservation.json'))
+        if prior.get('quarantine_level') == 'hard_quarantine':
+            raise Busy(recovery=True)
         current_boot = current_boot_id()
         owner_pid = os.getpid() if owner_pid is None else owner_pid
         prior_pid = prior.get('pid')
@@ -787,6 +791,8 @@ def delegated(root, kind, capability):
             checked_child(root, capability)
             child.update(state='released' if slot.drained else 'quarantined',
                          finished=datetime.now(timezone.utc).isoformat())
+            if not slot.drained:
+                child.update(quarantine_level='soft_quarantine', quarantine_reason='worker-not-drained')
             write_json(path, child)
     finally:
         lock.__exit__(None, None, None)
@@ -813,6 +819,8 @@ def reserve(home, kind, *, delegation=None):
         if prior.get('state') not in (None, 'released'):
             identity = prior.get('worker_identity')
             prior_boot = identity.get('boot_id') if isinstance(identity, dict) else None
+            if prior.get('quarantine_level') == 'hard_quarantine':
+                prior_boot = prior.get('quarantine_boot_id', prior_boot)
             this_boot = current_boot_id()
             recovered_controller = bool(
                 isinstance(this_boot, str) and BOOT_ID_PATTERN.fullmatch(this_boot) and
@@ -874,6 +882,14 @@ def reserve(home, kind, *, delegation=None):
                            else 'quarantined', finished=datetime.now(timezone.utc).isoformat())
             if 'result_id' in reservation.record:
                 current['result_id'] = reservation.record['result_id']
+            if current['state'] == 'quarantined':
+                current.update(quarantine_level='soft_quarantine', quarantine_reason='workload-not-drained')
             write_json(path, current)
+            if reservation.drained and kind == 'evaluation' and current.get('result_id'):
+                from .workload_recovery import successful_evaluation
+                successful_evaluation(home, current['result_id'])
+            elif current['state'] == 'released' and kind == 'controller':
+                from .workload_recovery import successful_controller
+                successful_controller(home, current)
     finally:
         lock.__exit__(None, None, None)

@@ -5017,8 +5017,17 @@ async function refreshProctorCampaign() {
           ? ` Owner-approved evaluation suite: ${data.measurement_suite}; limit ${data.evaluation_limit} evaluations.`
           : ' No evaluation suite selected; no quiz score can justify a change.')
       : '';
+    const lifecycleLabels = {
+      completed_verified: 'saved and audited', saved_unverified: 'saved; audit not verified',
+      eval_failed: 'failed or incomplete', not_run: 'no saved evaluation',
+      controller_timeout: 'timed out', soft_quarantined: 'verified reset required',
+      hard_quarantined: 'reboot required', released: 'available',
+      running: 'running', incomplete: 'incomplete', completed: 'completed', idle: 'idle', active: 'active',
+    };
+    const lifecycleLabel = value => lifecycleLabels[value] || 'unverified';
     document.getElementById('proctor-campaign-message').textContent =
-      (data.message || 'Proctor status unavailable.') + measurementNote;
+      (data.message || 'Proctor status unavailable.') + measurementNote +
+      (data.evaluation_status ? ` Evaluation: ${lifecycleLabel(data.evaluation_status)}. Controller: ${lifecycleLabel(data.controller_status)}. Workload: ${lifecycleLabel(data.reservation_status)}.` : '');
     document.getElementById('proctor-campaign-elapsed').textContent = data.active && Number.isFinite(data.elapsed_seconds)
       ? `${Math.floor(data.elapsed_seconds / 60)}m ${data.elapsed_seconds % 60}s` : '';
     renderProctorCampaignProgress(data.progress);

@@ -17,6 +17,8 @@ on:
       - runtime/argoslive/instruction_changes.py
       - runtime/argoslive/workload.py
       - runtime/argoslive/workload_worker.py
+      - runtime/argoslive/workload_recovery.py
+      - runtime/argoslive/workload_status.py
       - scripts/smoke-evaluation-config.py
       - scripts/smoke-evaluation-liveness.mjs
       - runtime/argoslive/evaluation_context.py
@@ -52,6 +54,8 @@ on:
       - live/config/includes.chroot/usr/local/share/argos-live/package-lock.json
   pull_request:
     paths:
+      - runtime/argoslive/workload_recovery.py
+      - runtime/argoslive/workload_status.py
       - scripts/smoke-admission-hook.py
       - scripts/smoke-controller-bridge.py
       - scripts/smoke-proctor-agent.py

@@ -319,6 +319,8 @@ class Controller:
         except (OSError, ValueError, TypeError, KeyError):
             workload_state = 'unverified'
         prior_boot = (reservation.get('worker_identity') or {}).get('boot_id') if isinstance(reservation, dict) else None
+        if reservation.get('quarantine_level') == 'hard_quarantine':
+            prior_boot = reservation.get('quarantine_boot_id', prior_boot)
         current_boot = workload.current_boot_id()
         cross_boot_recovery_pending = bool(
             workload_state == 'quarantined' and
@@ -448,18 +450,23 @@ class Controller:
             pending = 'A prior-boot quarantine will settle when the next host workload starts.'
             message = pending if phase == 'idle' else f'{message} {pending}'
         elif not active and not readonly_recovery_candidate and phase != 'recovery-failed':
-            reboot = ('The last campaign reservation is still quarantined, and its saved records do not '
-                      'qualify for safe recovery in this boot. A reboot is needed before another campaign '
-                      'can start.')
+            reboot = ('The workload is hard quarantined; reboot is required.' if
+                      reservation.get('quarantine_level') == 'hard_quarantine' else
+                      'The workload is soft quarantined. A verified host soft-reset is required '
+                      'before another campaign can start; failed verification requires a reboot.')
             message = reboot if phase == 'idle' else f'{message} {reboot}'
         steady_recovery = (readonly_recovery_candidate and not closed and not active and
                            not getattr(self.startup, 'lab_active', False))
+        if reservation.get('quarantine_level') == 'hard_quarantine' and not cross_boot_recovery_pending:
+            can_recover = steady_recovery = False
         refused_evaluation_recovery = steady_recovery and any(
             workload.host_refused_evaluation_step(step) for step in recovery_steps)
         rejected_edit_recovery = steady_recovery and any(
             isinstance(step, dict) and step.get('tool') == 'edit' and
             step.get('step_status') == 'rejected' for step in recovery_steps)
+        from .workload_status import phases
         return {
+            **phases(self.home, reservation, result, active=active),
             'available': True, 'active': active, 'phase': phase, 'message': message,
             'can_start': can_start, 'can_recover': can_recover,
             'workload_state': workload_state,

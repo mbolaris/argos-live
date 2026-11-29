@@ -25,6 +25,7 @@ def environment(home, config):
                OPENCLAW_CONFIG_PATH=str(config), OPENCLAW_STATE_DIR=str(config.parent), NO_COLOR='1',
                OPENCLAW_GATEWAY_STARTUP_TRACE='1')
     env['PYTHONPATH'] = str(Path(__file__).resolve().parents[1])
+    env['ARGOS_RECOVERY_HOME'] = str(Path.home())
     return env
 
 

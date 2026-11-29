@@ -274,7 +274,8 @@ def command_parser():
         command = commands.add_parser(name, help=help_text, parents=[common])
         if name == 'setup':
             command.add_argument('--auto', action='store_true', help='Configure a fresh Live session without questions.')
-    delegates = {'dashboard': ('argoslive.web.server', 'Open the local dashboard server'),
+    delegates = {'workload': ('argoslive.workload_recovery', 'Verify and recover quarantined host work'),
+                 'dashboard': ('argoslive.web.server', 'Open the local dashboard server'),
                  'desktop': ('argoslive.desktop', 'Start or reopen the managed desktop workspace'),
                  'addons': ('argoslive.addons', 'Inspect addon capability candidates'),
                  'pull': ('argoslive.model_onboarding', 'Manage verified model download jobs'),

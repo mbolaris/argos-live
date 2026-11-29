@@ -163,6 +163,7 @@ def _owned(target, *, executable=None, timeout=180, lease_store=None, port=0, co
         # settings, so an explicit fixture choice must be re-applied here.
         env['OLLAMA_VULKAN'] = '0'
     env['PYTHONPATH'] = str(Path(__file__).resolve().parents[1])
+    env['ARGOS_RECOVERY_HOME'] = str(Path.home())
     store = (safe_local(lease_store) if lease_store is not None else
              target.parent.parent if target.parent.name == '.argos-pulls' else target)
     lease = safe_local(store / '.argos-daemon-lease')
@@ -227,6 +228,10 @@ def supervise(executable, lease, *, arguments=None, log=None, report_exit=False)
             output = subprocess.DEVNULL if log is None else log
             child = subprocess.Popen([executable, *(arguments if arguments is not None else ['serve'])],
                                      stdout=output, stderr=output, start_new_session=True)
+            from .workload_recovery import register_process
+            recovery_home = Path(os.environ.get('ARGOS_RECOVERY_HOME', str(Path.home())))
+            register_process(recovery_home, os.getpid(), 'owned-service-supervisor')
+            register_process(recovery_home, child.pid, 'owned-service')
             print(child.pid, flush=True)
             while not stopping and child.poll() is None:
                 time.sleep(0.1)
