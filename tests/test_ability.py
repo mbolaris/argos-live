@@ -15,7 +15,7 @@ from argoslive import ability
 class AbilityTests(unittest.TestCase):
     def test_every_reference_wrong_and_malformed_answer(self):
         for suite, count in [('quick', 20), ('standard', 70), ('challenge', 40), ('challenge-hard', 80), ('challenge-deep', 100),
-                             ('tool-schema', 40), ('tool-plan', 40), ('tool-sequence', 40), ('mission-ops', 60)]:
+                             ('tool-schema', 40), ('tool-plan', 40), ('tool-sequence', 40), ('mission-ops', 40)]:
             data = ability.load(suite)
             self.assertEqual(len(data['items']), count)
             self.assertEqual(data['omitted_categories'], ['code-execution'])
@@ -39,6 +39,8 @@ class AbilityTests(unittest.TestCase):
                          generator.build('challenge', version='1.0.0'))
         self.assertEqual(ability.load('mission-ops', version='1.0.0'),
                          generator.build('mission-ops', version='1.0.0'))
+        self.assertEqual(ability.load('mission-ops', version='1.0.1'),
+                         generator.build('mission-ops', version='1.0.1'))
         self.assertEqual(ability.load('challenge', version='1.1.0'),
                          generator.build('challenge', version='1.1.0'))
         self.assertEqual(ability.load('challenge', version='1.2.0'),

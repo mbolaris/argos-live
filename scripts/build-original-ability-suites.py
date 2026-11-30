@@ -1554,6 +1554,191 @@ def mission_ops_items(version='1.0.1'):
     return sorted(result, key=lambda item: (order[item['id'].split('-')[0]], item['id']))
 
 
+def mission_ops_v102_items():
+    """Forty probes: retained controls plus bounded search and simultaneous state."""
+    import hashlib
+    import itertools
+
+    class Draw:
+        def __init__(self, label):
+            self.label, self.n = label, 0
+        def below(self, n):
+            self.n += 1
+            return int.from_bytes(hashlib.sha256(f'{self.label}:{self.n}'.encode()).digest()[:8], 'big') % n
+        def between(self, low, high):
+            return low + self.below(high-low+1)
+        def shuffle(self, values):
+            values = list(values)
+            for i in range(len(values)-1, 0, -1):
+                j = self.below(i+1)
+                values[i], values[j] = values[j], values[i]
+            return values
+
+    compact = lambda value: json.dumps(value, separators=(',', ':'))
+    retained = {1, 2, 3, 4, 7, 8, 9, 10}
+    result = [item for item in mission_ops_items('1.0.1')
+              if item['id'].split('-')[0] in ('ledger', 'procedure') and
+              int(item['id'].rsplit('-', 1)[1]) in retained]
+
+    def add(family, number, kind, prompt, answer):
+        partition = 'practice' if number <= 6 else 'heldout'
+        reference = answer if kind == 'choice' else compact(answer)
+        wrong = ('ABCD'[('ABCD'.index(answer)+1) % 4] if kind == 'choice' else
+                 compact(dict(answer, **{next(key for key,value in answer.items()
+                                             if type(value) is int): -1})))
+        result.append({'id': f'{family}-{number:02}', 'prompt': prompt,
+                       'scorer': {'kind': kind, 'partition': partition, 'expected': answer},
+                       'reference': reference, 'wrong': wrong,
+                       'malformed': 'not a choice' if kind == 'choice' else '{bad json}'})
+
+    for number in sorted(retained):
+        practice = number <= 6
+        site = 'Kestrel' if practice else 'Tycho'
+        # Five-job schedules: release/deadline windows, directed setup times,
+        # precedence, and finish-time minimization. Options contain no times.
+        draw = Draw(f'mission-ops/1.0.2/schedule/{number}')
+        names = list('ABCDE' if practice else 'KLMNP')
+        while True:
+            jobs = {name: {'duration': draw.between(2, 7), 'release': draw.between(0, 12),
+                           'deadline': draw.between(18, 44)} for name in names}
+            setup = {source: {target: draw.between(0, 6) for target in names}
+                     for source in ['START', *names]}
+            precedence = [[names[0], names[3]], [names[1], names[4]]]
+            feasible = []
+            def finish(order):
+                time, previous, done = 0, 'START', set()
+                for name in order:
+                    if any(after == name and before not in done for before,after in precedence):
+                        return None
+                    time = max(time + setup[previous][name], jobs[name]['release']) + jobs[name]['duration']
+                    if time > jobs[name]['deadline']:
+                        return None
+                    previous = name
+                    done.add(name)
+                return time
+            for order in itertools.permutations(names):
+                value = finish(order)
+                if value is not None:
+                    feasible.append((value, order))
+            feasible.sort()
+            if len(feasible) < 5 or feasible[0][0] == feasible[1][0]:
+                continue
+            best_time, best_order = feasible[0]
+            others = [(time,order) for time,order in feasible[1:] if time <= best_time + 8]
+            if len(others) < 3:
+                continue
+            chosen = [order for _,order in draw.shuffle(others)[:3]]
+            letter = 'ABCD'[(number-1 if practice else number-7) % 4]
+            chosen.insert('ABCD'.index(letter), best_order)
+            # Reject instances where the obvious duration-first ordering wins.
+            if list(best_order) == sorted(names, key=lambda name: (jobs[name]['duration'],name)):
+                continue
+            break
+        payload = {'jobs': jobs, 'setup': setup, 'precedence': precedence,
+                   'options': {key:list(order) for key,order in zip('ABCD', chosen)}}
+        prompt = (f'{site} maintenance schedule. Scheduling data: {compact(payload)}\n'
+                  'Each option is a complete job order. Start at time 0 with previous=START. '
+                  'For each job, finish = max(previous finish + setup[previous][job], job release) '
+                  '+ job duration. The first previous finish is 0. A job must finish no later than '
+                  'its deadline, and every precedence pair [X,Y] requires X before Y. '
+                  'Choose the feasible option with the smallest final finish time. If times tie, '
+                  'choose the option whose sequence of job names is lexicographically first. '
+                  'Setup is directed; use the row for the previous job, including START. '
+                  'Answer with one option letter only.')
+        add('gonogo', number, 'choice', prompt, letter)
+
+        # Simultaneous control frames: each guard and expression reads the
+        # complete state at the beginning of its frame, never a partial update.
+        draw = Draw(f'mission-ops/1.0.2/frames/{number}')
+        names = (['pump_a','pump_b','valve_3','heater_2','fan_1','valve_8'] if practice else
+                 ['drill_motor','airlock_inner','airlock_outer','rover_charger','scrubber_2','hatch_vent'])
+        while True:
+            initial = {name:draw.between(0,16) for name in names}
+            frames = []
+            for tick in range(6):
+                updates = []
+                for target in draw.shuffle(names)[:3]:
+                    source, guard = draw.shuffle(names)[:2]
+                    updates.append({'target':target,'source':source,'a':draw.between(1,3),
+                                    'b':draw.between(1,2),'c':draw.between(0,5),
+                                    'guard':guard,'minimum':draw.between(3,12)})
+                frames.append(updates)
+            def simulate(simultaneous):
+                state, applied = dict(initial), 0
+                for updates in frames:
+                    before = dict(state) if simultaneous else state
+                    changes = {}
+                    for update in updates:
+                        if before[update['guard']] >= update['minimum']:
+                            value = (update['a']*before[update['source']] +
+                                     update['b']*before[update['target']] + update['c']) % 17
+                            applied += 1
+                            if simultaneous:
+                                changes[update['target']] = value
+                            else:
+                                state[update['target']] = value
+                    state.update(changes)
+                return state, applied
+            state, applied = simulate(True)
+            if 7 <= applied <= 14 and simulate(False) != (state,applied):
+                break
+        applied_key, rejected_key = ('applied','rejected') if practice else ('executed','refused')
+        expected = dict(state, **{applied_key:applied,rejected_key:18-applied})
+        payload = {'initial':initial,'frames':frames,'modulus':17}
+        prompt = (f'{site} control-frame replay. Frame data: {compact(payload)}\n'
+                  'Process frames in listed order. In each frame, take one snapshot of all registers '
+                  'before any update. An update is accepted only if snapshot[guard] >= minimum. '
+                  'Its new target value is (a*snapshot[source] + b*snapshot[target] + c) modulo 17. '
+                  'Commit all accepted updates simultaneously at the end of that frame. Targets '
+                  'are distinct within a frame. A rejected update changes nothing. All register '
+                  'values and counts are integers. Return JSON only with exactly these keys: '
+                  + ', '.join(f'"{key}"' for key in expected) + '. The first six keys are final register '
+                  f'values; "{applied_key}" is the total accepted update count and "{rejected_key}" '
+                  'is the total rejected count across all frames. No extra keys or text.')
+        add('replay',number,'json',prompt,expected)
+
+        # Two-resource allocation: exact optimum over all eligible cargo subsets.
+        draw = Draw(f'mission-ops/1.0.2/cargo/{number}')
+        while True:
+            prefix = 'R' if practice else 'Z'
+            rows = [{'id':f'{prefix}{i:02}','mass':draw.between(2,9),'energy':draw.between(1,7),
+                     'benefit':draw.between(3,24),'verified':i not in (3,8)} for i in range(1,11)]
+            limits = {'mass':draw.between(17,24),'energy':draw.between(12,19)}
+            eligible = [row for row in rows if row['verified']]
+            candidates = []
+            for mask in range(1 << len(eligible)):
+                selected = [row for i,row in enumerate(eligible) if mask & (1 << i)]
+                mass,energy,benefit = (sum(row[key] for row in selected) for key in ('mass','energy','benefit'))
+                if mass <= limits['mass'] and energy <= limits['energy']:
+                    ids = sorted(row['id'] for row in selected)
+                    candidates.append((-benefit,mass,energy,ids))
+            candidates.sort()
+            answer = candidates[0]
+            greedy, mass, energy = [],0,0
+            for row in sorted(eligible,key=lambda row:(-row['benefit'],row['id'])):
+                if mass+row['mass'] <= limits['mass'] and energy+row['energy'] <= limits['energy']:
+                    greedy.append(row)
+                    mass += row['mass']; energy += row['energy']
+            if len(answer[3]) >= 3 and sum(row['benefit'] for row in greedy) < -answer[0]:
+                break
+        keys = ('chosen','benefit','mass','energy') if practice else ('selected','utility','load','power')
+        expected = dict(zip(keys,(','.join(answer[3]),-answer[0],answer[1],answer[2])))
+        prompt = (f'{site} cargo allocation. Cargo data: {compact({"rows":rows,"limits":limits})}\n'
+                  'Choose any subset of verified rows; each row may be chosen at most once, and '
+                  'unverified rows are forbidden. Total mass and energy must each be no greater '
+                  'than their limits. Maximize total benefit. Break ties by smaller total mass, '
+                  'then smaller total energy, then lexicographically smaller sorted list of IDs '
+                  '(compare lists element by element; a strict prefix is smaller). '
+                  'Return JSON only with exactly these keys: '
+                  f'"{keys[0]}" (a string of chosen IDs sorted alphabetically, joined by commas '
+                  f'with no spaces; use the empty string if none), "{keys[1]}" (integer total benefit), '
+                  f'"{keys[2]}" (integer total mass), "{keys[3]}" (integer total energy). '
+                  'Consider combinations, not just the highest-benefit individual rows. No extra keys or text.')
+        add('manifest',number,'json',prompt,expected)
+    order = {'ledger':0,'gonogo':1,'replay':2,'manifest':3,'procedure':4}
+    return sorted(result,key=lambda row:(order[row['id'].split('-')[0]],row['id']))
+
+
 def build(suite, version=None):
     if suite == 'challenge':
         version = version or '1.3.1'
@@ -1568,10 +1753,10 @@ def build(suite, version=None):
         selected = challenge_deep_items()
         version = '1.0.0'
     elif suite == 'mission-ops':
-        if version not in (None, '1.0.0', '1.0.1'):
+        if version not in (None, '1.0.0', '1.0.1', '1.0.2'):
             raise ValueError('No alternate version requested')
-        version = version or '1.0.1'
-        selected = mission_ops_items(version)
+        version = version or '1.0.2'
+        selected = mission_ops_v102_items() if version == '1.0.2' else mission_ops_items(version)
     elif suite == 'tool-schema':
         if version is not None:
             raise ValueError('No alternate version requested')
@@ -1609,6 +1794,8 @@ if __name__ == '__main__':
         path.write_bytes((json.dumps(build('challenge', version=version), indent=2) + '\n').encode('utf-8'))
     (archive / 'mission-ops-1.0.0.json').write_bytes(
         (json.dumps(build('mission-ops', version='1.0.0'), indent=2) + '\n').encode('utf-8'))
+    (archive / 'mission-ops-1.0.1.json').write_bytes(
+        (json.dumps(build('mission-ops', version='1.0.1'), indent=2) + '\n').encode('utf-8'))
     for suite in ('quick', 'standard', 'challenge', 'challenge-hard', 'challenge-deep', 'tool-schema', 'tool-plan', 'tool-sequence',
                   'mission-ops'):
         (destination / (suite + '.json')).write_bytes(

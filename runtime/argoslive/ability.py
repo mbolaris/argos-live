@@ -8,7 +8,8 @@ DATA = Path(__file__).with_name('data') / 'ability'
 KINDS = {'numeric', 'choice', 'instruction', 'json', 'tool-call', 'tool-sequence'}
 DEFAULT_KINDS = {'numeric', 'choice', 'instruction', 'json', 'tool-call'}
 SUITE_COUNTS = {'quick': 20, 'standard': 70, 'challenge': 40, 'challenge-hard': 80, 'challenge-deep': 100, 'tool-schema': 40,
-                'tool-plan': 40, 'tool-sequence': 40, 'mission-ops': 60}
+                'tool-plan': 40, 'tool-sequence': 40, 'mission-ops': 40}
+MISSION_OPS_COUNTS = {'1.0.0': 60, '1.0.1': 60, '1.0.2': 40}
 SUITE_KINDS = {'tool-schema': {'tool-call'}, 'tool-plan': {'tool-call'},
                'tool-sequence': {'tool-sequence'}, 'mission-ops': {'numeric', 'choice', 'json', 'tool-sequence'}}
 # mission-ops item families (ID prefix -> scorer kind); six practice and six held-out each.
@@ -125,7 +126,8 @@ def validate(data):
             or data.get('license') != 'MIT' or data.get('source') != 'original-argos-live'
             or data.get('omitted_categories') != ['code-execution']
             or not isinstance(data.get('items'), list)
-            or len(data['items']) != SUITE_COUNTS[data['suite']]):
+            or len(data['items']) != (MISSION_OPS_COUNTS.get(data['version']) if data['suite'] == 'mission-ops'
+                                      else SUITE_COUNTS[data['suite']])):
         raise ValueError('Invalid ability suite (expected ' + SUITE_NAMES + ')')
     seen, kinds = set(), set()
     for item in data['items']:
@@ -268,7 +270,7 @@ def validate(data):
                     positions.count(i) for i in range(4)) > 1:
                 raise ValueError('Challenge-deep tool target positions must be balanced')
     if data['suite'] == 'mission-ops':
-        _validate_mission_ops(data['items'])
+        _validate_mission_ops(data['items'], per_partition=MISSION_OPS_COUNTS[data['version']] // 10)
     if data['suite'] in ('tool-schema', 'tool-plan', 'tool-sequence'):
         partitions = {partition: [item for item in data['items']
                                   if item['scorer'].get('partition') == partition]
@@ -326,7 +328,7 @@ def validate(data):
     return data
 
 
-def _validate_mission_ops(items):
+def _validate_mission_ops(items, *, per_partition):
     """Balanced families, stated output keys, and disjoint practice and held-out vocabularies."""
     counts = {}
     names = {'practice': set(), 'heldout': set()}
@@ -351,14 +353,15 @@ def _validate_mission_ops(items):
             keys[partition].update(key for schema in rule['available_tools'] for key in schema['arguments'])
             if '"steps"' not in item['prompt'] or '"name" and "arguments"' not in item['prompt']:
                 raise ValueError('Mission-ops procedures must state the step shape')
-    if counts != {(family, partition): 6 for family in MISSION_OPS_FAMILIES
+    if counts != {(family, partition): per_partition for family in MISSION_OPS_FAMILIES
                   for partition in ('practice', 'heldout')}:
-        raise ValueError('Mission-ops requires six items of every family in each partition')
+        raise ValueError('Mission-ops requires balanced items of every family in each partition')
     if names['practice'] & names['heldout'] or keys['practice'] & keys['heldout']:
         raise ValueError('Mission-ops practice and held-out tool names and keys must be disjoint')
 
 
 ARCHIVED_SUITE_FILES = {('mission-ops', '1.0.0'): 'archive/mission-ops-1.0.0.json',
+                        ('mission-ops', '1.0.1'): 'archive/mission-ops-1.0.1.json',
                         ('challenge', '1.0.0'): 'archive/challenge-1.0.0.json',
                         ('challenge', '1.1.0'): 'archive/challenge-1.1.0.json',
                         ('challenge', '1.2.0'): 'archive/challenge-1.2.0.json',

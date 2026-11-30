@@ -206,12 +206,12 @@ class OpenClawBenchmarkTests(unittest.TestCase):
         result = bench_openclaw.run(suite='mission-ops',
                                     runner=FakeOpenClaw(suite='mission-ops'), progress=events.append)
         self.assertEqual(result['suite'], 'openclaw-mission-ops')
-        self.assertEqual(result['suite_version'], 'argos-openclaw-ability/mission-ops/1.0.1')
-        self.assertEqual(result['coverage'], {'completed': 60, 'total': 60, 'complete': True})
-        self.assertEqual(result['summary']['correct'], 60)
+        self.assertEqual(result['suite_version'], 'argos-openclaw-ability/mission-ops/1.0.2')
+        self.assertEqual(result['coverage'], {'completed': 40, 'total': 40, 'complete': True})
+        self.assertEqual(result['summary']['correct'], 40)
         self.assertEqual({name: part['total'] for name, part in result['summary']['partitions'].items()},
-                         {'practice': 30, 'heldout': 30})
-        self.assertEqual(result['summary']['categories']['tool-sequence']['correct'], 12)
+                         {'practice': 20, 'heldout': 20})
+        self.assertEqual(result['summary']['categories']['tool-sequence']['correct'], 8)
         suite_items = {item['id']: item for item in ability.load('mission-ops')['items']}
         for event in events:
             if event['phase'] in ('asking', 'scored') and suite_items[event['item_id']]['scorer']['partition'] == 'heldout':

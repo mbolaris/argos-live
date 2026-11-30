@@ -97,7 +97,9 @@ versions are excluded from these counts because their prompts left the expected 
 
 `documents-short` ("Read this brief"), `mission-ops` and `owner-recovery-decision` can be measured in a
 campaign but cannot keep a change yet, because the keep policy has no minimum gain for them.
-`mission-ops` (60 items) is the harder suite. It must be calibrated on the deployed model before any keep rule is set.
+`mission-ops` 1.0.2 (40 items) is the candidate harder suite. The earlier 60-item
+versions were too easy, and 1.0.1 exceeded the timing margin. The new version must
+be timed and calibrated on the deployed model before any keep rule is set.
 A campaign suite has at most 80 items. A delegated evaluation that runs past the 30-minute worker limit is
 stopped and the campaign reservation stays quarantined until reboot, and `challenge-deep` (100 items) did
 that on the deployed model, so it is not a campaign suite.
