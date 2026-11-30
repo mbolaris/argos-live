@@ -15,11 +15,11 @@ def receipt():
 def usage(session='budget-turn'):
     return {'session_id':session,'provider':'ollama','model':'qwen3.8:27b',
         'output_tokens':4096,'total_output_tokens':4096,'assistant_turns':1,
-        'incomplete_turn':True,'no_visible_reply':True}
+        'incomplete_turn':True,'no_visible_reply':True,'replay_invalid':True}
 
 def cli():
     return {'meta':{'error':{'kind':'incomplete_turn'},'aborted':False,
-        'finalAssistantMessageRawText':'','agentMeta':{'sessionId':'budget-turn',
+        'finalAssistantMessageRawText':'','replayInvalid':True,'agentMeta':{'sessionId':'budget-turn',
             'provider':'ollama','model':'qwen3.8:27b','lastCallUsage':{'output':4096},
             'usage':{'output':4096},'assistantTurns':1,
             'credentialSource':'private secret must not be copied'}},
@@ -36,8 +36,10 @@ class BudgetEvidenceTests(unittest.TestCase):
         self.assertIsNone(TrialTurnError('empty-reply',usage=dict(value,secret='private')).usage)
 
     def test_missing_mismatched_or_visible_reply_is_not_budget_proof(self):
-        for field in ('session','model','aborted','visible','payload','usage'):
+        for field in ('session','model','aborted','visible','payload','usage','replay_type','error_kind'):
             value=cli()
+            if field=='replay_type':value['meta']['replayInvalid']='true'
+            if field=='error_kind':value['meta']['error']['kind']='compaction'
             if field=='session':value['meta']['agentMeta']['sessionId']='other-turn'
             if field=='model':value['meta']['agentMeta']['model']='other-model'
             if field=='aborted':value['meta']['aborted']=True
@@ -48,6 +50,20 @@ class BudgetEvidenceTests(unittest.TestCase):
                 self.assertIsNone(budgeted.empty_turn_usage(json.dumps(value).encode(),
                     session='budget-turn',expected_model='qwen3.8:27b'))
         self.assertIsNone(budgeted.empty_turn_usage(b'not json',session='budget-turn',expected_model='qwen3.8:27b'))
+
+    def test_incomplete_turn_replay_flag_is_preserved_not_mistaken_for_bad_usage(self):
+        for flag in (True,False):
+            value=cli();value['meta']['replayInvalid']=flag
+            extracted=budgeted.empty_turn_usage(json.dumps(value).encode(),session='budget-turn',expected_model='qwen3.8:27b')
+            self.assertEqual(extracted,dict(usage(),replay_invalid=flag))
+            evidence=budgeted.exhaustion_evidence(extracted,receipt())
+            self.assertEqual(evidence['schema'],'argos-budget-exhaustion/2')
+            self.assertTrue(budgeted.valid_evidence(evidence,config_sha256='a'*64))
+        legacy=budgeted.exhaustion_evidence(dict(usage(),replay_invalid=False),receipt())
+        legacy.pop('replay_invalid');legacy['schema']='argos-budget-exhaustion/1'
+        self.assertTrue(budgeted.valid_evidence(legacy,config_sha256='a'*64))
+        invalid=dict(legacy,schema='argos-budget-exhaustion/2',replay_invalid='true')
+        self.assertFalse(budgeted.valid_evidence(invalid,config_sha256='a'*64))
 
     def test_configuration_is_checked_without_mutation(self):
         original=receipt();before=copy.deepcopy(original)

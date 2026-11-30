@@ -8,7 +8,7 @@ BOUNDARY = 'correct task completion with the fixed per-model-call output limit a
 CONTRACT = {'output_tokens': OUTPUT_TOKENS, 'thinking': True,
             'model': 'ollama/qwen3.8:27b', 'scope': 'per-model-call', 'boundary': BOUNDARY}
 USAGE_KEYS = {'session_id', 'provider', 'model', 'output_tokens', 'total_output_tokens',
-              'assistant_turns', 'incomplete_turn', 'no_visible_reply'}
+              'assistant_turns', 'incomplete_turn', 'no_visible_reply', 'replay_invalid'}
 
 def valid_generation_usage(value):
     return (isinstance(value, dict) and set(value) == {'last_output_tokens', 'total_output_tokens', 'assistant_turns'} and
@@ -36,7 +36,8 @@ def valid_usage(value):
             type(value['output_tokens']) is int and 0 < value['output_tokens'] <= 1048576 and
             type(value['total_output_tokens']) is int and value['output_tokens'] <= value['total_output_tokens'] <= 1048576 and
             type(value['assistant_turns']) is int and 1 <= value['assistant_turns'] <= 1000 and
-            value['incomplete_turn'] is True and value['no_visible_reply'] is True)
+            value['incomplete_turn'] is True and value['no_visible_reply'] is True and
+            type(value['replay_invalid']) is bool)
 
 def empty_turn_usage(stdout, *, session, expected_model):
     """Extract only current-turn identity and counters; never CLI text or credentials."""
@@ -49,7 +50,7 @@ def empty_turn_usage(stdout, *, session, expected_model):
         agent = meta['agentMeta']
         rows = body['payloads']
         if (meta.get('error', {}).get('kind') != 'incomplete_turn' or
-                meta.get('aborted') is not False or meta.get('replayInvalid') is True or
+                meta.get('aborted') is not False or type(meta.get('replayInvalid', False)) is not bool or
                 meta.get('finalAssistantMessageRawText') != '' or
                 not isinstance(rows, list) or
                 any(not isinstance(row, dict) or row.get('isError') is not True for row in rows) or
@@ -59,7 +60,10 @@ def empty_turn_usage(stdout, *, session, expected_model):
         usage = {'session_id': session, 'provider': 'ollama', 'model': expected_model,
                  'output_tokens': agent['lastCallUsage']['output'],
                  'total_output_tokens': agent['usage']['output'], 'assistant_turns': agent['assistantTurns'],
-                 'incomplete_turn': True, 'no_visible_reply': True}
+                 'incomplete_turn': True, 'no_visible_reply': True,
+                 # OpenClaw marks incomplete turns non-replayable. This is a
+                 # session lifecycle flag, not evidence that usage is invalid.
+                 'replay_invalid': meta.get('replayInvalid', False)}
         return usage if valid_usage(usage) else None
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -94,17 +98,22 @@ def exhaustion_evidence(usage, receipt):
     if (not valid_usage(usage) or usage['output_tokens'] != OUTPUT_TOKENS or
             'ollama/' + usage['model'] != CONTRACT['model']):
         return None
-    return dict(usage, schema='argos-budget-exhaustion/1', limit_tokens=OUTPUT_TOKENS,
+    return dict(usage, schema='argos-budget-exhaustion/2', limit_tokens=OUTPUT_TOKENS,
                 config_sha256=receipt['sha256'])
 
 def valid_evidence(evidence, *, config_sha256):
     if not isinstance(evidence, dict):
         return False
-    if set(evidence) != USAGE_KEYS | {'schema', 'limit_tokens', 'config_sha256'}:
+    schema = evidence.get('schema')
+    keys = USAGE_KEYS if schema == 'argos-budget-exhaustion/2' else USAGE_KEYS - {'replay_invalid'}
+    if schema not in ('argos-budget-exhaustion/1', 'argos-budget-exhaustion/2') or set(evidence) != keys | {'schema', 'limit_tokens', 'config_sha256'}:
         return False
+    usage = {key: evidence[key] for key in keys}
+    if schema == 'argos-budget-exhaustion/1':
+        # Original receipts were emitted only when replayInvalid was not true.
+        usage['replay_invalid'] = False
     return (isinstance(config_sha256, str) and re.fullmatch(r'[0-9a-f]{64}', config_sha256) is not None and
-            valid_usage({key: evidence[key] for key in USAGE_KEYS}) and
-            evidence['schema'] == 'argos-budget-exhaustion/1' and
+            valid_usage(usage) and
             type(evidence['limit_tokens']) is int and evidence['limit_tokens'] == OUTPUT_TOKENS and evidence['output_tokens'] == OUTPUT_TOKENS and
             'ollama/' + evidence['model'] == CONTRACT['model'] and
             evidence['config_sha256'] == config_sha256)

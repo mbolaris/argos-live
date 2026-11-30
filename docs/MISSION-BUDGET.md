@@ -46,11 +46,17 @@ methods rather than the generator's solver.
 | unverified empty reply or infrastructure failure | No qualifying completed run | Stop, preserve partial evidence and inspect the cause |
 
 A verified no-answer requires the current generated session ID and expected
-provider/model, `incomplete_turn`, no visible final model text, no abort or invalid
-replay, error-only payloads, and an integer last-call output count of exactly
+provider/model, `incomplete_turn`, no visible final model text, no abort, error-only payloads, and an integer last-call output count of exactly
 4,096. A stderr phrase alone, a different session/model, missing usage, a timeout
 or a partial visible answer is insufficient. Only bounded identity fields and
 numeric counters are copied; raw CLI diagnostics and credentials stay private.
+
+OpenClaw's `replayInvalid=true` on an incomplete turn means the session needs a
+fresh prompt boundary. It does not invalidate same-turn token usage. Version 2
+budget evidence preserves this boolean explicitly; the evaluator still requires
+all the identity, error-kind, no-visible-answer and exact-limit checks above and
+always creates a fresh session for the next task. Non-boolean flags and other
+error kinds remain unverified. Original version 1 evidence remains readable.
 
 Saved-result validation binds this evidence to the run's configuration receipt,
 requires distinct task sessions and consistent usage counters, and rejects
