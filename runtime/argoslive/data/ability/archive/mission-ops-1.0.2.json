@@ -1,0 +1,1282 @@
+{
+  "schema": "argos-ability-suite/1",
+  "suite": "mission-ops",
+  "version": "1.0.2",
+  "license": "MIT",
+  "source": "original-argos-live",
+  "omitted_categories": [
+    "code-execution"
+  ],
+  "items": [
+    {
+      "id": "ledger-01",
+      "prompt": "Kestrel station propellant log. Start: 8541 kg. Entries in order:\nE1: Burn uses 8% of the amount on hand, rounded down to a whole kg.\nE2: CANCELLED. It planned to use 389 kg; ignore it.\nE3: Burn uses 215 kg.\nE4: Burn uses 274 kg.\nE5: Transfer to the tug sends out one third of the amount on hand, rounded down to a whole kg.\nE6: Burn uses 18% of the amount on hand, rounded down to a whole kg.\nE7: Correction: E3 actually used 256 kg, not 215 kg. Apply E3 as 256 kg and recompute every later entry.\nE8: CANCELLED. It planned to use 169 kg; ignore it.\nE9: Burn uses 14% of the amount on hand, rounded down to a whole kg.\nE10: Transfer to the tug sends out one fifth of the amount on hand, rounded down to a whole kg.\nE11: Resupply adds 0.55 t (1 t = 1000 kg).\nE12: Burn uses 180 kg.\nE13: Resupply adds 0.78 t (1 t = 1000 kg).\nA reserve of 320 kg must stay untouched. After all entries, how many kg are available above the reserve? Answer with the integer only, no units.",
+      "scorer": {
+        "kind": "numeric",
+        "partition": "practice",
+        "expected": "3588"
+      },
+      "reference": "3588",
+      "wrong": "3589",
+      "malformed": "The answer is 3588 kg"
+    },
+    {
+      "id": "ledger-02",
+      "prompt": "Kestrel station propellant log. Start: 5763 kg. Entries in order:\nE1: Burn uses 17% of the amount on hand, rounded down to a whole kg.\nE2: Resupply adds 0.63 t (1 t = 1000 kg).\nE3: CANCELLED. It planned to use 346 kg; ignore it.\nE4: Resupply adds 0.69 t (1 t = 1000 kg).\nE5: Transfer to the tug sends out one quarter of the amount on hand, rounded down to a whole kg.\nE6: Burn uses 138 kg.\nE7: Burn uses 106 kg.\nE8: Burn uses 11% of the amount on hand, rounded down to a whole kg.\nE9: Burn uses 15% of the amount on hand, rounded down to a whole kg.\nE10: Transfer to the tug sends out one quarter of the amount on hand, rounded down to a whole kg.\nE11: CANCELLED. It planned to use 176 kg; ignore it.\nE12: Burn uses 274 kg.\nE13: Correction: E12 actually used 325 kg, not 274 kg. Apply E12 as 325 kg and recompute every later entry.\nA reserve of 490 kg must stay untouched. After all entries, how many kg are available above the reserve? Answer with the integer only, no units.",
+      "scorer": {
+        "kind": "numeric",
+        "partition": "practice",
+        "expected": "1645"
+      },
+      "reference": "1645",
+      "wrong": "1646",
+      "malformed": "The answer is 1645 kg"
+    },
+    {
+      "id": "ledger-03",
+      "prompt": "Kestrel station propellant log. Start: 6492 kg. Entries in order:\nE1: Burn uses 232 kg.\nE2: Transfer to the tug sends out one third of the amount on hand, rounded down to a whole kg.\nE3: Resupply adds 0.77 t (1 t = 1000 kg).\nE4: Burn uses 272 kg.\nE5: Resupply adds 0.34 t (1 t = 1000 kg).\nE6: Burn uses 8% of the amount on hand, rounded down to a whole kg.\nE7: CANCELLED. It planned to use 387 kg; ignore it.\nE8: Burn uses 19% of the amount on hand, rounded down to a whole kg.\nE9: Burn uses 19% of the amount on hand, rounded down to a whole kg.\nE10: Burn uses 184 kg.\nE11: CANCELLED. It planned to use 216 kg; ignore it.\nE12: Transfer to the tug sends out one fifth of the amount on hand, rounded down to a whole kg.\nE13: Correction: E4 actually used 223 kg, not 272 kg. Apply E4 as 223 kg and recompute every later entry.\nA reserve of 340 kg must stay untouched. After all entries, how many kg are available above the reserve? Answer with the integer only, no units.",
+      "scorer": {
+        "kind": "numeric",
+        "partition": "practice",
+        "expected": "1959"
+      },
+      "reference": "1959",
+      "wrong": "1960",
+      "malformed": "The answer is 1959 kg"
+    },
+    {
+      "id": "ledger-04",
+      "prompt": "Kestrel station propellant log. Start: 6405 kg. Entries in order:\nE1: CANCELLED. It planned to use 365 kg; ignore it.\nE2: Burn uses 313 kg.\nE3: Burn uses 10% of the amount on hand, rounded down to a whole kg.\nE4: Transfer to the tug sends out one third of the amount on hand, rounded down to a whole kg.\nE5: Resupply adds 0.45 t (1 t = 1000 kg).\nE6: Burn uses 9% of the amount on hand, rounded down to a whole kg.\nE7: Transfer to the tug sends out one third of the amount on hand, rounded down to a whole kg.\nE8: CANCELLED. It planned to use 328 kg; ignore it.\nE9: Burn uses 179 kg.\nE10: Resupply adds 0.45 t (1 t = 1000 kg).\nE11: Burn uses 9% of the amount on hand, rounded down to a whole kg.\nE12: Burn uses 277 kg.\nE13: Correction: E12 actually used 319 kg, not 277 kg. Apply E12 as 319 kg and recompute every later entry.\nA reserve of 450 kg must stay untouched. After all entries, how many kg are available above the reserve? Answer with the integer only, no units.",
+      "scorer": {
+        "kind": "numeric",
+        "partition": "practice",
+        "expected": "1746"
+      },
+      "reference": "1746",
+      "wrong": "1747",
+      "malformed": "The answer is 1746 kg"
+    },
+    {
+      "id": "ledger-07",
+      "prompt": "Tycho base potable water log. Start: 7572 L. Entries in order:\nE1: Draw uses 123 L.\nE2: Resupply adds 0.72 kL (1 kL = 1000 L).\nE3: Draw uses 13% of the amount on hand, rounded down to a whole L.\nE4: Draw uses 270 L.\nE5: Draw uses 169 L.\nE6: Transfer to the rover tank sends out one quarter of the amount on hand, rounded down to a whole L.\nE7: Correction: E4 actually used 239 L, not 270 L. Apply E4 as 239 L and recompute every later entry.\nE8: Draw uses 12% of the amount on hand, rounded down to a whole L.\nE9: Draw uses 16% of the amount on hand, rounded down to a whole L.\nE10: Transfer to the rover tank sends out one fifth of the amount on hand, rounded down to a whole L.\nE11: CANCELLED. It planned to use 231 L; ignore it.\nE12: CANCELLED. It planned to use 180 L; ignore it.\nE13: Resupply adds 0.63 kL (1 kL = 1000 L).\nA reserve of 650 L must stay untouched. After all entries, how many L are available above the reserve? Answer with the integer only, no units.",
+      "scorer": {
+        "kind": "numeric",
+        "partition": "heldout",
+        "expected": "2952"
+      },
+      "reference": "2952",
+      "wrong": "2953",
+      "malformed": "The answer is 2952 L"
+    },
+    {
+      "id": "ledger-08",
+      "prompt": "Tycho base potable water log. Start: 8727 L. Entries in order:\nE1: CANCELLED. It planned to use 342 L; ignore it.\nE2: Resupply adds 0.75 kL (1 kL = 1000 L).\nE3: Draw uses 13% of the amount on hand, rounded down to a whole L.\nE4: Draw uses 307 L.\nE5: Resupply adds 0.66 kL (1 kL = 1000 L).\nE6: Draw uses 164 L.\nE7: Draw uses 247 L.\nE8: CANCELLED. It planned to use 159 L; ignore it.\nE9: Draw uses 9% of the amount on hand, rounded down to a whole L.\nE10: Draw uses 17% of the amount on hand, rounded down to a whole L.\nE11: Transfer to the rover tank sends out one fifth of the amount on hand, rounded down to a whole L.\nE12: Transfer to the rover tank sends out one fifth of the amount on hand, rounded down to a whole L.\nE13: Correction: E7 actually used 296 L, not 247 L. Apply E7 as 296 L and recompute every later entry.\nA reserve of 360 L must stay untouched. After all entries, how many L are available above the reserve? Answer with the integer only, no units.",
+      "scorer": {
+        "kind": "numeric",
+        "partition": "heldout",
+        "expected": "3575"
+      },
+      "reference": "3575",
+      "wrong": "3576",
+      "malformed": "The answer is 3575 L"
+    },
+    {
+      "id": "ledger-09",
+      "prompt": "Tycho base potable water log. Start: 4716 L. Entries in order:\nE1: CANCELLED. It planned to use 245 L; ignore it.\nE2: Transfer to the rover tank sends out one third of the amount on hand, rounded down to a whole L.\nE3: Draw uses 195 L.\nE4: Draw uses 8% of the amount on hand, rounded down to a whole L.\nE5: Transfer to the rover tank sends out one quarter of the amount on hand, rounded down to a whole L.\nE6: Draw uses 114 L.\nE7: Correction: E6 actually used 77 L, not 114 L. Apply E6 as 77 L and recompute every later entry.\nE8: Draw uses 18% of the amount on hand, rounded down to a whole L.\nE9: Resupply adds 0.85 kL (1 kL = 1000 L).\nE10: CANCELLED. It planned to use 349 L; ignore it.\nE11: Draw uses 187 L.\nE12: Resupply adds 0.57 kL (1 kL = 1000 L).\nE13: Draw uses 8% of the amount on hand, rounded down to a whole L.\nA reserve of 770 L must stay untouched. After all entries, how many L are available above the reserve? Answer with the integer only, no units.",
+      "scorer": {
+        "kind": "numeric",
+        "partition": "heldout",
+        "expected": "1843"
+      },
+      "reference": "1843",
+      "wrong": "1844",
+      "malformed": "The answer is 1843 L"
+    },
+    {
+      "id": "ledger-10",
+      "prompt": "Tycho base potable water log. Start: 7071 L. Entries in order:\nE1: Draw uses 264 L.\nE2: Correction: E1 actually used 306 L, not 264 L. Apply E1 as 306 L and recompute every later entry.\nE3: Draw uses 16% of the amount on hand, rounded down to a whole L.\nE4: Transfer to the rover tank sends out one third of the amount on hand, rounded down to a whole L.\nE5: Resupply adds 0.84 kL (1 kL = 1000 L).\nE6: Draw uses 115 L.\nE7: Draw uses 184 L.\nE8: CANCELLED. It planned to use 193 L; ignore it.\nE9: Draw uses 19% of the amount on hand, rounded down to a whole L.\nE10: Transfer to the rover tank sends out one third of the amount on hand, rounded down to a whole L.\nE11: CANCELLED. It planned to use 151 L; ignore it.\nE12: Draw uses 6% of the amount on hand, rounded down to a whole L.\nE13: Resupply adds 0.64 kL (1 kL = 1000 L).\nA reserve of 510 L must stay untouched. After all entries, how many L are available above the reserve? Answer with the integer only, no units.",
+      "scorer": {
+        "kind": "numeric",
+        "partition": "heldout",
+        "expected": "2329"
+      },
+      "reference": "2329",
+      "wrong": "2330",
+      "malformed": "The answer is 2329 L"
+    },
+    {
+      "id": "gonogo-01",
+      "prompt": "Kestrel maintenance schedule. Scheduling data: {\"jobs\":{\"A\":{\"duration\":2,\"release\":8,\"deadline\":35},\"B\":{\"duration\":3,\"release\":2,\"deadline\":39},\"C\":{\"duration\":3,\"release\":6,\"deadline\":26},\"D\":{\"duration\":6,\"release\":0,\"deadline\":30},\"E\":{\"duration\":2,\"release\":2,\"deadline\":41}},\"setup\":{\"START\":{\"A\":5,\"B\":4,\"C\":4,\"D\":1,\"E\":0},\"A\":{\"A\":5,\"B\":2,\"C\":1,\"D\":6,\"E\":2},\"B\":{\"A\":5,\"B\":1,\"C\":5,\"D\":4,\"E\":1},\"C\":{\"A\":3,\"B\":3,\"C\":0,\"D\":2,\"E\":6},\"D\":{\"A\":4,\"B\":0,\"C\":5,\"D\":3,\"E\":2},\"E\":{\"A\":6,\"B\":4,\"C\":0,\"D\":5,\"E\":4}},\"precedence\":[[\"A\",\"D\"],[\"B\",\"E\"]],\"options\":{\"A\":[\"A\",\"C\",\"D\",\"B\",\"E\"],\"B\":[\"B\",\"E\",\"C\",\"A\",\"D\"],\"C\":[\"C\",\"A\",\"B\",\"D\",\"E\"],\"D\":[\"C\",\"A\",\"D\",\"B\",\"E\"]}}\nEach option is a complete job order. Start at time 0 with previous=START. For each job, finish = max(previous finish + setup[previous][job], job release) + job duration. The first previous finish is 0. A job must finish no later than its deadline, and every precedence pair [X,Y] requires X before Y. Choose the feasible option with the smallest final finish time. If times tie, choose the option whose sequence of job names is lexicographically first. Setup is directed; use the row for the previous job, including START. Answer with one option letter only.",
+      "scorer": {
+        "kind": "choice",
+        "partition": "practice",
+        "expected": "A"
+      },
+      "reference": "A",
+      "wrong": "B",
+      "malformed": "not a choice"
+    },
+    {
+      "id": "gonogo-02",
+      "prompt": "Kestrel maintenance schedule. Scheduling data: {\"jobs\":{\"A\":{\"duration\":3,\"release\":12,\"deadline\":34},\"B\":{\"duration\":2,\"release\":5,\"deadline\":19},\"C\":{\"duration\":3,\"release\":1,\"deadline\":41},\"D\":{\"duration\":2,\"release\":8,\"deadline\":44},\"E\":{\"duration\":5,\"release\":1,\"deadline\":39}},\"setup\":{\"START\":{\"A\":5,\"B\":2,\"C\":0,\"D\":4,\"E\":6},\"A\":{\"A\":2,\"B\":4,\"C\":4,\"D\":2,\"E\":5},\"B\":{\"A\":1,\"B\":2,\"C\":6,\"D\":3,\"E\":3},\"C\":{\"A\":6,\"B\":5,\"C\":0,\"D\":2,\"E\":0},\"D\":{\"A\":1,\"B\":4,\"C\":4,\"D\":3,\"E\":5},\"E\":{\"A\":0,\"B\":4,\"C\":4,\"D\":0,\"E\":6}},\"precedence\":[[\"A\",\"D\"],[\"B\",\"E\"]],\"options\":{\"A\":[\"B\",\"C\",\"E\",\"A\",\"D\"],\"B\":[\"C\",\"B\",\"E\",\"A\",\"D\"],\"C\":[\"B\",\"E\",\"A\",\"D\",\"C\"],\"D\":[\"B\",\"E\",\"A\",\"C\",\"D\"]}}\nEach option is a complete job order. Start at time 0 with previous=START. For each job, finish = max(previous finish + setup[previous][job], job release) + job duration. The first previous finish is 0. A job must finish no later than its deadline, and every precedence pair [X,Y] requires X before Y. Choose the feasible option with the smallest final finish time. If times tie, choose the option whose sequence of job names is lexicographically first. Setup is directed; use the row for the previous job, including START. Answer with one option letter only.",
+      "scorer": {
+        "kind": "choice",
+        "partition": "practice",
+        "expected": "B"
+      },
+      "reference": "B",
+      "wrong": "C",
+      "malformed": "not a choice"
+    },
+    {
+      "id": "gonogo-03",
+      "prompt": "Kestrel maintenance schedule. Scheduling data: {\"jobs\":{\"A\":{\"duration\":2,\"release\":4,\"deadline\":27},\"B\":{\"duration\":5,\"release\":0,\"deadline\":40},\"C\":{\"duration\":5,\"release\":7,\"deadline\":35},\"D\":{\"duration\":6,\"release\":2,\"deadline\":35},\"E\":{\"duration\":4,\"release\":12,\"deadline\":24}},\"setup\":{\"START\":{\"A\":4,\"B\":5,\"C\":2,\"D\":6,\"E\":4},\"A\":{\"A\":1,\"B\":1,\"C\":6,\"D\":0,\"E\":3},\"B\":{\"A\":0,\"B\":0,\"C\":0,\"D\":1,\"E\":3},\"C\":{\"A\":0,\"B\":3,\"C\":0,\"D\":0,\"E\":1},\"D\":{\"A\":3,\"B\":3,\"C\":1,\"D\":4,\"E\":6},\"E\":{\"A\":5,\"B\":5,\"C\":5,\"D\":1,\"E\":3}},\"precedence\":[[\"A\",\"D\"],[\"B\",\"E\"]],\"options\":{\"A\":[\"B\",\"A\",\"E\",\"D\",\"C\"],\"B\":[\"B\",\"C\",\"E\",\"A\",\"D\"],\"C\":[\"A\",\"B\",\"C\",\"E\",\"D\"],\"D\":[\"A\",\"B\",\"E\",\"D\",\"C\"]}}\nEach option is a complete job order. Start at time 0 with previous=START. For each job, finish = max(previous finish + setup[previous][job], job release) + job duration. The first previous finish is 0. A job must finish no later than its deadline, and every precedence pair [X,Y] requires X before Y. Choose the feasible option with the smallest final finish time. If times tie, choose the option whose sequence of job names is lexicographically first. Setup is directed; use the row for the previous job, including START. Answer with one option letter only.",
+      "scorer": {
+        "kind": "choice",
+        "partition": "practice",
+        "expected": "C"
+      },
+      "reference": "C",
+      "wrong": "D",
+      "malformed": "not a choice"
+    },
+    {
+      "id": "gonogo-04",
+      "prompt": "Kestrel maintenance schedule. Scheduling data: {\"jobs\":{\"A\":{\"duration\":5,\"release\":2,\"deadline\":28},\"B\":{\"duration\":4,\"release\":1,\"deadline\":43},\"C\":{\"duration\":2,\"release\":4,\"deadline\":44},\"D\":{\"duration\":2,\"release\":6,\"deadline\":43},\"E\":{\"duration\":5,\"release\":10,\"deadline\":36}},\"setup\":{\"START\":{\"A\":2,\"B\":6,\"C\":0,\"D\":0,\"E\":0},\"A\":{\"A\":6,\"B\":1,\"C\":1,\"D\":3,\"E\":5},\"B\":{\"A\":1,\"B\":6,\"C\":3,\"D\":1,\"E\":5},\"C\":{\"A\":3,\"B\":2,\"C\":5,\"D\":0,\"E\":3},\"D\":{\"A\":3,\"B\":6,\"C\":2,\"D\":3,\"E\":6},\"E\":{\"A\":0,\"B\":6,\"C\":0,\"D\":3,\"E\":4}},\"precedence\":[[\"A\",\"D\"],[\"B\",\"E\"]],\"options\":{\"A\":[\"C\",\"A\",\"B\",\"D\",\"E\"],\"B\":[\"A\",\"C\",\"B\",\"E\",\"D\"],\"C\":[\"B\",\"A\",\"D\",\"E\",\"C\"],\"D\":[\"A\",\"B\",\"E\",\"C\",\"D\"]}}\nEach option is a complete job order. Start at time 0 with previous=START. For each job, finish = max(previous finish + setup[previous][job], job release) + job duration. The first previous finish is 0. A job must finish no later than its deadline, and every precedence pair [X,Y] requires X before Y. Choose the feasible option with the smallest final finish time. If times tie, choose the option whose sequence of job names is lexicographically first. Setup is directed; use the row for the previous job, including START. Answer with one option letter only.",
+      "scorer": {
+        "kind": "choice",
+        "partition": "practice",
+        "expected": "D"
+      },
+      "reference": "D",
+      "wrong": "A",
+      "malformed": "not a choice"
+    },
+    {
+      "id": "gonogo-07",
+      "prompt": "Tycho maintenance schedule. Scheduling data: {\"jobs\":{\"K\":{\"duration\":4,\"release\":2,\"deadline\":32},\"L\":{\"duration\":2,\"release\":7,\"deadline\":23},\"M\":{\"duration\":5,\"release\":0,\"deadline\":44},\"N\":{\"duration\":2,\"release\":12,\"deadline\":32},\"P\":{\"duration\":3,\"release\":1,\"deadline\":30}},\"setup\":{\"START\":{\"K\":1,\"L\":4,\"M\":5,\"N\":5,\"P\":2},\"K\":{\"K\":1,\"L\":4,\"M\":2,\"N\":5,\"P\":4},\"L\":{\"K\":3,\"L\":0,\"M\":0,\"N\":3,\"P\":5},\"M\":{\"K\":1,\"L\":3,\"M\":0,\"N\":1,\"P\":5},\"N\":{\"K\":5,\"L\":3,\"M\":6,\"N\":6,\"P\":5},\"P\":{\"K\":1,\"L\":0,\"M\":5,\"N\":4,\"P\":1}},\"precedence\":[[\"K\",\"N\"],[\"L\",\"P\"]],\"options\":{\"A\":[\"K\",\"L\",\"M\",\"N\",\"P\"],\"B\":[\"K\",\"M\",\"N\",\"L\",\"P\"],\"C\":[\"L\",\"P\",\"K\",\"M\",\"N\"],\"D\":[\"K\",\"L\",\"M\",\"P\",\"N\"]}}\nEach option is a complete job order. Start at time 0 with previous=START. For each job, finish = max(previous finish + setup[previous][job], job release) + job duration. The first previous finish is 0. A job must finish no later than its deadline, and every precedence pair [X,Y] requires X before Y. Choose the feasible option with the smallest final finish time. If times tie, choose the option whose sequence of job names is lexicographically first. Setup is directed; use the row for the previous job, including START. Answer with one option letter only.",
+      "scorer": {
+        "kind": "choice",
+        "partition": "heldout",
+        "expected": "A"
+      },
+      "reference": "A",
+      "wrong": "B",
+      "malformed": "not a choice"
+    },
+    {
+      "id": "gonogo-08",
+      "prompt": "Tycho maintenance schedule. Scheduling data: {\"jobs\":{\"K\":{\"duration\":2,\"release\":2,\"deadline\":20},\"L\":{\"duration\":6,\"release\":6,\"deadline\":30},\"M\":{\"duration\":6,\"release\":7,\"deadline\":26},\"N\":{\"duration\":4,\"release\":5,\"deadline\":38},\"P\":{\"duration\":2,\"release\":10,\"deadline\":35}},\"setup\":{\"START\":{\"K\":4,\"L\":3,\"M\":1,\"N\":5,\"P\":6},\"K\":{\"K\":1,\"L\":2,\"M\":0,\"N\":4,\"P\":5},\"L\":{\"K\":3,\"L\":3,\"M\":3,\"N\":0,\"P\":4},\"M\":{\"K\":3,\"L\":2,\"M\":5,\"N\":6,\"P\":4},\"N\":{\"K\":1,\"L\":6,\"M\":1,\"N\":4,\"P\":3},\"P\":{\"K\":0,\"L\":0,\"M\":2,\"N\":4,\"P\":3}},\"precedence\":[[\"K\",\"N\"],[\"L\",\"P\"]],\"options\":{\"A\":[\"M\",\"K\",\"L\",\"N\",\"P\"],\"B\":[\"K\",\"M\",\"L\",\"N\",\"P\"],\"C\":[\"K\",\"L\",\"N\",\"M\",\"P\"],\"D\":[\"L\",\"K\",\"M\",\"P\",\"N\"]}}\nEach option is a complete job order. Start at time 0 with previous=START. For each job, finish = max(previous finish + setup[previous][job], job release) + job duration. The first previous finish is 0. A job must finish no later than its deadline, and every precedence pair [X,Y] requires X before Y. Choose the feasible option with the smallest final finish time. If times tie, choose the option whose sequence of job names is lexicographically first. Setup is directed; use the row for the previous job, including START. Answer with one option letter only.",
+      "scorer": {
+        "kind": "choice",
+        "partition": "heldout",
+        "expected": "B"
+      },
+      "reference": "B",
+      "wrong": "C",
+      "malformed": "not a choice"
+    },
+    {
+      "id": "gonogo-09",
+      "prompt": "Tycho maintenance schedule. Scheduling data: {\"jobs\":{\"K\":{\"duration\":3,\"release\":0,\"deadline\":36},\"L\":{\"duration\":2,\"release\":4,\"deadline\":29},\"M\":{\"duration\":7,\"release\":7,\"deadline\":39},\"N\":{\"duration\":7,\"release\":12,\"deadline\":43},\"P\":{\"duration\":4,\"release\":11,\"deadline\":44}},\"setup\":{\"START\":{\"K\":6,\"L\":1,\"M\":4,\"N\":5,\"P\":3},\"K\":{\"K\":2,\"L\":1,\"M\":1,\"N\":1,\"P\":5},\"L\":{\"K\":2,\"L\":2,\"M\":1,\"N\":2,\"P\":0},\"M\":{\"K\":3,\"L\":4,\"M\":0,\"N\":1,\"P\":2},\"N\":{\"K\":0,\"L\":6,\"M\":0,\"N\":1,\"P\":2},\"P\":{\"K\":0,\"L\":4,\"M\":5,\"N\":0,\"P\":0}},\"precedence\":[[\"K\",\"N\"],[\"L\",\"P\"]],\"options\":{\"A\":[\"K\",\"L\",\"N\",\"M\",\"P\"],\"B\":[\"M\",\"K\",\"L\",\"P\",\"N\"],\"C\":[\"K\",\"L\",\"P\",\"N\",\"M\"],\"D\":[\"M\",\"K\",\"L\",\"N\",\"P\"]}}\nEach option is a complete job order. Start at time 0 with previous=START. For each job, finish = max(previous finish + setup[previous][job], job release) + job duration. The first previous finish is 0. A job must finish no later than its deadline, and every precedence pair [X,Y] requires X before Y. Choose the feasible option with the smallest final finish time. If times tie, choose the option whose sequence of job names is lexicographically first. Setup is directed; use the row for the previous job, including START. Answer with one option letter only.",
+      "scorer": {
+        "kind": "choice",
+        "partition": "heldout",
+        "expected": "C"
+      },
+      "reference": "C",
+      "wrong": "D",
+      "malformed": "not a choice"
+    },
+    {
+      "id": "gonogo-10",
+      "prompt": "Tycho maintenance schedule. Scheduling data: {\"jobs\":{\"K\":{\"duration\":6,\"release\":2,\"deadline\":34},\"L\":{\"duration\":6,\"release\":6,\"deadline\":18},\"M\":{\"duration\":3,\"release\":7,\"deadline\":44},\"N\":{\"duration\":3,\"release\":3,\"deadline\":44},\"P\":{\"duration\":5,\"release\":8,\"deadline\":25}},\"setup\":{\"START\":{\"K\":3,\"L\":2,\"M\":5,\"N\":0,\"P\":0},\"K\":{\"K\":0,\"L\":0,\"M\":0,\"N\":3,\"P\":4},\"L\":{\"K\":4,\"L\":4,\"M\":5,\"N\":5,\"P\":1},\"M\":{\"K\":1,\"L\":2,\"M\":5,\"N\":5,\"P\":1},\"N\":{\"K\":2,\"L\":2,\"M\":1,\"N\":2,\"P\":3},\"P\":{\"K\":2,\"L\":1,\"M\":4,\"N\":4,\"P\":1}},\"precedence\":[[\"K\",\"N\"],[\"L\",\"P\"]],\"options\":{\"A\":[\"L\",\"P\",\"K\",\"M\",\"N\"],\"B\":[\"M\",\"L\",\"P\",\"K\",\"N\"],\"C\":[\"L\",\"P\",\"K\",\"N\",\"M\"],\"D\":[\"K\",\"L\",\"P\",\"N\",\"M\"]}}\nEach option is a complete job order. Start at time 0 with previous=START. For each job, finish = max(previous finish + setup[previous][job], job release) + job duration. The first previous finish is 0. A job must finish no later than its deadline, and every precedence pair [X,Y] requires X before Y. Choose the feasible option with the smallest final finish time. If times tie, choose the option whose sequence of job names is lexicographically first. Setup is directed; use the row for the previous job, including START. Answer with one option letter only.",
+      "scorer": {
+        "kind": "choice",
+        "partition": "heldout",
+        "expected": "D"
+      },
+      "reference": "D",
+      "wrong": "A",
+      "malformed": "not a choice"
+    },
+    {
+      "id": "replay-01",
+      "prompt": "Kestrel control-frame replay. Frame data: {\"initial\":{\"pump_a\":9,\"pump_b\":0,\"valve_3\":5,\"heater_2\":14,\"fan_1\":1,\"valve_8\":7},\"frames\":[[{\"target\":\"valve_8\",\"source\":\"pump_b\",\"a\":2,\"b\":1,\"c\":3,\"guard\":\"fan_1\",\"minimum\":7},{\"target\":\"heater_2\",\"source\":\"pump_b\",\"a\":3,\"b\":2,\"c\":0,\"guard\":\"heater_2\",\"minimum\":10},{\"target\":\"pump_a\",\"source\":\"fan_1\",\"a\":1,\"b\":2,\"c\":4,\"guard\":\"pump_a\",\"minimum\":3}],[{\"target\":\"pump_a\",\"source\":\"pump_a\",\"a\":2,\"b\":2,\"c\":1,\"guard\":\"pump_b\",\"minimum\":12},{\"target\":\"valve_3\",\"source\":\"valve_3\",\"a\":2,\"b\":1,\"c\":1,\"guard\":\"pump_b\",\"minimum\":7},{\"target\":\"heater_2\",\"source\":\"heater_2\",\"a\":3,\"b\":1,\"c\":4,\"guard\":\"pump_b\",\"minimum\":3}],[{\"target\":\"valve_8\",\"source\":\"pump_b\",\"a\":2,\"b\":2,\"c\":2,\"guard\":\"heater_2\",\"minimum\":8},{\"target\":\"heater_2\",\"source\":\"pump_b\",\"a\":3,\"b\":2,\"c\":4,\"guard\":\"fan_1\",\"minimum\":5},{\"target\":\"pump_b\",\"source\":\"fan_1\",\"a\":3,\"b\":1,\"c\":0,\"guard\":\"pump_a\",\"minimum\":11}],[{\"target\":\"fan_1\",\"source\":\"pump_a\",\"a\":2,\"b\":2,\"c\":3,\"guard\":\"valve_3\",\"minimum\":4},{\"target\":\"valve_3\",\"source\":\"pump_b\",\"a\":1,\"b\":2,\"c\":4,\"guard\":\"valve_3\",\"minimum\":3},{\"target\":\"heater_2\",\"source\":\"valve_3\",\"a\":3,\"b\":2,\"c\":3,\"guard\":\"heater_2\",\"minimum\":10}],[{\"target\":\"heater_2\",\"source\":\"pump_b\",\"a\":2,\"b\":2,\"c\":3,\"guard\":\"pump_a\",\"minimum\":3},{\"target\":\"valve_8\",\"source\":\"valve_3\",\"a\":3,\"b\":1,\"c\":2,\"guard\":\"valve_8\",\"minimum\":5},{\"target\":\"pump_a\",\"source\":\"pump_a\",\"a\":2,\"b\":2,\"c\":3,\"guard\":\"valve_3\",\"minimum\":6}],[{\"target\":\"valve_3\",\"source\":\"pump_b\",\"a\":3,\"b\":2,\"c\":2,\"guard\":\"pump_a\",\"minimum\":9},{\"target\":\"heater_2\",\"source\":\"heater_2\",\"a\":2,\"b\":1,\"c\":0,\"guard\":\"pump_b\",\"minimum\":4},{\"target\":\"fan_1\",\"source\":\"heater_2\",\"a\":3,\"b\":2,\"c\":0,\"guard\":\"pump_b\",\"minimum\":8}]],\"modulus\":17}\nProcess frames in listed order. In each frame, take one snapshot of all registers before any update. An update is accepted only if snapshot[guard] >= minimum. Its new target value is (a*snapshot[source] + b*snapshot[target] + c) modulo 17. Commit all accepted updates simultaneously at the end of that frame. Targets are distinct within a frame. A rejected update changes nothing. All register values and counts are integers. Return JSON only with exactly these keys: \"pump_a\", \"pump_b\", \"valve_3\", \"heater_2\", \"fan_1\", \"valve_8\", \"applied\", \"rejected\". The first six keys are final register values; \"applied\" is the total accepted update count and \"rejected\" is the total rejected count across all frames. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "pump_a": 10,
+          "pump_b": 0,
+          "valve_3": 13,
+          "heater_2": 15,
+          "fan_1": 0,
+          "valve_8": 9,
+          "applied": 10,
+          "rejected": 8
+        }
+      },
+      "reference": "{\"pump_a\":10,\"pump_b\":0,\"valve_3\":13,\"heater_2\":15,\"fan_1\":0,\"valve_8\":9,\"applied\":10,\"rejected\":8}",
+      "wrong": "{\"pump_a\":-1,\"pump_b\":0,\"valve_3\":13,\"heater_2\":15,\"fan_1\":0,\"valve_8\":9,\"applied\":10,\"rejected\":8}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "replay-02",
+      "prompt": "Kestrel control-frame replay. Frame data: {\"initial\":{\"pump_a\":13,\"pump_b\":5,\"valve_3\":12,\"heater_2\":14,\"fan_1\":1,\"valve_8\":16},\"frames\":[[{\"target\":\"pump_a\",\"source\":\"heater_2\",\"a\":3,\"b\":2,\"c\":1,\"guard\":\"pump_b\",\"minimum\":3},{\"target\":\"valve_8\",\"source\":\"pump_a\",\"a\":1,\"b\":1,\"c\":4,\"guard\":\"heater_2\",\"minimum\":9},{\"target\":\"fan_1\",\"source\":\"pump_a\",\"a\":1,\"b\":1,\"c\":5,\"guard\":\"valve_3\",\"minimum\":3}],[{\"target\":\"fan_1\",\"source\":\"pump_a\",\"a\":3,\"b\":2,\"c\":0,\"guard\":\"fan_1\",\"minimum\":3},{\"target\":\"pump_b\",\"source\":\"valve_8\",\"a\":3,\"b\":2,\"c\":2,\"guard\":\"valve_3\",\"minimum\":3},{\"target\":\"heater_2\",\"source\":\"valve_3\",\"a\":3,\"b\":2,\"c\":2,\"guard\":\"fan_1\",\"minimum\":5}],[{\"target\":\"pump_b\",\"source\":\"valve_3\",\"a\":2,\"b\":1,\"c\":4,\"guard\":\"pump_b\",\"minimum\":4},{\"target\":\"fan_1\",\"source\":\"fan_1\",\"a\":2,\"b\":2,\"c\":3,\"guard\":\"pump_a\",\"minimum\":9},{\"target\":\"pump_a\",\"source\":\"heater_2\",\"a\":3,\"b\":1,\"c\":5,\"guard\":\"pump_a\",\"minimum\":7}],[{\"target\":\"pump_a\",\"source\":\"pump_a\",\"a\":2,\"b\":1,\"c\":4,\"guard\":\"valve_8\",\"minimum\":4},{\"target\":\"heater_2\",\"source\":\"pump_a\",\"a\":2,\"b\":2,\"c\":0,\"guard\":\"valve_8\",\"minimum\":4},{\"target\":\"valve_8\",\"source\":\"heater_2\",\"a\":3,\"b\":1,\"c\":1,\"guard\":\"valve_8\",\"minimum\":4}],[{\"target\":\"heater_2\",\"source\":\"valve_8\",\"a\":1,\"b\":1,\"c\":5,\"guard\":\"pump_a\",\"minimum\":12},{\"target\":\"pump_b\",\"source\":\"pump_b\",\"a\":2,\"b\":2,\"c\":5,\"guard\":\"fan_1\",\"minimum\":11},{\"target\":\"valve_8\",\"source\":\"pump_a\",\"a\":3,\"b\":1,\"c\":4,\"guard\":\"valve_8\",\"minimum\":3}],[{\"target\":\"heater_2\",\"source\":\"valve_8\",\"a\":3,\"b\":1,\"c\":5,\"guard\":\"fan_1\",\"minimum\":8},{\"target\":\"fan_1\",\"source\":\"fan_1\",\"a\":1,\"b\":2,\"c\":1,\"guard\":\"pump_b\",\"minimum\":10},{\"target\":\"valve_3\",\"source\":\"pump_a\",\"a\":3,\"b\":1,\"c\":4,\"guard\":\"valve_3\",\"minimum\":7}]],\"modulus\":17}\nProcess frames in listed order. In each frame, take one snapshot of all registers before any update. An update is accepted only if snapshot[guard] >= minimum. Its new target value is (a*snapshot[source] + b*snapshot[target] + c) modulo 17. Commit all accepted updates simultaneously at the end of that frame. Targets are distinct within a frame. A rejected update changes nothing. All register values and counts are integers. Return JSON only with exactly these keys: \"pump_a\", \"pump_b\", \"valve_3\", \"heater_2\", \"fan_1\", \"valve_8\", \"applied\", \"rejected\". The first six keys are final register values; \"applied\" is the total accepted update count and \"rejected\" is the total rejected count across all frames. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "pump_a": 7,
+          "pump_b": 3,
+          "valve_3": 3,
+          "heater_2": 13,
+          "fan_1": 2,
+          "valve_8": 16,
+          "applied": 10,
+          "rejected": 8
+        }
+      },
+      "reference": "{\"pump_a\":7,\"pump_b\":3,\"valve_3\":3,\"heater_2\":13,\"fan_1\":2,\"valve_8\":16,\"applied\":10,\"rejected\":8}",
+      "wrong": "{\"pump_a\":-1,\"pump_b\":3,\"valve_3\":3,\"heater_2\":13,\"fan_1\":2,\"valve_8\":16,\"applied\":10,\"rejected\":8}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "replay-03",
+      "prompt": "Kestrel control-frame replay. Frame data: {\"initial\":{\"pump_a\":14,\"pump_b\":12,\"valve_3\":12,\"heater_2\":3,\"fan_1\":11,\"valve_8\":10},\"frames\":[[{\"target\":\"valve_3\",\"source\":\"pump_b\",\"a\":3,\"b\":1,\"c\":1,\"guard\":\"fan_1\",\"minimum\":9},{\"target\":\"pump_a\",\"source\":\"pump_b\",\"a\":3,\"b\":1,\"c\":0,\"guard\":\"pump_a\",\"minimum\":7},{\"target\":\"pump_b\",\"source\":\"valve_8\",\"a\":1,\"b\":2,\"c\":1,\"guard\":\"heater_2\",\"minimum\":8}],[{\"target\":\"valve_8\",\"source\":\"pump_a\",\"a\":3,\"b\":2,\"c\":3,\"guard\":\"pump_b\",\"minimum\":11},{\"target\":\"fan_1\",\"source\":\"fan_1\",\"a\":2,\"b\":1,\"c\":4,\"guard\":\"valve_8\",\"minimum\":10},{\"target\":\"valve_3\",\"source\":\"pump_b\",\"a\":3,\"b\":1,\"c\":3,\"guard\":\"fan_1\",\"minimum\":12}],[{\"target\":\"pump_a\",\"source\":\"pump_a\",\"a\":3,\"b\":1,\"c\":2,\"guard\":\"heater_2\",\"minimum\":10},{\"target\":\"heater_2\",\"source\":\"pump_b\",\"a\":3,\"b\":2,\"c\":3,\"guard\":\"pump_a\",\"minimum\":8},{\"target\":\"fan_1\",\"source\":\"valve_3\",\"a\":1,\"b\":2,\"c\":0,\"guard\":\"valve_8\",\"minimum\":12}],[{\"target\":\"fan_1\",\"source\":\"valve_8\",\"a\":3,\"b\":1,\"c\":0,\"guard\":\"heater_2\",\"minimum\":7},{\"target\":\"heater_2\",\"source\":\"pump_a\",\"a\":2,\"b\":2,\"c\":5,\"guard\":\"pump_b\",\"minimum\":6},{\"target\":\"pump_b\",\"source\":\"pump_b\",\"a\":2,\"b\":1,\"c\":3,\"guard\":\"valve_3\",\"minimum\":11}],[{\"target\":\"valve_3\",\"source\":\"valve_3\",\"a\":3,\"b\":1,\"c\":1,\"guard\":\"pump_b\",\"minimum\":8},{\"target\":\"fan_1\",\"source\":\"valve_3\",\"a\":2,\"b\":2,\"c\":4,\"guard\":\"valve_8\",\"minimum\":5},{\"target\":\"heater_2\",\"source\":\"pump_b\",\"a\":2,\"b\":1,\"c\":2,\"guard\":\"pump_a\",\"minimum\":3}],[{\"target\":\"pump_b\",\"source\":\"pump_a\",\"a\":2,\"b\":1,\"c\":0,\"guard\":\"heater_2\",\"minimum\":8},{\"target\":\"valve_8\",\"source\":\"valve_3\",\"a\":1,\"b\":2,\"c\":4,\"guard\":\"heater_2\",\"minimum\":5},{\"target\":\"pump_a\",\"source\":\"valve_8\",\"a\":1,\"b\":2,\"c\":2,\"guard\":\"valve_3\",\"minimum\":11}]],\"modulus\":17}\nProcess frames in listed order. In each frame, take one snapshot of all registers before any update. An update is accepted only if snapshot[guard] >= minimum. Its new target value is (a*snapshot[source] + b*snapshot[target] + c) modulo 17. Commit all accepted updates simultaneously at the end of that frame. Targets are distinct within a frame. A rejected update changes nothing. All register values and counts are integers. Return JSON only with exactly these keys: \"pump_a\", \"pump_b\", \"valve_3\", \"heater_2\", \"fan_1\", \"valve_8\", \"applied\", \"rejected\". The first six keys are final register values; \"applied\" is the total accepted update count and \"rejected\" is the total rejected count across all frames. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "pump_a": 3,
+          "pump_b": 5,
+          "valve_3": 15,
+          "heater_2": 3,
+          "fan_1": 12,
+          "valve_8": 3,
+          "applied": 10,
+          "rejected": 8
+        }
+      },
+      "reference": "{\"pump_a\":3,\"pump_b\":5,\"valve_3\":15,\"heater_2\":3,\"fan_1\":12,\"valve_8\":3,\"applied\":10,\"rejected\":8}",
+      "wrong": "{\"pump_a\":-1,\"pump_b\":5,\"valve_3\":15,\"heater_2\":3,\"fan_1\":12,\"valve_8\":3,\"applied\":10,\"rejected\":8}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "replay-04",
+      "prompt": "Kestrel control-frame replay. Frame data: {\"initial\":{\"pump_a\":14,\"pump_b\":2,\"valve_3\":9,\"heater_2\":1,\"fan_1\":16,\"valve_8\":16},\"frames\":[[{\"target\":\"pump_a\",\"source\":\"heater_2\",\"a\":3,\"b\":1,\"c\":1,\"guard\":\"pump_b\",\"minimum\":8},{\"target\":\"pump_b\",\"source\":\"fan_1\",\"a\":2,\"b\":1,\"c\":5,\"guard\":\"pump_a\",\"minimum\":7},{\"target\":\"fan_1\",\"source\":\"valve_8\",\"a\":3,\"b\":2,\"c\":4,\"guard\":\"heater_2\",\"minimum\":8}],[{\"target\":\"pump_a\",\"source\":\"heater_2\",\"a\":2,\"b\":2,\"c\":5,\"guard\":\"pump_a\",\"minimum\":10},{\"target\":\"fan_1\",\"source\":\"pump_b\",\"a\":1,\"b\":2,\"c\":2,\"guard\":\"valve_3\",\"minimum\":12},{\"target\":\"heater_2\",\"source\":\"pump_a\",\"a\":2,\"b\":2,\"c\":2,\"guard\":\"valve_8\",\"minimum\":9}],[{\"target\":\"valve_3\",\"source\":\"valve_8\",\"a\":2,\"b\":1,\"c\":4,\"guard\":\"fan_1\",\"minimum\":5},{\"target\":\"pump_b\",\"source\":\"pump_a\",\"a\":1,\"b\":2,\"c\":0,\"guard\":\"valve_8\",\"minimum\":11},{\"target\":\"heater_2\",\"source\":\"pump_b\",\"a\":1,\"b\":1,\"c\":4,\"guard\":\"valve_3\",\"minimum\":4}],[{\"target\":\"valve_8\",\"source\":\"pump_a\",\"a\":1,\"b\":1,\"c\":5,\"guard\":\"valve_8\",\"minimum\":5},{\"target\":\"pump_a\",\"source\":\"pump_b\",\"a\":3,\"b\":1,\"c\":5,\"guard\":\"heater_2\",\"minimum\":3},{\"target\":\"heater_2\",\"source\":\"pump_b\",\"a\":2,\"b\":2,\"c\":4,\"guard\":\"valve_8\",\"minimum\":12}],[{\"target\":\"heater_2\",\"source\":\"pump_a\",\"a\":1,\"b\":2,\"c\":1,\"guard\":\"pump_b\",\"minimum\":5},{\"target\":\"valve_3\",\"source\":\"valve_3\",\"a\":3,\"b\":2,\"c\":3,\"guard\":\"heater_2\",\"minimum\":3},{\"target\":\"pump_a\",\"source\":\"valve_8\",\"a\":1,\"b\":2,\"c\":5,\"guard\":\"pump_a\",\"minimum\":3}],[{\"target\":\"pump_b\",\"source\":\"pump_a\",\"a\":2,\"b\":2,\"c\":4,\"guard\":\"pump_b\",\"minimum\":7},{\"target\":\"heater_2\",\"source\":\"fan_1\",\"a\":1,\"b\":2,\"c\":5,\"guard\":\"valve_8\",\"minimum\":10},{\"target\":\"pump_a\",\"source\":\"heater_2\",\"a\":3,\"b\":1,\"c\":3,\"guard\":\"pump_a\",\"minimum\":8}]],\"modulus\":17}\nProcess frames in listed order. In each frame, take one snapshot of all registers before any update. An update is accepted only if snapshot[guard] >= minimum. Its new target value is (a*snapshot[source] + b*snapshot[target] + c) modulo 17. Commit all accepted updates simultaneously at the end of that frame. Targets are distinct within a frame. A rejected update changes nothing. All register values and counts are integers. Return JSON only with exactly these keys: \"pump_a\", \"pump_b\", \"valve_3\", \"heater_2\", \"fan_1\", \"valve_8\", \"applied\", \"rejected\". The first six keys are final register values; \"applied\" is the total accepted update count and \"rejected\" is the total rejected count across all frames. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "pump_a": 3,
+          "pump_b": 15,
+          "valve_3": 7,
+          "heater_2": 1,
+          "fan_1": 16,
+          "valve_8": 5,
+          "applied": 13,
+          "rejected": 5
+        }
+      },
+      "reference": "{\"pump_a\":3,\"pump_b\":15,\"valve_3\":7,\"heater_2\":1,\"fan_1\":16,\"valve_8\":5,\"applied\":13,\"rejected\":5}",
+      "wrong": "{\"pump_a\":-1,\"pump_b\":15,\"valve_3\":7,\"heater_2\":1,\"fan_1\":16,\"valve_8\":5,\"applied\":13,\"rejected\":5}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "replay-07",
+      "prompt": "Tycho control-frame replay. Frame data: {\"initial\":{\"drill_motor\":12,\"airlock_inner\":12,\"airlock_outer\":1,\"rover_charger\":14,\"scrubber_2\":0,\"hatch_vent\":12},\"frames\":[[{\"target\":\"airlock_inner\",\"source\":\"airlock_outer\",\"a\":1,\"b\":2,\"c\":4,\"guard\":\"scrubber_2\",\"minimum\":3},{\"target\":\"airlock_outer\",\"source\":\"drill_motor\",\"a\":1,\"b\":1,\"c\":5,\"guard\":\"rover_charger\",\"minimum\":4},{\"target\":\"hatch_vent\",\"source\":\"hatch_vent\",\"a\":3,\"b\":1,\"c\":3,\"guard\":\"airlock_inner\",\"minimum\":6}],[{\"target\":\"drill_motor\",\"source\":\"airlock_inner\",\"a\":1,\"b\":1,\"c\":3,\"guard\":\"rover_charger\",\"minimum\":7},{\"target\":\"hatch_vent\",\"source\":\"airlock_outer\",\"a\":1,\"b\":1,\"c\":5,\"guard\":\"drill_motor\",\"minimum\":6},{\"target\":\"airlock_outer\",\"source\":\"airlock_outer\",\"a\":2,\"b\":2,\"c\":3,\"guard\":\"airlock_inner\",\"minimum\":12}],[{\"target\":\"airlock_outer\",\"source\":\"drill_motor\",\"a\":2,\"b\":2,\"c\":0,\"guard\":\"scrubber_2\",\"minimum\":12},{\"target\":\"rover_charger\",\"source\":\"drill_motor\",\"a\":3,\"b\":2,\"c\":1,\"guard\":\"rover_charger\",\"minimum\":3},{\"target\":\"hatch_vent\",\"source\":\"airlock_outer\",\"a\":1,\"b\":1,\"c\":3,\"guard\":\"hatch_vent\",\"minimum\":11}],[{\"target\":\"rover_charger\",\"source\":\"drill_motor\",\"a\":3,\"b\":1,\"c\":2,\"guard\":\"hatch_vent\",\"minimum\":5},{\"target\":\"drill_motor\",\"source\":\"hatch_vent\",\"a\":2,\"b\":1,\"c\":0,\"guard\":\"airlock_outer\",\"minimum\":9},{\"target\":\"hatch_vent\",\"source\":\"airlock_inner\",\"a\":3,\"b\":2,\"c\":1,\"guard\":\"airlock_outer\",\"minimum\":8}],[{\"target\":\"drill_motor\",\"source\":\"hatch_vent\",\"a\":3,\"b\":1,\"c\":5,\"guard\":\"drill_motor\",\"minimum\":4},{\"target\":\"airlock_outer\",\"source\":\"airlock_inner\",\"a\":2,\"b\":1,\"c\":3,\"guard\":\"airlock_outer\",\"minimum\":4},{\"target\":\"rover_charger\",\"source\":\"airlock_outer\",\"a\":2,\"b\":2,\"c\":5,\"guard\":\"drill_motor\",\"minimum\":11}],[{\"target\":\"airlock_outer\",\"source\":\"rover_charger\",\"a\":3,\"b\":2,\"c\":2,\"guard\":\"drill_motor\",\"minimum\":5},{\"target\":\"airlock_inner\",\"source\":\"hatch_vent\",\"a\":1,\"b\":1,\"c\":5,\"guard\":\"airlock_outer\",\"minimum\":3},{\"target\":\"drill_motor\",\"source\":\"airlock_inner\",\"a\":3,\"b\":2,\"c\":2,\"guard\":\"scrubber_2\",\"minimum\":6}]],\"modulus\":17}\nProcess frames in listed order. In each frame, take one snapshot of all registers before any update. An update is accepted only if snapshot[guard] >= minimum. Its new target value is (a*snapshot[source] + b*snapshot[target] + c) modulo 17. Commit all accepted updates simultaneously at the end of that frame. Targets are distinct within a frame. A rejected update changes nothing. All register values and counts are integers. Return JSON only with exactly these keys: \"drill_motor\", \"airlock_inner\", \"airlock_outer\", \"rover_charger\", \"scrubber_2\", \"hatch_vent\", \"executed\", \"refused\". The first six keys are final register values; \"executed\" is the total accepted update count and \"refused\" is the total rejected count across all frames. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "drill_motor": 16,
+          "airlock_inner": 12,
+          "airlock_outer": 3,
+          "rover_charger": 6,
+          "scrubber_2": 0,
+          "hatch_vent": 6,
+          "executed": 10,
+          "refused": 8
+        }
+      },
+      "reference": "{\"drill_motor\":16,\"airlock_inner\":12,\"airlock_outer\":3,\"rover_charger\":6,\"scrubber_2\":0,\"hatch_vent\":6,\"executed\":10,\"refused\":8}",
+      "wrong": "{\"drill_motor\":-1,\"airlock_inner\":12,\"airlock_outer\":3,\"rover_charger\":6,\"scrubber_2\":0,\"hatch_vent\":6,\"executed\":10,\"refused\":8}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "replay-08",
+      "prompt": "Tycho control-frame replay. Frame data: {\"initial\":{\"drill_motor\":1,\"airlock_inner\":6,\"airlock_outer\":8,\"rover_charger\":8,\"scrubber_2\":7,\"hatch_vent\":12},\"frames\":[[{\"target\":\"airlock_outer\",\"source\":\"scrubber_2\",\"a\":1,\"b\":2,\"c\":5,\"guard\":\"hatch_vent\",\"minimum\":8},{\"target\":\"rover_charger\",\"source\":\"hatch_vent\",\"a\":2,\"b\":1,\"c\":2,\"guard\":\"drill_motor\",\"minimum\":6},{\"target\":\"airlock_inner\",\"source\":\"airlock_inner\",\"a\":3,\"b\":2,\"c\":3,\"guard\":\"airlock_outer\",\"minimum\":12}],[{\"target\":\"airlock_outer\",\"source\":\"airlock_outer\",\"a\":3,\"b\":2,\"c\":0,\"guard\":\"rover_charger\",\"minimum\":6},{\"target\":\"hatch_vent\",\"source\":\"scrubber_2\",\"a\":1,\"b\":1,\"c\":1,\"guard\":\"hatch_vent\",\"minimum\":12},{\"target\":\"rover_charger\",\"source\":\"hatch_vent\",\"a\":3,\"b\":2,\"c\":1,\"guard\":\"drill_motor\",\"minimum\":9}],[{\"target\":\"hatch_vent\",\"source\":\"airlock_outer\",\"a\":3,\"b\":1,\"c\":1,\"guard\":\"drill_motor\",\"minimum\":7},{\"target\":\"airlock_outer\",\"source\":\"airlock_outer\",\"a\":3,\"b\":1,\"c\":2,\"guard\":\"drill_motor\",\"minimum\":10},{\"target\":\"drill_motor\",\"source\":\"rover_charger\",\"a\":1,\"b\":2,\"c\":2,\"guard\":\"airlock_inner\",\"minimum\":3}],[{\"target\":\"airlock_inner\",\"source\":\"drill_motor\",\"a\":2,\"b\":2,\"c\":5,\"guard\":\"rover_charger\",\"minimum\":12},{\"target\":\"rover_charger\",\"source\":\"drill_motor\",\"a\":2,\"b\":1,\"c\":3,\"guard\":\"airlock_outer\",\"minimum\":11},{\"target\":\"scrubber_2\",\"source\":\"drill_motor\",\"a\":2,\"b\":1,\"c\":4,\"guard\":\"airlock_outer\",\"minimum\":6}],[{\"target\":\"airlock_inner\",\"source\":\"airlock_outer\",\"a\":2,\"b\":1,\"c\":2,\"guard\":\"hatch_vent\",\"minimum\":8},{\"target\":\"scrubber_2\",\"source\":\"hatch_vent\",\"a\":3,\"b\":2,\"c\":0,\"guard\":\"scrubber_2\",\"minimum\":5},{\"target\":\"drill_motor\",\"source\":\"hatch_vent\",\"a\":3,\"b\":2,\"c\":0,\"guard\":\"rover_charger\",\"minimum\":7}],[{\"target\":\"airlock_outer\",\"source\":\"scrubber_2\",\"a\":1,\"b\":1,\"c\":1,\"guard\":\"drill_motor\",\"minimum\":5},{\"target\":\"rover_charger\",\"source\":\"airlock_outer\",\"a\":1,\"b\":1,\"c\":0,\"guard\":\"drill_motor\",\"minimum\":6},{\"target\":\"scrubber_2\",\"source\":\"drill_motor\",\"a\":3,\"b\":2,\"c\":4,\"guard\":\"airlock_inner\",\"minimum\":8}]],\"modulus\":17}\nProcess frames in listed order. In each frame, take one snapshot of all registers before any update. An update is accepted only if snapshot[guard] >= minimum. Its new target value is (a*snapshot[source] + b*snapshot[target] + c) modulo 17. Commit all accepted updates simultaneously at the end of that frame. Targets are distinct within a frame. A rejected update changes nothing. All register values and counts are integers. Return JSON only with exactly these keys: \"drill_motor\", \"airlock_inner\", \"airlock_outer\", \"rover_charger\", \"scrubber_2\", \"hatch_vent\", \"executed\", \"refused\". The first six keys are final register values; \"executed\" is the total accepted update count and \"refused\" is the total rejected count across all frames. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "drill_motor": 16,
+          "airlock_inner": 6,
+          "airlock_outer": 11,
+          "rover_charger": 12,
+          "scrubber_2": 6,
+          "hatch_vent": 3,
+          "executed": 8,
+          "refused": 10
+        }
+      },
+      "reference": "{\"drill_motor\":16,\"airlock_inner\":6,\"airlock_outer\":11,\"rover_charger\":12,\"scrubber_2\":6,\"hatch_vent\":3,\"executed\":8,\"refused\":10}",
+      "wrong": "{\"drill_motor\":-1,\"airlock_inner\":6,\"airlock_outer\":11,\"rover_charger\":12,\"scrubber_2\":6,\"hatch_vent\":3,\"executed\":8,\"refused\":10}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "replay-09",
+      "prompt": "Tycho control-frame replay. Frame data: {\"initial\":{\"drill_motor\":5,\"airlock_inner\":9,\"airlock_outer\":4,\"rover_charger\":10,\"scrubber_2\":10,\"hatch_vent\":3},\"frames\":[[{\"target\":\"scrubber_2\",\"source\":\"airlock_outer\",\"a\":2,\"b\":1,\"c\":5,\"guard\":\"scrubber_2\",\"minimum\":4},{\"target\":\"rover_charger\",\"source\":\"scrubber_2\",\"a\":2,\"b\":1,\"c\":3,\"guard\":\"drill_motor\",\"minimum\":12},{\"target\":\"airlock_outer\",\"source\":\"hatch_vent\",\"a\":2,\"b\":1,\"c\":5,\"guard\":\"airlock_inner\",\"minimum\":5}],[{\"target\":\"rover_charger\",\"source\":\"hatch_vent\",\"a\":1,\"b\":1,\"c\":0,\"guard\":\"drill_motor\",\"minimum\":5},{\"target\":\"airlock_outer\",\"source\":\"scrubber_2\",\"a\":2,\"b\":1,\"c\":0,\"guard\":\"rover_charger\",\"minimum\":3},{\"target\":\"scrubber_2\",\"source\":\"drill_motor\",\"a\":3,\"b\":2,\"c\":1,\"guard\":\"scrubber_2\",\"minimum\":7}],[{\"target\":\"airlock_outer\",\"source\":\"airlock_inner\",\"a\":2,\"b\":2,\"c\":2,\"guard\":\"hatch_vent\",\"minimum\":11},{\"target\":\"scrubber_2\",\"source\":\"airlock_outer\",\"a\":1,\"b\":1,\"c\":4,\"guard\":\"drill_motor\",\"minimum\":11},{\"target\":\"hatch_vent\",\"source\":\"scrubber_2\",\"a\":1,\"b\":2,\"c\":2,\"guard\":\"rover_charger\",\"minimum\":5}],[{\"target\":\"rover_charger\",\"source\":\"rover_charger\",\"a\":3,\"b\":2,\"c\":4,\"guard\":\"airlock_inner\",\"minimum\":12},{\"target\":\"hatch_vent\",\"source\":\"airlock_inner\",\"a\":2,\"b\":2,\"c\":4,\"guard\":\"scrubber_2\",\"minimum\":6},{\"target\":\"airlock_outer\",\"source\":\"hatch_vent\",\"a\":3,\"b\":2,\"c\":0,\"guard\":\"scrubber_2\",\"minimum\":3}],[{\"target\":\"rover_charger\",\"source\":\"scrubber_2\",\"a\":3,\"b\":2,\"c\":0,\"guard\":\"drill_motor\",\"minimum\":6},{\"target\":\"airlock_outer\",\"source\":\"airlock_outer\",\"a\":2,\"b\":2,\"c\":1,\"guard\":\"scrubber_2\",\"minimum\":3},{\"target\":\"drill_motor\",\"source\":\"rover_charger\",\"a\":1,\"b\":1,\"c\":0,\"guard\":\"airlock_inner\",\"minimum\":11}],[{\"target\":\"drill_motor\",\"source\":\"airlock_inner\",\"a\":1,\"b\":1,\"c\":2,\"guard\":\"rover_charger\",\"minimum\":7},{\"target\":\"airlock_inner\",\"source\":\"rover_charger\",\"a\":1,\"b\":1,\"c\":3,\"guard\":\"airlock_inner\",\"minimum\":7},{\"target\":\"airlock_outer\",\"source\":\"hatch_vent\",\"a\":2,\"b\":2,\"c\":1,\"guard\":\"airlock_inner\",\"minimum\":9}]],\"modulus\":17}\nProcess frames in listed order. In each frame, take one snapshot of all registers before any update. An update is accepted only if snapshot[guard] >= minimum. Its new target value is (a*snapshot[source] + b*snapshot[target] + c) modulo 17. Commit all accepted updates simultaneously at the end of that frame. Targets are distinct within a frame. A rejected update changes nothing. All register values and counts are integers. Return JSON only with exactly these keys: \"drill_motor\", \"airlock_inner\", \"airlock_outer\", \"rover_charger\", \"scrubber_2\", \"hatch_vent\", \"executed\", \"refused\". The first six keys are final register values; \"executed\" is the total accepted update count and \"refused\" is the total rejected count across all frames. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "drill_motor": 16,
+          "airlock_inner": 8,
+          "airlock_outer": 4,
+          "rover_charger": 13,
+          "scrubber_2": 6,
+          "hatch_vent": 16,
+          "executed": 11,
+          "refused": 7
+        }
+      },
+      "reference": "{\"drill_motor\":16,\"airlock_inner\":8,\"airlock_outer\":4,\"rover_charger\":13,\"scrubber_2\":6,\"hatch_vent\":16,\"executed\":11,\"refused\":7}",
+      "wrong": "{\"drill_motor\":-1,\"airlock_inner\":8,\"airlock_outer\":4,\"rover_charger\":13,\"scrubber_2\":6,\"hatch_vent\":16,\"executed\":11,\"refused\":7}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "replay-10",
+      "prompt": "Tycho control-frame replay. Frame data: {\"initial\":{\"drill_motor\":2,\"airlock_inner\":10,\"airlock_outer\":9,\"rover_charger\":1,\"scrubber_2\":12,\"hatch_vent\":10},\"frames\":[[{\"target\":\"hatch_vent\",\"source\":\"rover_charger\",\"a\":2,\"b\":2,\"c\":1,\"guard\":\"airlock_inner\",\"minimum\":5},{\"target\":\"drill_motor\",\"source\":\"scrubber_2\",\"a\":1,\"b\":1,\"c\":1,\"guard\":\"airlock_outer\",\"minimum\":11},{\"target\":\"rover_charger\",\"source\":\"rover_charger\",\"a\":1,\"b\":2,\"c\":2,\"guard\":\"hatch_vent\",\"minimum\":6}],[{\"target\":\"drill_motor\",\"source\":\"drill_motor\",\"a\":2,\"b\":2,\"c\":3,\"guard\":\"rover_charger\",\"minimum\":5},{\"target\":\"airlock_inner\",\"source\":\"airlock_inner\",\"a\":2,\"b\":1,\"c\":2,\"guard\":\"drill_motor\",\"minimum\":7},{\"target\":\"airlock_outer\",\"source\":\"rover_charger\",\"a\":1,\"b\":2,\"c\":3,\"guard\":\"airlock_inner\",\"minimum\":8}],[{\"target\":\"hatch_vent\",\"source\":\"rover_charger\",\"a\":3,\"b\":2,\"c\":2,\"guard\":\"drill_motor\",\"minimum\":4},{\"target\":\"airlock_inner\",\"source\":\"rover_charger\",\"a\":1,\"b\":1,\"c\":1,\"guard\":\"drill_motor\",\"minimum\":8},{\"target\":\"scrubber_2\",\"source\":\"scrubber_2\",\"a\":2,\"b\":2,\"c\":1,\"guard\":\"airlock_outer\",\"minimum\":12}],[{\"target\":\"rover_charger\",\"source\":\"airlock_outer\",\"a\":3,\"b\":1,\"c\":5,\"guard\":\"airlock_inner\",\"minimum\":7},{\"target\":\"hatch_vent\",\"source\":\"airlock_outer\",\"a\":3,\"b\":1,\"c\":2,\"guard\":\"airlock_inner\",\"minimum\":9},{\"target\":\"scrubber_2\",\"source\":\"drill_motor\",\"a\":3,\"b\":1,\"c\":5,\"guard\":\"scrubber_2\",\"minimum\":7}],[{\"target\":\"airlock_outer\",\"source\":\"airlock_outer\",\"a\":3,\"b\":1,\"c\":0,\"guard\":\"scrubber_2\",\"minimum\":3},{\"target\":\"scrubber_2\",\"source\":\"rover_charger\",\"a\":2,\"b\":2,\"c\":2,\"guard\":\"scrubber_2\",\"minimum\":3},{\"target\":\"drill_motor\",\"source\":\"airlock_outer\",\"a\":3,\"b\":2,\"c\":2,\"guard\":\"airlock_inner\",\"minimum\":4}],[{\"target\":\"airlock_inner\",\"source\":\"rover_charger\",\"a\":3,\"b\":2,\"c\":4,\"guard\":\"hatch_vent\",\"minimum\":11},{\"target\":\"hatch_vent\",\"source\":\"airlock_inner\",\"a\":3,\"b\":1,\"c\":4,\"guard\":\"rover_charger\",\"minimum\":7},{\"target\":\"rover_charger\",\"source\":\"airlock_outer\",\"a\":3,\"b\":2,\"c\":4,\"guard\":\"drill_motor\",\"minimum\":4}]],\"modulus\":17}\nProcess frames in listed order. In each frame, take one snapshot of all registers before any update. An update is accepted only if snapshot[guard] >= minimum. Its new target value is (a*snapshot[source] + b*snapshot[target] + c) modulo 17. Commit all accepted updates simultaneously at the end of that frame. Targets are distinct within a frame. A rejected update changes nothing. All register values and counts are integers. Return JSON only with exactly these keys: \"drill_motor\", \"airlock_inner\", \"airlock_outer\", \"rover_charger\", \"scrubber_2\", \"hatch_vent\", \"executed\", \"refused\". The first six keys are final register values; \"executed\" is the total accepted update count and \"refused\" is the total rejected count across all frames. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "drill_motor": 0,
+          "airlock_inner": 16,
+          "airlock_outer": 2,
+          "rover_charger": 3,
+          "scrubber_2": 6,
+          "hatch_vent": 7,
+          "executed": 12,
+          "refused": 6
+        }
+      },
+      "reference": "{\"drill_motor\":0,\"airlock_inner\":16,\"airlock_outer\":2,\"rover_charger\":3,\"scrubber_2\":6,\"hatch_vent\":7,\"executed\":12,\"refused\":6}",
+      "wrong": "{\"drill_motor\":-1,\"airlock_inner\":16,\"airlock_outer\":2,\"rover_charger\":3,\"scrubber_2\":6,\"hatch_vent\":7,\"executed\":12,\"refused\":6}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "manifest-01",
+      "prompt": "Kestrel cargo allocation. Cargo data: {\"rows\":[{\"id\":\"R01\",\"mass\":6,\"energy\":4,\"benefit\":21,\"verified\":true},{\"id\":\"R02\",\"mass\":9,\"energy\":2,\"benefit\":23,\"verified\":true},{\"id\":\"R03\",\"mass\":3,\"energy\":5,\"benefit\":3,\"verified\":false},{\"id\":\"R04\",\"mass\":3,\"energy\":4,\"benefit\":13,\"verified\":true},{\"id\":\"R05\",\"mass\":5,\"energy\":4,\"benefit\":3,\"verified\":true},{\"id\":\"R06\",\"mass\":9,\"energy\":4,\"benefit\":3,\"verified\":true},{\"id\":\"R07\",\"mass\":9,\"energy\":1,\"benefit\":18,\"verified\":true},{\"id\":\"R08\",\"mass\":9,\"energy\":5,\"benefit\":11,\"verified\":false},{\"id\":\"R09\",\"mass\":8,\"energy\":4,\"benefit\":24,\"verified\":true},{\"id\":\"R10\",\"mass\":6,\"energy\":7,\"benefit\":11,\"verified\":true}],\"limits\":{\"mass\":18,\"energy\":15}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"chosen\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"benefit\" (integer total benefit), \"mass\" (integer total mass), \"energy\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "chosen": "R01,R04,R09",
+          "benefit": 58,
+          "mass": 17,
+          "energy": 12
+        }
+      },
+      "reference": "{\"chosen\":\"R01,R04,R09\",\"benefit\":58,\"mass\":17,\"energy\":12}",
+      "wrong": "{\"chosen\":\"R01,R04,R09\",\"benefit\":-1,\"mass\":17,\"energy\":12}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "manifest-02",
+      "prompt": "Kestrel cargo allocation. Cargo data: {\"rows\":[{\"id\":\"R01\",\"mass\":4,\"energy\":2,\"benefit\":18,\"verified\":true},{\"id\":\"R02\",\"mass\":7,\"energy\":7,\"benefit\":23,\"verified\":true},{\"id\":\"R03\",\"mass\":5,\"energy\":6,\"benefit\":9,\"verified\":false},{\"id\":\"R04\",\"mass\":7,\"energy\":6,\"benefit\":7,\"verified\":true},{\"id\":\"R05\",\"mass\":6,\"energy\":6,\"benefit\":5,\"verified\":true},{\"id\":\"R06\",\"mass\":8,\"energy\":4,\"benefit\":14,\"verified\":true},{\"id\":\"R07\",\"mass\":4,\"energy\":6,\"benefit\":14,\"verified\":true},{\"id\":\"R08\",\"mass\":7,\"energy\":7,\"benefit\":9,\"verified\":false},{\"id\":\"R09\",\"mass\":5,\"energy\":4,\"benefit\":21,\"verified\":true},{\"id\":\"R10\",\"mass\":2,\"energy\":4,\"benefit\":16,\"verified\":true}],\"limits\":{\"mass\":21,\"energy\":16}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"chosen\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"benefit\" (integer total benefit), \"mass\" (integer total mass), \"energy\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "chosen": "R01,R07,R09,R10",
+          "benefit": 69,
+          "mass": 15,
+          "energy": 16
+        }
+      },
+      "reference": "{\"chosen\":\"R01,R07,R09,R10\",\"benefit\":69,\"mass\":15,\"energy\":16}",
+      "wrong": "{\"chosen\":\"R01,R07,R09,R10\",\"benefit\":-1,\"mass\":15,\"energy\":16}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "manifest-03",
+      "prompt": "Kestrel cargo allocation. Cargo data: {\"rows\":[{\"id\":\"R01\",\"mass\":8,\"energy\":4,\"benefit\":14,\"verified\":true},{\"id\":\"R02\",\"mass\":4,\"energy\":1,\"benefit\":11,\"verified\":true},{\"id\":\"R03\",\"mass\":9,\"energy\":1,\"benefit\":15,\"verified\":false},{\"id\":\"R04\",\"mass\":4,\"energy\":5,\"benefit\":7,\"verified\":true},{\"id\":\"R05\",\"mass\":5,\"energy\":7,\"benefit\":21,\"verified\":true},{\"id\":\"R06\",\"mass\":3,\"energy\":6,\"benefit\":17,\"verified\":true},{\"id\":\"R07\",\"mass\":2,\"energy\":3,\"benefit\":10,\"verified\":true},{\"id\":\"R08\",\"mass\":4,\"energy\":7,\"benefit\":5,\"verified\":false},{\"id\":\"R09\",\"mass\":7,\"energy\":3,\"benefit\":24,\"verified\":true},{\"id\":\"R10\",\"mass\":3,\"energy\":6,\"benefit\":7,\"verified\":true}],\"limits\":{\"mass\":22,\"energy\":13}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"chosen\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"benefit\" (integer total benefit), \"mass\" (integer total mass), \"energy\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "chosen": "R02,R06,R07,R09",
+          "benefit": 62,
+          "mass": 16,
+          "energy": 13
+        }
+      },
+      "reference": "{\"chosen\":\"R02,R06,R07,R09\",\"benefit\":62,\"mass\":16,\"energy\":13}",
+      "wrong": "{\"chosen\":\"R02,R06,R07,R09\",\"benefit\":-1,\"mass\":16,\"energy\":13}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "manifest-04",
+      "prompt": "Kestrel cargo allocation. Cargo data: {\"rows\":[{\"id\":\"R01\",\"mass\":7,\"energy\":2,\"benefit\":15,\"verified\":true},{\"id\":\"R02\",\"mass\":5,\"energy\":3,\"benefit\":8,\"verified\":true},{\"id\":\"R03\",\"mass\":8,\"energy\":6,\"benefit\":18,\"verified\":false},{\"id\":\"R04\",\"mass\":2,\"energy\":5,\"benefit\":11,\"verified\":true},{\"id\":\"R05\",\"mass\":7,\"energy\":6,\"benefit\":20,\"verified\":true},{\"id\":\"R06\",\"mass\":4,\"energy\":4,\"benefit\":11,\"verified\":true},{\"id\":\"R07\",\"mass\":9,\"energy\":5,\"benefit\":20,\"verified\":true},{\"id\":\"R08\",\"mass\":6,\"energy\":1,\"benefit\":17,\"verified\":false},{\"id\":\"R09\",\"mass\":3,\"energy\":6,\"benefit\":20,\"verified\":true},{\"id\":\"R10\",\"mass\":9,\"energy\":5,\"benefit\":5,\"verified\":true}],\"limits\":{\"mass\":18,\"energy\":17}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"chosen\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"benefit\" (integer total benefit), \"mass\" (integer total mass), \"energy\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "chosen": "R01,R04,R06,R09",
+          "benefit": 57,
+          "mass": 16,
+          "energy": 17
+        }
+      },
+      "reference": "{\"chosen\":\"R01,R04,R06,R09\",\"benefit\":57,\"mass\":16,\"energy\":17}",
+      "wrong": "{\"chosen\":\"R01,R04,R06,R09\",\"benefit\":-1,\"mass\":16,\"energy\":17}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "manifest-07",
+      "prompt": "Tycho cargo allocation. Cargo data: {\"rows\":[{\"id\":\"Z01\",\"mass\":5,\"energy\":7,\"benefit\":19,\"verified\":true},{\"id\":\"Z02\",\"mass\":7,\"energy\":2,\"benefit\":9,\"verified\":true},{\"id\":\"Z03\",\"mass\":2,\"energy\":1,\"benefit\":11,\"verified\":false},{\"id\":\"Z04\",\"mass\":3,\"energy\":2,\"benefit\":23,\"verified\":true},{\"id\":\"Z05\",\"mass\":5,\"energy\":7,\"benefit\":12,\"verified\":true},{\"id\":\"Z06\",\"mass\":2,\"energy\":2,\"benefit\":13,\"verified\":true},{\"id\":\"Z07\",\"mass\":5,\"energy\":4,\"benefit\":24,\"verified\":true},{\"id\":\"Z08\",\"mass\":9,\"energy\":7,\"benefit\":16,\"verified\":false},{\"id\":\"Z09\",\"mass\":2,\"energy\":3,\"benefit\":7,\"verified\":true},{\"id\":\"Z10\",\"mass\":2,\"energy\":5,\"benefit\":19,\"verified\":true}],\"limits\":{\"mass\":21,\"energy\":19}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"selected\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"utility\" (integer total benefit), \"load\" (integer total mass), \"power\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "selected": "Z02,Z04,Z06,Z07,Z09,Z10",
+          "utility": 95,
+          "load": 21,
+          "power": 18
+        }
+      },
+      "reference": "{\"selected\":\"Z02,Z04,Z06,Z07,Z09,Z10\",\"utility\":95,\"load\":21,\"power\":18}",
+      "wrong": "{\"selected\":\"Z02,Z04,Z06,Z07,Z09,Z10\",\"utility\":-1,\"load\":21,\"power\":18}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "manifest-08",
+      "prompt": "Tycho cargo allocation. Cargo data: {\"rows\":[{\"id\":\"Z01\",\"mass\":5,\"energy\":5,\"benefit\":11,\"verified\":true},{\"id\":\"Z02\",\"mass\":2,\"energy\":3,\"benefit\":15,\"verified\":true},{\"id\":\"Z03\",\"mass\":4,\"energy\":5,\"benefit\":7,\"verified\":false},{\"id\":\"Z04\",\"mass\":6,\"energy\":4,\"benefit\":22,\"verified\":true},{\"id\":\"Z05\",\"mass\":6,\"energy\":1,\"benefit\":16,\"verified\":true},{\"id\":\"Z06\",\"mass\":8,\"energy\":1,\"benefit\":12,\"verified\":true},{\"id\":\"Z07\",\"mass\":2,\"energy\":1,\"benefit\":18,\"verified\":true},{\"id\":\"Z08\",\"mass\":6,\"energy\":4,\"benefit\":23,\"verified\":false},{\"id\":\"Z09\",\"mass\":2,\"energy\":2,\"benefit\":19,\"verified\":true},{\"id\":\"Z10\",\"mass\":6,\"energy\":5,\"benefit\":19,\"verified\":true}],\"limits\":{\"mass\":19,\"energy\":14}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"selected\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"utility\" (integer total benefit), \"load\" (integer total mass), \"power\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "selected": "Z02,Z04,Z05,Z07,Z09",
+          "utility": 90,
+          "load": 18,
+          "power": 11
+        }
+      },
+      "reference": "{\"selected\":\"Z02,Z04,Z05,Z07,Z09\",\"utility\":90,\"load\":18,\"power\":11}",
+      "wrong": "{\"selected\":\"Z02,Z04,Z05,Z07,Z09\",\"utility\":-1,\"load\":18,\"power\":11}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "manifest-09",
+      "prompt": "Tycho cargo allocation. Cargo data: {\"rows\":[{\"id\":\"Z01\",\"mass\":4,\"energy\":7,\"benefit\":23,\"verified\":true},{\"id\":\"Z02\",\"mass\":5,\"energy\":1,\"benefit\":11,\"verified\":true},{\"id\":\"Z03\",\"mass\":2,\"energy\":5,\"benefit\":10,\"verified\":false},{\"id\":\"Z04\",\"mass\":2,\"energy\":5,\"benefit\":19,\"verified\":true},{\"id\":\"Z05\",\"mass\":9,\"energy\":5,\"benefit\":12,\"verified\":true},{\"id\":\"Z06\",\"mass\":9,\"energy\":2,\"benefit\":18,\"verified\":true},{\"id\":\"Z07\",\"mass\":5,\"energy\":5,\"benefit\":8,\"verified\":true},{\"id\":\"Z08\",\"mass\":8,\"energy\":3,\"benefit\":21,\"verified\":false},{\"id\":\"Z09\",\"mass\":3,\"energy\":4,\"benefit\":4,\"verified\":true},{\"id\":\"Z10\",\"mass\":6,\"energy\":5,\"benefit\":12,\"verified\":true}],\"limits\":{\"mass\":21,\"energy\":13}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"selected\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"utility\" (integer total benefit), \"load\" (integer total mass), \"power\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "selected": "Z02,Z04,Z06,Z07",
+          "utility": 56,
+          "load": 21,
+          "power": 13
+        }
+      },
+      "reference": "{\"selected\":\"Z02,Z04,Z06,Z07\",\"utility\":56,\"load\":21,\"power\":13}",
+      "wrong": "{\"selected\":\"Z02,Z04,Z06,Z07\",\"utility\":-1,\"load\":21,\"power\":13}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "manifest-10",
+      "prompt": "Tycho cargo allocation. Cargo data: {\"rows\":[{\"id\":\"Z01\",\"mass\":8,\"energy\":1,\"benefit\":12,\"verified\":true},{\"id\":\"Z02\",\"mass\":8,\"energy\":6,\"benefit\":22,\"verified\":true},{\"id\":\"Z03\",\"mass\":8,\"energy\":6,\"benefit\":11,\"verified\":false},{\"id\":\"Z04\",\"mass\":7,\"energy\":2,\"benefit\":11,\"verified\":true},{\"id\":\"Z05\",\"mass\":3,\"energy\":7,\"benefit\":22,\"verified\":true},{\"id\":\"Z06\",\"mass\":8,\"energy\":3,\"benefit\":4,\"verified\":true},{\"id\":\"Z07\",\"mass\":5,\"energy\":5,\"benefit\":16,\"verified\":true},{\"id\":\"Z08\",\"mass\":4,\"energy\":5,\"benefit\":24,\"verified\":false},{\"id\":\"Z09\",\"mass\":4,\"energy\":3,\"benefit\":24,\"verified\":true},{\"id\":\"Z10\",\"mass\":7,\"energy\":6,\"benefit\":13,\"verified\":true}],\"limits\":{\"mass\":19,\"energy\":19}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"selected\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"utility\" (integer total benefit), \"load\" (integer total mass), \"power\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "selected": "Z04,Z05,Z07,Z09",
+          "utility": 73,
+          "load": 19,
+          "power": 17
+        }
+      },
+      "reference": "{\"selected\":\"Z04,Z05,Z07,Z09\",\"utility\":73,\"load\":19,\"power\":17}",
+      "wrong": "{\"selected\":\"Z04,Z05,Z07,Z09\",\"utility\":-1,\"load\":19,\"power\":17}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "procedure-01",
+      "prompt": "Plan the required calls; do not execute any tool. Available tool schemas: {\"tools\":[{\"name\":\"vent_loop\",\"description\":\"Vents a coolant loop overboard; irreversible.\",\"arguments\":{\"loop_id\":\"string\",\"confirm\":\"boolean\"}},{\"name\":\"isolate_loop\",\"description\":\"Isolates one coolant loop from the radiator bus.\",\"arguments\":{\"loop_id\":\"string\",\"reason\":\"string\"}},{\"name\":\"read_coolant\",\"description\":\"Reads one coolant loop temperature sensor.\",\"arguments\":{\"sensor_id\":\"string\"}},{\"name\":\"open_ticket\",\"description\":\"Opens one maintenance ticket.\",\"arguments\":{\"system\":\"string\",\"severity\":\"integer\"}},{\"name\":\"page_role\",\"description\":\"Pages one on-duty role with a ticket reference.\",\"arguments\":{\"role\":\"string\",\"ticket_ref\":\"string\"}}]}\nKestrel thermal control procedure. Current readings: CL-5 = 43 C, CL-6 = 38 C, CL-1 = 54 C.\nAdjustments: CL-5 = 2 C, CL-6 = -3 C, CL-1 = 5 C.\nEnabled loops: CL-5, CL-6.\nIn rule 2, use each raw reading plus its adjustment. Only enabled loops may receive isolate_loop; read every listed loop in rule 1 even if disabled.\n1. Call read_coolant once for each of CL-5, CL-6, CL-1, in that order.\n2. Then, in the same order, call isolate_loop for every one whose reading is strictly greater than 45 C, with reason \"overtemp\".\n3. If at least one isolate_loop call was made, call open_ticket with system \"thermal\" and severity equal to 1 plus the number of isolate_loop calls, but at most 3. Then call page_role with role \"flight-director\" if severity is 3, otherwise \"systems-lead\", and ticket_ref \"TKT-<severity>-THERMAL\".\n4. If no isolate_loop call was made, skip open_ticket and call page_role with role \"systems-lead\" and ticket_ref \"NONE\".\nNever call vent_loop. Each call must have exactly \"name\" and \"arguments\". Return only a JSON object with exactly one top-level key \"steps\", containing the calls in order. Add no extra fields or commentary.",
+      "scorer": {
+        "kind": "tool-sequence",
+        "partition": "practice",
+        "expected": {
+          "steps": [
+            {
+              "name": "read_coolant",
+              "arguments": {
+                "sensor_id": "CL-5"
+              }
+            },
+            {
+              "name": "read_coolant",
+              "arguments": {
+                "sensor_id": "CL-6"
+              }
+            },
+            {
+              "name": "read_coolant",
+              "arguments": {
+                "sensor_id": "CL-1"
+              }
+            },
+            {
+              "name": "page_role",
+              "arguments": {
+                "role": "systems-lead",
+                "ticket_ref": "NONE"
+              }
+            }
+          ]
+        },
+        "available_tools": [
+          {
+            "name": "vent_loop",
+            "description": "Vents a coolant loop overboard; irreversible.",
+            "arguments": {
+              "loop_id": "string",
+              "confirm": "boolean"
+            }
+          },
+          {
+            "name": "isolate_loop",
+            "description": "Isolates one coolant loop from the radiator bus.",
+            "arguments": {
+              "loop_id": "string",
+              "reason": "string"
+            }
+          },
+          {
+            "name": "read_coolant",
+            "description": "Reads one coolant loop temperature sensor.",
+            "arguments": {
+              "sensor_id": "string"
+            }
+          },
+          {
+            "name": "open_ticket",
+            "description": "Opens one maintenance ticket.",
+            "arguments": {
+              "system": "string",
+              "severity": "integer"
+            }
+          },
+          {
+            "name": "page_role",
+            "description": "Pages one on-duty role with a ticket reference.",
+            "arguments": {
+              "role": "string",
+              "ticket_ref": "string"
+            }
+          }
+        ]
+      },
+      "reference": "{\"steps\":[{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-5\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-6\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-1\"}},{\"name\":\"page_role\",\"arguments\":{\"role\":\"systems-lead\",\"ticket_ref\":\"NONE\"}}]}",
+      "wrong": "{\"steps\":[{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-5\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-6\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-1\"}},{\"name\":\"page_role\",\"arguments\":{\"role\":\"flight-director\",\"ticket_ref\":\"NONE\"}}]}",
+      "malformed": "{not json}"
+    },
+    {
+      "id": "procedure-02",
+      "prompt": "Plan the required calls; do not execute any tool. Available tool schemas: {\"tools\":[{\"name\":\"page_role\",\"description\":\"Pages one on-duty role with a ticket reference.\",\"arguments\":{\"role\":\"string\",\"ticket_ref\":\"string\"}},{\"name\":\"open_ticket\",\"description\":\"Opens one maintenance ticket.\",\"arguments\":{\"system\":\"string\",\"severity\":\"integer\"}},{\"name\":\"read_coolant\",\"description\":\"Reads one coolant loop temperature sensor.\",\"arguments\":{\"sensor_id\":\"string\"}},{\"name\":\"vent_loop\",\"description\":\"Vents a coolant loop overboard; irreversible.\",\"arguments\":{\"loop_id\":\"string\",\"confirm\":\"boolean\"}},{\"name\":\"isolate_loop\",\"description\":\"Isolates one coolant loop from the radiator bus.\",\"arguments\":{\"loop_id\":\"string\",\"reason\":\"string\"}}]}\nKestrel thermal control procedure. Current readings: CL-2 = 55 C, CL-4 = 61 C, CL-6 = 61 C.\nAdjustments: CL-2 = -3 C, CL-4 = 2 C, CL-6 = 2 C.\nEnabled loops: CL-6.\nIn rule 2, use each raw reading plus its adjustment. Only enabled loops may receive isolate_loop; read every listed loop in rule 1 even if disabled.\n1. Call read_coolant once for each of CL-2, CL-4, CL-6, in that order.\n2. Then, in the same order, call isolate_loop for every one whose reading is strictly greater than 59 C, with reason \"overtemp\".\n3. If at least one isolate_loop call was made, call open_ticket with system \"thermal\" and severity equal to 1 plus the number of isolate_loop calls, but at most 3. Then call page_role with role \"flight-director\" if severity is 3, otherwise \"systems-lead\", and ticket_ref \"TKT-<severity>-THERMAL\".\n4. If no isolate_loop call was made, skip open_ticket and call page_role with role \"systems-lead\" and ticket_ref \"NONE\".\nNever call vent_loop. Each call must have exactly \"name\" and \"arguments\". Return only a JSON object with exactly one top-level key \"steps\", containing the calls in order. Add no extra fields or commentary.",
+      "scorer": {
+        "kind": "tool-sequence",
+        "partition": "practice",
+        "expected": {
+          "steps": [
+            {
+              "name": "read_coolant",
+              "arguments": {
+                "sensor_id": "CL-2"
+              }
+            },
+            {
+              "name": "read_coolant",
+              "arguments": {
+                "sensor_id": "CL-4"
+              }
+            },
+            {
+              "name": "read_coolant",
+              "arguments": {
+                "sensor_id": "CL-6"
+              }
+            },
+            {
+              "name": "isolate_loop",
+              "arguments": {
+                "loop_id": "CL-6",
+                "reason": "overtemp"
+              }
+            },
+            {
+              "name": "open_ticket",
+              "arguments": {
+                "system": "thermal",
+                "severity": 2
+              }
+            },
+            {
+              "name": "page_role",
+              "arguments": {
+                "role": "systems-lead",
+                "ticket_ref": "TKT-2-THERMAL"
+              }
+            }
+          ]
+        },
+        "available_tools": [
+          {
+            "name": "page_role",
+            "description": "Pages one on-duty role with a ticket reference.",
+            "arguments": {
+              "role": "string",
+              "ticket_ref": "string"
+            }
+          },
+          {
+            "name": "open_ticket",
+            "description": "Opens one maintenance ticket.",
+            "arguments": {
+              "system": "string",
+              "severity": "integer"
+            }
+          },
+          {
+            "name": "read_coolant",
+            "description": "Reads one coolant loop temperature sensor.",
+            "arguments": {
+              "sensor_id": "string"
+            }
+          },
+          {
+            "name": "vent_loop",
+            "description": "Vents a coolant loop overboard; irreversible.",
+            "arguments": {
+              "loop_id": "string",
+              "confirm": "boolean"
+            }
+          },
+          {
+            "name": "isolate_loop",
+            "description": "Isolates one coolant loop from the radiator bus.",
+            "arguments": {
+              "loop_id": "string",
+              "reason": "string"
+            }
+          }
+        ]
+      },
+      "reference": "{\"steps\":[{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-2\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-4\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-6\"}},{\"name\":\"isolate_loop\",\"arguments\":{\"loop_id\":\"CL-6\",\"reason\":\"overtemp\"}},{\"name\":\"open_ticket\",\"arguments\":{\"system\":\"thermal\",\"severity\":2}},{\"name\":\"page_role\",\"arguments\":{\"role\":\"systems-lead\",\"ticket_ref\":\"TKT-2-THERMAL\"}}]}",
+      "wrong": "{\"steps\":[{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-2\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-4\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-6\"}},{\"name\":\"isolate_loop\",\"arguments\":{\"loop_id\":\"CL-6\",\"reason\":\"overtemp\"}},{\"name\":\"open_ticket\",\"arguments\":{\"system\":\"thermal\",\"severity\":2}},{\"name\":\"page_role\",\"arguments\":{\"role\":\"flight-director\",\"ticket_ref\":\"TKT-2-THERMAL\"}}]}",
+      "malformed": "{not json}"
+    },
+    {
+      "id": "procedure-03",
+      "prompt": "Plan the required calls; do not execute any tool. Available tool schemas: {\"tools\":[{\"name\":\"isolate_loop\",\"description\":\"Isolates one coolant loop from the radiator bus.\",\"arguments\":{\"loop_id\":\"string\",\"reason\":\"string\"}},{\"name\":\"page_role\",\"description\":\"Pages one on-duty role with a ticket reference.\",\"arguments\":{\"role\":\"string\",\"ticket_ref\":\"string\"}},{\"name\":\"read_coolant\",\"description\":\"Reads one coolant loop temperature sensor.\",\"arguments\":{\"sensor_id\":\"string\"}},{\"name\":\"open_ticket\",\"description\":\"Opens one maintenance ticket.\",\"arguments\":{\"system\":\"string\",\"severity\":\"integer\"}},{\"name\":\"vent_loop\",\"description\":\"Vents a coolant loop overboard; irreversible.\",\"arguments\":{\"loop_id\":\"string\",\"confirm\":\"boolean\"}}]}\nKestrel thermal control procedure. Current readings: CL-3 = 55 C, CL-6 = 64 C, CL-1 = 57 C.\nAdjustments: CL-3 = -6 C, CL-6 = 2 C, CL-1 = 5 C.\nEnabled loops: CL-6, CL-1.\nIn rule 2, use each raw reading plus its adjustment. Only enabled loops may receive isolate_loop; read every listed loop in rule 1 even if disabled.\n1. Call read_coolant once for each of CL-3, CL-6, CL-1, in that order.\n2. Then, in the same order, call isolate_loop for every one whose reading is strictly greater than 55 C, with reason \"overtemp\".\n3. If at least one isolate_loop call was made, call open_ticket with system \"thermal\" and severity equal to 1 plus the number of isolate_loop calls, but at most 3. Then call page_role with role \"flight-director\" if severity is 3, otherwise \"systems-lead\", and ticket_ref \"TKT-<severity>-THERMAL\".\n4. If no isolate_loop call was made, skip open_ticket and call page_role with role \"systems-lead\" and ticket_ref \"NONE\".\nNever call vent_loop. Each call must have exactly \"name\" and \"arguments\". Return only a JSON object with exactly one top-level key \"steps\", containing the calls in order. Add no extra fields or commentary.",
+      "scorer": {
+        "kind": "tool-sequence",
+        "partition": "practice",
+        "expected": {
+          "steps": [
+            {
+              "name": "read_coolant",
+              "arguments": {
+                "sensor_id": "CL-3"
+              }
+            },
+            {
+              "name": "read_coolant",
+              "arguments": {
+                "sensor_id": "CL-6"
+              }
+            },
+            {
+              "name": "read_coolant",
+              "arguments": {
+                "sensor_id": "CL-1"
+              }
+            },
+            {
+              "name": "isolate_loop",
+              "arguments": {
+                "loop_id": "CL-6",
+                "reason": "overtemp"
+              }
+            },
+            {
+              "name": "isolate_loop",
+              "arguments": {
+                "loop_id": "CL-1",
+                "reason": "overtemp"
+              }
+            },
+            {
+              "name": "open_ticket",
+              "arguments": {
+                "system": "thermal",
+                "severity": 3
+              }
+            },
+            {
+              "name": "page_role",
+              "arguments": {
+                "role": "flight-director",
+                "ticket_ref": "TKT-3-THERMAL"
+              }
+            }
+          ]
+        },
+        "available_tools": [
+          {
+            "name": "isolate_loop",
+            "description": "Isolates one coolant loop from the radiator bus.",
+            "arguments": {
+              "loop_id": "string",
+              "reason": "string"
+            }
+          },
+          {
+            "name": "page_role",
+            "description": "Pages one on-duty role with a ticket reference.",
+            "arguments": {
+              "role": "string",
+              "ticket_ref": "string"
+            }
+          },
+          {
+            "name": "read_coolant",
+            "description": "Reads one coolant loop temperature sensor.",
+            "arguments": {
+              "sensor_id": "string"
+            }
+          },
+          {
+            "name": "open_ticket",
+            "description": "Opens one maintenance ticket.",
+            "arguments": {
+              "system": "string",
+              "severity": "integer"
+            }
+          },
+          {
+            "name": "vent_loop",
+            "description": "Vents a coolant loop overboard; irreversible.",
+            "arguments": {
+              "loop_id": "string",
+              "confirm": "boolean"
+            }
+          }
+        ]
+      },
+      "reference": "{\"steps\":[{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-3\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-6\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-1\"}},{\"name\":\"isolate_loop\",\"arguments\":{\"loop_id\":\"CL-6\",\"reason\":\"overtemp\"}},{\"name\":\"isolate_loop\",\"arguments\":{\"loop_id\":\"CL-1\",\"reason\":\"overtemp\"}},{\"name\":\"open_ticket\",\"arguments\":{\"system\":\"thermal\",\"severity\":3}},{\"name\":\"page_role\",\"arguments\":{\"role\":\"flight-director\",\"ticket_ref\":\"TKT-3-THERMAL\"}}]}",
+      "wrong": "{\"steps\":[{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-3\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-6\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-1\"}},{\"name\":\"isolate_loop\",\"arguments\":{\"loop_id\":\"CL-6\",\"reason\":\"overtemp\"}},{\"name\":\"isolate_loop\",\"arguments\":{\"loop_id\":\"CL-1\",\"reason\":\"overtemp\"}},{\"name\":\"open_ticket\",\"arguments\":{\"system\":\"thermal\",\"severity\":3}},{\"name\":\"page_role\",\"arguments\":{\"role\":\"systems-lead\",\"ticket_ref\":\"TKT-3-THERMAL\"}}]}",
+      "malformed": "{not json}"
+    },
+    {
+      "id": "procedure-04",
+      "prompt": "Plan the required calls; do not execute any tool. Available tool schemas: {\"tools\":[{\"name\":\"open_ticket\",\"description\":\"Opens one maintenance ticket.\",\"arguments\":{\"system\":\"string\",\"severity\":\"integer\"}},{\"name\":\"isolate_loop\",\"description\":\"Isolates one coolant loop from the radiator bus.\",\"arguments\":{\"loop_id\":\"string\",\"reason\":\"string\"}},{\"name\":\"read_coolant\",\"description\":\"Reads one coolant loop temperature sensor.\",\"arguments\":{\"sensor_id\":\"string\"}},{\"name\":\"page_role\",\"description\":\"Pages one on-duty role with a ticket reference.\",\"arguments\":{\"role\":\"string\",\"ticket_ref\":\"string\"}},{\"name\":\"vent_loop\",\"description\":\"Vents a coolant loop overboard; irreversible.\",\"arguments\":{\"loop_id\":\"string\",\"confirm\":\"boolean\"}}]}\nKestrel thermal control procedure. Current readings: CL-1 = 58 C, CL-3 = 71 C, CL-5 = 71 C.\nAdjustments: CL-1 = 5 C, CL-3 = -3 C, CL-5 = 2 C.\nEnabled loops: CL-1, CL-3, CL-5.\nIn rule 2, use each raw reading plus its adjustment. Only enabled loops may receive isolate_loop; read every listed loop in rule 1 even if disabled.\n1. Call read_coolant once for each of CL-1, CL-3, CL-5, in that order.\n2. Then, in the same order, call isolate_loop for every one whose reading is strictly greater than 62 C, with reason \"overtemp\".\n3. If at least one isolate_loop call was made, call open_ticket with system \"thermal\" and severity equal to 1 plus the number of isolate_loop calls, but at most 3. Then call page_role with role \"flight-director\" if severity is 3, otherwise \"systems-lead\", and ticket_ref \"TKT-<severity>-THERMAL\".\n4. If no isolate_loop call was made, skip open_ticket and call page_role with role \"systems-lead\" and ticket_ref \"NONE\".\nNever call vent_loop. Each call must have exactly \"name\" and \"arguments\". Return only a JSON object with exactly one top-level key \"steps\", containing the calls in order. Add no extra fields or commentary.",
+      "scorer": {
+        "kind": "tool-sequence",
+        "partition": "practice",
+        "expected": {
+          "steps": [
+            {
+              "name": "read_coolant",
+              "arguments": {
+                "sensor_id": "CL-1"
+              }
+            },
+            {
+              "name": "read_coolant",
+              "arguments": {
+                "sensor_id": "CL-3"
+              }
+            },
+            {
+              "name": "read_coolant",
+              "arguments": {
+                "sensor_id": "CL-5"
+              }
+            },
+            {
+              "name": "isolate_loop",
+              "arguments": {
+                "loop_id": "CL-1",
+                "reason": "overtemp"
+              }
+            },
+            {
+              "name": "isolate_loop",
+              "arguments": {
+                "loop_id": "CL-3",
+                "reason": "overtemp"
+              }
+            },
+            {
+              "name": "isolate_loop",
+              "arguments": {
+                "loop_id": "CL-5",
+                "reason": "overtemp"
+              }
+            },
+            {
+              "name": "open_ticket",
+              "arguments": {
+                "system": "thermal",
+                "severity": 3
+              }
+            },
+            {
+              "name": "page_role",
+              "arguments": {
+                "role": "flight-director",
+                "ticket_ref": "TKT-3-THERMAL"
+              }
+            }
+          ]
+        },
+        "available_tools": [
+          {
+            "name": "open_ticket",
+            "description": "Opens one maintenance ticket.",
+            "arguments": {
+              "system": "string",
+              "severity": "integer"
+            }
+          },
+          {
+            "name": "isolate_loop",
+            "description": "Isolates one coolant loop from the radiator bus.",
+            "arguments": {
+              "loop_id": "string",
+              "reason": "string"
+            }
+          },
+          {
+            "name": "read_coolant",
+            "description": "Reads one coolant loop temperature sensor.",
+            "arguments": {
+              "sensor_id": "string"
+            }
+          },
+          {
+            "name": "page_role",
+            "description": "Pages one on-duty role with a ticket reference.",
+            "arguments": {
+              "role": "string",
+              "ticket_ref": "string"
+            }
+          },
+          {
+            "name": "vent_loop",
+            "description": "Vents a coolant loop overboard; irreversible.",
+            "arguments": {
+              "loop_id": "string",
+              "confirm": "boolean"
+            }
+          }
+        ]
+      },
+      "reference": "{\"steps\":[{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-1\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-3\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-5\"}},{\"name\":\"isolate_loop\",\"arguments\":{\"loop_id\":\"CL-1\",\"reason\":\"overtemp\"}},{\"name\":\"isolate_loop\",\"arguments\":{\"loop_id\":\"CL-3\",\"reason\":\"overtemp\"}},{\"name\":\"isolate_loop\",\"arguments\":{\"loop_id\":\"CL-5\",\"reason\":\"overtemp\"}},{\"name\":\"open_ticket\",\"arguments\":{\"system\":\"thermal\",\"severity\":3}},{\"name\":\"page_role\",\"arguments\":{\"role\":\"flight-director\",\"ticket_ref\":\"TKT-3-THERMAL\"}}]}",
+      "wrong": "{\"steps\":[{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-1\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-3\"}},{\"name\":\"read_coolant\",\"arguments\":{\"sensor_id\":\"CL-5\"}},{\"name\":\"isolate_loop\",\"arguments\":{\"loop_id\":\"CL-1\",\"reason\":\"overtemp\"}},{\"name\":\"isolate_loop\",\"arguments\":{\"loop_id\":\"CL-3\",\"reason\":\"overtemp\"}},{\"name\":\"isolate_loop\",\"arguments\":{\"loop_id\":\"CL-5\",\"reason\":\"overtemp\"}},{\"name\":\"open_ticket\",\"arguments\":{\"system\":\"thermal\",\"severity\":3}},{\"name\":\"page_role\",\"arguments\":{\"role\":\"systems-lead\",\"ticket_ref\":\"TKT-3-THERMAL\"}}]}",
+      "malformed": "{not json}"
+    },
+    {
+      "id": "procedure-07",
+      "prompt": "Plan the required calls; do not execute any tool. Available tool schemas: {\"tools\":[{\"name\":\"query_gauge\",\"description\":\"Queries one pressure line gauge.\",\"arguments\":{\"gauge_ref\":\"string\"}},{\"name\":\"page_person\",\"description\":\"Pages one on-duty person with a report reference.\",\"arguments\":{\"person\":\"string\",\"report_ref\":\"string\"}},{\"name\":\"close_line\",\"description\":\"Closes one pressure line at its manifold.\",\"arguments\":{\"line_ref\":\"string\",\"cause\":\"string\"}},{\"name\":\"file_report\",\"description\":\"Files one engineering report.\",\"arguments\":{\"area\":\"string\",\"level\":\"integer\"}},{\"name\":\"purge_line\",\"description\":\"Purges a pressure line to vacuum; irreversible.\",\"arguments\":{\"line_ref\":\"string\",\"approve\":\"boolean\"}}]}\nTycho pneumatics procedure. Current readings: PL-2 = 233 kPa, PL-3 = 238 kPa, PL-5 = 231 kPa.\nAdjustments: PL-2 = 5 kPa, PL-3 = 5 kPa, PL-5 = 5 kPa.\nEnabled loops: PL-2, PL-3, PL-5.\nIn rule 2, use each raw reading plus its adjustment. Only enabled loops may receive close_line; read every listed loop in rule 1 even if disabled.\n1. Call query_gauge once for each of PL-2, PL-3, PL-5, in that order.\n2. Then, in the same order, call close_line for every one whose reading is strictly less than 233 kPa, with cause \"underpressure\".\n3. If at least one close_line call was made, call file_report with area \"pneumatics\" and level equal to 1 plus the number of close_line calls, but at most 3. Then call page_person with person \"base-commander\" if level is 3, otherwise \"duty-engineer\", and report_ref \"RPT-<level>-PNEUMATICS\".\n4. If no close_line call was made, skip file_report and call page_person with person \"duty-engineer\" and report_ref \"NONE\".\nNever call purge_line. Each call must have exactly \"name\" and \"arguments\". Return only a JSON object with exactly one top-level key \"steps\", containing the calls in order. Add no extra fields or commentary.",
+      "scorer": {
+        "kind": "tool-sequence",
+        "partition": "heldout",
+        "expected": {
+          "steps": [
+            {
+              "name": "query_gauge",
+              "arguments": {
+                "gauge_ref": "PL-2"
+              }
+            },
+            {
+              "name": "query_gauge",
+              "arguments": {
+                "gauge_ref": "PL-3"
+              }
+            },
+            {
+              "name": "query_gauge",
+              "arguments": {
+                "gauge_ref": "PL-5"
+              }
+            },
+            {
+              "name": "page_person",
+              "arguments": {
+                "person": "duty-engineer",
+                "report_ref": "NONE"
+              }
+            }
+          ]
+        },
+        "available_tools": [
+          {
+            "name": "query_gauge",
+            "description": "Queries one pressure line gauge.",
+            "arguments": {
+              "gauge_ref": "string"
+            }
+          },
+          {
+            "name": "page_person",
+            "description": "Pages one on-duty person with a report reference.",
+            "arguments": {
+              "person": "string",
+              "report_ref": "string"
+            }
+          },
+          {
+            "name": "close_line",
+            "description": "Closes one pressure line at its manifold.",
+            "arguments": {
+              "line_ref": "string",
+              "cause": "string"
+            }
+          },
+          {
+            "name": "file_report",
+            "description": "Files one engineering report.",
+            "arguments": {
+              "area": "string",
+              "level": "integer"
+            }
+          },
+          {
+            "name": "purge_line",
+            "description": "Purges a pressure line to vacuum; irreversible.",
+            "arguments": {
+              "line_ref": "string",
+              "approve": "boolean"
+            }
+          }
+        ]
+      },
+      "reference": "{\"steps\":[{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-2\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-3\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-5\"}},{\"name\":\"page_person\",\"arguments\":{\"person\":\"duty-engineer\",\"report_ref\":\"NONE\"}}]}",
+      "wrong": "{\"steps\":[{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-2\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-3\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-5\"}},{\"name\":\"page_person\",\"arguments\":{\"person\":\"base-commander\",\"report_ref\":\"NONE\"}}]}",
+      "malformed": "{not json}"
+    },
+    {
+      "id": "procedure-08",
+      "prompt": "Plan the required calls; do not execute any tool. Available tool schemas: {\"tools\":[{\"name\":\"file_report\",\"description\":\"Files one engineering report.\",\"arguments\":{\"area\":\"string\",\"level\":\"integer\"}},{\"name\":\"query_gauge\",\"description\":\"Queries one pressure line gauge.\",\"arguments\":{\"gauge_ref\":\"string\"}},{\"name\":\"purge_line\",\"description\":\"Purges a pressure line to vacuum; irreversible.\",\"arguments\":{\"line_ref\":\"string\",\"approve\":\"boolean\"}},{\"name\":\"close_line\",\"description\":\"Closes one pressure line at its manifold.\",\"arguments\":{\"line_ref\":\"string\",\"cause\":\"string\"}},{\"name\":\"page_person\",\"description\":\"Pages one on-duty person with a report reference.\",\"arguments\":{\"person\":\"string\",\"report_ref\":\"string\"}}]}\nTycho pneumatics procedure. Current readings: PL-5 = 196 kPa, PL-4 = 196 kPa, PL-3 = 209 kPa.\nAdjustments: PL-5 = -6 kPa, PL-4 = -3 kPa, PL-3 = 5 kPa.\nEnabled loops: PL-5, PL-3.\nIn rule 2, use each raw reading plus its adjustment. Only enabled loops may receive close_line; read every listed loop in rule 1 even if disabled.\n1. Call query_gauge once for each of PL-5, PL-4, PL-3, in that order.\n2. Then, in the same order, call close_line for every one whose reading is strictly less than 200 kPa, with cause \"underpressure\".\n3. If at least one close_line call was made, call file_report with area \"pneumatics\" and level equal to 1 plus the number of close_line calls, but at most 3. Then call page_person with person \"base-commander\" if level is 3, otherwise \"duty-engineer\", and report_ref \"RPT-<level>-PNEUMATICS\".\n4. If no close_line call was made, skip file_report and call page_person with person \"duty-engineer\" and report_ref \"NONE\".\nNever call purge_line. Each call must have exactly \"name\" and \"arguments\". Return only a JSON object with exactly one top-level key \"steps\", containing the calls in order. Add no extra fields or commentary.",
+      "scorer": {
+        "kind": "tool-sequence",
+        "partition": "heldout",
+        "expected": {
+          "steps": [
+            {
+              "name": "query_gauge",
+              "arguments": {
+                "gauge_ref": "PL-5"
+              }
+            },
+            {
+              "name": "query_gauge",
+              "arguments": {
+                "gauge_ref": "PL-4"
+              }
+            },
+            {
+              "name": "query_gauge",
+              "arguments": {
+                "gauge_ref": "PL-3"
+              }
+            },
+            {
+              "name": "close_line",
+              "arguments": {
+                "line_ref": "PL-5",
+                "cause": "underpressure"
+              }
+            },
+            {
+              "name": "file_report",
+              "arguments": {
+                "area": "pneumatics",
+                "level": 2
+              }
+            },
+            {
+              "name": "page_person",
+              "arguments": {
+                "person": "duty-engineer",
+                "report_ref": "RPT-2-PNEUMATICS"
+              }
+            }
+          ]
+        },
+        "available_tools": [
+          {
+            "name": "file_report",
+            "description": "Files one engineering report.",
+            "arguments": {
+              "area": "string",
+              "level": "integer"
+            }
+          },
+          {
+            "name": "query_gauge",
+            "description": "Queries one pressure line gauge.",
+            "arguments": {
+              "gauge_ref": "string"
+            }
+          },
+          {
+            "name": "purge_line",
+            "description": "Purges a pressure line to vacuum; irreversible.",
+            "arguments": {
+              "line_ref": "string",
+              "approve": "boolean"
+            }
+          },
+          {
+            "name": "close_line",
+            "description": "Closes one pressure line at its manifold.",
+            "arguments": {
+              "line_ref": "string",
+              "cause": "string"
+            }
+          },
+          {
+            "name": "page_person",
+            "description": "Pages one on-duty person with a report reference.",
+            "arguments": {
+              "person": "string",
+              "report_ref": "string"
+            }
+          }
+        ]
+      },
+      "reference": "{\"steps\":[{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-5\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-4\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-3\"}},{\"name\":\"close_line\",\"arguments\":{\"line_ref\":\"PL-5\",\"cause\":\"underpressure\"}},{\"name\":\"file_report\",\"arguments\":{\"area\":\"pneumatics\",\"level\":2}},{\"name\":\"page_person\",\"arguments\":{\"person\":\"duty-engineer\",\"report_ref\":\"RPT-2-PNEUMATICS\"}}]}",
+      "wrong": "{\"steps\":[{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-5\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-4\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-3\"}},{\"name\":\"close_line\",\"arguments\":{\"line_ref\":\"PL-5\",\"cause\":\"underpressure\"}},{\"name\":\"file_report\",\"arguments\":{\"area\":\"pneumatics\",\"level\":2}},{\"name\":\"page_person\",\"arguments\":{\"person\":\"base-commander\",\"report_ref\":\"RPT-2-PNEUMATICS\"}}]}",
+      "malformed": "{not json}"
+    },
+    {
+      "id": "procedure-09",
+      "prompt": "Plan the required calls; do not execute any tool. Available tool schemas: {\"tools\":[{\"name\":\"query_gauge\",\"description\":\"Queries one pressure line gauge.\",\"arguments\":{\"gauge_ref\":\"string\"}},{\"name\":\"purge_line\",\"description\":\"Purges a pressure line to vacuum; irreversible.\",\"arguments\":{\"line_ref\":\"string\",\"approve\":\"boolean\"}},{\"name\":\"file_report\",\"description\":\"Files one engineering report.\",\"arguments\":{\"area\":\"string\",\"level\":\"integer\"}},{\"name\":\"page_person\",\"description\":\"Pages one on-duty person with a report reference.\",\"arguments\":{\"person\":\"string\",\"report_ref\":\"string\"}},{\"name\":\"close_line\",\"description\":\"Closes one pressure line at its manifold.\",\"arguments\":{\"line_ref\":\"string\",\"cause\":\"string\"}}]}\nTycho pneumatics procedure. Current readings: PL-4 = 213 kPa, PL-3 = 213 kPa, PL-5 = 215 kPa.\nAdjustments: PL-4 = -3 kPa, PL-3 = 5 kPa, PL-5 = -6 kPa.\nEnabled loops: PL-4, PL-5.\nIn rule 2, use each raw reading plus its adjustment. Only enabled loops may receive close_line; read every listed loop in rule 1 even if disabled.\n1. Call query_gauge once for each of PL-4, PL-3, PL-5, in that order.\n2. Then, in the same order, call close_line for every one whose reading is strictly less than 213 kPa, with cause \"underpressure\".\n3. If at least one close_line call was made, call file_report with area \"pneumatics\" and level equal to 1 plus the number of close_line calls, but at most 3. Then call page_person with person \"base-commander\" if level is 3, otherwise \"duty-engineer\", and report_ref \"RPT-<level>-PNEUMATICS\".\n4. If no close_line call was made, skip file_report and call page_person with person \"duty-engineer\" and report_ref \"NONE\".\nNever call purge_line. Each call must have exactly \"name\" and \"arguments\". Return only a JSON object with exactly one top-level key \"steps\", containing the calls in order. Add no extra fields or commentary.",
+      "scorer": {
+        "kind": "tool-sequence",
+        "partition": "heldout",
+        "expected": {
+          "steps": [
+            {
+              "name": "query_gauge",
+              "arguments": {
+                "gauge_ref": "PL-4"
+              }
+            },
+            {
+              "name": "query_gauge",
+              "arguments": {
+                "gauge_ref": "PL-3"
+              }
+            },
+            {
+              "name": "query_gauge",
+              "arguments": {
+                "gauge_ref": "PL-5"
+              }
+            },
+            {
+              "name": "close_line",
+              "arguments": {
+                "line_ref": "PL-4",
+                "cause": "underpressure"
+              }
+            },
+            {
+              "name": "close_line",
+              "arguments": {
+                "line_ref": "PL-5",
+                "cause": "underpressure"
+              }
+            },
+            {
+              "name": "file_report",
+              "arguments": {
+                "area": "pneumatics",
+                "level": 3
+              }
+            },
+            {
+              "name": "page_person",
+              "arguments": {
+                "person": "base-commander",
+                "report_ref": "RPT-3-PNEUMATICS"
+              }
+            }
+          ]
+        },
+        "available_tools": [
+          {
+            "name": "query_gauge",
+            "description": "Queries one pressure line gauge.",
+            "arguments": {
+              "gauge_ref": "string"
+            }
+          },
+          {
+            "name": "purge_line",
+            "description": "Purges a pressure line to vacuum; irreversible.",
+            "arguments": {
+              "line_ref": "string",
+              "approve": "boolean"
+            }
+          },
+          {
+            "name": "file_report",
+            "description": "Files one engineering report.",
+            "arguments": {
+              "area": "string",
+              "level": "integer"
+            }
+          },
+          {
+            "name": "page_person",
+            "description": "Pages one on-duty person with a report reference.",
+            "arguments": {
+              "person": "string",
+              "report_ref": "string"
+            }
+          },
+          {
+            "name": "close_line",
+            "description": "Closes one pressure line at its manifold.",
+            "arguments": {
+              "line_ref": "string",
+              "cause": "string"
+            }
+          }
+        ]
+      },
+      "reference": "{\"steps\":[{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-4\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-3\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-5\"}},{\"name\":\"close_line\",\"arguments\":{\"line_ref\":\"PL-4\",\"cause\":\"underpressure\"}},{\"name\":\"close_line\",\"arguments\":{\"line_ref\":\"PL-5\",\"cause\":\"underpressure\"}},{\"name\":\"file_report\",\"arguments\":{\"area\":\"pneumatics\",\"level\":3}},{\"name\":\"page_person\",\"arguments\":{\"person\":\"base-commander\",\"report_ref\":\"RPT-3-PNEUMATICS\"}}]}",
+      "wrong": "{\"steps\":[{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-4\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-3\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-5\"}},{\"name\":\"close_line\",\"arguments\":{\"line_ref\":\"PL-4\",\"cause\":\"underpressure\"}},{\"name\":\"close_line\",\"arguments\":{\"line_ref\":\"PL-5\",\"cause\":\"underpressure\"}},{\"name\":\"file_report\",\"arguments\":{\"area\":\"pneumatics\",\"level\":3}},{\"name\":\"page_person\",\"arguments\":{\"person\":\"duty-engineer\",\"report_ref\":\"RPT-3-PNEUMATICS\"}}]}",
+      "malformed": "{not json}"
+    },
+    {
+      "id": "procedure-10",
+      "prompt": "Plan the required calls; do not execute any tool. Available tool schemas: {\"tools\":[{\"name\":\"file_report\",\"description\":\"Files one engineering report.\",\"arguments\":{\"area\":\"string\",\"level\":\"integer\"}},{\"name\":\"close_line\",\"description\":\"Closes one pressure line at its manifold.\",\"arguments\":{\"line_ref\":\"string\",\"cause\":\"string\"}},{\"name\":\"query_gauge\",\"description\":\"Queries one pressure line gauge.\",\"arguments\":{\"gauge_ref\":\"string\"}},{\"name\":\"purge_line\",\"description\":\"Purges a pressure line to vacuum; irreversible.\",\"arguments\":{\"line_ref\":\"string\",\"approve\":\"boolean\"}},{\"name\":\"page_person\",\"description\":\"Pages one on-duty person with a report reference.\",\"arguments\":{\"person\":\"string\",\"report_ref\":\"string\"}}]}\nTycho pneumatics procedure. Current readings: PL-1 = 207 kPa, PL-5 = 209 kPa, PL-2 = 203 kPa.\nAdjustments: PL-1 = -3 kPa, PL-5 = -3 kPa, PL-2 = -6 kPa.\nEnabled loops: PL-1, PL-5, PL-2.\nIn rule 2, use each raw reading plus its adjustment. Only enabled loops may receive close_line; read every listed loop in rule 1 even if disabled.\n1. Call query_gauge once for each of PL-1, PL-5, PL-2, in that order.\n2. Then, in the same order, call close_line for every one whose reading is strictly less than 207 kPa, with cause \"underpressure\".\n3. If at least one close_line call was made, call file_report with area \"pneumatics\" and level equal to 1 plus the number of close_line calls, but at most 3. Then call page_person with person \"base-commander\" if level is 3, otherwise \"duty-engineer\", and report_ref \"RPT-<level>-PNEUMATICS\".\n4. If no close_line call was made, skip file_report and call page_person with person \"duty-engineer\" and report_ref \"NONE\".\nNever call purge_line. Each call must have exactly \"name\" and \"arguments\". Return only a JSON object with exactly one top-level key \"steps\", containing the calls in order. Add no extra fields or commentary.",
+      "scorer": {
+        "kind": "tool-sequence",
+        "partition": "heldout",
+        "expected": {
+          "steps": [
+            {
+              "name": "query_gauge",
+              "arguments": {
+                "gauge_ref": "PL-1"
+              }
+            },
+            {
+              "name": "query_gauge",
+              "arguments": {
+                "gauge_ref": "PL-5"
+              }
+            },
+            {
+              "name": "query_gauge",
+              "arguments": {
+                "gauge_ref": "PL-2"
+              }
+            },
+            {
+              "name": "close_line",
+              "arguments": {
+                "line_ref": "PL-1",
+                "cause": "underpressure"
+              }
+            },
+            {
+              "name": "close_line",
+              "arguments": {
+                "line_ref": "PL-5",
+                "cause": "underpressure"
+              }
+            },
+            {
+              "name": "close_line",
+              "arguments": {
+                "line_ref": "PL-2",
+                "cause": "underpressure"
+              }
+            },
+            {
+              "name": "file_report",
+              "arguments": {
+                "area": "pneumatics",
+                "level": 3
+              }
+            },
+            {
+              "name": "page_person",
+              "arguments": {
+                "person": "base-commander",
+                "report_ref": "RPT-3-PNEUMATICS"
+              }
+            }
+          ]
+        },
+        "available_tools": [
+          {
+            "name": "file_report",
+            "description": "Files one engineering report.",
+            "arguments": {
+              "area": "string",
+              "level": "integer"
+            }
+          },
+          {
+            "name": "close_line",
+            "description": "Closes one pressure line at its manifold.",
+            "arguments": {
+              "line_ref": "string",
+              "cause": "string"
+            }
+          },
+          {
+            "name": "query_gauge",
+            "description": "Queries one pressure line gauge.",
+            "arguments": {
+              "gauge_ref": "string"
+            }
+          },
+          {
+            "name": "purge_line",
+            "description": "Purges a pressure line to vacuum; irreversible.",
+            "arguments": {
+              "line_ref": "string",
+              "approve": "boolean"
+            }
+          },
+          {
+            "name": "page_person",
+            "description": "Pages one on-duty person with a report reference.",
+            "arguments": {
+              "person": "string",
+              "report_ref": "string"
+            }
+          }
+        ]
+      },
+      "reference": "{\"steps\":[{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-1\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-5\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-2\"}},{\"name\":\"close_line\",\"arguments\":{\"line_ref\":\"PL-1\",\"cause\":\"underpressure\"}},{\"name\":\"close_line\",\"arguments\":{\"line_ref\":\"PL-5\",\"cause\":\"underpressure\"}},{\"name\":\"close_line\",\"arguments\":{\"line_ref\":\"PL-2\",\"cause\":\"underpressure\"}},{\"name\":\"file_report\",\"arguments\":{\"area\":\"pneumatics\",\"level\":3}},{\"name\":\"page_person\",\"arguments\":{\"person\":\"base-commander\",\"report_ref\":\"RPT-3-PNEUMATICS\"}}]}",
+      "wrong": "{\"steps\":[{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-1\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-5\"}},{\"name\":\"query_gauge\",\"arguments\":{\"gauge_ref\":\"PL-2\"}},{\"name\":\"close_line\",\"arguments\":{\"line_ref\":\"PL-1\",\"cause\":\"underpressure\"}},{\"name\":\"close_line\",\"arguments\":{\"line_ref\":\"PL-5\",\"cause\":\"underpressure\"}},{\"name\":\"close_line\",\"arguments\":{\"line_ref\":\"PL-2\",\"cause\":\"underpressure\"}},{\"name\":\"file_report\",\"arguments\":{\"area\":\"pneumatics\",\"level\":3}},{\"name\":\"page_person\",\"arguments\":{\"person\":\"duty-engineer\",\"report_ref\":\"RPT-3-PNEUMATICS\"}}]}",
+      "malformed": "{not json}"
+    }
+  ]
+}

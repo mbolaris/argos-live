@@ -9,10 +9,10 @@ KINDS = {'numeric', 'choice', 'instruction', 'json', 'tool-call', 'tool-sequence
 DEFAULT_KINDS = {'numeric', 'choice', 'instruction', 'json', 'tool-call'}
 SUITE_COUNTS = {'quick': 20, 'standard': 70, 'challenge': 40, 'challenge-hard': 80, 'challenge-deep': 100, 'tool-schema': 40,
                 'tool-plan': 40, 'tool-sequence': 40, 'mission-ops': 40}
-MISSION_OPS_COUNTS = {'1.0.0': 60, '1.0.1': 60, '1.0.2': 40}
+MISSION_OPS_COUNTS = {'1.0.0': 60, '1.0.1': 60, '1.0.2': 40, '1.0.3': 40}
 SUITE_KINDS = {'tool-schema': {'tool-call'}, 'tool-plan': {'tool-call'},
                'tool-sequence': {'tool-sequence'}, 'mission-ops': {'numeric', 'choice', 'json', 'tool-sequence'}}
-# mission-ops item families (ID prefix -> scorer kind); six practice and six held-out each.
+# mission-ops item families (ID prefix -> scorer kind), balanced by partition.
 MISSION_OPS_FAMILIES = {'ledger': 'numeric', 'gonogo': 'choice', 'replay': 'json',
                         'manifest': 'json', 'procedure': 'tool-sequence'}
 SUITE_NAMES = ('quick, standard, challenge, challenge-hard, challenge-deep, tool-schema, tool-plan, '
@@ -362,6 +362,7 @@ def _validate_mission_ops(items, *, per_partition):
 
 ARCHIVED_SUITE_FILES = {('mission-ops', '1.0.0'): 'archive/mission-ops-1.0.0.json',
                         ('mission-ops', '1.0.1'): 'archive/mission-ops-1.0.1.json',
+                        ('mission-ops', '1.0.2'): 'archive/mission-ops-1.0.2.json',
                         ('challenge', '1.0.0'): 'archive/challenge-1.0.0.json',
                         ('challenge', '1.1.0'): 'archive/challenge-1.1.0.json',
                         ('challenge', '1.2.0'): 'archive/challenge-1.2.0.json',

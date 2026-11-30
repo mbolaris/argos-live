@@ -206,7 +206,7 @@ class OpenClawBenchmarkTests(unittest.TestCase):
         result = bench_openclaw.run(suite='mission-ops',
                                     runner=FakeOpenClaw(suite='mission-ops'), progress=events.append)
         self.assertEqual(result['suite'], 'openclaw-mission-ops')
-        self.assertEqual(result['suite_version'], 'argos-openclaw-ability/mission-ops/1.0.2')
+        self.assertEqual(result['suite_version'], 'argos-openclaw-ability/mission-ops/1.0.3')
         self.assertEqual(result['coverage'], {'completed': 40, 'total': 40, 'complete': True})
         self.assertEqual(result['summary']['correct'], 40)
         self.assertEqual({name: part['total'] for name, part in result['summary']['partitions'].items()},

@@ -181,7 +181,9 @@ def solve_schedule(prompt):
         completions = [0]
         for previous, job in zip(['START', *order], order):
             details = data['jobs'][job]
-            completions.append(max(completions[-1] + data['setup'][previous][job], details['release']) + details['duration'])
+            table = (data['heated'] if 'heated' in data and completions[-1] >= details['cutover']
+                     else data['setup'])
+            completions.append(max(completions[-1] + table[previous][job], details['release']) + details['duration'])
             if completions[-1] > details['deadline']:
                 break
         else:
@@ -196,12 +198,19 @@ def solve_frames(prompt):
     accepted = 0
     for frame in data['frames']:
         after = values.copy()
-        assert len({row['target'] for row in frame}) == len(frame)
-        for rule in frame:
+        if data.get('arbitration'):
+            rules = [rule for _,rule in sorted(enumerate(frame),key=lambda pair:(pair[1]['priority'],pair[0]))]
+        else:
+            assert len({row['target'] for row in frame}) == len(frame)
+            rules = frame
+        written = set()
+        for rule in rules:
+            if rule['target'] in written:continue
             if values[rule['guard']] >= rule['minimum']:
                 after[rule['target']] = sum((rule['a'] * values[rule['source']],
                                             rule['b'] * values[rule['target']], rule['c'])) % data['modulus']
                 accepted += 1
+                written.add(rule['target'])
         values = after
     keys = re.findall(r'"([a-z_0-9]+)"', prompt.split('exactly these keys: ', 1)[1].split('. The first six', 1)[0])
     assert keys[:6] == list(data['initial']) and len(keys) == 8
@@ -214,17 +223,17 @@ def solve_allocation(prompt):
     data = embedded(prompt, 'Cargo data')
     rows = [row for row in data['rows'] if row['verified']]
     feasible = []
-    for count in range(len(rows)+1):
+    resources = [key for key in ('mass','energy','volume') if key in data['limits']]
+    for count in ([data['choose']] if 'choose' in data else range(len(rows)+1)):
         for group in itertools.combinations(rows, count):
-            mass = sum(row['mass'] for row in group)
-            energy = sum(row['energy'] for row in group)
-            if mass <= data['limits']['mass'] and energy <= data['limits']['energy']:
-                feasible.append((-sum(row['benefit'] for row in group), mass, energy,
+            totals = [sum(row[key] for row in group) for key in resources]
+            if all(value <= data['limits'][key] for key,value in zip(resources,totals)):
+                feasible.append((-sum(row['benefit'] for row in group), *totals,
                                  sorted(row['id'] for row in group)))
-    value, mass, energy, names = min(feasible)
+    value,*totals,names = min(feasible)
     keys = re.findall(r'"([a-z]+)" \(', prompt.split('exactly these keys: ',1)[1])
-    assert len(keys) == 4
-    return dict(zip(keys,(','.join(names),-value,mass,energy)))
+    assert len(keys) == len(resources)+2
+    return dict(zip(keys,(','.join(names),-value,*totals)))
 
 
 SOLVERS = {'ledger': solve_ledger, 'gonogo': solve_gonogo, 'replay': solve_replay,
@@ -252,6 +261,11 @@ class MissionOpsTests(unittest.TestCase):
                          'fc431081172828999c4a7829288f1ad2f79247a4ddacc818f5d5e37dee635dc7')
         for item in ability.load('mission-ops', version='1.0.1')['items']:
             self.assertEqual(SOLVERS[item['id'].split('-')[0]](item['prompt']), item['scorer']['expected'])
+        path = ability.DATA / 'archive/mission-ops-1.0.2.json'
+        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),
+                         'dbb1fcd4ece2e6d36055f5d6292065096f7136d1d6a668cafc4c72f7dd16e6ab')
+        for item in ability.load('mission-ops',version='1.0.2')['items']:
+            self.assertEqual(SOLVERS[item['id'].split('-')[0]](item['prompt']),item['scorer']['expected'])
 
     def test_control_items_are_fixed_by_id_and_unchanged(self):
         previous = {item['id']:item for item in ability.load('mission-ops',version='1.0.1')['items']}
@@ -266,12 +280,15 @@ class MissionOpsTests(unittest.TestCase):
             if not item['id'].startswith('manifest'):
                 continue
             data = embedded(item['prompt'],'Cargo data')
-            mass,energy,value = 0,0,0
+            totals = dict.fromkeys(data['limits'],0)
+            value,count = 0,0
             for row in sorted(data['rows'],key=lambda row:(-row['benefit'],row['id'])):
-                if row['verified'] and mass+row['mass'] <= data['limits']['mass'] and energy+row['energy'] <= data['limits']['energy']:
-                    mass += row['mass']; energy += row['energy']; value += row['benefit']
+                if (row['verified'] and count<data.get('choose',len(data['rows'])) and
+                        all(totals[key]+row[key]<=limit for key,limit in data['limits'].items())):
+                    for key in totals:totals[key]+=row[key]
+                    value += row['benefit'];count += 1
             best = solve_allocation(item['prompt'])
-            self.assertLess(value,best.get('benefit',best.get('utility')))
+            self.assertTrue(count != data.get('choose',count) or value<best.get('benefit',best.get('utility')))
 
     def test_schedule_direction_precedence_and_tie_rules_have_concrete_answers(self):
         payload = {'jobs':{key:{'duration':1,'release':0,'deadline':20} for key in 'AB'},
@@ -293,6 +310,45 @@ class MissionOpsTests(unittest.TestCase):
         prompt = 'Frame data: '+json.dumps(payload)+'\nexactly these keys: '+', '.join(
             '"'+key+'"' for key in (*payload['initial'],'applied','rejected'))+'. The first six'
         self.assertEqual(solve_frames(prompt),{'a':5,'b':2,'c':0,'d':0,'e':0,'f':0,'applied':2,'rejected':0})
+
+    def test_schedule_cutover_is_inclusive_and_chosen_before_release_wait(self):
+        data={'jobs':{'A':{'duration':1,'release':10,'deadline':100,'cutover':5},
+                      'B':{'duration':5,'release':0,'deadline':100,'cutover':20}},
+              'setup':{name:{'A':0,'B':0} for name in ('START','A','B')},
+              'heated':{'START':{'A':30,'B':0},'A':{'A':0,'B':0},'B':{'A':20,'B':0}},
+              'precedence':[],'options':{'A':['A','B'],'B':['B','A']}}
+        # A then B: choose cold before waiting, finish 11 then 16.
+        # B then A: B finishes exactly at cutover 5; heated setup gives 26.
+        self.assertEqual(solve_schedule('Scheduling data: '+json.dumps(data)+'\n'),'A')
+        del data['heated']
+        self.assertEqual(solve_schedule('Scheduling data: '+json.dumps(data)+'\n'),'B')
+
+    def test_arbitration_filters_guards_then_priority_then_list_order(self):
+        def update(target,source,c,priority,guard='c',minimum=0):
+            return {'target':target,'source':source,'a':1,'b':0,'c':c,
+                    'priority':priority,'guard':guard,'minimum':minimum}
+        data={'initial':{'a':2,'b':3,'c':0,'d':0,'e':0,'f':0},'modulus':17,'arbitration':True,
+              'frames':[[update('a','b',0,2),update('a','a',4,1),update('a','b',8,1),
+                         update('b','a',0,3),update('a','b',12,0,minimum=1)]]}
+        prompt='Frame data: '+json.dumps(data)+'\nexactly these keys: '+', '.join(
+            '"'+key+'"' for key in (*data['initial'],'applied','rejected'))+'. The first six'
+        self.assertEqual(solve_frames(prompt),{'a':6,'b':2,'c':0,'d':0,'e':0,'f':0,'applied':2,'rejected':3})
+
+    def test_allocation_obeys_exact_cardinality_and_third_resource(self):
+        data={'rows':[{'id':name,'mass':1,'energy':1,'volume':volume,'benefit':benefit,'verified':True}
+                      for name,volume,benefit in [('A',10,10),('B',1,9),('C',1,8),('D',1,7)]],
+              'limits':{'mass':4,'energy':4,'volume':3},'choose':3}
+        prompt='Cargo data: '+json.dumps(data)+'\nexactly these keys: '+', '.join(
+            '"'+key+'" (value)' for key in ('chosen','benefit','mass','energy','volume'))
+        self.assertEqual(solve_allocation(prompt),{'chosen':'B,C,D','benefit':24,'mass':3,'energy':3,'volume':3})
+
+    def test_cutover_changes_selected_option_in_every_new_schedule(self):
+        for item in self.data['items']:
+            if not item['id'].startswith('gonogo'):continue
+            data=embedded(item['prompt'],'Scheduling data')
+            del data['heated']
+            cold=solve_schedule('Scheduling data: '+json.dumps(data)+'\n')
+            self.assertNotEqual(cold,item['scorer']['expected'])
 
     def test_allocation_ties_prefer_mass_then_energy_then_ids(self):
         payload = {'rows':[{'id':key,'mass':mass,'energy':energy,'benefit':3,'verified':True}
@@ -351,7 +407,7 @@ class MissionOpsTests(unittest.TestCase):
             self.assertGreaterEqual(changed['procedure'], 3)
 
     def test_families_are_balanced_and_fit_the_campaign_limit(self):
-        self.assertEqual(self.data['version'], '1.0.2')
+        self.assertEqual(self.data['version'], '1.0.3')
         self.assertEqual(len(self.data['items']), 40)
         counts = Counter((item['id'].split('-')[0], item['scorer']['partition']) for item in self.data['items'])
         self.assertEqual(set(counts.values()), {4})
@@ -370,12 +426,16 @@ class MissionOpsTests(unittest.TestCase):
             for item in items:
                 if item['id'].startswith('manifest'):
                     payload = embedded(item['prompt'], 'Cargo data')
-                    self.assertEqual(len(payload['rows']), 10)
-                    self.assertEqual(sum(row['verified'] for row in payload['rows']), 8)
+                    self.assertEqual(len(payload['rows']), 8)
+                    self.assertEqual(sum(row['verified'] for row in payload['rows']), 6)
+                    self.assertEqual(payload['choose'],3)
+                    self.assertEqual(set(payload['limits']),{'mass','energy','volume'})
+                    self.assertEqual(len(list(itertools.combinations([row for row in payload['rows'] if row['verified']],3))),20)
                 if item['id'].startswith('replay'):
                     payload = embedded(item['prompt'], 'Frame data')
-                    self.assertEqual(len(payload['frames']), 6)
+                    self.assertEqual(len(payload['frames']), 4)
                     self.assertEqual(set(map(len,payload['frames'])), {3})
+                    self.assertTrue(payload['arbitration'])
 
     def test_practice_and_heldout_share_no_vocabulary(self):
         def words(partition):
