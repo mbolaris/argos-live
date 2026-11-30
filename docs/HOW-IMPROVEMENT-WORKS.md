@@ -95,13 +95,18 @@ Tool suites, challenge-hard and documents-long must also not regress on their he
 same or better score, fewer format errors and no more than 1.5 times slower. A few items in some suite
 versions are excluded from these counts because their prompts left the expected answer ambiguous.
 
-`documents-short` ("Read this brief"), `mission-ops` and `owner-recovery-decision` can be measured in a
+`documents-short` ("Read this brief"), `mission-ops`, `mission-budget` and `owner-recovery-decision` can be measured in a
 campaign but cannot keep a change yet, because the keep policy has no minimum gain for them.
-`mission-ops` 1.0.3 (40 items) is the candidate harder suite. The earlier 60-item
+`mission-ops` 1.0.3 (40 items) passed timing but scored 95% practice and 100%
+held-out, so it remains too easy. The earlier 60-item
 versions were too easy. Version 1.0.2 exceeded the timing margin, and seven of its
 eight misses were empty replies at the output-token limit. The new version bounds
 allocation search and changes scheduling and replay rules; it must be timed and
 calibrated on the deployed model before any keep rule is set.
+The separate [`mission-budget` candidate](MISSION-BUDGET.md) has 24 fixed-budget
+tasks. Verified budget no-answers are reported separately from wrong answers and
+malformed output. The owner approved that measurement target; it is not yet
+calibrated and cannot keep a change.
 A campaign suite has at most 80 items. A delegated evaluation that runs past the 30-minute worker limit is
 stopped and the campaign reservation stays quarantined until verified recovery.
 Verified soft-reset recovery can clear eligible same-boot quarantines; a reboot is

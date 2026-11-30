@@ -12,7 +12,7 @@ import signal
 import threading
 import time
 
-from . import ability, doc_trial, hw, ollama, owner_recovery_eval
+from . import ability, budgeted, doc_trial, hw, ollama, owner_recovery_eval
 from .assistant_trial import OpenClawRunner, TrialTurnError, agents_path
 from .bench_ability import summaries
 from .results import Store
@@ -22,7 +22,7 @@ from .workload import Busy, reserve
 
 PROTECTED_LIMIT = 1024 ** 2
 SUITES = ('quick', 'standard', 'challenge', 'tool-schema', 'tool-plan', 'tool-sequence',
-          'challenge-hard', 'challenge-deep', 'mission-ops', 'documents-short', 'documents-long',
+          'challenge-hard', 'challenge-deep', 'mission-ops', budgeted.SUITE, 'documents-short', 'documents-long',
           owner_recovery_eval.SUITE)
 DOCUMENT_SUITES = frozenset({'documents-short', 'documents-long'})
 MODEL_DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
@@ -186,6 +186,8 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
         from . import recipe as recipe_mod
         recipe = recipe_mod.validate(recipe)
     configuration = configuration_receipt(home, model_tag=model_tag, recipe=recipe)
+    if suite == budgeted.SUITE:
+        budgeted.require_configuration(configuration)
     owner_configuration = configuration_receipt(home)
     workspace_context = workspace_context_receipt(workspace)
 
@@ -238,6 +240,9 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
     if item_ids is not None:
         result.update(slice_name=slice_name, slice_version=slice_version,
                       suite_total=suite_total, lap_id=lap_id)
+    if suite == budgeted.SUITE:
+        result.update(measurement_boundary=budgeted.BOUNDARY, calibration_status='uncalibrated',
+                      budget_contract=dict(budgeted.CONTRACT))
     if isinstance(data.get('benchmark_pack'), dict):
         # Marks the run as a public subset wherever it is shown.
         result['benchmark_pack'] = data['benchmark_pack']
@@ -262,6 +267,11 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
             except TrialTurnError as exc:
                 if exc.code != 'empty-reply':
                     raise
+                evidence = None
+                if suite == budgeted.SUITE:
+                    evidence = budgeted.exhaustion_evidence(exc.usage, configuration)
+                    if evidence is None:
+                        raise TrialTurnError('unverified-no-answer')
                 # The assistant ran but produced no usable answer: score it as a
                 # wrong answer and keep going instead of voiding the whole run.
                 scored = (doc_trial.score(task, '') if suite in DOCUMENT_SUITES else
@@ -271,6 +281,18 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                               no_reply=True, latency_seconds=max(0, clock() - item_started),
                               measurement={'source': 'OpenClaw CLI elapsed time', 'elapsed_seconds': None},
                               session_id=None)
+                if evidence is not None:
+                    scored.update(outcome='no_answer', budget_tokens=budgeted.OUTPUT_TOKENS,
+                                  budget_evidence=evidence, session_id=evidence['session_id'],
+                                  generation_usage={'last_output_tokens': evidence['output_tokens'],
+                                      'total_output_tokens': evidence['total_output_tokens'],
+                                      'assistant_turns': evidence['assistant_turns']})
+                    identity = evidence['provider'] + '/' + evidence['model']
+                    if result['model'] not in ('identity pending first OpenClaw turn', identity):
+                        raise TrialTurnError('model-mismatch')
+                    result['model'] = identity
+                    result['manifest_digest'] = model_manifest_digest(identity)
+                    result['settings']['assistant_model'] = identity
                 if suite in DOCUMENT_SUITES | {owner_recovery_eval.SUITE}:
                     scored['category'] = item_category
                 elif task['scorer'].get('partition') in ('practice', 'heldout'):
@@ -288,6 +310,11 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                 continue
             protect(task['id'])
             identity = '/'.join(str(answer.get(key) or 'unknown') for key in ('provider', 'model'))
+            if suite == budgeted.SUITE and identity != budgeted.CONTRACT['model']:
+                raise TrialTurnError('model-mismatch')
+            if suite == budgeted.SUITE and (not budgeted.valid_generation_usage(answer.get('generation_usage')) or
+                    answer['generation_usage']['last_output_tokens'] > budgeted.OUTPUT_TOKENS):
+                raise TrialTurnError('unverified-budget')
             if result['model'] == 'identity pending first OpenClaw turn':
                 result['model'] = identity
                 if isinstance(runner, OpenClawRunner):
@@ -307,6 +334,9 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                 measurement={'source': 'OpenClaw CLI elapsed time',
                              'elapsed_seconds': answer['elapsed_seconds']},
                 session_id=answer['session_id'])
+            if suite == budgeted.SUITE:
+                scored['budget_tokens'] = budgeted.OUTPUT_TOKENS
+                scored['generation_usage'] = answer.get('generation_usage')
             if (isinstance(data.get('benchmark_pack'), dict) and
                     task['scorer'].get('kind') == 'numeric' and scored['outcome'] == 'format_error'):
                 scored['display_reason'] = 'No readable answer.'

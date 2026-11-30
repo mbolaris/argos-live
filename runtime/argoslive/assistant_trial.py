@@ -108,13 +108,15 @@ class Refused(ValueError):
 class TrialTurnError(ValueError):
     """A safe category for a failed model turn; never contains CLI output."""
 
-    def __init__(self, code):
+    def __init__(self, code, *, usage=None):
         if code not in {'cancelled', 'turn-timeout', 'assistant-error', 'empty-reply',
                         'invalid-reply', 'session-mismatch', 'model-mismatch',
                         'workspace-changed-during-run', 'configuration-changed-during-run',
-                        'worker-drain-unconfirmed'}:
+                        'worker-drain-unconfirmed', 'unverified-no-answer', 'unverified-budget'}:
             code = 'assistant-error'
         self.code = code
+        from .budgeted import valid_usage
+        self.usage = dict(usage) if valid_usage(usage) else None
         super().__init__(code)
 
 
@@ -779,7 +781,9 @@ class OpenClawRunner:
             except (OSError, ValueError):
                 pass  # Diagnostic availability must not change failure handling.
             if model_gave_no_answer(stdout, stderr):
-                raise TrialTurnError('empty-reply')
+                from .budgeted import empty_turn_usage
+                raise TrialTurnError('empty-reply', usage=empty_turn_usage(
+                    stdout, session=session, expected_model=self.expected_model))
             diagnostic = (stdout + stderr).decode('utf-8', errors='replace').lower()
             timed_out = any(term in diagnostic for term in ('timed out', 'timeout', 'deadline exceeded'))
             raise TrialTurnError('turn-timeout' if timed_out else 'assistant-error')
@@ -791,10 +795,14 @@ class OpenClawRunner:
         rows = body.get('payloads') if isinstance(body, dict) else None
         if (not isinstance(value, dict) or value.get('ok') is False or
                 value.get('status', 'ok') != 'ok' or not isinstance(rows, list)):
-            raise TrialTurnError('empty-reply')
+            from .budgeted import empty_turn_usage
+            raise TrialTurnError('empty-reply', usage=empty_turn_usage(
+                stdout, session=session, expected_model=self.expected_model))
         reply = '\n'.join(row['text'] for row in rows if isinstance(row, dict) and isinstance(row.get('text'), str))
         if not reply.strip():
-            raise TrialTurnError('empty-reply')
+            from .budgeted import empty_turn_usage
+            raise TrialTurnError('empty-reply', usage=empty_turn_usage(
+                stdout, session=session, expected_model=self.expected_model))
         meta = body.get('meta')
         agent_meta = meta.get('agentMeta') if isinstance(meta, dict) else None
         actual_session = agent_meta.get('sessionId') if isinstance(agent_meta, dict) else None
@@ -803,9 +811,10 @@ class OpenClawRunner:
         if self.expected_model and (agent_meta.get('provider') != 'ollama' or
                                     agent_meta.get('model') != self.expected_model):
             raise TrialTurnError('model-mismatch')
+        from .budgeted import generation_usage
         return {'text': reply, 'elapsed_seconds': round(time.monotonic() - started, 2),
                 'session_id': session, 'provider': agent_meta.get('provider'),
-                'model': agent_meta.get('model')}
+                'model': agent_meta.get('model'), 'generation_usage': generation_usage(agent_meta)}
 
 
 class Controller:

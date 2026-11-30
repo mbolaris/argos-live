@@ -1739,7 +1739,7 @@ async function refreshBenchmarks() {
       label.append(input, document.createTextNode(` ${run.model} · ${run.kind}`));
       const summary = document.createElement('p');
       summary.textContent = run.kind === 'ability' ?
-        `${run.summary.correct}/${run.summary.total} correct · ${run.summary.format_errors} format errors · ${run.state}` :
+        `${run.summary.correct}/${run.summary.total} correct · ${run.summary.format_errors} format errors${Number.isInteger(run.summary.no_answers) ? ` · ${run.summary.no_answers} budget no-answers` : ''} · ${run.state}` :
         run.summary.map(item => {
           if (item.skipped) return `${item.size}: skipped`;
           const timing = item.generation_tokens_per_second;
@@ -1953,6 +1953,11 @@ function renderMatched(output, result) {
   const runs = result.runs || [];
   const names = runs.map((r, i) => `${i === 0 ? 'Before' : runs.length > 2 ? 'Run ' + (i + 1) : 'After'}: ${r.model}`);
   if (result.kind === 'ability') {
+    if (runs.some(r => Number.isInteger(r.no_answers))) {
+      table(output, 'Fixed-budget task outcomes', ['Run', 'Correct', 'Wrong answers', 'Format errors', 'Budget no-answers'],
+        runs.map((r, i) => [names[i], `${r.correct}/${r.total}`, String(r.wrong_answers ?? 0),
+          String(r.format_errors), String(r.no_answers ?? 0)]));
+    }
     table(output, 'Accuracy and format, shown separately from speed', ['Run', 'Correct', 'Accuracy', 'Format errors', 'Document criteria'],
       runs.map((r, i) => [names[i], `${r.correct}/${r.total}`, pct(r.accuracy), String(r.format_errors),
         r.qualification ? (r.qualification.complete ? (r.qualification.qualified ? 'Met' : 'Not met') : 'Incomplete') : 'Not applicable']));
@@ -4646,7 +4651,7 @@ function renderImproveHistory(runs) {
     const detail = document.createElement('span');
     const version = run.suite_version ? ` · ${run.suite_version}` : '';
     const created = run.created ? ` · ${new Date(run.created).toLocaleString()}` : '';
-    detail.textContent = `${improveModel(run.model)}${version}${created}`;
+    detail.textContent = `${improveModel(run.model)}${version}${created}${Number.isInteger(run.no_answers) ? ` · ${run.no_answers} budget no-answers · ${run.wrong_answers ?? 0} wrong · ${run.format_errors ?? 0} malformed` : ''}`;
     row.append(heading, detail);
     list.append(row);
   }
@@ -4664,7 +4669,7 @@ function renderImproveLive(live) {
   const now = live.current ? ` · now asking ${live.current.item_id} (${live.current.category})` : '';
   const outcome = running ? `${items.length} of ${total} answered · ${score}${now}`
     : live.phase === 'stale' ? `Stopped responding after ${items.length} of ${total} · ${score}`
-    : `${live.phase === 'completed' ? 'Finished' : 'Stopped'} · ${live.summary?.correct ?? 0}/${live.summary?.total ?? items.length} correct · ${live.summary?.format_errors ?? 0} format errors · ${live.elapsed_seconds ?? '?'}s`;
+    : `${live.phase === 'completed' ? 'Finished' : 'Stopped'} · ${live.summary?.correct ?? 0}/${live.summary?.total ?? items.length} correct · ${live.summary?.format_errors ?? 0} format errors${Number.isInteger(live.summary?.no_answers) ? ` · ${live.summary.no_answers} budget no-answers` : ''} · ${live.elapsed_seconds ?? '?'}s`;
   document.getElementById('improve-live-status').textContent = `${improveModel(live.model)} · ${outcome}`;
   const list = document.getElementById('improve-live-items');
   list.replaceChildren(...items.slice(-20).reverse().map(item => {

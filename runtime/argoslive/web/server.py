@@ -380,7 +380,7 @@ class Handler(BaseHTTPRequestHandler):
                 result_campaign = result.get('campaign') if isinstance(result.get('campaign'), dict) else {}
                 evaluations = progress.get('evaluation_runs') if isinstance(progress.get('evaluation_runs'), list) else []
                 fields = ('run_id', 'suite', 'suite_version', 'model', 'completed', 'total', 'correct',
-                          'format_errors', 'run_state')
+                          'format_errors', 'no_answers', 'wrong_answers', 'run_state')
                 payload = {'schema': 'argos-monitor-campaign/1', 'available': bool(self.server.proctor_campaign),
                            'active': state.get('active'), 'phase': state.get('phase'),
                            'elapsed_seconds': state.get('elapsed_seconds'), 'model': state.get('model'),

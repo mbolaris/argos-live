@@ -8,15 +8,16 @@ DATA = Path(__file__).with_name('data') / 'ability'
 KINDS = {'numeric', 'choice', 'instruction', 'json', 'tool-call', 'tool-sequence'}
 DEFAULT_KINDS = {'numeric', 'choice', 'instruction', 'json', 'tool-call'}
 SUITE_COUNTS = {'quick': 20, 'standard': 70, 'challenge': 40, 'challenge-hard': 80, 'challenge-deep': 100, 'tool-schema': 40,
-                'tool-plan': 40, 'tool-sequence': 40, 'mission-ops': 40}
+                'tool-plan': 40, 'tool-sequence': 40, 'mission-ops': 40, 'mission-budget': 24}
 MISSION_OPS_COUNTS = {'1.0.0': 60, '1.0.1': 60, '1.0.2': 40, '1.0.3': 40}
 SUITE_KINDS = {'tool-schema': {'tool-call'}, 'tool-plan': {'tool-call'},
-               'tool-sequence': {'tool-sequence'}, 'mission-ops': {'numeric', 'choice', 'json', 'tool-sequence'}}
+               'tool-sequence': {'tool-sequence'}, 'mission-ops': {'numeric', 'choice', 'json', 'tool-sequence'},
+               'mission-budget': {'json'}}
 # mission-ops item families (ID prefix -> scorer kind), balanced by partition.
 MISSION_OPS_FAMILIES = {'ledger': 'numeric', 'gonogo': 'choice', 'replay': 'json',
                         'manifest': 'json', 'procedure': 'tool-sequence'}
 SUITE_NAMES = ('quick, standard, challenge, challenge-hard, challenge-deep, tool-schema, tool-plan, '
-               'tool-sequence, or mission-ops')
+               'tool-sequence, mission-ops, or mission-budget')
 LIMIT = 65536
 
 
@@ -271,6 +272,28 @@ def validate(data):
                 raise ValueError('Challenge-deep tool target positions must be balanced')
     if data['suite'] == 'mission-ops':
         _validate_mission_ops(data['items'], per_partition=MISSION_OPS_COUNTS[data['version']] // 10)
+    if data['suite'] == 'mission-budget':
+        from . import budgeted
+        from math import gcd
+        from collections import Counter
+        if data.get('budget_contract') != budgeted.CONTRACT or data['version'] != '1.0.0':
+            raise ValueError('Invalid mission-budget contract')
+        counts = Counter()
+        for item in data['items']:
+            family = item['id'].split('-')[0]
+            side = item['scorer'].get('partition')
+            expected = item['scorer'].get('expected')
+            keys = ('numerator', 'denominator') if side == 'practice' else ('upper', 'lower')
+            if (family not in {'sampling', 'fuel', 'causal', 'knowledge', 'channels', 'depth'} or
+                    side not in ('practice', 'heldout') or not isinstance(expected, dict) or set(expected) != set(keys) or
+                    any(type(value) is not int for value in expected.values()) or expected[keys[1]] <= 0 or
+                    gcd(expected[keys[0]], expected[keys[1]]) != 1 or
+                    any('"'+key+'"' not in item['prompt'] for key in keys) or
+                    '4096' not in item['prompt']):
+                raise ValueError('Invalid mission-budget task or explicit output contract')
+            counts[family, side] += 1
+        if len(counts) != 12 or set(counts.values()) != {2}:
+            raise ValueError('mission-budget requires two tasks per family in each partition')
     if data['suite'] in ('tool-schema', 'tool-plan', 'tool-sequence'):
         partitions = {partition: [item for item in data['items']
                                   if item['scorer'].get('partition') == partition]

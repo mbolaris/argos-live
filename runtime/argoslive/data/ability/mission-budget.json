@@ -1,0 +1,379 @@
+{
+  "schema": "argos-ability-suite/1",
+  "suite": "mission-budget",
+  "version": "1.0.0",
+  "license": "MIT",
+  "source": "original-argos-live",
+  "omitted_categories": [
+    "code-execution"
+  ],
+  "budget_contract": {
+    "output_tokens": 4096,
+    "thinking": true,
+    "model": "ollama/qwen3.8:27b",
+    "scope": "per-model-call",
+    "boundary": "correct task completion with the fixed per-model-call output limit and unchanged host retries; tools denied"
+  },
+  "items": [
+    {
+      "id": "causal-01",
+      "prompt": "Kestrel fixed-budget task. Task data: {\"roots\":[\"X\",\"Y\",\"Z\",\"W\"],\"nodes\":[\"A\",\"B\",\"C\",\"D\"],\"priors\":[\"3/5\",\"4/5\",\"1/5\",\"3/5\"],\"observed\":{\"B\":1,\"C\":0},\"forced\":{\"B\":0},\"target\":\"D\"}\nThe four root bits are mutually independent with the listed probabilities of being 1. The other binary variables obey A=X XOR Y; B=Y XOR Z; C=(A AND Z) XOR W; D=(B OR A) XOR W. XOR is 1 exactly when its inputs differ. AND and OR have their usual binary meanings. For one fixed unit you observe the listed ORIGINAL observations. Hypothetically force the listed variable, replacing its equation. Keep that unit's root bits unchanged and recompute the other variables. Do not resample roots or require the old observations to remain true after forcing. Given the ORIGINAL observations, what is the probability that the target variable equals 1 in this counterfactual?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"numerator\" (integer numerator) and \"denominator\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "numerator": 64,
+          "denominator": 173
+        }
+      },
+      "reference": "{\"numerator\":64,\"denominator\":173}",
+      "wrong": "{\"numerator\":65,\"denominator\":173}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "causal-02",
+      "prompt": "Kestrel fixed-budget task. Task data: {\"roots\":[\"X\",\"Y\",\"Z\",\"W\"],\"nodes\":[\"A\",\"B\",\"C\",\"D\"],\"priors\":[\"1/5\",\"3/5\",\"1/5\",\"2/5\"],\"observed\":{\"B\":0,\"D\":0},\"forced\":{\"A\":1},\"target\":\"C\"}\nThe four root bits are mutually independent with the listed probabilities of being 1. The other binary variables obey A=X XOR Y; B=Y XOR Z; C=(A AND Z) XOR W; D=(B OR A) XOR W. XOR is 1 exactly when its inputs differ. AND and OR have their usual binary meanings. For one fixed unit you observe the listed ORIGINAL observations. Hypothetically force the listed variable, replacing its equation. Keep that unit's root bits unchanged and recompute the other variables. Do not resample roots or require the old observations to remain true after forcing. Given the ORIGINAL observations, what is the probability that the target variable equals 1 in this counterfactual?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"numerator\" (integer numerator) and \"denominator\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "numerator": 5,
+          "denominator": 29
+        }
+      },
+      "reference": "{\"numerator\":5,\"denominator\":29}",
+      "wrong": "{\"numerator\":6,\"denominator\":29}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "causal-03",
+      "prompt": "Tycho fixed-budget task. Task data: {\"roots\":[\"J\",\"K\",\"L\",\"M\"],\"nodes\":[\"N\",\"P\",\"Q\",\"R\"],\"priors\":[\"4/5\",\"1/5\",\"2/5\",\"1/5\"],\"observed\":{\"P\":1,\"Q\":0},\"forced\":{\"P\":0},\"target\":\"R\"}\nThe four root bits are mutually independent with the listed probabilities of being 1. The other binary variables obey N=J XOR K; P=K XOR L; Q=(N AND L) XOR M; R=(P OR N) XOR M. XOR is 1 exactly when its inputs differ. AND and OR have their usual binary meanings. For one fixed unit you observe the listed ORIGINAL observations. Hypothetically force the listed variable, replacing its equation. Keep that unit's root bits unchanged and recompute the other variables. Do not resample roots or require the old observations to remain true after forcing. Given the ORIGINAL observations, what is the probability that the target variable equals 1 in this counterfactual?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"upper\" (integer numerator) and \"lower\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "upper": 3,
+          "lower": 31
+        }
+      },
+      "reference": "{\"upper\":3,\"lower\":31}",
+      "wrong": "{\"upper\":4,\"lower\":31}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "causal-04",
+      "prompt": "Tycho fixed-budget task. Task data: {\"roots\":[\"J\",\"K\",\"L\",\"M\"],\"nodes\":[\"N\",\"P\",\"Q\",\"R\"],\"priors\":[\"3/5\",\"1/5\",\"3/5\",\"2/5\"],\"observed\":{\"P\":0,\"R\":0},\"forced\":{\"N\":1},\"target\":\"Q\"}\nThe four root bits are mutually independent with the listed probabilities of being 1. The other binary variables obey N=J XOR K; P=K XOR L; Q=(N AND L) XOR M; R=(P OR N) XOR M. XOR is 1 exactly when its inputs differ. AND and OR have their usual binary meanings. For one fixed unit you observe the listed ORIGINAL observations. Hypothetically force the listed variable, replacing its equation. Keep that unit's root bits unchanged and recompute the other variables. Do not resample roots or require the old observations to remain true after forcing. Given the ORIGINAL observations, what is the probability that the target variable equals 1 in this counterfactual?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"upper\" (integer numerator) and \"lower\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "upper": 5,
+          "lower": 9
+        }
+      },
+      "reference": "{\"upper\":5,\"lower\":9}",
+      "wrong": "{\"upper\":6,\"lower\":9}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "channels-01",
+      "prompt": "Kestrel fixed-budget task. Task data: {\"ports\":[\"P1\",\"P2\",\"P3\",\"P4\",\"P5\",\"P6\",\"P7\",\"P8\"],\"edges\":[[\"P1\",\"P2\"],[\"P1\",\"P5\"],[\"P1\",\"P6\"],[\"P1\",\"P8\"],[\"P2\",\"P3\"],[\"P3\",\"P4\"],[\"P4\",\"P5\"],[\"P5\",\"P6\"],[\"P5\",\"P7\"],[\"P6\",\"P7\"],[\"P7\",\"P8\"]],\"channels\":[\"RED\",\"BLUE\",\"GREEN\"],\"fixed\":{\"P1\":\"RED\"}}\nAssign every labeled port exactly one listed channel. Endpoints of every undirected edge must have DIFFERENT channels. The fixed port must use its specified channel. There are no other restrictions. Ports and channel labels are distinct; swapping the two nonfixed channel names gives a different assignment. How many valid complete assignments exist?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"numerator\" (integer numerator) and \"denominator\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "numerator": 20,
+          "denominator": 1
+        }
+      },
+      "reference": "{\"numerator\":20,\"denominator\":1}",
+      "wrong": "{\"numerator\":21,\"denominator\":1}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "channels-02",
+      "prompt": "Kestrel fixed-budget task. Task data: {\"ports\":[\"P1\",\"P2\",\"P3\",\"P4\",\"P5\",\"P6\",\"P7\",\"P8\",\"P9\"],\"edges\":[[\"P1\",\"P2\"],[\"P1\",\"P3\"],[\"P1\",\"P9\"],[\"P2\",\"P3\"],[\"P2\",\"P9\"],[\"P3\",\"P4\"],[\"P4\",\"P5\"],[\"P5\",\"P6\"],[\"P5\",\"P7\"],[\"P5\",\"P9\"],[\"P6\",\"P7\"],[\"P7\",\"P8\"],[\"P8\",\"P9\"]],\"channels\":[\"RED\",\"BLUE\",\"GREEN\"],\"fixed\":{\"P1\":\"RED\"}}\nAssign every labeled port exactly one listed channel. Endpoints of every undirected edge must have DIFFERENT channels. The fixed port must use its specified channel. There are no other restrictions. Ports and channel labels are distinct; swapping the two nonfixed channel names gives a different assignment. How many valid complete assignments exist?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"numerator\" (integer numerator) and \"denominator\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "numerator": 12,
+          "denominator": 1
+        }
+      },
+      "reference": "{\"numerator\":12,\"denominator\":1}",
+      "wrong": "{\"numerator\":13,\"denominator\":1}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "channels-03",
+      "prompt": "Tycho fixed-budget task. Task data: {\"ports\":[\"H1\",\"H2\",\"H3\",\"H4\",\"H5\",\"H6\",\"H7\",\"H8\"],\"edges\":[[\"H1\",\"H2\"],[\"H1\",\"H8\"],[\"H2\",\"H3\"],[\"H2\",\"H5\"],[\"H2\",\"H7\"],[\"H3\",\"H4\"],[\"H4\",\"H5\"],[\"H4\",\"H8\"],[\"H5\",\"H6\"],[\"H6\",\"H7\"],[\"H7\",\"H8\"]],\"channels\":[\"GOLD\",\"WHITE\",\"INDIGO\"],\"fixed\":{\"H1\":\"GOLD\"}}\nAssign every labeled port exactly one listed channel. Endpoints of every undirected edge must have DIFFERENT channels. The fixed port must use its specified channel. There are no other restrictions. Ports and channel labels are distinct; swapping the two nonfixed channel names gives a different assignment. How many valid complete assignments exist?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"upper\" (integer numerator) and \"lower\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "upper": 26,
+          "lower": 1
+        }
+      },
+      "reference": "{\"upper\":26,\"lower\":1}",
+      "wrong": "{\"upper\":27,\"lower\":1}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "channels-04",
+      "prompt": "Tycho fixed-budget task. Task data: {\"ports\":[\"H1\",\"H2\",\"H3\",\"H4\",\"H5\",\"H6\",\"H7\",\"H8\",\"H9\"],\"edges\":[[\"H1\",\"H2\"],[\"H1\",\"H7\"],[\"H1\",\"H9\"],[\"H2\",\"H3\"],[\"H3\",\"H4\"],[\"H4\",\"H5\"],[\"H4\",\"H7\"],[\"H4\",\"H9\"],[\"H5\",\"H6\"],[\"H5\",\"H7\"],[\"H6\",\"H7\"],[\"H7\",\"H8\"],[\"H8\",\"H9\"]],\"channels\":[\"GOLD\",\"WHITE\",\"INDIGO\"],\"fixed\":{\"H1\":\"GOLD\"}}\nAssign every labeled port exactly one listed channel. Endpoints of every undirected edge must have DIFFERENT channels. The fixed port must use its specified channel. There are no other restrictions. Ports and channel labels are distinct; swapping the two nonfixed channel names gives a different assignment. How many valid complete assignments exist?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"upper\" (integer numerator) and \"lower\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "upper": 24,
+          "lower": 1
+        }
+      },
+      "reference": "{\"upper\":24,\"lower\":1}",
+      "wrong": "{\"upper\":25,\"lower\":1}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "depth-01",
+      "prompt": "Kestrel fixed-budget task. Task data: {\"relays\":5,\"fixed_points\":2,\"image_size\":3}\nEach labeled relay independently chooses a destination uniformly from ALL relays, including itself. Destinations MAY repeat; f need not be one-to-one. All functions are equally likely. You learn f(f(f(f(i))))=f(f(i)) for EVERY relay i, and that exactly fixed_points relays satisfy f(i)=i. Conditional on BOTH facts, what is the probability that exactly image_size DISTINCT labels appear among all destinations? The equality uses four applications versus two, not three versus one.\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"numerator\" (integer numerator) and \"denominator\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "numerator": 3,
+          "denominator": 5
+        }
+      },
+      "reference": "{\"numerator\":3,\"denominator\":5}",
+      "wrong": "{\"numerator\":4,\"denominator\":5}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "depth-02",
+      "prompt": "Kestrel fixed-budget task. Task data: {\"relays\":6,\"fixed_points\":1,\"image_size\":4}\nEach labeled relay independently chooses a destination uniformly from ALL relays, including itself. Destinations MAY repeat; f need not be one-to-one. All functions are equally likely. You learn f(f(f(f(i))))=f(f(i)) for EVERY relay i, and that exactly fixed_points relays satisfy f(i)=i. Conditional on BOTH facts, what is the probability that exactly image_size DISTINCT labels appear among all destinations? The equality uses four applications versus two, not three versus one.\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"numerator\" (integer numerator) and \"denominator\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "numerator": 630,
+          "denominator": 1171
+        }
+      },
+      "reference": "{\"numerator\":630,\"denominator\":1171}",
+      "wrong": "{\"numerator\":631,\"denominator\":1171}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "depth-03",
+      "prompt": "Tycho fixed-budget task. Task data: {\"relays\":6,\"fixed_points\":2,\"image_size\":5}\nEach labeled relay independently chooses a destination uniformly from ALL relays, including itself. Destinations MAY repeat; f need not be one-to-one. All functions are equally likely. You learn f(f(f(f(i))))=f(f(i)) for EVERY relay i, and that exactly fixed_points relays satisfy f(i)=i. Conditional on BOTH facts, what is the probability that exactly image_size DISTINCT labels appear among all destinations? The equality uses four applications versus two, not three versus one.\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"upper\" (integer numerator) and \"lower\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "upper": 16,
+          "lower": 121
+        }
+      },
+      "reference": "{\"upper\":16,\"lower\":121}",
+      "wrong": "{\"upper\":17,\"lower\":121}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "depth-04",
+      "prompt": "Tycho fixed-budget task. Task data: {\"relays\":5,\"fixed_points\":1,\"image_size\":4}\nEach labeled relay independently chooses a destination uniformly from ALL relays, including itself. Destinations MAY repeat; f need not be one-to-one. All functions are equally likely. You learn f(f(f(f(i))))=f(f(i)) for EVERY relay i, and that exactly fixed_points relays satisfy f(i)=i. Conditional on BOTH facts, what is the probability that exactly image_size DISTINCT labels appear among all destinations? The equality uses four applications versus two, not three versus one.\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"upper\" (integer numerator) and \"lower\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "upper": 18,
+          "lower": 67
+        }
+      },
+      "reference": "{\"upper\":18,\"lower\":67}",
+      "wrong": "{\"upper\":19,\"lower\":67}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "fuel-01",
+      "prompt": "Kestrel fixed-budget task. Task data: {\"states\":[\"A\",\"B\"],\"transition_weights\":[[3,3,2,4],[1,4,4,3]],\"fuel_per_transition\":[2,6]}\nStart in the first listed state. Each transition row gives integer relative weights for destinations [first state, second state, SUCCESS, FAILURE]; divide by that row sum for probabilities. SUCCESS and FAILURE are absorbing and end the mission immediately. Before EACH transition, including the last transition to an absorbing state, consume the fuel specified for the current state. What is expected TOTAL fuel consumption of one mission CONDITIONAL ON that mission eventually ending in SUCCESS? There are no separate attempts or retries.\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"numerator\" (integer numerator) and \"denominator\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "numerator": 1132,
+          "denominator": 161
+        }
+      },
+      "reference": "{\"numerator\":1132,\"denominator\":161}",
+      "wrong": "{\"numerator\":1133,\"denominator\":161}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "fuel-02",
+      "prompt": "Kestrel fixed-budget task. Task data: {\"states\":[\"A\",\"B\"],\"transition_weights\":[[3,1,4,4],[1,1,4,2]],\"fuel_per_transition\":[5,5]}\nStart in the first listed state. Each transition row gives integer relative weights for destinations [first state, second state, SUCCESS, FAILURE]; divide by that row sum for probabilities. SUCCESS and FAILURE are absorbing and end the mission immediately. Before EACH transition, including the last transition to an absorbing state, consume the fuel specified for the current state. What is expected TOTAL fuel consumption of one mission CONDITIONAL ON that mission eventually ending in SUCCESS? There are no separate attempts or retries.\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"numerator\" (integer numerator) and \"denominator\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "numerator": 235,
+          "denominator": 31
+        }
+      },
+      "reference": "{\"numerator\":235,\"denominator\":31}",
+      "wrong": "{\"numerator\":236,\"denominator\":31}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "fuel-03",
+      "prompt": "Tycho fixed-budget task. Task data: {\"states\":[\"U\",\"V\"],\"transition_weights\":[[1,4,1,2],[3,4,3,3]],\"fuel_per_transition\":[4,5]}\nStart in the first listed state. Each transition row gives integer relative weights for destinations [first state, second state, SUCCESS, FAILURE]; divide by that row sum for probabilities. SUCCESS and FAILURE are absorbing and end the mission immediately. Before EACH transition, including the last transition to an absorbing state, consume the fuel specified for the current state. What is expected TOTAL fuel consumption of one mission CONDITIONAL ON that mission eventually ending in SUCCESS? There are no separate attempts or retries.\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"upper\" (integer numerator) and \"lower\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "upper": 4096,
+          "lower": 357
+        }
+      },
+      "reference": "{\"upper\":4096,\"lower\":357}",
+      "wrong": "{\"upper\":4097,\"lower\":357}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "fuel-04",
+      "prompt": "Tycho fixed-budget task. Task data: {\"states\":[\"U\",\"V\"],\"transition_weights\":[[1,1,4,1],[4,3,4,1]],\"fuel_per_transition\":[5,7]}\nStart in the first listed state. Each transition row gives integer relative weights for destinations [first state, second state, SUCCESS, FAILURE]; divide by that row sum for probabilities. SUCCESS and FAILURE are absorbing and end the mission immediately. Before EACH transition, including the last transition to an absorbing state, consume the fuel specified for the current state. What is expected TOTAL fuel consumption of one mission CONDITIONAL ON that mission eventually ending in SUCCESS? There are no separate attempts or retries.\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"upper\" (integer numerator) and \"lower\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "upper": 399,
+          "lower": 50
+        }
+      },
+      "reference": "{\"upper\":399,\"lower\":50}",
+      "wrong": "{\"upper\":400,\"lower\":50}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "knowledge-01",
+      "prompt": "Kestrel fixed-budget task. Task data: {\"possible_pairs\":[[31,102],[31,109],[32,103],[32,107],[32,111],[33,104],[33,108],[34,108],[35,102],[35,103],[36,102],[36,109]]}\nThe true pair is exactly one of the listed pairs of LABELS, with no other possibilities. Operator A sees only the first coordinate; B sees only the second. Both know the full list, each other's information and reasoning ability, and that all public statements are truthful. Knowing the pair means having exactly one possible pair at that moment. \"Now I know\" asserts current uniqueness only, not earlier ignorance. Public statements, in order: 1. A: \"Before anyone spoke, from my coordinate alone I could infer that B could not initially know the pair.\" 2. B: \"After statement 1, I now know the pair.\" 3. A: \"After statement 2, I now know the pair.\" 4. B: \"From my coordinate alone, BEFORE statement 1, I could infer that A could not initially know the pair.\" Statement 4 refers to the ORIGINAL list. Each statement removes every pair where it would be false. How many pairs remain possible to an outside observer?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"numerator\" (integer numerator) and \"denominator\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "numerator": 1,
+          "denominator": 1
+        }
+      },
+      "reference": "{\"numerator\":1,\"denominator\":1}",
+      "wrong": "{\"numerator\":2,\"denominator\":1}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "knowledge-02",
+      "prompt": "Kestrel fixed-budget task. Task data: {\"possible_pairs\":[[31,101],[31,106],[31,109],[32,103],[32,109],[33,105],[34,103],[34,104],[34,107],[34,111],[35,102],[35,105],[36,106],[36,109]]}\nThe true pair is exactly one of the listed pairs of LABELS, with no other possibilities. Operator A sees only the first coordinate; B sees only the second. Both know the full list, each other's information and reasoning ability, and that all public statements are truthful. Knowing the pair means having exactly one possible pair at that moment. \"Now I know\" asserts current uniqueness only, not earlier ignorance. Public statements, in order: 1. A: \"Before anyone spoke, from my coordinate alone I could infer that B could not initially know the pair.\" 2. B: \"After statement 1, I now know the pair.\" 3. A: \"After statement 2, I now know the pair.\" 4. B: \"From my coordinate alone, BEFORE statement 1, I could infer that A could not initially know the pair.\" Statement 4 refers to the ORIGINAL list. Each statement removes every pair where it would be false. How many pairs remain possible to an outside observer?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"numerator\" (integer numerator) and \"denominator\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "numerator": 2,
+          "denominator": 1
+        }
+      },
+      "reference": "{\"numerator\":2,\"denominator\":1}",
+      "wrong": "{\"numerator\":3,\"denominator\":1}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "knowledge-03",
+      "prompt": "Tycho fixed-budget task. Task data: {\"possible_pairs\":[[71,201],[71,209],[72,203],[72,204],[73,202],[73,205],[73,207],[73,208],[73,210],[74,203],[74,208],[75,201],[76,203],[76,204]]}\nThe true pair is exactly one of the listed pairs of LABELS, with no other possibilities. Operator A sees only the first coordinate; B sees only the second. Both know the full list, each other's information and reasoning ability, and that all public statements are truthful. Knowing the pair means having exactly one possible pair at that moment. \"Now I know\" asserts current uniqueness only, not earlier ignorance. Public statements, in order: 1. A: \"Before anyone spoke, from my coordinate alone I could infer that B could not initially know the pair.\" 2. B: \"After statement 1, I now know the pair.\" 3. A: \"After statement 2, I now know the pair.\" 4. B: \"From my coordinate alone, BEFORE statement 1, I could infer that A could not initially know the pair.\" Statement 4 refers to the ORIGINAL list. Each statement removes every pair where it would be false. How many pairs remain possible to an outside observer?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"upper\" (integer numerator) and \"lower\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "upper": 1,
+          "lower": 1
+        }
+      },
+      "reference": "{\"upper\":1,\"lower\":1}",
+      "wrong": "{\"upper\":2,\"lower\":1}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "knowledge-04",
+      "prompt": "Tycho fixed-budget task. Task data: {\"possible_pairs\":[[71,201],[71,207],[71,208],[71,209],[71,210],[71,211],[72,205],[72,206],[73,203],[73,204],[74,205],[74,207],[75,202],[75,205],[75,206],[76,204]]}\nThe true pair is exactly one of the listed pairs of LABELS, with no other possibilities. Operator A sees only the first coordinate; B sees only the second. Both know the full list, each other's information and reasoning ability, and that all public statements are truthful. Knowing the pair means having exactly one possible pair at that moment. \"Now I know\" asserts current uniqueness only, not earlier ignorance. Public statements, in order: 1. A: \"Before anyone spoke, from my coordinate alone I could infer that B could not initially know the pair.\" 2. B: \"After statement 1, I now know the pair.\" 3. A: \"After statement 2, I now know the pair.\" 4. B: \"From my coordinate alone, BEFORE statement 1, I could infer that A could not initially know the pair.\" Statement 4 refers to the ORIGINAL list. Each statement removes every pair where it would be false. How many pairs remain possible to an outside observer?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"upper\" (integer numerator) and \"lower\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "upper": 2,
+          "lower": 1
+        }
+      },
+      "reference": "{\"upper\":2,\"lower\":1}",
+      "wrong": "{\"upper\":3,\"lower\":1}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "sampling-01",
+      "prompt": "Kestrel fixed-budget task. Task data: {\"first_bay\":[7,3],\"second_bay\":[2,6],\"prior_weights\":[3,2]}\nChoose the first bay with probability its prior weight divided by the sum of prior weights; otherwise choose the second. Each bay data pair is [red units, blue units]. Draw uniformly WITHOUT replacement from the chosen bay. Stop on the second red or the third draw, whichever happens first. If any red was drawn, choose uniformly among the red units actually drawn and report its draw position; otherwise report NONE. You observe only the report \"position 2\". What is the conditional probability the first bay was chosen?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"numerator\" (integer numerator) and \"denominator\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "numerator": 637,
+          "denominator": 877
+        }
+      },
+      "reference": "{\"numerator\":637,\"denominator\":877}",
+      "wrong": "{\"numerator\":638,\"denominator\":877}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "sampling-02",
+      "prompt": "Kestrel fixed-budget task. Task data: {\"first_bay\":[3,2],\"second_bay\":[3,7],\"prior_weights\":[1,2]}\nChoose the first bay with probability its prior weight divided by the sum of prior weights; otherwise choose the second. Each bay data pair is [red units, blue units]. Draw uniformly WITHOUT replacement from the chosen bay. Stop on the second red or the third draw, whichever happens first. If any red was drawn, choose uniformly among the red units actually drawn and report its draw position; otherwise report NONE. You observe only the report \"position 2\". What is the conditional probability the first bay was chosen?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"numerator\" (integer numerator) and \"denominator\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "practice",
+        "expected": {
+          "numerator": 14,
+          "denominator": 33
+        }
+      },
+      "reference": "{\"numerator\":14,\"denominator\":33}",
+      "wrong": "{\"numerator\":15,\"denominator\":33}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "sampling-03",
+      "prompt": "Tycho fixed-budget task. Task data: {\"first_bay\":[7,6],\"second_bay\":[8,6],\"prior_weights\":[2,2]}\nChoose the first bay with probability its prior weight divided by the sum of prior weights; otherwise choose the second. Each bay data pair is [red units, blue units]. Draw uniformly WITHOUT replacement from the chosen bay. Stop on the second red or the third draw, whichever happens first. If any red was drawn, choose uniformly among the red units actually drawn and report its draw position; otherwise report NONE. You observe only the report \"position 2\". What is the conditional probability the first bay was chosen?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"upper\" (integer numerator) and \"lower\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "upper": 1323,
+          "lower": 2687
+        }
+      },
+      "reference": "{\"upper\":1323,\"lower\":2687}",
+      "wrong": "{\"upper\":1324,\"lower\":2687}",
+      "malformed": "{bad json}"
+    },
+    {
+      "id": "sampling-04",
+      "prompt": "Tycho fixed-budget task. Task data: {\"first_bay\":[5,7],\"second_bay\":[8,2],\"prior_weights\":[2,3]}\nChoose the first bay with probability its prior weight divided by the sum of prior weights; otherwise choose the second. Each bay data pair is [red units, blue units]. Draw uniformly WITHOUT replacement from the chosen bay. Stop on the second red or the third draw, whichever happens first. If any red was drawn, choose uniformly among the red units actually drawn and report its draw position; otherwise report NONE. You observe only the report \"position 2\". What is the conditional probability the first bay was chosen?\nThis task measures a correct completed answer with the existing per-model-call output limit of 4096 tokens, including thinking, and unchanged host retry behavior. Return JSON only with exactly \"upper\" (integer numerator) and \"lower\" (positive integer denominator), in lowest terms. For an integer count use denominator 1. No extra keys, units or commentary.",
+      "scorer": {
+        "kind": "json",
+        "partition": "heldout",
+        "expected": {
+          "upper": 190,
+          "lower": 597
+        }
+      },
+      "reference": "{\"upper\":190,\"lower\":597}",
+      "wrong": "{\"upper\":191,\"lower\":597}",
+      "malformed": "{bad json}"
+    }
+  ]
+}

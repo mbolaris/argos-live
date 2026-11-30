@@ -214,13 +214,51 @@ def validate(value):
                 or coverage['complete'] != (value['state'] == 'completed' and coverage['completed'] == coverage['total'])):
             raise ValueError('Invalid ability coverage')
         seen = set()
+        budget_result = value.get('suite') == 'openclaw-mission-budget'
+        budget_sessions = set()
+        if budget_result:
+            from . import budgeted
+            budgeted.require_configuration({'model': value['settings'].get('model', {}),
+                'configured_generation': value['settings'].get('configured_generation', {})})
+            if (value.get('budget_contract') != budgeted.CONTRACT or
+                    value.get('measurement_boundary') != budgeted.BOUNDARY or
+                    value.get('calibration_status') != 'uncalibrated' or
+                    value.get('suite_version') != 'argos-openclaw-ability/mission-budget/1.0.0' or
+                    coverage['total'] != 24 or value['settings'].get('execution_path') !=
+                    'openclaw embedded; ephemeral state; tools denied; v2' or
+                    (value['items'] and value['model'] != budgeted.CONTRACT['model'])):
+                raise ValueError('Missing fixed-budget measurement contract')
         for item in value['items']:
             if (not isinstance(item, dict) or not isinstance(item.get('item_id'), str)
                     or item['item_id'] in seen or type(item.get('score')) is not int
-                    or item['score'] not in (0, 1) or item.get('outcome') not in ('pass', 'wrong_answer', 'format_error')
+                    or item['score'] not in (0, 1) or item.get('outcome') not in ('pass', 'wrong_answer', 'format_error', 'no_answer')
                     or item['score'] != int(item['outcome'] == 'pass')
                     or not isinstance(item.get('category'), str)):
                 raise ValueError('Invalid ability item result')
+            if budget_result:
+                if type(item.get('budget_tokens')) is not int or item['budget_tokens'] != budgeted.OUTPUT_TOKENS:
+                    raise ValueError('Missing item output-budget contract')
+                session = item.get('session_id')
+                if not isinstance(session, str) or not session or session in budget_sessions:
+                    raise ValueError('Budget task session is missing or reused')
+                budget_sessions.add(session)
+                generation = item.get('generation_usage')
+                if (not budgeted.valid_generation_usage(generation) or
+                        generation['last_output_tokens'] > budgeted.OUTPUT_TOKENS):
+                    raise ValueError('Missing or incompatible current-turn usage')
+                if item['outcome'] == 'no_answer':
+                    evidence = item.get('budget_evidence')
+                    if (item.get('no_reply') is not True or item.get('format_valid') is not False or item.get('output') != '' or
+                            not budgeted.valid_evidence(evidence, config_sha256=(prompt_fingerprint or {}).get('evaluation_config_sha256')) or
+                            item.get('session_id') != evidence['session_id']):
+                        raise ValueError('Unverified budget-exhausted no-answer')
+                    if generation != {'last_output_tokens': evidence['output_tokens'],
+                            'total_output_tokens': evidence['total_output_tokens'], 'assistant_turns': evidence['assistant_turns']}:
+                        raise ValueError('Budget counters differ from failure evidence')
+                elif item.get('budget_evidence') is not None or item.get('no_reply'):
+                    raise ValueError('Unexpected budget-exhaustion evidence')
+            elif item['outcome'] == 'no_answer' or 'budget_tokens' in item or 'budget_evidence' in item:
+                raise ValueError('Budget outcomes are restricted to mission-budget')
             seen.add(item['item_id'])
         # Never trust an imported summary independently of its actual scored items.
         from .bench_ability import summaries
@@ -414,6 +452,9 @@ def compare(values):
             rows.append(dict(common, metric='accuracy', value=value['summary']['accuracy'],
                              format_errors=value['summary']['format_errors'],
                              partitions=value['summary'].get('partitions')))
+            if 'no_answers' in value['summary']:
+                rows[-1].update(no_answers=value['summary']['no_answers'],
+                                wrong_answers=value['summary']['wrong_answers'])
         else:
             from .bench_speed import numeric, summary
             for prompt in value['prompts']:
@@ -581,6 +622,9 @@ def matched_details(values):
                          partitions=summary.get('partitions'),
                          qualification=value.get('qualification'), document_context=value.get('document_context'),
                          context=value['settings'].get('context'))
+            if 'no_answers' in summary:
+                entry.update(no_answers=summary['no_answers'], wrong_answers=summary['wrong_answers'],
+                             measurement_boundary=value.get('measurement_boundary'))
             diagnostics = diagnostic_checks(value.get('items', []))
             if diagnostics:
                 entry['diagnostic_checks'] = diagnostics

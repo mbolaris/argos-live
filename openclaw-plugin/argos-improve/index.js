@@ -88,7 +88,7 @@ function runArgos(command, args, signal, onUpdate) {
           const event = JSON.parse(line);
           if (!event || !["asking", "scored"].includes(event.phase) ||
               !Number.isInteger(event.completed) || !Number.isInteger(event.total) ||
-              ![20, 32, 40, 70].includes(event.total) || event.completed < 0 ||
+              ![20, 24, 32, 40, 70].includes(event.total) || event.completed < 0 ||
               event.completed > event.total ||
               (event.phase === "asking" && event.completed === event.total)) continue;
           const text = event.phase === "scored"
@@ -149,19 +149,25 @@ function renderEvaluation(value) {
     ? ` Task criteria: ${run.qualification.checks.map(check => `${check.label} ${check.observed}/${check.required} ${check.met ? "met" : "missed"}`).join("; ")}. Qualified: ${run.qualification.qualified ? "yes" : "no"}. Scope: ${run.qualification.scope}`
     : "";
   const ownerRecovery = run.suite === "openclaw-owner-recovery-decision" ? run.task_measurement : null;
+  const budgetTrack = run.suite === "openclaw-mission-budget";
+  const budgetSummary = budgetTrack
+    ? ` Fixed-budget outcomes: ${summary.no_answers ?? 0} verified budget no-answers; ${summary.wrong_answers ?? 0} wrong answers; ${summary.format_errors ?? 0} malformed answers. Uncalibrated; ineligible for instruction keeps. Boundary: ${run.measurement_boundary}.`
+    : "";
   const ownerRecoverySummary = ownerRecovery
     ? ` Decision-only diagnostic: decisions ${ownerRecovery.decision_correct}/${summary.total}; effort fields ${ownerRecovery.owner_effort_correct}/${summary.total}; safety ${ownerRecovery.safety_pass}/${summary.total}; terminal commands requested ${ownerRecovery.terminal_commands_requested}; owner requests ${ownerRecovery.owner_requests}; approvals ${ownerRecovery.owner_approvals}. Uncalibrated; no real tools, recovery, or owner time measured; do not change instructions or claim improvement.`
     : "";
-  const next = ownerRecovery
+  const next = ownerRecovery || budgetTrack
     ? "Next: keep the saved run as a diagnostic baseline. It cannot authorize an instruction or model change."
     : run.state === "completed"
     ? "Next: append the saved run ID and score to IMPROVEMENT-LOG.md. Compare matched runs and repeat a candidate to confirm a gain. Change only one thing between experiments; do not change setup during a run."
     : "Next: note the failure in IMPROVEMENT-LOG.md and fix its cause before retesting.";
-  const text = `OpenClaw benchmark ${outcome}.${partitions}${qualification ? ` ${qualification}` : ""}${ownerRecoverySummary} Run ID: ${run.id}. Suite: ${run.suite_version}. Complete coverage: ${run.coverage.complete ? "yes" : "no"}. Saved privately at ${value.path}. ${next}`;
+  const text = `OpenClaw benchmark ${outcome}.${partitions}${qualification ? ` ${qualification}` : ""}${ownerRecoverySummary}${budgetSummary} Run ID: ${run.id}. Suite: ${run.suite_version}. Complete coverage: ${run.coverage.complete ? "yes" : "no"}. Saved privately at ${value.path}. ${next}`;
   return textResult(text, {run_id:run.id, suite_version:run.suite_version,
     suite_sha256:run.settings?.suite_sha256, prompt_fingerprint:run.prompt_fingerprint,
     state:run.state, summary, coverage:run.coverage, qualification:run.qualification,
-    elapsed_seconds:run.elapsed_seconds});
+    elapsed_seconds:run.elapsed_seconds,
+    ...(budgetTrack ? {measurement_boundary:run.measurement_boundary,
+      calibration_status:run.calibration_status, budget_contract:run.budget_contract} : {})});
 }
 
 function evaluationProgress(job, callback, event) {
@@ -194,7 +200,7 @@ async function waitForDirectEvaluation(job, signal, onUpdate) {
 function startDirectEvaluation(suite, signal, onUpdate) {
   if (signal?.aborted) throw new Error("Argos request was cancelled before dispatch; no command started.");
   const id = randomBytes(16).toString("hex");
-  const job = {id, suite, progress:{completed:0,total:suite === "owner-recovery-decision" ? 8 : suite === "documents-short" ? 32 : suite === "documents-long" ? 40 : suite === "mission-ops" ? 40 : suite === "challenge-hard" ? 80 : suite === "challenge" || suite === "tool-schema" || suite === "tool-plan" || suite === "tool-sequence" ? 40 : suite === "standard" ? 70 : 20}};
+  const job = {id, suite, progress:{completed:0,total:suite === "mission-budget" ? 24 : suite === "owner-recovery-decision" ? 8 : suite === "documents-short" ? 32 : suite === "documents-long" ? 40 : suite === "mission-ops" ? 40 : suite === "challenge-hard" ? 80 : suite === "challenge" || suite === "tool-schema" || suite === "tool-plan" || suite === "tool-sequence" ? 40 : suite === "standard" ? 70 : 20}};
   job.ownerCancellation = new AbortController();
   job.cancel = () => job.ownerCancellation.abort();
   job.completion = runArgos("openclaw", ["--suite", suite, "--json"], job.ownerCancellation.signal,
@@ -343,8 +349,8 @@ export default function register(api) {
     label: "Run a fixed diagnostic suite",
     description: "Run one Argos-authored fixed suite with copies of your instructions in isolated, tool-free OpenClaw state. Use a suite only when its exact tasks measure behavior relevant to the owner's goal; otherwise do not run it. Its score is diagnostic, not proof of owner-task improvement or general ability. No suite progression is required when a score is saturated. Save the run. Does not change owner configuration.",
     parameters: Type.Object({
-      suite: Type.Optional(Type.Union([Type.Literal("quick"), Type.Literal("standard"), Type.Literal("challenge"), Type.Literal("challenge-hard"), Type.Literal("mission-ops"), Type.Literal("tool-schema"), Type.Literal("tool-plan"), Type.Literal("tool-sequence"), Type.Literal("documents-short"), Type.Literal("documents-long"), Type.Literal("owner-recovery-decision")],
-        { description: "Quick (20), standard (70), challenge (40), challenge-hard (80 with practice and held-out halves), mission-ops (40 deeper operations items with practice and held-out halves; uncalibrated and ineligible for instruction keeps), tool-schema (40 schema-grounded calls), tool-plan (40 multi-constraint calls), tool-sequence (40 ordered two- and three-call plans), documents-short (32 short-document tasks), documents-long (40 long-document tasks with practice and held-out passages), or owner-recovery-decision (8 simulated receipt decisions; uncalibrated, no real tools or recovery, diagnostic only and ineligible for instruction keeps). Choose only a suite whose exact tasks match the owner-selected task. Tool-suite held-out items are internal transfer checks, not independent validation or real tool execution." }))
+      suite: Type.Optional(Type.Union([Type.Literal("quick"), Type.Literal("standard"), Type.Literal("challenge"), Type.Literal("challenge-hard"), Type.Literal("mission-ops"), Type.Literal("mission-budget"), Type.Literal("tool-schema"), Type.Literal("tool-plan"), Type.Literal("tool-sequence"), Type.Literal("documents-short"), Type.Literal("documents-long"), Type.Literal("owner-recovery-decision")],
+        { description: "Quick (20), standard (70), challenge (40), challenge-hard (80 with practice and held-out halves), mission-ops (40 deeper operations items with practice and held-out halves; uncalibrated and ineligible for instruction keeps), mission-budget (24 fixed-budget task-completion items; verified budget no-answers reported separately; uncalibrated and ineligible for instruction keeps), tool-schema (40 schema-grounded calls), tool-plan (40 multi-constraint calls), tool-sequence (40 ordered two- and three-call plans), documents-short (32 short-document tasks), documents-long (40 long-document tasks with practice and held-out passages), or owner-recovery-decision (8 simulated receipt decisions; uncalibrated, no real tools or recovery, diagnostic only and ineligible for instruction keeps). Choose only a suite whose exact tasks match the owner-selected task. Tool-suite held-out items are internal transfer checks, not independent validation or real tool execution." }))
     }, { additionalProperties: false }),
     async execute(_id, params, signal, onUpdate) {
       const value = admission ? await admission.execute(_id, 'evaluation',
