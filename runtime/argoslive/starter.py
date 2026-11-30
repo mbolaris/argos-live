@@ -44,7 +44,8 @@ def read_only(root=ROOT, *, data=None, include_model_identity=False):
 
 
 @contextmanager
-def serve(root=ROOT, *, executable=None, data=None, timeout=60):
+def serve(root=ROOT, *, executable=None, data=None, timeout=60,
+          llm_library=None, disable_vulkan=False):
     """Own inference on image weights, with private temporary process leases."""
     root = safe_local(root)
     read_only(root, data=data)
@@ -61,7 +62,8 @@ def serve(root=ROOT, *, executable=None, data=None, timeout=60):
         (shadow / 'blobs').mkdir()
         for item in entry['artifacts']:
             os.symlink(model_verify.blob_path(root, item), shadow / 'blobs' / item['digest'].replace(':', '-'))
-        with owned(shadow, executable=executable, timeout=timeout, lease_store=lease) as client:
+        with owned(shadow, executable=executable, timeout=timeout, lease_store=lease,
+                   llm_library=llm_library, disable_vulkan=disable_vulkan) as client:
             raw = manifest.read_bytes()
             model_verify.check_local_manifest(raw, entry)
             served = hashlib.sha256(raw).hexdigest()
