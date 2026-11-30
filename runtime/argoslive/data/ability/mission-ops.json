@@ -370,180 +370,138 @@
     },
     {
       "id": "manifest-01",
-      "prompt": "Kestrel cargo allocation. Cargo data: {\"rows\":[{\"id\":\"R01\",\"mass\":6,\"energy\":4,\"benefit\":21,\"verified\":true},{\"id\":\"R02\",\"mass\":9,\"energy\":2,\"benefit\":23,\"verified\":true},{\"id\":\"R03\",\"mass\":3,\"energy\":5,\"benefit\":3,\"verified\":false},{\"id\":\"R04\",\"mass\":3,\"energy\":4,\"benefit\":13,\"verified\":true},{\"id\":\"R05\",\"mass\":5,\"energy\":4,\"benefit\":3,\"verified\":true},{\"id\":\"R06\",\"mass\":9,\"energy\":4,\"benefit\":3,\"verified\":true},{\"id\":\"R07\",\"mass\":9,\"energy\":1,\"benefit\":18,\"verified\":true},{\"id\":\"R08\",\"mass\":9,\"energy\":5,\"benefit\":11,\"verified\":false},{\"id\":\"R09\",\"mass\":8,\"energy\":4,\"benefit\":24,\"verified\":true},{\"id\":\"R10\",\"mass\":6,\"energy\":7,\"benefit\":11,\"verified\":true}],\"limits\":{\"mass\":18,\"energy\":15}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"chosen\" (chosen IDs sorted alphabetically), \"benefit\" (integer total benefit), \"mass\" (integer total mass), \"energy\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "prompt": "Kestrel cargo allocation. Cargo data: {\"rows\":[{\"id\":\"R01\",\"mass\":6,\"energy\":4,\"benefit\":21,\"verified\":true},{\"id\":\"R02\",\"mass\":9,\"energy\":2,\"benefit\":23,\"verified\":true},{\"id\":\"R03\",\"mass\":3,\"energy\":5,\"benefit\":3,\"verified\":false},{\"id\":\"R04\",\"mass\":3,\"energy\":4,\"benefit\":13,\"verified\":true},{\"id\":\"R05\",\"mass\":5,\"energy\":4,\"benefit\":3,\"verified\":true},{\"id\":\"R06\",\"mass\":9,\"energy\":4,\"benefit\":3,\"verified\":true},{\"id\":\"R07\",\"mass\":9,\"energy\":1,\"benefit\":18,\"verified\":true},{\"id\":\"R08\",\"mass\":9,\"energy\":5,\"benefit\":11,\"verified\":false},{\"id\":\"R09\",\"mass\":8,\"energy\":4,\"benefit\":24,\"verified\":true},{\"id\":\"R10\",\"mass\":6,\"energy\":7,\"benefit\":11,\"verified\":true}],\"limits\":{\"mass\":18,\"energy\":15}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"chosen\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"benefit\" (integer total benefit), \"mass\" (integer total mass), \"energy\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
       "scorer": {
         "kind": "json",
         "partition": "practice",
         "expected": {
-          "chosen": [
-            "R01",
-            "R04",
-            "R09"
-          ],
+          "chosen": "R01,R04,R09",
           "benefit": 58,
           "mass": 17,
           "energy": 12
         }
       },
-      "reference": "{\"chosen\":[\"R01\",\"R04\",\"R09\"],\"benefit\":58,\"mass\":17,\"energy\":12}",
-      "wrong": "{\"chosen\":[\"R01\",\"R04\",\"R09\"],\"benefit\":-1,\"mass\":17,\"energy\":12}",
+      "reference": "{\"chosen\":\"R01,R04,R09\",\"benefit\":58,\"mass\":17,\"energy\":12}",
+      "wrong": "{\"chosen\":\"R01,R04,R09\",\"benefit\":-1,\"mass\":17,\"energy\":12}",
       "malformed": "{bad json}"
     },
     {
       "id": "manifest-02",
-      "prompt": "Kestrel cargo allocation. Cargo data: {\"rows\":[{\"id\":\"R01\",\"mass\":4,\"energy\":2,\"benefit\":18,\"verified\":true},{\"id\":\"R02\",\"mass\":7,\"energy\":7,\"benefit\":23,\"verified\":true},{\"id\":\"R03\",\"mass\":5,\"energy\":6,\"benefit\":9,\"verified\":false},{\"id\":\"R04\",\"mass\":7,\"energy\":6,\"benefit\":7,\"verified\":true},{\"id\":\"R05\",\"mass\":6,\"energy\":6,\"benefit\":5,\"verified\":true},{\"id\":\"R06\",\"mass\":8,\"energy\":4,\"benefit\":14,\"verified\":true},{\"id\":\"R07\",\"mass\":4,\"energy\":6,\"benefit\":14,\"verified\":true},{\"id\":\"R08\",\"mass\":7,\"energy\":7,\"benefit\":9,\"verified\":false},{\"id\":\"R09\",\"mass\":5,\"energy\":4,\"benefit\":21,\"verified\":true},{\"id\":\"R10\",\"mass\":2,\"energy\":4,\"benefit\":16,\"verified\":true}],\"limits\":{\"mass\":21,\"energy\":16}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"chosen\" (chosen IDs sorted alphabetically), \"benefit\" (integer total benefit), \"mass\" (integer total mass), \"energy\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "prompt": "Kestrel cargo allocation. Cargo data: {\"rows\":[{\"id\":\"R01\",\"mass\":4,\"energy\":2,\"benefit\":18,\"verified\":true},{\"id\":\"R02\",\"mass\":7,\"energy\":7,\"benefit\":23,\"verified\":true},{\"id\":\"R03\",\"mass\":5,\"energy\":6,\"benefit\":9,\"verified\":false},{\"id\":\"R04\",\"mass\":7,\"energy\":6,\"benefit\":7,\"verified\":true},{\"id\":\"R05\",\"mass\":6,\"energy\":6,\"benefit\":5,\"verified\":true},{\"id\":\"R06\",\"mass\":8,\"energy\":4,\"benefit\":14,\"verified\":true},{\"id\":\"R07\",\"mass\":4,\"energy\":6,\"benefit\":14,\"verified\":true},{\"id\":\"R08\",\"mass\":7,\"energy\":7,\"benefit\":9,\"verified\":false},{\"id\":\"R09\",\"mass\":5,\"energy\":4,\"benefit\":21,\"verified\":true},{\"id\":\"R10\",\"mass\":2,\"energy\":4,\"benefit\":16,\"verified\":true}],\"limits\":{\"mass\":21,\"energy\":16}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"chosen\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"benefit\" (integer total benefit), \"mass\" (integer total mass), \"energy\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
       "scorer": {
         "kind": "json",
         "partition": "practice",
         "expected": {
-          "chosen": [
-            "R01",
-            "R07",
-            "R09",
-            "R10"
-          ],
+          "chosen": "R01,R07,R09,R10",
           "benefit": 69,
           "mass": 15,
           "energy": 16
         }
       },
-      "reference": "{\"chosen\":[\"R01\",\"R07\",\"R09\",\"R10\"],\"benefit\":69,\"mass\":15,\"energy\":16}",
-      "wrong": "{\"chosen\":[\"R01\",\"R07\",\"R09\",\"R10\"],\"benefit\":-1,\"mass\":15,\"energy\":16}",
+      "reference": "{\"chosen\":\"R01,R07,R09,R10\",\"benefit\":69,\"mass\":15,\"energy\":16}",
+      "wrong": "{\"chosen\":\"R01,R07,R09,R10\",\"benefit\":-1,\"mass\":15,\"energy\":16}",
       "malformed": "{bad json}"
     },
     {
       "id": "manifest-03",
-      "prompt": "Kestrel cargo allocation. Cargo data: {\"rows\":[{\"id\":\"R01\",\"mass\":8,\"energy\":4,\"benefit\":14,\"verified\":true},{\"id\":\"R02\",\"mass\":4,\"energy\":1,\"benefit\":11,\"verified\":true},{\"id\":\"R03\",\"mass\":9,\"energy\":1,\"benefit\":15,\"verified\":false},{\"id\":\"R04\",\"mass\":4,\"energy\":5,\"benefit\":7,\"verified\":true},{\"id\":\"R05\",\"mass\":5,\"energy\":7,\"benefit\":21,\"verified\":true},{\"id\":\"R06\",\"mass\":3,\"energy\":6,\"benefit\":17,\"verified\":true},{\"id\":\"R07\",\"mass\":2,\"energy\":3,\"benefit\":10,\"verified\":true},{\"id\":\"R08\",\"mass\":4,\"energy\":7,\"benefit\":5,\"verified\":false},{\"id\":\"R09\",\"mass\":7,\"energy\":3,\"benefit\":24,\"verified\":true},{\"id\":\"R10\",\"mass\":3,\"energy\":6,\"benefit\":7,\"verified\":true}],\"limits\":{\"mass\":22,\"energy\":13}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"chosen\" (chosen IDs sorted alphabetically), \"benefit\" (integer total benefit), \"mass\" (integer total mass), \"energy\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "prompt": "Kestrel cargo allocation. Cargo data: {\"rows\":[{\"id\":\"R01\",\"mass\":8,\"energy\":4,\"benefit\":14,\"verified\":true},{\"id\":\"R02\",\"mass\":4,\"energy\":1,\"benefit\":11,\"verified\":true},{\"id\":\"R03\",\"mass\":9,\"energy\":1,\"benefit\":15,\"verified\":false},{\"id\":\"R04\",\"mass\":4,\"energy\":5,\"benefit\":7,\"verified\":true},{\"id\":\"R05\",\"mass\":5,\"energy\":7,\"benefit\":21,\"verified\":true},{\"id\":\"R06\",\"mass\":3,\"energy\":6,\"benefit\":17,\"verified\":true},{\"id\":\"R07\",\"mass\":2,\"energy\":3,\"benefit\":10,\"verified\":true},{\"id\":\"R08\",\"mass\":4,\"energy\":7,\"benefit\":5,\"verified\":false},{\"id\":\"R09\",\"mass\":7,\"energy\":3,\"benefit\":24,\"verified\":true},{\"id\":\"R10\",\"mass\":3,\"energy\":6,\"benefit\":7,\"verified\":true}],\"limits\":{\"mass\":22,\"energy\":13}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"chosen\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"benefit\" (integer total benefit), \"mass\" (integer total mass), \"energy\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
       "scorer": {
         "kind": "json",
         "partition": "practice",
         "expected": {
-          "chosen": [
-            "R02",
-            "R06",
-            "R07",
-            "R09"
-          ],
+          "chosen": "R02,R06,R07,R09",
           "benefit": 62,
           "mass": 16,
           "energy": 13
         }
       },
-      "reference": "{\"chosen\":[\"R02\",\"R06\",\"R07\",\"R09\"],\"benefit\":62,\"mass\":16,\"energy\":13}",
-      "wrong": "{\"chosen\":[\"R02\",\"R06\",\"R07\",\"R09\"],\"benefit\":-1,\"mass\":16,\"energy\":13}",
+      "reference": "{\"chosen\":\"R02,R06,R07,R09\",\"benefit\":62,\"mass\":16,\"energy\":13}",
+      "wrong": "{\"chosen\":\"R02,R06,R07,R09\",\"benefit\":-1,\"mass\":16,\"energy\":13}",
       "malformed": "{bad json}"
     },
     {
       "id": "manifest-04",
-      "prompt": "Kestrel cargo allocation. Cargo data: {\"rows\":[{\"id\":\"R01\",\"mass\":7,\"energy\":2,\"benefit\":15,\"verified\":true},{\"id\":\"R02\",\"mass\":5,\"energy\":3,\"benefit\":8,\"verified\":true},{\"id\":\"R03\",\"mass\":8,\"energy\":6,\"benefit\":18,\"verified\":false},{\"id\":\"R04\",\"mass\":2,\"energy\":5,\"benefit\":11,\"verified\":true},{\"id\":\"R05\",\"mass\":7,\"energy\":6,\"benefit\":20,\"verified\":true},{\"id\":\"R06\",\"mass\":4,\"energy\":4,\"benefit\":11,\"verified\":true},{\"id\":\"R07\",\"mass\":9,\"energy\":5,\"benefit\":20,\"verified\":true},{\"id\":\"R08\",\"mass\":6,\"energy\":1,\"benefit\":17,\"verified\":false},{\"id\":\"R09\",\"mass\":3,\"energy\":6,\"benefit\":20,\"verified\":true},{\"id\":\"R10\",\"mass\":9,\"energy\":5,\"benefit\":5,\"verified\":true}],\"limits\":{\"mass\":18,\"energy\":17}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"chosen\" (chosen IDs sorted alphabetically), \"benefit\" (integer total benefit), \"mass\" (integer total mass), \"energy\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "prompt": "Kestrel cargo allocation. Cargo data: {\"rows\":[{\"id\":\"R01\",\"mass\":7,\"energy\":2,\"benefit\":15,\"verified\":true},{\"id\":\"R02\",\"mass\":5,\"energy\":3,\"benefit\":8,\"verified\":true},{\"id\":\"R03\",\"mass\":8,\"energy\":6,\"benefit\":18,\"verified\":false},{\"id\":\"R04\",\"mass\":2,\"energy\":5,\"benefit\":11,\"verified\":true},{\"id\":\"R05\",\"mass\":7,\"energy\":6,\"benefit\":20,\"verified\":true},{\"id\":\"R06\",\"mass\":4,\"energy\":4,\"benefit\":11,\"verified\":true},{\"id\":\"R07\",\"mass\":9,\"energy\":5,\"benefit\":20,\"verified\":true},{\"id\":\"R08\",\"mass\":6,\"energy\":1,\"benefit\":17,\"verified\":false},{\"id\":\"R09\",\"mass\":3,\"energy\":6,\"benefit\":20,\"verified\":true},{\"id\":\"R10\",\"mass\":9,\"energy\":5,\"benefit\":5,\"verified\":true}],\"limits\":{\"mass\":18,\"energy\":17}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"chosen\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"benefit\" (integer total benefit), \"mass\" (integer total mass), \"energy\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
       "scorer": {
         "kind": "json",
         "partition": "practice",
         "expected": {
-          "chosen": [
-            "R01",
-            "R04",
-            "R06",
-            "R09"
-          ],
+          "chosen": "R01,R04,R06,R09",
           "benefit": 57,
           "mass": 16,
           "energy": 17
         }
       },
-      "reference": "{\"chosen\":[\"R01\",\"R04\",\"R06\",\"R09\"],\"benefit\":57,\"mass\":16,\"energy\":17}",
-      "wrong": "{\"chosen\":[\"R01\",\"R04\",\"R06\",\"R09\"],\"benefit\":-1,\"mass\":16,\"energy\":17}",
+      "reference": "{\"chosen\":\"R01,R04,R06,R09\",\"benefit\":57,\"mass\":16,\"energy\":17}",
+      "wrong": "{\"chosen\":\"R01,R04,R06,R09\",\"benefit\":-1,\"mass\":16,\"energy\":17}",
       "malformed": "{bad json}"
     },
     {
       "id": "manifest-07",
-      "prompt": "Tycho cargo allocation. Cargo data: {\"rows\":[{\"id\":\"Z01\",\"mass\":5,\"energy\":7,\"benefit\":19,\"verified\":true},{\"id\":\"Z02\",\"mass\":7,\"energy\":2,\"benefit\":9,\"verified\":true},{\"id\":\"Z03\",\"mass\":2,\"energy\":1,\"benefit\":11,\"verified\":false},{\"id\":\"Z04\",\"mass\":3,\"energy\":2,\"benefit\":23,\"verified\":true},{\"id\":\"Z05\",\"mass\":5,\"energy\":7,\"benefit\":12,\"verified\":true},{\"id\":\"Z06\",\"mass\":2,\"energy\":2,\"benefit\":13,\"verified\":true},{\"id\":\"Z07\",\"mass\":5,\"energy\":4,\"benefit\":24,\"verified\":true},{\"id\":\"Z08\",\"mass\":9,\"energy\":7,\"benefit\":16,\"verified\":false},{\"id\":\"Z09\",\"mass\":2,\"energy\":3,\"benefit\":7,\"verified\":true},{\"id\":\"Z10\",\"mass\":2,\"energy\":5,\"benefit\":19,\"verified\":true}],\"limits\":{\"mass\":21,\"energy\":19}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"selected\" (chosen IDs sorted alphabetically), \"utility\" (integer total benefit), \"load\" (integer total mass), \"power\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "prompt": "Tycho cargo allocation. Cargo data: {\"rows\":[{\"id\":\"Z01\",\"mass\":5,\"energy\":7,\"benefit\":19,\"verified\":true},{\"id\":\"Z02\",\"mass\":7,\"energy\":2,\"benefit\":9,\"verified\":true},{\"id\":\"Z03\",\"mass\":2,\"energy\":1,\"benefit\":11,\"verified\":false},{\"id\":\"Z04\",\"mass\":3,\"energy\":2,\"benefit\":23,\"verified\":true},{\"id\":\"Z05\",\"mass\":5,\"energy\":7,\"benefit\":12,\"verified\":true},{\"id\":\"Z06\",\"mass\":2,\"energy\":2,\"benefit\":13,\"verified\":true},{\"id\":\"Z07\",\"mass\":5,\"energy\":4,\"benefit\":24,\"verified\":true},{\"id\":\"Z08\",\"mass\":9,\"energy\":7,\"benefit\":16,\"verified\":false},{\"id\":\"Z09\",\"mass\":2,\"energy\":3,\"benefit\":7,\"verified\":true},{\"id\":\"Z10\",\"mass\":2,\"energy\":5,\"benefit\":19,\"verified\":true}],\"limits\":{\"mass\":21,\"energy\":19}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"selected\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"utility\" (integer total benefit), \"load\" (integer total mass), \"power\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
       "scorer": {
         "kind": "json",
         "partition": "heldout",
         "expected": {
-          "selected": [
-            "Z02",
-            "Z04",
-            "Z06",
-            "Z07",
-            "Z09",
-            "Z10"
-          ],
+          "selected": "Z02,Z04,Z06,Z07,Z09,Z10",
           "utility": 95,
           "load": 21,
           "power": 18
         }
       },
-      "reference": "{\"selected\":[\"Z02\",\"Z04\",\"Z06\",\"Z07\",\"Z09\",\"Z10\"],\"utility\":95,\"load\":21,\"power\":18}",
-      "wrong": "{\"selected\":[\"Z02\",\"Z04\",\"Z06\",\"Z07\",\"Z09\",\"Z10\"],\"utility\":-1,\"load\":21,\"power\":18}",
+      "reference": "{\"selected\":\"Z02,Z04,Z06,Z07,Z09,Z10\",\"utility\":95,\"load\":21,\"power\":18}",
+      "wrong": "{\"selected\":\"Z02,Z04,Z06,Z07,Z09,Z10\",\"utility\":-1,\"load\":21,\"power\":18}",
       "malformed": "{bad json}"
     },
     {
       "id": "manifest-08",
-      "prompt": "Tycho cargo allocation. Cargo data: {\"rows\":[{\"id\":\"Z01\",\"mass\":5,\"energy\":5,\"benefit\":11,\"verified\":true},{\"id\":\"Z02\",\"mass\":2,\"energy\":3,\"benefit\":15,\"verified\":true},{\"id\":\"Z03\",\"mass\":4,\"energy\":5,\"benefit\":7,\"verified\":false},{\"id\":\"Z04\",\"mass\":6,\"energy\":4,\"benefit\":22,\"verified\":true},{\"id\":\"Z05\",\"mass\":6,\"energy\":1,\"benefit\":16,\"verified\":true},{\"id\":\"Z06\",\"mass\":8,\"energy\":1,\"benefit\":12,\"verified\":true},{\"id\":\"Z07\",\"mass\":2,\"energy\":1,\"benefit\":18,\"verified\":true},{\"id\":\"Z08\",\"mass\":6,\"energy\":4,\"benefit\":23,\"verified\":false},{\"id\":\"Z09\",\"mass\":2,\"energy\":2,\"benefit\":19,\"verified\":true},{\"id\":\"Z10\",\"mass\":6,\"energy\":5,\"benefit\":19,\"verified\":true}],\"limits\":{\"mass\":19,\"energy\":14}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"selected\" (chosen IDs sorted alphabetically), \"utility\" (integer total benefit), \"load\" (integer total mass), \"power\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "prompt": "Tycho cargo allocation. Cargo data: {\"rows\":[{\"id\":\"Z01\",\"mass\":5,\"energy\":5,\"benefit\":11,\"verified\":true},{\"id\":\"Z02\",\"mass\":2,\"energy\":3,\"benefit\":15,\"verified\":true},{\"id\":\"Z03\",\"mass\":4,\"energy\":5,\"benefit\":7,\"verified\":false},{\"id\":\"Z04\",\"mass\":6,\"energy\":4,\"benefit\":22,\"verified\":true},{\"id\":\"Z05\",\"mass\":6,\"energy\":1,\"benefit\":16,\"verified\":true},{\"id\":\"Z06\",\"mass\":8,\"energy\":1,\"benefit\":12,\"verified\":true},{\"id\":\"Z07\",\"mass\":2,\"energy\":1,\"benefit\":18,\"verified\":true},{\"id\":\"Z08\",\"mass\":6,\"energy\":4,\"benefit\":23,\"verified\":false},{\"id\":\"Z09\",\"mass\":2,\"energy\":2,\"benefit\":19,\"verified\":true},{\"id\":\"Z10\",\"mass\":6,\"energy\":5,\"benefit\":19,\"verified\":true}],\"limits\":{\"mass\":19,\"energy\":14}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"selected\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"utility\" (integer total benefit), \"load\" (integer total mass), \"power\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
       "scorer": {
         "kind": "json",
         "partition": "heldout",
         "expected": {
-          "selected": [
-            "Z02",
-            "Z04",
-            "Z05",
-            "Z07",
-            "Z09"
-          ],
+          "selected": "Z02,Z04,Z05,Z07,Z09",
           "utility": 90,
           "load": 18,
           "power": 11
         }
       },
-      "reference": "{\"selected\":[\"Z02\",\"Z04\",\"Z05\",\"Z07\",\"Z09\"],\"utility\":90,\"load\":18,\"power\":11}",
-      "wrong": "{\"selected\":[\"Z02\",\"Z04\",\"Z05\",\"Z07\",\"Z09\"],\"utility\":-1,\"load\":18,\"power\":11}",
+      "reference": "{\"selected\":\"Z02,Z04,Z05,Z07,Z09\",\"utility\":90,\"load\":18,\"power\":11}",
+      "wrong": "{\"selected\":\"Z02,Z04,Z05,Z07,Z09\",\"utility\":-1,\"load\":18,\"power\":11}",
       "malformed": "{bad json}"
     },
     {
       "id": "manifest-09",
-      "prompt": "Tycho cargo allocation. Cargo data: {\"rows\":[{\"id\":\"Z01\",\"mass\":4,\"energy\":7,\"benefit\":23,\"verified\":true},{\"id\":\"Z02\",\"mass\":5,\"energy\":1,\"benefit\":11,\"verified\":true},{\"id\":\"Z03\",\"mass\":2,\"energy\":5,\"benefit\":10,\"verified\":false},{\"id\":\"Z04\",\"mass\":2,\"energy\":5,\"benefit\":19,\"verified\":true},{\"id\":\"Z05\",\"mass\":9,\"energy\":5,\"benefit\":12,\"verified\":true},{\"id\":\"Z06\",\"mass\":9,\"energy\":2,\"benefit\":18,\"verified\":true},{\"id\":\"Z07\",\"mass\":5,\"energy\":5,\"benefit\":8,\"verified\":true},{\"id\":\"Z08\",\"mass\":8,\"energy\":3,\"benefit\":21,\"verified\":false},{\"id\":\"Z09\",\"mass\":3,\"energy\":4,\"benefit\":4,\"verified\":true},{\"id\":\"Z10\",\"mass\":6,\"energy\":5,\"benefit\":12,\"verified\":true}],\"limits\":{\"mass\":21,\"energy\":13}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"selected\" (chosen IDs sorted alphabetically), \"utility\" (integer total benefit), \"load\" (integer total mass), \"power\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "prompt": "Tycho cargo allocation. Cargo data: {\"rows\":[{\"id\":\"Z01\",\"mass\":4,\"energy\":7,\"benefit\":23,\"verified\":true},{\"id\":\"Z02\",\"mass\":5,\"energy\":1,\"benefit\":11,\"verified\":true},{\"id\":\"Z03\",\"mass\":2,\"energy\":5,\"benefit\":10,\"verified\":false},{\"id\":\"Z04\",\"mass\":2,\"energy\":5,\"benefit\":19,\"verified\":true},{\"id\":\"Z05\",\"mass\":9,\"energy\":5,\"benefit\":12,\"verified\":true},{\"id\":\"Z06\",\"mass\":9,\"energy\":2,\"benefit\":18,\"verified\":true},{\"id\":\"Z07\",\"mass\":5,\"energy\":5,\"benefit\":8,\"verified\":true},{\"id\":\"Z08\",\"mass\":8,\"energy\":3,\"benefit\":21,\"verified\":false},{\"id\":\"Z09\",\"mass\":3,\"energy\":4,\"benefit\":4,\"verified\":true},{\"id\":\"Z10\",\"mass\":6,\"energy\":5,\"benefit\":12,\"verified\":true}],\"limits\":{\"mass\":21,\"energy\":13}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"selected\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"utility\" (integer total benefit), \"load\" (integer total mass), \"power\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
       "scorer": {
         "kind": "json",
         "partition": "heldout",
         "expected": {
-          "selected": [
-            "Z02",
-            "Z04",
-            "Z06",
-            "Z07"
-          ],
+          "selected": "Z02,Z04,Z06,Z07",
           "utility": 56,
           "load": 21,
           "power": 13
         }
       },
-      "reference": "{\"selected\":[\"Z02\",\"Z04\",\"Z06\",\"Z07\"],\"utility\":56,\"load\":21,\"power\":13}",
-      "wrong": "{\"selected\":[\"Z02\",\"Z04\",\"Z06\",\"Z07\"],\"utility\":-1,\"load\":21,\"power\":13}",
+      "reference": "{\"selected\":\"Z02,Z04,Z06,Z07\",\"utility\":56,\"load\":21,\"power\":13}",
+      "wrong": "{\"selected\":\"Z02,Z04,Z06,Z07\",\"utility\":-1,\"load\":21,\"power\":13}",
       "malformed": "{bad json}"
     },
     {
       "id": "manifest-10",
-      "prompt": "Tycho cargo allocation. Cargo data: {\"rows\":[{\"id\":\"Z01\",\"mass\":8,\"energy\":1,\"benefit\":12,\"verified\":true},{\"id\":\"Z02\",\"mass\":8,\"energy\":6,\"benefit\":22,\"verified\":true},{\"id\":\"Z03\",\"mass\":8,\"energy\":6,\"benefit\":11,\"verified\":false},{\"id\":\"Z04\",\"mass\":7,\"energy\":2,\"benefit\":11,\"verified\":true},{\"id\":\"Z05\",\"mass\":3,\"energy\":7,\"benefit\":22,\"verified\":true},{\"id\":\"Z06\",\"mass\":8,\"energy\":3,\"benefit\":4,\"verified\":true},{\"id\":\"Z07\",\"mass\":5,\"energy\":5,\"benefit\":16,\"verified\":true},{\"id\":\"Z08\",\"mass\":4,\"energy\":5,\"benefit\":24,\"verified\":false},{\"id\":\"Z09\",\"mass\":4,\"energy\":3,\"benefit\":24,\"verified\":true},{\"id\":\"Z10\",\"mass\":7,\"energy\":6,\"benefit\":13,\"verified\":true}],\"limits\":{\"mass\":19,\"energy\":19}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"selected\" (chosen IDs sorted alphabetically), \"utility\" (integer total benefit), \"load\" (integer total mass), \"power\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
+      "prompt": "Tycho cargo allocation. Cargo data: {\"rows\":[{\"id\":\"Z01\",\"mass\":8,\"energy\":1,\"benefit\":12,\"verified\":true},{\"id\":\"Z02\",\"mass\":8,\"energy\":6,\"benefit\":22,\"verified\":true},{\"id\":\"Z03\",\"mass\":8,\"energy\":6,\"benefit\":11,\"verified\":false},{\"id\":\"Z04\",\"mass\":7,\"energy\":2,\"benefit\":11,\"verified\":true},{\"id\":\"Z05\",\"mass\":3,\"energy\":7,\"benefit\":22,\"verified\":true},{\"id\":\"Z06\",\"mass\":8,\"energy\":3,\"benefit\":4,\"verified\":true},{\"id\":\"Z07\",\"mass\":5,\"energy\":5,\"benefit\":16,\"verified\":true},{\"id\":\"Z08\",\"mass\":4,\"energy\":5,\"benefit\":24,\"verified\":false},{\"id\":\"Z09\",\"mass\":4,\"energy\":3,\"benefit\":24,\"verified\":true},{\"id\":\"Z10\",\"mass\":7,\"energy\":6,\"benefit\":13,\"verified\":true}],\"limits\":{\"mass\":19,\"energy\":19}}\nChoose any subset of verified rows; each row may be chosen at most once, and unverified rows are forbidden. Total mass and energy must each be no greater than their limits. Maximize total benefit. Break ties by smaller total mass, then smaller total energy, then lexicographically smaller sorted list of IDs (compare lists element by element; a strict prefix is smaller). Return JSON only with exactly these keys: \"selected\" (a string of chosen IDs sorted alphabetically, joined by commas with no spaces; use the empty string if none), \"utility\" (integer total benefit), \"load\" (integer total mass), \"power\" (integer total energy). Consider combinations, not just the highest-benefit individual rows. No extra keys or text.",
       "scorer": {
         "kind": "json",
         "partition": "heldout",
         "expected": {
-          "selected": [
-            "Z04",
-            "Z05",
-            "Z07",
-            "Z09"
-          ],
+          "selected": "Z04,Z05,Z07,Z09",
           "utility": 73,
           "load": 19,
           "power": 17
         }
       },
-      "reference": "{\"selected\":[\"Z04\",\"Z05\",\"Z07\",\"Z09\"],\"utility\":73,\"load\":19,\"power\":17}",
-      "wrong": "{\"selected\":[\"Z04\",\"Z05\",\"Z07\",\"Z09\"],\"utility\":-1,\"load\":19,\"power\":17}",
+      "reference": "{\"selected\":\"Z04,Z05,Z07,Z09\",\"utility\":73,\"load\":19,\"power\":17}",
+      "wrong": "{\"selected\":\"Z04,Z05,Z07,Z09\",\"utility\":-1,\"load\":19,\"power\":17}",
       "malformed": "{bad json}"
     },
     {

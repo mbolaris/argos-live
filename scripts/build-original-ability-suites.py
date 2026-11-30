@@ -1722,7 +1722,7 @@ def mission_ops_v102_items():
             if len(answer[3]) >= 3 and sum(row['benefit'] for row in greedy) < -answer[0]:
                 break
         keys = ('chosen','benefit','mass','energy') if practice else ('selected','utility','load','power')
-        expected = dict(zip(keys,(answer[3],-answer[0],answer[1],answer[2])))
+        expected = dict(zip(keys,(','.join(answer[3]),-answer[0],answer[1],answer[2])))
         prompt = (f'{site} cargo allocation. Cargo data: {compact({"rows":rows,"limits":limits})}\n'
                   'Choose any subset of verified rows; each row may be chosen at most once, and '
                   'unverified rows are forbidden. Total mass and energy must each be no greater '
@@ -1730,7 +1730,8 @@ def mission_ops_v102_items():
                   'then smaller total energy, then lexicographically smaller sorted list of IDs '
                   '(compare lists element by element; a strict prefix is smaller). '
                   'Return JSON only with exactly these keys: '
-                  f'"{keys[0]}" (chosen IDs sorted alphabetically), "{keys[1]}" (integer total benefit), '
+                  f'"{keys[0]}" (a string of chosen IDs sorted alphabetically, joined by commas '
+                  f'with no spaces; use the empty string if none), "{keys[1]}" (integer total benefit), '
                   f'"{keys[2]}" (integer total mass), "{keys[3]}" (integer total energy). '
                   'Consider combinations, not just the highest-benefit individual rows. No extra keys or text.')
         add('manifest',number,'json',prompt,expected)

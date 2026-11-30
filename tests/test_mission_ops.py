@@ -224,7 +224,7 @@ def solve_allocation(prompt):
     value, mass, energy, names = min(feasible)
     keys = re.findall(r'"([a-z]+)" \(', prompt.split('exactly these keys: ',1)[1])
     assert len(keys) == 4
-    return dict(zip(keys,(names,-value,mass,energy)))
+    return dict(zip(keys,(','.join(names),-value,mass,energy)))
 
 
 SOLVERS = {'ledger': solve_ledger, 'gonogo': solve_gonogo, 'replay': solve_replay,
@@ -300,7 +300,15 @@ class MissionOpsTests(unittest.TestCase):
                    'limits':{'mass':3,'energy':3}}
         prompt = 'Cargo data: '+json.dumps(payload)+'\nexactly these keys: '+', '.join(
             '"'+key+'" (value)' for key in ('chosen','benefit','mass','energy'))
-        self.assertEqual(solve_allocation(prompt),{'chosen':['C'],'benefit':3,'mass':1,'energy':2})
+        self.assertEqual(solve_allocation(prompt),{'chosen':'C','benefit':3,'mass':1,'energy':2})
+
+    def test_wrong_cargo_cardinality_is_an_answer_error_not_a_hidden_format_rule(self):
+        for item in self.data['items']:
+            if item['id'].startswith('manifest'):
+                changed = dict(item['scorer']['expected'])
+                chosen_key = 'chosen' if item['scorer']['partition'] == 'practice' else 'selected'
+                changed[chosen_key] = changed[chosen_key].split(',')[0]
+                self.assertEqual(ability.score(item,json.dumps(changed))['outcome'],'wrong_answer')
 
     def test_v101_rules_change_answers_in_both_partitions(self):
         for partition in ('practice', 'heldout'):
