@@ -28,6 +28,9 @@ def _runs(results_dir):
                      'format_errors': summary.get('format_errors'), 'state': value.get('state'),
                      'complete': coverage.get('complete') is True,
                      'elapsed_seconds': round(value.get('elapsed_seconds') or 0, 1)})
+        if 'no_answers' in summary:
+            rows[-1].update(no_answers=summary['no_answers'], wrong_answers=summary.get('wrong_answers'),
+                            measurement_boundary=value.get('measurement_boundary'))
     return sorted(rows, key=lambda row: row.get('created') or '')
 
 

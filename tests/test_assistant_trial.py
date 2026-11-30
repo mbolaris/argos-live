@@ -717,6 +717,21 @@ class TrialTests(unittest.TestCase):
                 at.OpenClawRunner(self.home, executable='openclaw').turn('A task')
         self.assertEqual(raised.exception.code, 'empty-reply')
 
+    def test_runner_attaches_only_current_turn_budget_counters(self):
+        from test_budgeted import cli, usage
+        with patch.object(at.uuid, 'uuid4', return_value='budget-turn'), patch.object(at.subprocess, 'Popen') as spawn, patch(
+                'argoslive.owned_gateway.private_log', side_effect=lambda path: path.open('wb')):
+            process = spawn.return_value.__enter__.return_value
+            process.returncode = 1
+            process.communicate.return_value = (json.dumps({'status': 'error', 'result': cli()}).encode(), b'Private stderr')
+            runner = at.OpenClawRunner(self.home, executable='openclaw')
+            runner.expected_model = 'qwen3.8:27b'
+            with self.assertRaises(at.TrialTurnError) as raised:
+                runner.turn('A task')
+        self.assertEqual(raised.exception.code, 'empty-reply')
+        self.assertEqual(raised.exception.usage, usage())
+        self.assertNotIn('private', repr(raised.exception.usage).lower())
+
     def test_failed_cli_evidence_is_retained_only_in_private_log(self):
         with patch.object(at.uuid, 'uuid4', return_value='unique-turn'), patch.object(at.subprocess, 'Popen') as spawn, patch(
                 'argoslive.owned_gateway.private_log', side_effect=lambda path: path.open('wb')):

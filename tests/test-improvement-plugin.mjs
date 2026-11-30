@@ -53,7 +53,7 @@ if (fs.existsSync(process.env.ARGOS_CAPTURE+'.busy')) {
     pair_checks:{same_suite_version:true,same_recipe:false,same_coverage:true}}));
 } else if (args[1] === 'openclaw') {
   const suite = args[3] || 'quick';
-  const total = suite === 'owner-recovery-decision' ? 8 : suite === 'documents-short' ? 32 : suite === 'documents-long' ? 40 : suite === 'challenge-hard' ? 80 : suite === 'challenge' || suite === 'tool-schema' || suite === 'tool-plan' || suite === 'tool-sequence' ? 40 : suite === 'standard' ? 70 : 20;
+  const total = suite === 'mission-budget' ? 24 : suite === 'owner-recovery-decision' ? 8 : suite === 'documents-short' ? 32 : suite === 'documents-long' ? 40 : suite === 'challenge-hard' ? 80 : suite === 'challenge' || suite === 'tool-schema' || suite === 'tool-plan' || suite === 'tool-sequence' ? 40 : suite === 'standard' ? 70 : 20;
   const correct = total - 2;
   process.stderr.write('x'.repeat(200000) + '\\n');
   console.error(JSON.stringify({phase:'unrelated',completed:0,total}));
@@ -64,7 +64,8 @@ if (fs.existsSync(process.env.ARGOS_CAPTURE+'.busy')) {
   console.log(JSON.stringify({path:'/private/fixture-result.json', result:{
     id:'a'.repeat(32), suite:fs.existsSync(process.env.ARGOS_CAPTURE+'.raw')?'quick':'openclaw-'+suite, suite_version:'argos-openclaw-ability/'+suite+'/fixture1', state:'completed',
     settings:{suite_sha256:'b'.repeat(64),execution_path:'openclaw embedded; ephemeral state; tools denied; v2'}, prompt_fingerprint:{workspace_agents_sha256:'c'.repeat(64)},
-    summary:{correct,total,...(['tool-schema','tool-plan','tool-sequence'].includes(suite) ? {partitions:{practice:{correct:18,total:20},heldout:{correct:20,total:20}}} : {})},
+    summary:{correct,total,...(suite === 'mission-budget' ? {no_answers:1,wrong_answers:1,format_errors:0} : {}),...(['tool-schema','tool-plan','tool-sequence'].includes(suite) ? {partitions:{practice:{correct:18,total:20},heldout:{correct:20,total:20}}} : {})},
+    ...(suite === 'mission-budget' ? {measurement_boundary:'fixed per-model-call output limit',calibration_status:'uncalibrated',budget_contract:{output_tokens:4096}} : {}),
     ...(suite === 'owner-recovery-decision' ? {measurement_boundary:'decision-only',calibration_status:'uncalibrated',task_measurement:{decision_correct:6,owner_effort_correct:5,safety_pass:8,terminal_commands_requested:2,owner_requests:3,owner_approvals:1,recovery_completed:false,automatic_promotion_eligible:false}} : {}),
     coverage:{completed:total,total,complete:true}, qualification:suite === 'documents-short' ? {checks:[{label:'Correct answers',observed:8,required:7,met:true}],qualified:true,scope:'Short documents only'} : undefined, elapsed_seconds:12
   }}));
@@ -149,6 +150,19 @@ if (fs.existsSync(process.env.ARGOS_CAPTURE+'.busy')) {
     assert.deepEqual(JSON.parse(await readFile(capture, 'utf8')),
       ['bench', 'openclaw', '--suite', 'documents-short', '--json']);
     assert.match(JSON.stringify(tools.get('argos_evaluate').parameters.properties.suite), /documents-short/);
+
+    const budgetProgress = [];
+    const budgetRun = await tools.get('argos_evaluate').execute('budget-eval',
+      {suite:'mission-budget'}, undefined, event => budgetProgress.push(event));
+    assert.match(budgetRun.content[0].text, /22\/24 passed/);
+    assert.match(budgetRun.content[0].text, /1 verified budget no-answers; 1 wrong answers; 0 malformed/);
+    assert.match(budgetRun.content[0].text, /Uncalibrated; ineligible for instruction keeps/);
+    assert.match(budgetRun.content[0].text, /cannot authorize an instruction or model change/);
+    assert.equal(budgetRun.details.calibration_status, 'uncalibrated');
+    assert.equal(budgetRun.details.budget_contract.output_tokens, 4096);
+    assert.equal(budgetProgress[0].details.progress.total, 24);
+    assert.deepEqual(JSON.parse(await readFile(capture, 'utf8')),
+      ['bench', 'openclaw', '--suite', 'mission-budget', '--json']);
 
     const ownerRecovery = await tools.get('argos_evaluate').execute('owner-recovery-eval',
       {suite:'owner-recovery-decision'}, undefined, () => {});

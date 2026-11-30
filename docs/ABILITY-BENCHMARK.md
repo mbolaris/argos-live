@@ -70,7 +70,16 @@ instruction change. A strong score would still be evidence only about these dete
 not GED/SAT/IQ performance, general intelligence, or successful real-world tool execution. Establish
 and report a fresh baseline before interpreting Argos results.
 
-`mission-ops` 1.0.3 is a 40-item candidate after three standalone measurements
+`mission-budget` 1.0.0 is a separate, owner-approved 24-item fixed-budget
+task-completion candidate. Verified output-limit no-answers are distinct from
+wrong answers and malformed output. It uses the unchanged production model,
+thinking and per-model-call output limit, is uncalibrated and has no keep rule.
+See [its contract and qualification plan](MISSION-BUDGET.md) and
+[the diagnostic evidence](evidence/mission-budget-design-evidence.md).
+
+`mission-ops` 1.0.3 completed its standalone probe in 1,378 seconds with 19/20
+practice and 20/20 held-out, with no format errors or empty replies. It therefore
+remains too easy and is not calibrated. It followed three earlier measurements
 on qwen3.8:27b with think=true. Version 1.0.0 scored practice 28/30 in 1,313 seconds;
 1.0.1 scored practice 30/30 in 1,656 seconds, exceeding both the 80% difficulty ceiling
 and the 1,500-second sizing margin. Version 1.0.2 took 1,532 seconds, with 16/20

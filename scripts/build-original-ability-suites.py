@@ -1911,6 +1911,11 @@ def mission_ops_v103_items():
 
 
 def build(suite, version=None):
+    if suite == 'mission-budget':
+        if version not in (None, '1.0.0'):
+            raise ValueError('No alternate version requested')
+        import runpy
+        return runpy.run_path(str(Path(__file__).with_name('build-mission-budget.py')))['build']()
     if suite == 'challenge':
         version = version or '1.3.1'
         selected = [item for group in challenge_items(version).values() for item in group]
@@ -1971,6 +1976,6 @@ if __name__ == '__main__':
     (archive / 'mission-ops-1.0.2.json').write_bytes(
         (json.dumps(build('mission-ops', version='1.0.2'), indent=2) + '\n').encode('utf-8'))
     for suite in ('quick', 'standard', 'challenge', 'challenge-hard', 'challenge-deep', 'tool-schema', 'tool-plan', 'tool-sequence',
-                  'mission-ops'):
+                  'mission-ops', 'mission-budget'):
         (destination / (suite + '.json')).write_bytes(
             (json.dumps(build(suite), indent=2) + '\n').encode('utf-8'))

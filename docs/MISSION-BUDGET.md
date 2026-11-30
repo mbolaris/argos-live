@@ -1,0 +1,84 @@
+# Mission-budget: task completion at the fixed production output limit
+
+The owner approved developing this separate measurement track on November 30,
+2026. It is **measurement-only, uncalibrated and ineligible for instruction keeps**.
+No keep rule was added or changed. Earlier suite versions and saved scores retain
+their original outcomes.
+
+The target is a correct completed answer under the existing `qwen3.8:27b`
+assistant profile: `think=true`, 4,096 output tokens **per model call**, tools
+denied in the ephemeral evaluator, and unchanged host retry behavior. The runner
+checks that configuration and refuses incompatible profiles; it never changes
+settings or the owner's instructions.
+
+The limit is not a 4,096-token total-task allowance. OpenClaw can make more than
+one call in an assistant turn. Safe per-item metadata records the last call's
+output, aggregate output and the host-reported assistant-turn count. That count
+is not asserted to be a model-call count. Aggregate output may exceed 4,096.
+
+## Candidate form
+
+`mission-budget` 1.0.0 has 24 original tasks: 12 practice and 12 held-out, with
+two tasks per partition in each of six families:
+
+- selection-biased sampling without replacement;
+- fuel expectation conditional on eventual success;
+- causal counterfactuals with fixed hidden state;
+- finite-world public-announcement logic;
+- channel assignments under graph interference constraints;
+- random relay maps with an iterate constraint and bounded orbit depth.
+
+The practice and held-out instances have distinct data, labels and output keys.
+Diagnostic pilot questions are not reused as qualification items. All answers
+are exact integer fractions. `scripts/build-mission-budget.py` regenerates the
+form; `tests/test_mission_budget.py` independently derives every answer from the
+prompt data, using alternate enumeration, conditional-chain formulas or graph
+methods rather than the generator's solver.
+
+## Outcomes
+
+| Outcome | Score | Meaning |
+|---|---:|---|
+| pass | 1 | Correct completed answer in the stated JSON contract |
+| wrong_answer | 0 | Readable answer that differs from the exact reference |
+| format_error | 0 | Malformed or wrong-shaped answer |
+| no_answer | 0 | Current-turn evidence verifies that the last call reached the configured output limit and ended without a usable model answer |
+| unverified empty reply or infrastructure failure | No qualifying completed run | Stop, preserve partial evidence and inspect the cause |
+
+A verified no-answer requires the current generated session ID and expected
+provider/model, `incomplete_turn`, no visible final model text, no abort or invalid
+replay, error-only payloads, and an integer last-call output count of exactly
+4,096. A stderr phrase alone, a different session/model, missing usage, a timeout
+or a partial visible answer is insufficient. Only bounded identity fields and
+numeric counters are copied; raw CLI diagnostics and credentials stay private.
+
+Saved-result validation binds this evidence to the run's configuration receipt,
+requires distinct task sessions and consistent usage counters, and rejects
+`no_answer` outcomes on other suites. Missing current-turn usage on a completed
+answer also stops the new track. The model-only benchmark path refuses this suite
+because its output budget and context are different.
+
+Reports, comparisons and the live dashboard show budget no-answers separately
+from wrong answers and format errors. The result's measurement boundary stays
+explicit: these are task-completion observations at a fixed resource profile,
+not unconstrained reasoning-accuracy measurements.
+
+## Qualification remains ahead
+
+The 24-item size is a timing hypothesis. After green checks, explicit owner merge
+approval and a health-checked deployment, first time the entire form outside a
+campaign. Require <=1,500 seconds before using the 1,800-second campaign worker.
+Do not increase either budget to make a run qualify.
+
+Then run two measurement-only campaigns with two evaluations each, keeping
+instructions and settings unchanged. Require practice scores in the 40–80%
+range, spread <=2 items per partition and an audit of every persistent miss.
+Budget no-answers need the verified diagnostic as well as an unambiguous task and
+independently correct reference. Unknown causes do not qualify. Inspect readable
+misses for equivalent fractions or task-wording artifacts rather than calling
+every rejected answer a reasoning error.
+
+Only after calibration may a keep threshold be proposed to the owner, including
+the reachability check and explicit guards for held-out performance, malformed
+output and no-answer failures. This PR does not authorize adoption or set those
+rules. Argos continues to choose its own improvement experiments.

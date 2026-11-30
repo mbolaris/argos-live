@@ -186,7 +186,7 @@ class RemoteMonitorHandler(BaseHTTPRequestHandler):
                 runs = progress.get('evaluation_runs') if isinstance(progress.get('evaluation_runs'), list) else []
                 latest_run = next((row.get('run_id') for row in reversed(runs) if isinstance(row, dict) and isinstance(row.get('run_id'), str)), None)
                 fields = ('run_id', 'suite', 'suite_version', 'model', 'completed', 'total',
-                          'correct', 'format_errors', 'run_state')
+                          'correct', 'format_errors', 'no_answers', 'wrong_answers', 'run_state')
                 payload = {
                     'schema': 'argos-monitor-campaign/1', 'available': bool(self.server.proctor_campaign),
                     'active': state.get('active'), 'phase': state.get('phase'),

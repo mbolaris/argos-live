@@ -9,6 +9,7 @@
     pass: 'Counted correct by the fixed scorer for this question.',
     wrong_answer: 'Readable reply, but not what the fixed scorer accepts. The answer key stays hidden.',
     format_error: 'Not in the required answer format, so it counts as a miss.',
+    no_answer: 'Verified output-budget exhaustion: no usable answer within the fixed budget.',
     unscored: 'Recorded without a score.'};
   const NOT_COMPARABLE = {
     'no-baseline': 'No earlier complete round of this exact test is saved, so there is nothing to compare yet. This round can serve as the baseline next time.',

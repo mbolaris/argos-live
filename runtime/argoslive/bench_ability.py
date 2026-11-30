@@ -43,11 +43,20 @@ def summaries(items):
               'categories': categories}
     if partitions:
         result['partitions'] = partitions
+    if any(item.get('budget_tokens') == 4096 for item in items):
+        for key,outcome in (('no_answers', 'no_answer'), ('wrong_answers', 'wrong_answer')):
+            result[key] = sum(item['outcome'] == outcome for item in items)
+            for name,summary in categories.items():
+                summary[key] = sum(item['outcome'] == outcome for item in items if item['category'] == name)
+            for name,summary in partitions.items():
+                summary[key] = sum(item['outcome'] == outcome for item in items if item.get('partition') == name)
     return result
 
 
 def run(client, model, *, suite='quick', hardware=hw.snapshot, clock=time.monotonic,
         cancel=None, progress=None, recipe=None):
+    if suite == 'mission-budget':
+        raise ValueError('mission-budget requires the configured OpenClaw assistant path')
     data = ability.load(suite)
     return execute(client, model, data, suite=suite, suite_version='ability/' + suite + '/' + data['version'],
                    context=CONTEXT, score=ability.score, category=lambda item: item['scorer']['kind'],

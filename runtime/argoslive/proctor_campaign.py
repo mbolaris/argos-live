@@ -27,7 +27,7 @@ class Refused(ValueError):
 
 
 MEASUREMENT_SUITES = frozenset({
-    'quick', 'standard', 'challenge', 'challenge-hard', 'mission-ops', 'tool-schema', 'tool-plan',
+    'quick', 'standard', 'challenge', 'challenge-hard', 'mission-ops', 'mission-budget', 'tool-schema', 'tool-plan',
     'tool-sequence', 'documents-short', 'documents-long', 'owner-recovery-decision'})
 _STEP_SUITES = MEASUREMENT_SUITES
 # Mirrors controller_bridge.TOOL_REFUSAL_CODES; anything else is dropped.
@@ -865,7 +865,7 @@ class Controller:
                             step[key] = item
                 if event.get('coverage_complete') is True:
                     step['coverage_complete'] = True
-                for key in ('completed', 'total', 'correct', 'format_errors'):
+                for key in ('completed', 'total', 'correct', 'format_errors', 'no_answers', 'wrong_answers'):
                     number = event.get(key)
                     if type(number) is int and 0 <= number <= 1000:
                         step[key] = number
