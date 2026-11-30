@@ -127,6 +127,31 @@ class StarterTests(unittest.TestCase):
         self.assertTrue(seen['stopped'])
         self.assertFalse(seen['target'].exists())
         self.assertEqual(self.snapshot(), before)
+        self.assertIsNone(seen['llm_library'])
+        self.assertFalse(seen['disable_vulkan'])
+
+    def test_cpu_fixture_reaches_owned_backend_without_changing_seed(self):
+        before = self.snapshot()
+        seen = {}
+        class Client:
+            def list(inner):
+                manifest = seen['target'] / model_verify.manifest_path(self.root, starter.TAG).relative_to(self.root)
+                return {'models': [{'name': starter.TAG,
+                    'digest': hashlib.sha256(manifest.read_bytes()).hexdigest()}]}
+        @contextmanager
+        def backend(target, **options):
+            seen.update(target=target, **options)
+            yield Client()
+        with patch('argoslive.starter.os.access', return_value=False), \
+                patch('argoslive.starter.owned', backend), \
+                patch('argoslive.starter.os.symlink'):
+            with starter.serve(self.root, data=self.data,
+                               llm_library='cpu_avx2', disable_vulkan=True):
+                self.assertEqual(seen['llm_library'], 'cpu_avx2')
+                self.assertTrue(seen['disable_vulkan'])
+                self.assertNotEqual(seen['target'], self.root)
+        self.assertFalse(seen['target'].exists())
+        self.assertEqual(self.snapshot(), before)
 
 if __name__ == '__main__':
     unittest.main()

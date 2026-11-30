@@ -33,7 +33,10 @@ def snapshot():
             for path in seed.rglob('*') if path.is_file()}
 before = snapshot()
 started = time.monotonic()
-with starter.serve(seed, executable=args.ollama.absolute()) as client:
+# Request-level num_gpu=0 alone does not establish the daemon's backend on
+# every hosted runner. Use the same explicit CPU fixture as native-chat.
+with starter.serve(seed, executable=args.ollama.absolute(),
+                   llm_library='cpu_avx2', disable_vulkan=True) as client:
     client.timeout = 120
     answer = client.generate(starter.TAG, 'Say hello in one short sentence.',
                              # CPU acceptance must request CPU explicitly;
