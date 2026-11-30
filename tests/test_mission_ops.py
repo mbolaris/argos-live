@@ -7,6 +7,7 @@ from collections import Counter
 import copy
 import json
 import hashlib
+import itertools
 from pathlib import Path
 import re
 import sys
@@ -44,6 +45,8 @@ def solve_ledger(prompt):
 
 
 def solve_gonogo(prompt):
+    if 'Scheduling data:' in prompt:
+        return solve_schedule(prompt)
     order = re.search(r'Authority order, highest first: (.*?)\. For each', prompt).group(1).split(' > ')
     rank = {source.lower(): position for position, source in enumerate(order)}
     facts = {}
@@ -84,6 +87,8 @@ def solve_gonogo(prompt):
 
 
 def solve_replay(prompt):
+    if 'Frame data:' in prompt:
+        return solve_frames(prompt)
     state = json.loads(re.search(r'Initial state: (\{.*\})\n', prompt).group(1))
     events = json.loads(re.search(r'Events \(listed in no particular order\): (\[.*\])\n', prompt).group(1))
     rejected_key = re.search(r'"(\w+)" \(the rejected event IDs in time order\)', prompt).group(1)
@@ -114,6 +119,8 @@ def manifest_sums(prompt):
 
 
 def solve_manifest(prompt):
+    if 'Cargo data:' in prompt:
+        return solve_allocation(prompt)
     keys = re.search(r'exactly these keys: "(\w+)" \(the name\), "(\w+)" \(that integer sum\) and "(\w+)"',
                      prompt).groups()
     sums, counts = manifest_sums(prompt)
@@ -160,6 +167,66 @@ def solve_procedure(prompt):
     return {'steps': steps}
 
 
+def embedded(prompt, label):
+    return json.loads(prompt.split(label + ': ', 1)[1].split('\n', 1)[0])
+
+
+def solve_schedule(prompt):
+    data = embedded(prompt, 'Scheduling data')
+    ranked = []
+    for letter, order in data['options'].items():
+        self_positions = {job: i for i, job in enumerate(order)}
+        if any(self_positions[a] >= self_positions[b] for a,b in data['precedence']):
+            continue
+        completions = [0]
+        for previous, job in zip(['START', *order], order):
+            details = data['jobs'][job]
+            completions.append(max(completions[-1] + data['setup'][previous][job], details['release']) + details['duration'])
+            if completions[-1] > details['deadline']:
+                break
+        else:
+            ranked.append((completions[-1], order, letter))
+    assert ranked
+    return min(ranked)[2]
+
+
+def solve_frames(prompt):
+    data = embedded(prompt, 'Frame data')
+    values = data['initial'].copy()
+    accepted = 0
+    for frame in data['frames']:
+        after = values.copy()
+        assert len({row['target'] for row in frame}) == len(frame)
+        for rule in frame:
+            if values[rule['guard']] >= rule['minimum']:
+                after[rule['target']] = sum((rule['a'] * values[rule['source']],
+                                            rule['b'] * values[rule['target']], rule['c'])) % data['modulus']
+                accepted += 1
+        values = after
+    keys = re.findall(r'"([a-z_0-9]+)"', prompt.split('exactly these keys: ', 1)[1].split('. The first six', 1)[0])
+    assert keys[:6] == list(data['initial']) and len(keys) == 8
+    values[keys[6]] = accepted
+    values[keys[7]] = sum(map(len, data['frames'])) - accepted
+    return values
+
+
+def solve_allocation(prompt):
+    data = embedded(prompt, 'Cargo data')
+    rows = [row for row in data['rows'] if row['verified']]
+    feasible = []
+    for count in range(len(rows)+1):
+        for group in itertools.combinations(rows, count):
+            mass = sum(row['mass'] for row in group)
+            energy = sum(row['energy'] for row in group)
+            if mass <= data['limits']['mass'] and energy <= data['limits']['energy']:
+                feasible.append((-sum(row['benefit'] for row in group), mass, energy,
+                                 sorted(row['id'] for row in group)))
+    value, mass, energy, names = min(feasible)
+    keys = re.findall(r'"([a-z]+)" \(', prompt.split('exactly these keys: ',1)[1])
+    assert len(keys) == 4
+    return dict(zip(keys,(names,-value,mass,energy)))
+
+
 SOLVERS = {'ledger': solve_ledger, 'gonogo': solve_gonogo, 'replay': solve_replay,
            'manifest': solve_manifest, 'procedure': solve_procedure}
 
@@ -180,11 +247,65 @@ class MissionOpsTests(unittest.TestCase):
                          '0c8bba67066316f1d5d0f5b6808eb4e7443747a16d343c90ebca45d5b68d3915')
         for item in ability.load('mission-ops', version='1.0.0')['items']:
             self.assertEqual(SOLVERS[item['id'].split('-')[0]](item['prompt']), item['scorer']['expected'])
+        path = ability.DATA / 'archive/mission-ops-1.0.1.json'
+        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),
+                         'fc431081172828999c4a7829288f1ad2f79247a4ddacc818f5d5e37dee635dc7')
+        for item in ability.load('mission-ops', version='1.0.1')['items']:
+            self.assertEqual(SOLVERS[item['id'].split('-')[0]](item['prompt']), item['scorer']['expected'])
 
-    def test_new_rules_change_answers_in_both_partitions(self):
+    def test_control_items_are_fixed_by_id_and_unchanged(self):
+        previous = {item['id']:item for item in ability.load('mission-ops',version='1.0.1')['items']}
+        controls = [item for item in self.data['items'] if item['id'].startswith(('ledger','procedure'))]
+        self.assertEqual(len(controls),16)
+        for item in controls:
+            self.assertIn(int(item['id'].rsplit('-',1)[1]),(1,2,3,4,7,8,9,10))
+            self.assertEqual(item,previous[item['id']])
+
+    def test_allocation_requires_combinations_not_greedy_benefit(self):
+        for item in self.data['items']:
+            if not item['id'].startswith('manifest'):
+                continue
+            data = embedded(item['prompt'],'Cargo data')
+            mass,energy,value = 0,0,0
+            for row in sorted(data['rows'],key=lambda row:(-row['benefit'],row['id'])):
+                if row['verified'] and mass+row['mass'] <= data['limits']['mass'] and energy+row['energy'] <= data['limits']['energy']:
+                    mass += row['mass']; energy += row['energy']; value += row['benefit']
+            best = solve_allocation(item['prompt'])
+            self.assertLess(value,best.get('benefit',best.get('utility')))
+
+    def test_schedule_direction_precedence_and_tie_rules_have_concrete_answers(self):
+        payload = {'jobs':{key:{'duration':1,'release':0,'deadline':20} for key in 'AB'},
+                   'setup':{'START':{'A':0,'B':0},'A':{'A':0,'B':5},'B':{'A':0,'B':0}},
+                   'precedence':[], 'options':{'A':['A','B'],'B':['B','A']}}
+        def solve(): return solve_schedule('Scheduling data: '+json.dumps(payload)+'\n')
+        self.assertEqual(solve(),'B')
+        payload['precedence'] = [['A','B']]
+        self.assertEqual(solve(),'A')
+        payload['precedence'] = []
+        payload['setup']['A']['B'] = 0
+        payload['options'] = {'A':['B','A'],'B':['A','B']}
+        self.assertEqual(solve(),'B')
+
+    def test_frames_use_one_snapshot_not_previous_updates(self):
+        payload = {'initial':{'a':2,'b':3,'c':0,'d':0,'e':0,'f':0},'modulus':17,
+                   'frames':[[{'target':'a','source':'b','a':1,'b':1,'c':0,'guard':'b','minimum':1},
+                              {'target':'b','source':'a','a':1,'b':0,'c':0,'guard':'a','minimum':1}]]}
+        prompt = 'Frame data: '+json.dumps(payload)+'\nexactly these keys: '+', '.join(
+            '"'+key+'"' for key in (*payload['initial'],'applied','rejected'))+'. The first six'
+        self.assertEqual(solve_frames(prompt),{'a':5,'b':2,'c':0,'d':0,'e':0,'f':0,'applied':2,'rejected':0})
+
+    def test_allocation_ties_prefer_mass_then_energy_then_ids(self):
+        payload = {'rows':[{'id':key,'mass':mass,'energy':energy,'benefit':3,'verified':True}
+                           for key,mass,energy in [('A',2,2),('B',1,3),('C',1,2),('D',1,2)]],
+                   'limits':{'mass':3,'energy':3}}
+        prompt = 'Cargo data: '+json.dumps(payload)+'\nexactly these keys: '+', '.join(
+            '"'+key+'" (value)' for key in ('chosen','benefit','mass','energy'))
+        self.assertEqual(solve_allocation(prompt),{'chosen':['C'],'benefit':3,'mass':1,'energy':2})
+
+    def test_v101_rules_change_answers_in_both_partitions(self):
         for partition in ('practice', 'heldout'):
             changed = Counter()
-            for item in self.data['items']:
+            for item in ability.load('mission-ops',version='1.0.1')['items']:
                 if item['scorer']['partition'] != partition:
                     continue
                 family = item['id'].split('-')[0]
@@ -222,10 +343,10 @@ class MissionOpsTests(unittest.TestCase):
             self.assertGreaterEqual(changed['procedure'], 3)
 
     def test_families_are_balanced_and_fit_the_campaign_limit(self):
-        self.assertEqual(self.data['version'], '1.0.1')
-        self.assertEqual(len(self.data['items']), 60)
+        self.assertEqual(self.data['version'], '1.0.2')
+        self.assertEqual(len(self.data['items']), 40)
         counts = Counter((item['id'].split('-')[0], item['scorer']['partition']) for item in self.data['items'])
-        self.assertEqual(set(counts.values()), {6})
+        self.assertEqual(set(counts.values()), {4})
         self.assertEqual(len(counts), 10)
         choices = Counter(item['scorer']['expected'] for item in self.data['items']
                           if item['scorer']['kind'] == 'choice')
@@ -237,13 +358,16 @@ class MissionOpsTests(unittest.TestCase):
             ledger = [item['prompt'] for item in items if item['id'].startswith('ledger')]
             self.assertTrue(all('CANCELLED' in p and 'Correction:' in p for p in ledger))
             procedures = [item['scorer']['expected']['steps'] for item in items if item['id'].startswith('procedure')]
-            self.assertEqual(Counter(len(steps) for steps in procedures), {4: 2, 6: 2, 7: 1, 8: 1})
-            ties = 0
+            self.assertEqual(Counter(len(steps) for steps in procedures), {4: 1, 6: 1, 7: 1, 8: 1})
             for item in items:
                 if item['id'].startswith('manifest'):
-                    ranking = sorted(manifest_sums(item['prompt'])[0].values(), reverse=True)
-                    ties += ranking[0] == ranking[1]
-            self.assertGreaterEqual(ties, 1)
+                    payload = embedded(item['prompt'], 'Cargo data')
+                    self.assertEqual(len(payload['rows']), 10)
+                    self.assertEqual(sum(row['verified'] for row in payload['rows']), 8)
+                if item['id'].startswith('replay'):
+                    payload = embedded(item['prompt'], 'Frame data')
+                    self.assertEqual(len(payload['frames']), 6)
+                    self.assertEqual(set(map(len,payload['frames'])), {3})
 
     def test_practice_and_heldout_share_no_vocabulary(self):
         def words(partition):

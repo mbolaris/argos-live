@@ -300,9 +300,9 @@ const deadline = Date.now() + 10000;
 while (!fs.existsSync(process.env.ARGOS_RELEASE) && Date.now() < deadline)
   await new Promise(resolve => setTimeout(resolve, 10));
 console.log(JSON.stringify({path:'/private/fixture-result.json',result:{
- id:'d'.repeat(32),suite:'openclaw-standard',suite_version:'argos-openclaw-ability/standard/fixture1',
+ id:'d'.repeat(32),suite:'openclaw-mission-ops',suite_version:'argos-openclaw-ability/mission-ops/fixture1',
  state:'completed',settings:{execution_path:'openclaw embedded; ephemeral state; tools denied; v2'},
- summary:{correct:68,total:70},coverage:{completed:70,total:70,complete:true}
+ summary:{correct:38,total:40},coverage:{completed:40,total:40,complete:true}
 }}));
 `);
     process.env.ARGOS_BIN = process.execPath;
@@ -315,7 +315,7 @@ console.log(JSON.stringify({path:'/private/fixture-result.json',result:{
     register({registerTool(tool) {tools.set(tool.name, tool);}});
     assert.ok(tools.has('argos_evaluate_wait'));
     const controller = new AbortController();
-    const evaluation = tools.get('argos_evaluate').execute('slow-eval', {suite:'standard'}, controller.signal);
+    const evaluation = tools.get('argos_evaluate').execute('slow-eval', {suite:'mission-ops'}, controller.signal);
     for (let attempt = 0; attempt < 100; attempt += 1) {
       try { child = JSON.parse(await readFile(capture, 'utf8')); break; }
       catch { await new Promise((resolve) => setTimeout(resolve, 20)); }
@@ -324,7 +324,7 @@ console.log(JSON.stringify({path:'/private/fixture-result.json',result:{
     controller.abort();
     const started = await evaluation;
     assert.equal(started.details.status, 'running');
-    assert.equal(started.details.total, 70);
+    assert.equal(started.details.total, 40);
     assert.match(started.details.job_id, /^[a-f0-9]{32}$/);
     const status = await tools.get('argos_evaluate_status').execute('status', {});
     assert.equal(status.details.status, 'running');
@@ -335,8 +335,8 @@ console.log(JSON.stringify({path:'/private/fixture-result.json',result:{
     await writeFile(release, 'complete');
     const completed = await tools.get('argos_evaluate_wait').execute('poll',
       {job_id:started.details.job_id});
-    assert.match(completed.content[0].text, /68\/70 passed/);
-    assert.equal(completed.details.coverage.completed, 70);
+    assert.match(completed.content[0].text, /38\/40 passed/);
+    assert.equal(completed.details.coverage.completed, 40);
   } finally {
     if (child?.pid) {
       try { process.kill(process.platform === 'win32' ? child.pid : -child.pid, 'SIGKILL'); }
