@@ -70,29 +70,37 @@ instruction change. A strong score would still be evidence only about these dete
 not GED/SAT/IQ performance, general intelligence, or successful real-world tool execution. Establish
 and report a fresh baseline before interpreting Argos results.
 
-`mission-ops` 1.0.2 is a 40-item candidate after two saturated standalone measurements
+`mission-ops` 1.0.3 is a 40-item candidate after three standalone measurements
 on qwen3.8:27b with think=true. Version 1.0.0 scored practice 28/30 in 1,313 seconds;
 1.0.1 scored practice 30/30 in 1,656 seconds, exceeding both the 80% difficulty ceiling
-and the 1,500-second sizing margin. Both earlier 60-item versions are archived
-byte-for-byte and remain readable. Different versions are not matched improvement evidence.
+and the 1,500-second sizing margin. Version 1.0.2 took 1,532 seconds, with 16/20
+practice and 16/20 held-out. All eight misses were allocation items: seven empty
+replies exhausted the 4,096-token output budget, and one was a real suboptimal
+allocation. The other four families scored full marks. This is not validated
+reasoning headroom. See [the timing and miss audit](evidence/mission-ops-1.0.2-timing.md).
+All three earlier versions are archived byte-for-byte and remain readable.
+Different versions are not matched improvement evidence.
 
 The five families now have eight items each, four practice and four held-out:
 - telemetry ledgers and conditional procedures retain 16 control items unchanged,
   using IDs 01–04 and 07–10 in each family, selected without reference to scores;
-- schedule selection evaluates directed setup times, release/deadline windows,
-  precedence and final completion time across four proposed job orders;
-- control replay uses simultaneous updates with snapshot-based guards and modular
-  arithmetic, where later frames depend on earlier committed state;
-- cargo allocation chooses a subset under mass and energy limits to maximize benefit,
-  with explicit mass, energy and lexicographic tie-breaks. Greedy-by-benefit selection
-  is deliberately insufficient in each generated instance.
+- schedule selection evaluates directed setup times, release/deadline windows and
+  precedence across four orders. The incoming job's cutover selects the setup table
+  using the previous finish time, before waiting for release;
+- control replay has four frames of three updates. Snapshot guards determine
+  eligibility; competing writes use smallest priority then earliest list position.
+  Eligible losers count as rejected. Accepted writes commit simultaneously;
+- cargo allocation chooses exactly three of six verified rows under mass, energy
+  and volume limits: only 20 candidate triples, rather than 256 subsets. Ties use
+  smaller mass, energy, volume, then sorted IDs. Greedy-by-benefit selection is
+  deliberately insufficient in each generated instance.
 Practice is set on an orbital station and held-out on a lunar base, and their tool names and keys are
 disjoint. Every prompt names its exact output keys or call shape, because challenge-deep's only misses
 came from unstated formats. Each expected answer is re-derived from the prompt text alone by an
 independent solver in `tests/test_mission_ops.py`, and every go/no-go item has exactly one option
 that is optimal under its stated rules. The suite can be measured in campaigns but is not calibrated, has no keep-policy
 threshold, and cannot keep an instruction change. Retuning is a difficulty hypothesis,
-not proof that the 40–80% gate will pass. Retime 1.0.2 outside a campaign before
+not proof that the 40–80% gate will pass. Retime 1.0.3 outside a campaign before
 calibration: the new tasks have not been timed, so the earlier mean cannot establish
 their safety. Require an observed total within the 1,500-second margin, then two campaigns with
 two evaluations each, spread of at most two items per partition, and a miss audit.
