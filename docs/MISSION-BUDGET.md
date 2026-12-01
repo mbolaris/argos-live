@@ -71,13 +71,13 @@ not unconstrained reasoning-accuracy measurements.
 
 ## Qualification and calibration
 
-**December 1 checkpoint.** Toronado completed all 20 items of the quick health
-check on the selected backend (`0.40.12-argos-tool-free1`) in 321 seconds.
-Chat was ready afterward on the same boot, with no reset or rollback. The three
-earlier standalone mission-budget attempts stopped after 8, 7 and 5 scored items.
-The backend update addressed the XML parser failure seen in the third attempt.
-The cause of the 180-second turn timeout in the second attempt remains open.
-We still need a complete baseline before drawing conclusions about Argos's ability.
+**December 1 result.** The standalone form qualified on
+`0.40.12-argos-tool-free1`: 24/24 items in 1,297.54 seconds, with practice 6/12
+and held-out 5/12. The saved backend receipt and result validated, the workload
+released normally, and chat returned ready on the same boot. The three items
+that had stopped earlier attempts (`channels-02`, `channels-04` and
+`depth-01`) completed. The XML parser error and 180-second timeout did not recur
+in this run. This does not prove the earlier timeout cause is fixed.
 
 **Standalone qualification.** Time the full form outside a campaign on the
 selected backend. Record the run ID, backend receipt, items completed, elapsed
@@ -100,7 +100,19 @@ independently correct reference. Unknown causes do not qualify. Inspect readable
 misses for equivalent fractions or task-wording artifacts rather than calling
 every rejected answer a reasoning error.
 
-Only after calibration passes may a keep threshold be proposed to the owner, including
-the reachability check and explicit guards for held-out performance, malformed
-output and no-answer failures. The owner decides the threshold. Argos chooses
-and performs its own improvement experiments.
+The December 1 calibration passed: practice scores were 5, 6, 5 and 5 of 12,
+held-out scores were 5, 5, 4 and 3 of 12, practice spread was 1 item and
+held-out spread was 2. All four runs completed in 1,255–1,334 seconds on the
+same backend and settings. Both campaigns ended with a verified host audit and
+no instruction changes. The persistent-miss audit passed all nine items.
+See [the calibration evidence and audit](evidence/mission-budget-calibration-20261201.md).
+
+**Keep policy remains inactive.** Using the v7 practice-gain formula as a
+proposal, the largest spread of 2 items implies a minimum gain of 5. The best
+baseline is 6/12, so a candidate would need at least 11/12 practice. The
+reachability check fails because `6 + 5 > 12 - 2`. Mission-budget 1.0.0
+remains measurement-only and ineligible for keeps. If the owner considers a
+future keep rule, it should also guard against held-out regression, increased
+format errors and increased verified budget no-answers. The owner decides
+whether to add or adopt any keep policy. Argos chooses and performs its own
+improvement experiments.
