@@ -756,6 +756,66 @@ class TrialTests(unittest.TestCase):
         self.assertIn(b'--- CLI stdout (tail, 22/22 bytes) ---\nPrivate stdout details', evidence)
         self.assertIn(b'--- CLI stderr (tail, 22/22 bytes) ---\nPrivate stderr details', evidence)
 
+    def timeout_evidence_fixture(self, *, drain_error=False, unavailable=False, cancelled=False):
+        from test_budgeted import cli
+        result=cli(); result['meta']['agentMeta']['sessionId']='timeout-turn'
+        final=json.dumps({'status':'error','result':result}).encode()
+        runner=at.OpenClawRunner(self.home,executable='openclaw')
+        runner.set_failure_context(suite='mission-budget',suite_version='fixture',
+            run_id='a'*32,item_id='channels-04',category='json')
+        if cancelled:
+            runner.cancel_event=__import__('threading').Event();runner.cancel_event.set()
+        with patch.object(at.uuid,'uuid4',return_value='timeout-turn'), patch.object(at.sys,'platform','linux'), patch.object(
+                at.time,'monotonic',side_effect=[0,0,.1,2]), patch.object(at.subprocess,'Popen') as spawn, patch.object(
+                at,'drain_embedded_group',side_effect=at.TrialTurnError('worker-drain-unconfirmed') if drain_error else None) as drain, patch(
+                'argoslive.owned_gateway.private_log',side_effect=OSError('private diagnostic unavailable') if unavailable else lambda path:path.open('wb')):
+            process=spawn.return_value.__enter__.return_value
+            process.returncode=-15
+            if cancelled:
+                process.communicate.return_value=(final,b'private cancellation detail')
+            else:
+                process.communicate.side_effect=[at.subprocess.TimeoutExpired('openclaw',.2,
+                    output=b'O'*70000,stderr=b'private partial timeout detail'),(final,b'private final timeout detail')]
+            with self.assertRaises(at.TrialTurnError) as raised:
+                runner._embedded_turn('A task',1,self.home,self.home/'.openclaw/openclaw.json',self.agents.parent)
+            drain.assert_called_once_with(process)
+        self.assertEqual(self.agents.read_bytes(),self.original.encode())
+        self.assertIsNone(raised.exception.usage,'a timeout must not become a verified budget no-answer')
+        self.assertNotIn('private',str(raised.exception))
+        return raised.exception
+
+    def test_timeout_retains_final_private_evidence_without_changing_outcome(self):
+        error=self.timeout_evidence_fixture()
+        self.assertEqual(error.code,'turn-timeout')
+        evidence=(self.home/'.local/state/argos-live/trial-turn-failure.log').read_bytes()
+        metadata=json.loads(evidence.splitlines()[0].removeprefix(b'Failure metadata: '))
+        self.assertEqual(metadata['trigger'],'turn-timeout')
+        self.assertTrue(metadata['cleanup_completed'])
+        self.assertEqual(metadata['context']['item_id'],'channels-04')
+        self.assertIn(b'private final timeout detail',evidence)
+        self.assertNotIn(b'private partial timeout detail',evidence)
+
+    def test_unconfirmed_drain_preserves_partial_tails_and_original_failure(self):
+        error=self.timeout_evidence_fixture(drain_error=True)
+        self.assertEqual(error.code,'worker-drain-unconfirmed')
+        evidence=(self.home/'.local/state/argos-live/trial-turn-failure.log').read_bytes()
+        metadata=json.loads(evidence.splitlines()[0].removeprefix(b'Failure metadata: '))
+        self.assertFalse(metadata['cleanup_completed'])
+        self.assertEqual(metadata['stdout_bytes'],70000)
+        self.assertTrue(metadata['stdout_truncated'])
+        self.assertEqual(evidence.count(b'O'),65536)
+        self.assertIn(b'private partial timeout detail',evidence)
+
+    def test_timeout_log_failure_cannot_mask_timeout(self):
+        self.assertEqual(self.timeout_evidence_fixture(unavailable=True).code,'turn-timeout')
+
+    def test_cancellation_is_logged_and_remains_cancelled(self):
+        self.assertEqual(self.timeout_evidence_fixture(cancelled=True).code,'cancelled')
+        evidence=(self.home/'.local/state/argos-live/trial-turn-failure.log').read_bytes()
+        metadata=json.loads(evidence.splitlines()[0].removeprefix(b'Failure metadata: '))
+        self.assertEqual(metadata['trigger'],'cancelled')
+        self.assertTrue(metadata['cleanup_completed'])
+
     def test_failure_context_rejects_prompt_or_path_content(self):
         runner = at.OpenClawRunner(self.home, executable='openclaw')
         with self.assertRaisesRegex(ValueError, 'context is invalid'):
