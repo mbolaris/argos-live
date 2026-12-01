@@ -190,10 +190,20 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
         budgeted.require_configuration(configuration)
     owner_configuration = configuration_receipt(home)
     workspace_context = workspace_context_receipt(workspace)
+    backend_receipt = None
+
+    def check_backend():
+        from .backend_release import live_receipt
+        try:
+            return live_receipt()
+        except (OSError, ValueError, TypeError, ollama.OllamaError):
+            raise TrialTurnError('inference-backend-unverified') from None
 
     def protect(item_id):
         if cancel is not None and cancel.is_set():
             raise TrialTurnError('cancelled')
+        if isinstance(runner, OpenClawRunner) and check_backend() != backend_receipt:
+            raise TrialTurnError('inference-backend-changed-during-run')
         # Evaluation cannot edit owner files. A concurrent controller edit is
         # newer owner work: invalidate the comparison, never roll it back.
         changed = changed_inputs(workspace, protected) if protected else []
@@ -247,6 +257,10 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
         # Marks the run as a public subset wherever it is shown.
         result['benchmark_pack'] = data['benchmark_pack']
     try:
+        if isinstance(runner, OpenClawRunner):
+            backend_receipt = check_backend()
+            if backend_receipt is not None:
+                result['settings']['inference_backend'] = backend_receipt
         for index, task in enumerate(tasks, 1):
             item_id = task['id']
             item_category = (task['category'] if suite in DOCUMENT_SUITES | {owner_recovery_eval.SUITE}

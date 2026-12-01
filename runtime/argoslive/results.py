@@ -166,6 +166,9 @@ def validate(value):
             or type(value['restoration'].get('succeeded')) is not bool):
         raise ValueError('Invalid benchmark metadata')
     suite_hash = value['settings'].get('suite_sha256')
+    if 'inference_backend' in value['settings']:
+        from .backend_release import validate_receipt
+        validate_receipt(value['settings']['inference_backend'])
     if suite_hash is not None and (not isinstance(suite_hash, str) or not re.fullmatch(r'[a-f0-9]{64}', suite_hash)):
         raise ValueError('Invalid benchmark suite fingerprint')
     prompt_fingerprint = value.get('prompt_fingerprint')

@@ -260,6 +260,46 @@ class OpenClawBenchmarkTests(unittest.TestCase):
         self.assertTrue(all(context['suite_version'].endswith('/0.5.0') for context in runner.contexts))
         self.assertTrue(all(context['run_id'] == result['id'] for context in runner.contexts))
 
+    def backend_runner(self):
+        class RecordingRunner(OpenClawRunner):
+            def __init__(self, home):
+                super().__init__(home)
+                self.delegate = FakeOwnerRecoveryOpenClaw()
+
+            def turn(self, prompt):
+                return self.delegate.turn(prompt)
+        return RecordingRunner(Path.home())
+
+    def test_backend_provenance_is_saved_and_owner_configuration_unchanged(self):
+        from argoslive.backend_release import RELEASE
+        config = Path.home() / '.openclaw/openclaw.json'
+        before = config.read_bytes()
+        with patch('argoslive.backend_release.live_receipt', return_value=dict(RELEASE)):
+            result = bench_openclaw.run(suite='owner-recovery-decision', runner=self.backend_runner())
+        self.assertEqual(result['state'], 'completed')
+        self.assertEqual(result['settings']['inference_backend'], RELEASE)
+        saved = results.Store(Path.home() / '.local/share/argos-live/results').load(result['id'])
+        self.assertEqual(saved['settings']['inference_backend'], RELEASE)
+        self.assertEqual(config.read_bytes(), before)
+
+    def test_backend_change_preserves_failed_result_without_scoring_another_item(self):
+        from argoslive.backend_release import RELEASE
+        with patch('argoslive.backend_release.live_receipt', side_effect=[dict(RELEASE), None]):
+            result = bench_openclaw.run(suite='owner-recovery-decision', runner=self.backend_runner())
+        self.assertEqual(result['state'], 'failed')
+        self.assertEqual(result['failure_code'], 'inference-backend-changed-during-run')
+        self.assertEqual(result['items'], [])
+        results.validate(result)
+
+    def test_backend_verification_error_is_an_honest_saved_failure(self):
+        with patch('argoslive.backend_release.live_receipt', side_effect=ValueError('bad pin')):
+            result = bench_openclaw.run(suite='owner-recovery-decision', runner=self.backend_runner())
+        self.assertEqual(result['state'], 'failed')
+        self.assertEqual(result['failure_code'], 'inference-backend-unverified')
+        self.assertNotIn('inference_backend', result['settings'])
+        self.assertEqual(result['items'], [])
+        results.validate(result)
+
     def test_copied_context_presence_and_changes_invalidate_runs(self):
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp)
