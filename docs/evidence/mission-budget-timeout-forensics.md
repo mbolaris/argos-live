@@ -1,10 +1,10 @@
 # Timeout forensics for fixed-budget qualification
 
-After the replay-flag fix, timing attempt2 (`facfd143e9127462d58aabc8d67fc4ac`)
-scored seven items, then stopped at channels-04 on the unchanged180-second turn
-deadline. Total elapsed527.038seconds; five answers were correct, two were
-verified budget no-answers. Those no-answers had4096 and6648 aggregate output
-tokens respectively, with last-call output4096 in both. This supports the stated
+After the replay-flag fix, timing attempt 2 (`facfd143e9127462d58aabc8d67fc4ac`)
+scored seven items, then stopped at channels-04 on the unchanged 180-second turn
+deadline. Total elapsed 527.038 seconds; five answers were correct, two were
+verified budget no-answers. Those no-answers had 4,096 and 6,648 aggregate output
+tokens respectively, with last-call output 4,096 in both. This supports the stated
 per-model-call boundary, not a total-task token cap. The partial run remains failed
 and cannot qualify timing, difficulty or calibration.
 
@@ -17,7 +17,7 @@ cause from these observations, and do not retune blindly against missing traces.
 
 The follow-up records the latest available stdout/stderr when the outer deadline
 or owner cancellation is observed, including when group teardown fails. Each
-private tail remains bounded to65536bytes. Metadata distinguishes the trigger
+private tail remains bounded to 65,536 bytes. Metadata distinguishes the trigger
 (`cli-exit`, `turn-timeout`, `cancelled`) and whether configured cleanup completed;
 that boolean is diagnostic, never admission or process-drain authority. Original
 cleanup exceptions still propagate. Logging failure cannot mask the original
