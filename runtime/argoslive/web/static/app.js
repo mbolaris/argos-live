@@ -209,12 +209,17 @@ async function refreshLive() {
       managedStartup ? 'Your local assistant is being prepared. Progress and controls appear below.' :
       'Use Start Assistant in the welcome window. This dashboard does not start a second assistant.';
     }
+    const chatReadiness = document.getElementById('cc-chat-status');
+    if (chatReadiness) chatReadiness.textContent = live.chat_available === true ? 'Chat ready' :
+      live.assistant === 'not-configured' ? 'Chat setup needed' : 'Chat not ready';
     chat.disabled = !live.chat_available;
     document.getElementById('chat-fallback').disabled = !live.chat_available;
     status.textContent = 'Live measurements refreshed. Missing measurements remain unknown.';
   } catch (_) {
     document.getElementById('hardware').replaceChildren();
     document.getElementById('assistant-status').textContent = 'Assistant status unavailable';
+    const chatReadiness = document.getElementById('cc-chat-status');
+    if (chatReadiness) chatReadiness.textContent = 'Chat status unavailable';
     chat.disabled = true;
     document.getElementById('chat-fallback').disabled = true;
     status.textContent = 'Live status unavailable. Retry using the current session link.';
@@ -5152,6 +5157,7 @@ function sshRecoveryReason(code) {
 }
 async function refreshSshRecovery() {
   const statusNode = document.getElementById('ssh-recovery-status');
+  const approvalEffectNode = document.getElementById('ssh-recovery-approval-effect');
   const evidenceNode = document.getElementById('ssh-recovery-evidence');
   const button = document.getElementById('ssh-recovery-start');
   if (!statusNode || !button || sshRecoveryRefreshing) return;
@@ -5160,18 +5166,26 @@ async function refreshSshRecovery() {
     const data = await api('/api/ssh-recovery');
     const status = data.status;
     const job = data.job;
+    const canApprove = data.available === true && Boolean(status) && data.can_restart === true &&
+      data.active !== true && job?.state !== 'running';
     const jobId = typeof job?.job_id === 'string' && /^[a-f0-9]{32}$/.test(job.job_id) ? job.job_id : null;
     const signedOperation = job?.receipt?.signature_status === 'signed'
       ? job.receipt?.payload?.operation : null;
     const acceptedApproval = Boolean(jobId && job.approval_count === 1 &&
       typeof job.approved_receipt_id === 'string' &&
       (job.state === 'running' || Boolean(signedOperation) || job.state === 'failed'));
-    button.hidden = !data.can_restart;
-    button.disabled = sshRecoveryStarting || !data.can_restart;
+    button.hidden = !canApprove;
+    button.disabled = sshRecoveryStarting || !canApprove;
     button.textContent = status?.failure_code === 'socket-conflict' ?
       'Approve switch to paired SSH' : 'Approve one safe SSH start';
     button.dataset.receipt = data.receipt?.payload?.receipt_id || '';
     button.dataset.boot = status?.boot_id || '';
+    if (approvalEffectNode) {
+      approvalEffectNode.hidden = !canApprove;
+      approvalEffectNode.textContent = status?.failure_code === 'socket-conflict'
+        ? 'Approval will stop ssh.socket for this boot, then start the existing paired ssh.service. Keys and persistent settings stay unchanged.'
+        : 'Approval will start the existing paired ssh.service once. Keys and persistent settings stay unchanged.';
+    }
     if (!data.available || !status) {
       statusNode.textContent = 'Paired SSH status is unavailable; no service change was made.';
     } else if (data.active || job?.state === 'running') {
@@ -5179,8 +5193,8 @@ async function refreshSshRecovery() {
     } else if (status.ssh_active && status.port22_listening && status.paired_policy_valid) {
       statusNode.textContent = 'SSH is active and listening; a remote login has not been verified.';
     } else if (status.failure_code === 'socket-conflict') {
-      statusNode.textContent = data.can_restart ?
-        'The approved switch will stop ssh.socket for this boot, then start the existing paired ssh.service. Persistent SSH settings and keys stay unchanged.' :
+      statusNode.textContent = canApprove ?
+        sshRecoveryReason('socket-conflict') :
         'Systemd’s SSH socket is holding port 22, but the signed approval check is unavailable. No service was changed.';
     } else if (status.port22_listening && !status.ssh_active) {
       statusNode.textContent = sshRecoveryReason('listener-conflict');
@@ -5188,8 +5202,8 @@ async function refreshSshRecovery() {
       statusNode.textContent = 'SSH is active, port 22 is listening, and the paired policy passed for this boot.';
     } else if (job?.state === 'failed' || job?.state === 'refused') {
       statusNode.textContent = `${sshRecoveryReason(job.failure_code)} No keys or policy were changed.`;
-    } else if (data.can_restart) {
-      statusNode.textContent = 'SSH is stopped. One safe start is available after the checks passed.';
+    } else if (canApprove) {
+      statusNode.textContent = 'SSH is stopped. One safe start is available; encrypted persistence and paired key-only policy checks passed for this boot.';
     } else if (status.failure_code) {
       statusNode.textContent = `${sshRecoveryReason(status.failure_code)} No settings were changed.`;
     } else {
@@ -5226,6 +5240,7 @@ async function refreshSshRecovery() {
     }
   } catch (_) {
     statusNode.textContent = 'Paired SSH status is temporarily unavailable.';
+    if (approvalEffectNode) approvalEffectNode.hidden = true;
     if (evidenceNode) evidenceNode.textContent = 'No verified recovery outcome is available.';
     button.hidden = true;
     button.disabled = true;

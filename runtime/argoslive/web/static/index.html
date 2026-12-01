@@ -14,7 +14,6 @@
   <main>
     <header><span class="brand">Argos Live</span><nav class="header-actions"><a class="monitor-link" href="/monitor?token=__SESSION_TOKEN__">Toronado monitor ↗</a><a class="setup-link" href="#models-title">Models &amp; setup ↗</a></nav></header>
     <h1>Build a better AI.</h1>
-    <p class="intro">Start a round. Watch your AI answer. See what improves.</p>
     <section id="command-center" aria-labelledby="cc-title" hidden>
       <h2 id="cc-title">Mission control</h2>
       <nav class="session-path" aria-label="Your play session">
@@ -56,7 +55,7 @@
         <div class="cc-hero-actions">
         <button id="cc-next-go" class="mission-primary cc-go-button" type="button" hidden aria-label="Go: start the next mission">Start practice trial <span aria-hidden="true">▶</span></button>
         </div>
-        <div class="cc-chat-area"><span>Have a task or a question?</span> <button id="chat" class="mission-secondary" type="button" disabled>Open chat ↗</button></div>
+        <div class="cc-chat-area"><span id="cc-chat-status" role="status" aria-live="polite">Checking chat readiness…</span> <button id="chat" class="mission-secondary" type="button" disabled>Open chat ↗</button></div>
         <details class="mission-rules"><summary>What will it test?</summary><div class="mission-preview-box" aria-label="Mission scope and qualification requirements">
           <div class="preview-stat-item">
             <div class="stat-label">Challenge Suite</div>
@@ -75,11 +74,19 @@
       </article>
       <section id="ssh-recovery" class="notice ssh-recovery-card" aria-label="Remote access recovery">
         <strong>Paired remote access</strong>
-        <p id="ssh-recovery-status" role="status" aria-live="polite">Checking encrypted storage and SSH pairing…</p>
-        <p class="ssh-recovery-detail">After encrypted persistence and the paired key-only policy pass, Argos can start the existing service. If systemd’s SSH socket is holding port 22, approval stops that socket for this boot before starting the paired service. Keys and persistent SSH settings are unchanged.</p>
-        <p id="ssh-recovery-evidence" class="ssh-recovery-evidence">Waiting for a signed recovery status.</p>
-        <p class="ssh-recovery-measure-note">This records accepted dashboard approvals and when the page observes verification. It cannot count terminal commands outside this page.</p>
-        <button id="ssh-recovery-start" type="button" hidden>Approve one safe SSH start</button>
+        <div class="ssh-recovery-action">
+          <div class="ssh-recovery-action-copy">
+            <p id="ssh-recovery-status" role="status" aria-live="polite">Checking encrypted storage and SSH pairing…</p>
+            <p id="ssh-recovery-approval-effect" class="ssh-recovery-approval-effect" hidden></p>
+          </div>
+          <button id="ssh-recovery-start" type="button" hidden>Approve one safe SSH start</button>
+        </div>
+        <details id="ssh-recovery-details" class="ssh-recovery-details">
+          <summary>Setup and verification details</summary>
+          <p class="ssh-recovery-detail">After encrypted persistence and the paired key-only policy pass, Argos can start the existing service. If systemd’s SSH socket is holding port 22, approval stops that socket for this boot before starting the paired service. Keys and persistent SSH settings are unchanged.</p>
+          <p id="ssh-recovery-evidence" class="ssh-recovery-evidence">Waiting for a signed recovery status.</p>
+          <p class="ssh-recovery-measure-note">This records accepted dashboard approvals and when the page observes verification. It cannot count terminal commands outside this page.</p>
+        </details>
       </section>
         <div id="arena" class="arena-deck" hidden aria-live="polite">
           <div class="watch-heading"><div><p class="mission-label">Live mission</p><h3>Watch your AI work</h3></div><button id="lab-cancel" type="button" disabled>Stop test</button></div>

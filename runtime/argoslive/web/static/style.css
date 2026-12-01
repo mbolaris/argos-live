@@ -2213,6 +2213,7 @@ h1 { margin-top: 30px; font-size: clamp(32px, 5vw, 52px); }
 /* Keep chat separate from the improvement action. */
 .cc-chat-area { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
 .cc-chat-area button { margin: 0; padding: 8px 12px; background: transparent; }
+#cc-chat-status { min-height: 1.25em; }
 .cc-hero-actions .cc-go-button { letter-spacing: 0; font-size: 18px; max-width: 100%; white-space: normal; }
 
 /* Auto Climb: autonomous self-improvement coordinator */
@@ -2394,10 +2395,20 @@ h1 { margin-top: 30px; font-size: clamp(32px, 5vw, 52px); }
 @media (prefers-reduced-motion: reduce) { .proctor-live-result, .proctor-live-step.running { animation: none; } }
 .proctor-campaign-result { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radius: 8px; background: #101b27; font-size: 13px; }
 .ssh-recovery-card { margin: 18px 0; border-left: 3px solid var(--accent); }
+.ssh-recovery-action { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+.ssh-recovery-action-copy { flex: 1 1 28rem; min-width: 0; }
+.ssh-recovery-action-copy p { margin: 0; }
+.ssh-recovery-approval-effect { margin-top: 4px !important; color: var(--muted); font-size: 13px; }
+.ssh-recovery-details { border-top: 1px solid var(--line); margin-top: 10px; }
+.ssh-recovery-details > summary { padding: 10px 0 0; }
 .ssh-recovery-detail { color: var(--muted); font-size: 13px; }
 .ssh-recovery-evidence { margin: 8px 0; padding: 9px 11px; border: 1px solid #315b55; border-radius: 8px; background: #10272a; color: var(--accent); font-size: 12px; font-variant-numeric: tabular-nums; }
 .ssh-recovery-measure-note { margin: 5px 0; color: var(--muted); font-size: 11px; }
 .ssh-recovery-card button { min-height: 42px; }
+@media (max-width: 600px) {
+  .ssh-recovery-action { align-items: stretch; }
+  .ssh-recovery-action button:not([hidden]) { width: 100%; }
+}
 .improve-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 10px; margin: 16px 0; }
 .improve-stat { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); min-width: 0; }
 .improve-stat span { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
