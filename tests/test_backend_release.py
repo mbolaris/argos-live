@@ -85,6 +85,9 @@ class InstallationTests(unittest.TestCase):
         self.assertTrue(self.stage()['already_present'])
         self.activate()
         self.assertEqual(release.selection()['release'], release.RELEASE)
+        self.assertEqual((release.state() / 'active.json').stat().st_mode & 0o777, 0o644)
+        self.assertEqual(install.transaction('fixture1').stat().st_mode & 0o777, 0o600)
+        self.assertEqual(release.binary().stat().st_mode & 0o777, 0o755)
         models = self.root / 'models'
         models.mkdir()
         # Real supervised server, exact fork version and PID/port ownership.
@@ -181,10 +184,10 @@ class InstallationTests(unittest.TestCase):
         self.stage()
         publish = install.publish
 
-        def fail_active(path, value):
+        def fail_active(path, value, **options):
             if path.name == 'active.json':
                 raise OSError('simulated power loss before selector replacement')
-            publish(path, value)
+            publish(path, value, **options)
 
         with patch.object(install, 'publish', side_effect=fail_active):
             with self.assertRaises(OSError):

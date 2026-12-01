@@ -34,13 +34,14 @@ def sync_dir(path):
         os.close(descriptor)
 
 
-def publish(path, value):
+def publish(path, value, *, mode=0o600):
     """Atomic replacement only inside previously checked root-controlled state."""
     release.controlled(path.parent)
     if os.path.lexists(path):
         release.controlled(path, regular=True)
     fd, name = tempfile.mkstemp(prefix='.pending-', dir=path.parent)
     with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+        os.fchmod(stream.fileno(), mode)
         json.dump(value, stream, sort_keys=True)
         stream.write('\n')
         stream.flush()
@@ -160,7 +161,9 @@ def activate(stamp):
         publish(receipt, {'schema': 'argos-backend-transaction/1',
                           'before': None, 'after': selected,
                           'original_sha256': ORIGINAL_SHA256})
-        publish(release.state() / 'active.json', selected)
+        # Public artifact metadata must be readable by the unprivileged desktop
+        # service. Only root can write it; rollback snapshots remain root-only.
+        publish(release.state() / 'active.json', selected, mode=0o644)
     return {'selected': True, 'transaction': stamp, 'release': dict(release.RELEASE)}
 
 
