@@ -46,6 +46,9 @@ stays literal, terminal counts survive, and the request retains its 4,096 cap.
 These synthetic counts are not Toronado measurement evidence. CI attempts a
 native CGO review build with version `0.40.12-argos-tool-free1` and a SHA256 receipt.
 A CGO-disabled cross-build does not qualify as backend validation.
+The executable smoke check starts that binary on an isolated loopback port with
+an empty private model store, verifies its version and empty `/api/tags` and
+`/api/ps` responses, then drains its process group. It requests no inference.
 
 ## Deployment is separate
 

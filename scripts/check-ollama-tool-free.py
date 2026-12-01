@@ -3,7 +3,7 @@
 Requires Go1.26.10 on PATH (or --go). Downloads pinned public source/modules only.
 No model is downloaded or executed. Work output must be a new directory.
 """
-import argparse,hashlib,io,json,os,pathlib,shutil,subprocess,sys,urllib.request,zipfile
+import argparse,hashlib,io,json,os,pathlib,shutil,signal,socket,subprocess,sys,time,urllib.request,zipfile
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 COMMIT='f067033f9126993b6172bdfffa71a74ad693fda4'
@@ -20,6 +20,45 @@ def run(command,cwd,env,log):
         for line in p.stdout:
             f.write(line);print(line,end='',flush=True)
         return p.wait()
+
+def smoke_binary(binary,work,env):
+    """Run the review binary with an empty private store; never request inference."""
+    home=work/'smoke-home';home.mkdir()
+    models=home/'models';models.mkdir()
+    with socket.socket() as reservation:
+        reservation.bind(('127.0.0.1',0));port=reservation.getsockname()[1]
+    child_env={k:v for k,v in env.items() if not k.startswith('OLLAMA_') and not k.lower().endswith('_proxy')}
+    child_env.update(HOME=str(home),OLLAMA_HOST='127.0.0.1:'+str(port),OLLAMA_MODELS=str(models),
+                     OLLAMA_NO_CLOUD='1',OLLAMA_NOPRUNE='1')
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    def get(path):
+        with opener.open('http://127.0.0.1:'+str(port)+path,timeout=2) as response:
+            return json.load(response)
+    process=None
+    with (work/'backend-smoke.log').open('wb') as log:
+        try:
+            process=subprocess.Popen([str(binary),'serve'],env=child_env,stdout=log,stderr=log,start_new_session=True)
+            deadline=time.monotonic()+30
+            while time.monotonic()<deadline:
+                if process.poll() is not None:raise RuntimeError('review backend exited during startup')
+                try:version=get('/api/version')
+                except OSError:time.sleep(.2);continue
+                if version.get('version')!=BUILD_VERSION:raise RuntimeError('review backend version mismatch')
+                if get('/api/tags').get('models')!=[] or get('/api/ps').get('models')!=[]:
+                    raise RuntimeError('review backend did not use an empty model store')
+                return {'version_verified':True,'empty_models_verified':True,'inference_requested':False}
+            raise RuntimeError('review backend startup timed out')
+        finally:
+            if process is not None:
+                # The child owns this newly created session. Always drain it,
+                # including helpers surviving an already-exited leader.
+                try:os.killpg(process.pid,signal.SIGTERM)
+                except ProcessLookupError:pass
+                try:process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid,signal.SIGKILL);process.wait(timeout=10)
+                try:os.killpg(process.pid,signal.SIGKILL)
+                except ProcessLookupError:pass
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
@@ -79,6 +118,7 @@ def main():
                  '-s -w -X github.com/ollama/ollama/version.Version='+BUILD_VERSION+' -X github.com/ollama/ollama/server.mode=release','-o',str(binary),'.']
         if run(command,source,env,work/'build.log'):raise SystemExit('backend review build failed')
         receipt['binary']={'file':binary.name,'sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'bytes':binary.stat().st_size,'version':BUILD_VERSION}
+        receipt['binary_smoke']=smoke_binary(binary,work,env)
     (work/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8',newline='\n')
     print(json.dumps(receipt),flush=True)
     return 0
