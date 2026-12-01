@@ -122,6 +122,39 @@ class InstallationTests(unittest.TestCase):
         self.assertIsNone(release.selection())
         self.assertEqual(self.stock.read_bytes(), original)
 
+    def test_live_receipt_requires_the_actual_selected_listening_executable(self):
+        self.stage()
+        self.activate()
+        proc = self.root / 'fixture-proc'
+        (proc / '42').mkdir(parents=True)
+        executable = proc / '42/exe'
+        executable.symlink_to(release.binary())
+
+        def paths(value):
+            return proc if str(value) == '/proc' else Path(value)
+
+        with patch.object(release, 'Path', side_effect=paths), \
+                patch('argoslive.owned_ollama.owns_port', return_value=True) as owns, \
+                patch('argoslive.ollama.Client.version', return_value=release.RELEASE['version']) as version:
+            self.assertEqual(release.live_receipt(), release.RELEASE)
+            owns.assert_called_with(42, 11434)
+            version.return_value = owned_ollama.PIN
+            with self.assertRaisesRegex(ValueError, 'evaluation listener'):
+                release.live_receipt()
+            version.return_value = release.RELEASE['version']
+            owns.return_value = False
+            with self.assertRaisesRegex(ValueError, 'evaluation listener'):
+                release.live_receipt()
+            # Same bytes and same reported version at another path do not prove
+            # the selected inode owns the listener; never tag that run as fork.
+            owns.return_value = True
+            other = self.root / 'other-binary'
+            other.write_bytes(release.binary().read_bytes())
+            executable.unlink()
+            executable.symlink_to(other)
+            with self.assertRaisesRegex(ValueError, 'evaluation listener'):
+                release.live_receipt()
+
     def test_selection_tampering_fails_closed_but_artifact_failure_can_rollback(self):
         self.stage()
         self.activate()
