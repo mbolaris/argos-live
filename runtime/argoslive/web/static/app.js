@@ -222,18 +222,26 @@ async function refreshLive() {
     liveRefreshing = false;
   }
 }
+let modelsRefreshGeneration = 0;
 async function refreshModels() {
+  const generation = ++modelsRefreshGeneration;
   const status = document.getElementById('models-status');
   const installed = document.getElementById('installed-models');
   const bundled = document.getElementById('bundled-models');
   const jobs = document.getElementById('model-jobs');
   const curatedEl = document.getElementById('model-curated');
   const catalog = document.getElementById('model-catalog');
-  installed.replaceChildren(); bundled.replaceChildren(); jobs.replaceChildren();
-  if (curatedEl) curatedEl.replaceChildren();
-  if (catalog) catalog.replaceChildren();
+  const clear = () => {
+    installed.replaceChildren(); bundled.replaceChildren(); jobs.replaceChildren();
+    if (curatedEl) curatedEl.replaceChildren();
+    if (catalog) catalog.replaceChildren();
+  };
   try {
     const result = await api('/api/models');
+    // Startup and controller polling can overlap. Replace one complete view;
+    // an older response must neither append duplicates nor undo newer status.
+    if (generation !== modelsRefreshGeneration) return;
+    clear();
     catalogPreview = new Map(result.catalog.map(model => [model.tag, model]));
     modelDestination = result.storage_path || null;
     modelEncryption = result.storage_encrypted;
@@ -307,6 +315,8 @@ async function refreshModels() {
       }
     }
   } catch (_) {
+    if (generation !== modelsRefreshGeneration) return;
+    clear();
     status.textContent = 'Model inventory unavailable. Refresh status to retry.';
   }
 }
