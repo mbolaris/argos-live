@@ -21,6 +21,25 @@ from argoslive.owned_ollama import owned, PIN, stop_group
 from argoslive import starter, storage
 
 
+def allocation_diagnostics(path):
+    """Bounded allocation labels/numbers only; never publish a backend log."""
+    try:
+        with Path(path).open('rb') as stream:
+            stream.seek(0, 2)
+            stream.seek(max(0, stream.tell() - 65536))
+            text = stream.read(65536).decode(errors='replace')
+    except OSError:
+        return {'available': False}
+    rows = []
+    pattern = (r'\b(CPU(?:_Mapped|_REPACK)?|AMX|BLAS|CUDA\d{1,2}|Vulkan\d{1,2})'
+               r'\s+(model|KV|compute) buffer size\s*=\s*(\d{1,9}(?:\.\d{1,6})?) MiB')
+    for match in re.finditer(pattern, text):
+        rows.append({'backend': match[1], 'kind': match[2], 'mib': float(match[3])})
+    layers = [{'offloaded': int(m[1]), 'total': int(m[2])}
+              for m in re.finditer(r'offloaded (\d{1,4})/(\d{1,4}) layers to GPU', text)]
+    return {'available': True, 'buffers': rows[-32:], 'layers': layers[-4:]}
+
+
 def summary(raw):
     if len(raw) > 1024**2:
         raise ValueError('Native chat result exceeds the bound')
@@ -358,7 +377,9 @@ def run(cli, ollama, seed):
                 raise ValueError('Native chat CPU placement option was not established on every wire request')
             observed = placement(client.ps().get('models', []), starter.TAG)
             if observed['mode'] != 'CPU':
-                raise ValueError('Native chat CPU placement was not established: ' + json.dumps(observed))
+                raise ValueError('Native chat CPU placement was not established: ' + json.dumps({
+                    'observed': observed, 'allocations': allocation_diagnostics(
+                        home / '.argos-daemon-lease/ollama.log')}))
             client.unload(starter.TAG)
         if starter.verify(seed) != identity:
             raise ValueError('Native chat changed the image starter identity')

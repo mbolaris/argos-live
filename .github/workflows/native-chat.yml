@@ -2,6 +2,10 @@ name: Pinned native OpenClaw local chat
 on:
   workflow_dispatch:
     inputs:
+      native_chat_only:
+        description: Diagnose only native conversation CPU placement in disposable scratch
+        type: boolean
+        default: false
       proctor_only:
         description: Run only the real Proctor service regression in disposable scratch
         type: boolean
@@ -141,11 +145,11 @@ jobs:
         run: |
           python3 scripts/smoke-native-chat.py --openclaw work/native-runtime/node_modules/.bin/openclaw --ollama "$RUNNER_TEMP/argos-ollama/bin/ollama" --seed "$RUNNER_TEMP/argos-native-seed" > work/native-chat.json
       - name: Native managed desktop startup and authenticated controls
-        if: ${{ !inputs.proctor_only && !inputs.tool_sequence_only && !inputs.shakedown_ledger && (!inputs.hard_form_suite || inputs.hard_form_suite == 'none') && (!inputs.match_watch_rounds || inputs.match_watch_rounds == '0') }}
+        if: ${{ !inputs.native_chat_only && !inputs.proctor_only && !inputs.tool_sequence_only && !inputs.shakedown_ledger && (!inputs.hard_form_suite || inputs.hard_form_suite == 'none') && (!inputs.match_watch_rounds || inputs.match_watch_rounds == '0') }}
         run: |
           python3 scripts/smoke-desktop-startup.py --openclaw work/native-runtime/node_modules/.bin/openclaw --ollama "$RUNNER_TEMP/argos-ollama/bin/ollama" --seed "$RUNNER_TEMP/argos-native-seed" > work/desktop-startup.json
       - name: Real model Proctor practice and owner-approved recovery smoke
-        if: ${{ !cancelled() && steps.runtimes.outcome == 'success' && !inputs.tool_sequence_only && !inputs.shakedown_ledger && (!inputs.hard_form_suite || inputs.hard_form_suite == 'none') && (!inputs.match_watch_rounds || inputs.match_watch_rounds == '0') }}
+        if: ${{ !inputs.native_chat_only && !cancelled() && steps.runtimes.outcome == 'success' && !inputs.tool_sequence_only && !inputs.shakedown_ledger && (!inputs.hard_form_suite || inputs.hard_form_suite == 'none') && (!inputs.match_watch_rounds || inputs.match_watch_rounds == '0') }}
         run: |
           args=()
           if [[ '${{ inputs.deterministic_profile }}' == true ]]; then args+=(--deterministic-profile); fi

@@ -11,6 +11,20 @@ spec.loader.exec_module(smoke)
 
 
 class NativeChatCaptureTests(unittest.TestCase):
+    def test_allocation_diagnostics_publish_only_bounded_labels_and_numbers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'private.log'
+            path.write_text('PRIVATE_TOKEN PRIVATE_PROMPT /owner/path\n'
+                            'load_tensors: AMX model buffer size = 414.51 MiB\n'
+                            'load_tensors: CPU_Mapped model buffer size = 10.00 MiB\n'
+                            'llama_context: CPU KV buffer size = 1024.50 MiB\n'
+                            'load_tensors: offloaded 0/29 layers to GPU\n')
+            value = smoke.allocation_diagnostics(path)
+            self.assertEqual(value['buffers'][0], {'backend': 'AMX', 'kind': 'model', 'mib': 414.51})
+            self.assertEqual(value['layers'], [{'offloaded': 0, 'total': 29}])
+            self.assertNotIn('PRIVATE', json.dumps(value))
+            self.assertNotIn('/owner/path', json.dumps(value))
+
     def metrics(self, events):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / 'requests.jsonl'
