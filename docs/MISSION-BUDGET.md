@@ -69,22 +69,38 @@ from wrong answers and format errors. The result's measurement boundary stays
 explicit: these are task-completion observations at a fixed resource profile,
 not unconstrained reasoning-accuracy measurements.
 
-## Qualification remains ahead
+## Qualification and calibration
 
-The 24-item size is a timing hypothesis. After green checks, explicit owner merge
-approval and a health-checked deployment, first time the entire form outside a
-campaign. Require <=1,500 seconds before using the 1,800-second campaign worker.
-Do not increase either budget to make a run qualify.
+**December 1 checkpoint.** Toronado completed all 20 items of the quick health
+check on the selected backend (`0.40.12-argos-tool-free1`) in 321 seconds.
+Chat was ready afterward on the same boot, with no reset or rollback. The three
+earlier standalone mission-budget attempts stopped after 8, 7 and 5 scored items.
+The backend update addressed the XML parser failure seen in the third attempt.
+The cause of the 180-second turn timeout in the second attempt remains open.
+We still need a complete baseline before drawing conclusions about Argos's ability.
 
-Then run two measurement-only campaigns with two evaluations each, keeping
-instructions and settings unchanged. Require practice scores in the 40–80%
-range, spread <=2 items per partition and an audit of every persistent miss.
+**Standalone qualification.** Time the full form outside a campaign on the
+selected backend. Record the run ID, backend receipt, items completed, elapsed
+time and practice score. Proceed to calibration only when all 24 items complete
+in 1,500 seconds or less and 5–9 of the 12 practice items are correct. This
+leaves at least five minutes within the campaign worker's 1,800-second limit.
+Keep both time limits fixed during qualification.
+If the run stops early, preserve the partial result, the first failing item and
+its diagnostic evidence. Inspect the cause and reservation state before another
+attempt. The existing stop and recovery rules apply.
+
+**Calibration.** Run two measurement-only campaigns with two evaluations each
+on the same suite version and backend, keeping instructions and settings
+unchanged. Each of the four runs must score 40–80% on practice. Across the four
+runs, subtract the lowest score from the highest separately for practice and
+held-out. Each spread must be at most two items. Audit every item missed in all
+four runs for ambiguity in the prompt, reference answer or scoring.
 Budget no-answers need the verified diagnostic as well as an unambiguous task and
 independently correct reference. Unknown causes do not qualify. Inspect readable
 misses for equivalent fractions or task-wording artifacts rather than calling
 every rejected answer a reasoning error.
 
-Only after calibration may a keep threshold be proposed to the owner, including
+Only after calibration passes may a keep threshold be proposed to the owner, including
 the reachability check and explicit guards for held-out performance, malformed
-output and no-answer failures. This PR does not authorize adoption or set those
-rules. Argos continues to choose its own improvement experiments.
+output and no-answer failures. The owner decides the threshold. Argos chooses
+and performs its own improvement experiments.

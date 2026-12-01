@@ -11,6 +11,25 @@ The owner wants to sit back and watch Argos try to improve, without the Live dri
 every Python or web change and without being asked to take part in each step. Image rebuilds and SSD
 writes are now reserved for operating-system and boot changes.
 
+## Reporting progress and handing off
+
+Lead each handoff with four things the next operator or owner needs to know.
+
+| Field | What to record |
+| --- | --- |
+| Milestone | Name the last completed step and the next open one. For mission-budget, distinguish backend health, standalone qualification, calibration and an owner decision on the keep threshold. |
+| Evidence | Link the saved result. Include the run ID, completed item count, elapsed time and any score relevant to this milestone. For machine work, record chat readiness and any reset or reboot used. |
+| Next action | Give the next in-scope step and its success condition. After an interrupted run, identify the first failing item and the evidence to inspect. |
+| Owner decision | Name the specific action and why it needs fresh approval. If the next step is already covered, say so and proceed. |
+
+Use the standing orders for read-only checks, encrypted backups, qualifying
+runtime updates and evaluations within the approved envelope. The owner's later
+mission instructions require fresh approval for every merge and every reboot.
+A one-time recovery approval applies only to its specified failure. Stop on
+quarantine or two consecutive failed evaluations, preserve the records and report
+the blocker. See the [mission-budget qualification and calibration criteria](MISSION-BUDGET.md#qualification-and-calibration)
+for the next measurement and its acceptance criteria.
+
 ## Machines and access
 
 - **Toronado** (192.168.1.46): the production machine. Boots the Argos Live SSD with encrypted
