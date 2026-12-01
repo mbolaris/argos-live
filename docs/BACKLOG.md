@@ -2,6 +2,8 @@
 
 Current priority is stated only in [NOW.md](NOW.md). The dated checkpoints below are history.
 
+Open dashboard work includes [simplifying Home, campaign watch and the phone monitor](#simplify-the-owner-dashboard).
+
 ## Newer candidate checkpoint — October 20, 2026
 
 PR #116 now adds verified OpenClaw progress tracking, bounded process-group
@@ -621,6 +623,24 @@ Depends on: W2.
 - Accept: banner appears only in try mode; documentation reviewed.
 
 ## E4 Dashboard (M2)
+
+### Simplify the owner dashboard
+
+These three items can ship independently. Each should make an existing owner task
+easier to complete using the status and controls already available.
+
+| Backlog item | Change | Acceptance |
+| --- | --- | --- |
+| Home · `todo` | Keep chat readiness and the recommended action together. Remove lead-in copy that repeats a button label. Put the paired SSH service explanation and verification details behind a disclosure. When approval is needed, surface the reason and effect beside the approval button. | In the ready fixture, the owner can open chat directly with recovery details collapsed. In the approval fixture, the owner can see what approving would do before acting. Opening details alone performs no action. |
+| Campaign watch · `todo` | Give the current phase, item count and elapsed time one visible summary. Keep the current question and Stop action in view during a run. Put the full timeline, prior rounds and replay picker under clearly labeled controls. | A running fixture shows progress and Stop without expanding history. An interrupted fixture shows the last completed count and the recorded reason, or says the reason is unknown. A completed fixture shows the outcome. A saved replay is labeled as such and offers a way back to a live run when one exists. |
+| Phone monitor · `todo` | Put **Current test** above **Model performance**. Show run state, progress and last update first. Group startup speed, GPU charts and system readings under machine details. Keep a stale-data warning visible when refresh fails. | At a 390 × 844 viewport the run state and progress fit on the first screen. Idle and disconnected fixtures are distinguishable. Machine readings are reachable with one disclosure, and the monitor stays read-only. |
+
+For each item, compare before and after using the same browser fixture and
+viewport. Include a narrow and a desktop screenshot in the PR. Verify that the
+primary action or status is visible, keyboard users can reach the details, and
+polling preserves focus and the user's expanded or collapsed state. Existing
+browser coverage includes the [mission view](../scripts/smoke-mission-first.mjs)
+and [Proctor watch and replay](../scripts/smoke-proctor-match.mjs).
 
 ### W1 Server skeleton — `done ([PR #20](https://github.com/mbolaris/argos-live/pull/20))`
 Depends on: F2.
