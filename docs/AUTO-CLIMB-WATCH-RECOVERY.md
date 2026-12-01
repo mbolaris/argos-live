@@ -32,9 +32,13 @@ remain forensic artifacts and carry no admission authority.
 All three gates must pass:
 
 1. Recorded processes have drained, including former worker sessions/groups.
-2. Both bounded NVIDIA queries succeed, no compute PIDs remain, and each GPU uses
-   at most 256 MiB. This conservative cold-idle baseline does **not** permit a warm
-   loaded assistant model. GPU state is checked again after runtime health.
+2. Bounded NVIDIA memory, compute-PID and XML-detail queries succeed. No compute
+   PIDs remain. Each GPU has at most 256 MiB of unexplained memory. Up to 1,536 MiB
+   of additional graphics memory is accepted only for graphics-only contexts that
+   were already present on that GPU before teardown, with the same live PID birth
+   and root/owner UID afterwards. UUIDs bind accounting per GPU. Missing or
+   inconsistent evidence, unknown/mixed process types, reused/new PIDs and excess
+   graphics or residual memory all fail closed. Recheck after runtime health.
 3. Parent/child exclusion is still held and runtime health passes. If the assistant
    is stopped, the normal pinned owned backend and gateway contexts are started
    for a bounded health probe and shut down cleanly. Existing listeners are never
@@ -42,9 +46,13 @@ All three gates must pass:
 
 The cold-idle baseline is deliberately conservative. The managed assistant is
 stopped before this gate, so a warm model is not itself a fault. On a device where
-the display or surviving service exceeds the limit, reset fails closed. Establish and review a safe
-device-specific baseline before enabling unattended recovery on that device;
-there is no caller-controlled threshold override. Reservations from older deployments
+the display exceeds the fixed graphics allowance, reset fails closed. The
+unexplained-memory limit remains 256 MiB; graphics credit cannot cover unknown
+allocations. Graphics process memory must not exceed either observed device total,
+so double-counted or drifting evidence cannot hide an unexplained allocation.
+Process names never authorize credit or termination. There is no caller-controlled
+threshold override, and no graphics process is terminated by this accounting.
+Review real device evidence before enabling unattended recovery. Reservations from older deployments
 without `process_tracking: journaled-launches/1` require reboot recovery.
 Embedded standalone evaluation turns, controller workers, delegated workers, and
 owned services write a launch intent before Popen and settle it only after recording
@@ -63,6 +71,10 @@ JSON receipts use `schema: argos-soft-reset/1`, `status`, `id`, `reservation_id`
 `generation`, `boot_id`, `created`, `snapshot`, `receipt`, and `gates` with boolean
 `process`, `gpu`, `lock_health` entries for attempted gates. Failures include
 `failed_gate`, `reason`, and `error_type`; GPU receipts retain bounded query output.
+`gpu_verification` and `gpu_after_health_verification` add the per-GPU graphics,
+residual and PID accounting, or the exact bounded rejection reason. XML process
+names are never retained. NVIDIA documents `G` as a graphics context and distinguishes
+it from compute and mixed context types in its [nvidia-smi reference](https://docs.nvidia.com/deploy/nvidia-smi/).
 Success exits 0 with `status: ready`; an idempotent repeat exits 0 with
 `status: already_ready`. Hard quarantine, busy exclusion and diagnostic refusal
 exit 1. Refusals before an attempt have a reduced receipt with no snapshot path.
