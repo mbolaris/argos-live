@@ -1,0 +1,2 @@
+# Unified diff context deliberately includes a leading space before Go tabs.
+*.patch text eol=lf whitespace=-blank-at-eol,-space-before-tab,-blank-at-eof

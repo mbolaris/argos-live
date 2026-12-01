@@ -1,0 +1,44 @@
+--- a/model/parsers/qwen35.go
++++ b/model/parsers/qwen35.go
+@@ -110,6 +110,11 @@
+ 	for _, event := range events {
+ 		switch event := event.(type) {
+ 		case qwen35EventContent:
++			// A request without tools must receive literal response text, including tool-like markup.
++			if len(p.toolParser.tools) == 0 {
++				contentSb.WriteString(event.content)
++				continue
++			}
+ 			parsedContent, _, parsedCalls, err := p.toolParser.Add(event.content, done)
+ 			if err != nil {
+ 				slog.Warn("qwen3.5 tool call parsing failed", "error", err)
+--- a/server/routes_parse_error_test.go
++++ b/server/routes_parse_error_test.go
+@@ -43,6 +43,7 @@
+ 		defer close(done)
+ 		w := createRequest(t, s.ChatHandler, api.ChatRequest{
+ 			Model:    "parse-wedge",
++			Tools:    []api.Tool{{Type: "function", Function: api.ToolFunction{Name: "write_file"}}},
+ 			Messages: []api.Message{{Role: "user", Content: "hello"}},
+ 			Stream:   &stream,
+ 		})
+@@ -64,7 +65,7 @@
+ 	}
+ }
+ 
+-func TestGenerateParseErrorMidStreamDoesNotWedge(t *testing.T) {
++func TestGenerateToolFreeMarkupMidStreamDoesNotWedge(t *testing.T) {
+ 	gin.SetMode(gin.TestMode)
+ 
+ 	secondChunkReturned := make(chan struct{})
+@@ -91,8 +92,8 @@
+ 			Prompt: "hello",
+ 			Stream: &stream,
+ 		})
+-		if w.Code != http.StatusInternalServerError {
+-			t.Errorf("expected 500 from parse failure, got %d: %s", w.Code, w.Body.String())
++		if w.Code != http.StatusOK {
++			t.Errorf("expected 200 for tool-free response text, got %d: %s", w.Code, w.Body.String())
+ 		}
+ 	}()
+ 
