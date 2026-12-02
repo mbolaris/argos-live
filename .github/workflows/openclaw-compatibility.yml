@@ -207,6 +207,10 @@ jobs:
             work/dashboard-model-lab.png
             work/dashboard-live-proctor-watch.png
             work/dashboard-live-proctor-watch-thinking.png
+            work/dashboard-home-ready-desktop.png
+            work/dashboard-home-ready-phone.png
+            work/dashboard-home-approval-desktop.png
+            work/dashboard-home-approval-phone.png
             work/proctor-match-*.png
           if-no-files-found: error
           retention-days: 14
