@@ -5,6 +5,9 @@ import math
 from pathlib import Path
 import shutil
 import subprocess
+import threading
+import time
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 from argoslive.web import telemetry
@@ -47,6 +50,197 @@ def evaluation_settings(store, run_id):
         return None
 
 
+def _elapsed_from_stamp(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        started = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        if started.tzinfo is None:
+            started = started.replace(tzinfo=timezone.utc)
+        return max(0, int((datetime.now(timezone.utc) - started).total_seconds()))
+    except (ValueError, OverflowError):
+        return None
+
+
+def _count(value):
+    return value if type(value) is int and value >= 0 else None
+
+
+def _label(value, limit=120):
+    return value[:limit] if isinstance(value, str) else ''
+
+
+def _activity_snapshot(server):
+    """Return a secret-free projection of the one currently active workload."""
+    activities = []
+    campaign = server.proctor_campaign.snapshot() if server.proctor_campaign else {}
+    if campaign.get('active') is True:
+        progress = campaign.get('progress') if isinstance(campaign.get('progress'), dict) else {}
+        runs = progress.get('evaluation_runs') if isinstance(progress.get('evaluation_runs'), list) else []
+        run = runs[-1] if runs and isinstance(runs[-1], dict) else {}
+        current = progress.get('current') if isinstance(progress.get('current'), dict) else {}
+        items = run.get('items') if isinstance(run.get('items'), list) else []
+        scores = [item.get('score') for item in items
+                  if isinstance(item, dict) and type(item.get('score')) is int and item['score'] in (0, 1)]
+        activities.append({
+            'kind': 'campaign', 'label': 'Campaign',
+            'title': ' · '.join(value for value in (_label(campaign.get('measurement_suite')),
+                                                    _label(campaign.get('model'))) if value) or 'Campaign',
+            'state': _label(campaign.get('phase')) or 'running',
+            'stage': _label(progress.get('stage')),
+            'elapsed_seconds': _count(campaign.get('elapsed_seconds')),
+            'completed': _count(run.get('completed')),
+            'total': _count(run.get('total')),
+            'correct': _count(run.get('correct')) if _count(run.get('scored_total')) is not None else
+                       sum(scores),
+            'scored_total': _count(run.get('scored_total')) if _count(run.get('scored_total')) is not None
+                            else len(scores),
+            'pass_streak': _count(run.get('pass_streak')) if _count(run.get('pass_streak')) is not None
+                           else _streaks(scores)[0],
+            'miss_streak': _count(run.get('miss_streak')) if _count(run.get('miss_streak')) is not None
+                           else _streaks(scores)[1],
+            'current': {key: _label(current.get(key), 128) for key in ('item_id', 'category', 'state')
+                        if isinstance(current.get(key), str)},
+        })
+
+    auto_climb = server.auto_climb.snapshot() if server.auto_climb else {}
+    if auto_climb.get('active') is True:
+        progress = auto_climb.get('progress') if isinstance(auto_climb.get('progress'), dict) else {}
+        current = progress.get('current') if isinstance(progress.get('current'), dict) else {}
+        receipt_rows = auto_climb.get('receipts') if isinstance(auto_climb.get('receipts'), list) else []
+        receipts = [item for item in receipt_rows if isinstance(item, dict)]
+        scores = [1 if item.get('passed') is True else 0 for item in receipts
+                  if type(item.get('passed')) is bool]
+        active_model = auto_climb.get('active_model') if isinstance(auto_climb.get('active_model'), dict) else {}
+        label = _label(progress.get('label')) or _label(progress.get('side')) or 'Experiment'
+        current_projection = {key: _label(current.get(source), limit) for key, source, limit in
+                             (('item_id', 'id', 128), ('category', 'kind', 80))
+                             if isinstance(current.get(source), str)}
+        if current_projection:
+            latest = progress.get('latest') if isinstance(progress.get('latest'), dict) else {}
+            current_projection['state'] = 'scored' if latest.get('id') == current.get('id') else 'thinking'
+        activities.append({
+            'kind': 'auto-climb', 'label': 'Auto Climb',
+            'title': ' · '.join(value for value in (label, _label(active_model.get('model'))) if value),
+            'state': _label(auto_climb.get('phase')) or 'running',
+            'stage': _label(auto_climb.get('phase')),
+            'elapsed_seconds': _elapsed_from_stamp(auto_climb.get('session_started_at')),
+            'completed': _count(progress.get('done')),
+            'total': _count(progress.get('total')),
+            'correct': sum(scores), 'scored_total': len(scores),
+            'pass_streak': _streaks(scores)[0], 'miss_streak': _streaks(scores)[1],
+            'current': current_projection,
+        })
+
+    lap_controller = server.lap_controller
+    lap = lap_controller.snapshot() if lap_controller else {}
+    if lap.get('state') in ('running', 'cancelling'):
+        progress = lap.get('progress') if isinstance(lap.get('progress'), dict) else {}
+        stage = _label(lap.get('stage'))
+        scoring = not stage.startswith('speed:')
+        activities.append({
+            'kind': 'lap', 'label': 'Shakedown lap',
+            'title': stage.replace(':', ' · ') or 'Shakedown lap',
+            'state': _label(lap.get('state')),
+            'stage': stage,
+            'elapsed_seconds': _elapsed_from_stamp(lap.get('started_at')),
+            'completed': _count(progress.get('completed')),
+            'total': _count(progress.get('total')),
+            'correct': _count(progress.get('correct')) if scoring else None,
+            'scored_total': _count(progress.get('scored_total')),
+            'pass_streak': _count(progress.get('pass_streak')) if scoring else None,
+            'miss_streak': _count(progress.get('miss_streak')) if scoring else None,
+            'current': {key: _label(progress.get(source), limit) for key, source, limit in
+                        (('item_id', 'current_item_id', 128), ('category', 'current_category', 80),
+                         ('state', 'current_state', 32))
+                        if isinstance(progress.get(source), str)},
+        })
+
+    queue_controller = server.queue_controller
+    queue = queue_controller.snapshot() if queue_controller else {}
+    if queue.get('state') == 'running':
+        entries = queue.get('entries') if isinstance(queue.get('entries'), list) else []
+        progress = queue.get('active_progress') if isinstance(queue.get('active_progress'), dict) else {}
+        position = _count(queue.get('position')) or 0
+        current_queue_step = _label(progress.get('suite') or progress.get('stage'))
+        scoring = progress.get('stage') != 'speed'
+        queue_title = (f'Lap {position} of {len(entries)}' if position else 'Preparing queue')
+        if current_queue_step:
+            queue_title += ' · ' + current_queue_step
+        activities.append({
+            'kind': 'queue', 'label': 'Shakedown queue',
+            'title': queue_title,
+            'state': 'running', 'stage': _label(progress.get('stage')),
+            'elapsed_seconds': _elapsed_from_stamp(queue.get('started_at')),
+            'completed': _count(progress.get('completed')),
+            'total': _count(progress.get('total')),
+            'correct': _count(progress.get('correct')) if scoring else None,
+            'scored_total': _count(progress.get('scored_total')),
+            'pass_streak': _count(progress.get('pass_streak')) if scoring else None,
+            'miss_streak': _count(progress.get('miss_streak')) if scoring else None,
+            'current': {key: _label(progress.get(source), limit) for key, source, limit in
+                        (('item_id', 'current_item_id', 128), ('category', 'current_category', 80),
+                         ('state', 'current_state', 32))
+                        if isinstance(progress.get(source), str)},
+        })
+    if len(activities) == 1:
+        return activities[0], []
+    if len(activities) > 1:
+        return None, [{'kind': item['kind'], 'label': item['label']} for item in activities]
+    return None, []
+
+
+def _streaks(scores):
+    passed = missed = 0
+    for score in reversed(scores):
+        if score == 1 and missed == 0:
+            passed += 1
+        elif score == 0 and passed == 0:
+            missed += 1
+        else:
+            break
+    return passed, missed
+
+
+def watch_payload(server):
+    activity, concurrent = _activity_snapshot(server)
+    store = getattr(server, 'store', None)
+    if store is None:
+        store = server.benchmarks.store
+    with server.watch_cache_lock:
+        cached = server.watch_cache
+        if cached is not None and time.monotonic() - cached['at'] < 10:
+            recent, bests = cached['recent'], cached['bests']
+        else:
+            from argoslive import proctor_match
+            from argoslive.shakedown.personal_best import best_run_ids
+            recent = proctor_match.recent(store, limit=5)
+            home = server.lap_controller.home if server.lap_controller else Path.home()
+            try:
+                best_ids = best_run_ids(home)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                best_ids = set()
+            for row in recent:
+                row['personal_best'] = row.get('run_id') in best_ids
+            bests = []
+            for run_id in best_ids:
+                try:
+                    run = store.load(run_id)
+                    summary = run.get('summary') if isinstance(run.get('summary'), dict) else {}
+                    bests.append({'suite_version': _label(run.get('suite_version'), 160),
+                                  'slice_name': _label(run.get('slice_name'), 32),
+                                  'correct': _count(summary.get('correct')),
+                                  'total': _count(summary.get('total')),
+                                  'created': _label(run.get('created'), 64)})
+                except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                    continue
+            bests.sort(key=lambda row: row['created'], reverse=True)
+            recent, bests = recent[:5], bests[:5]
+            server.watch_cache = {'at': time.monotonic(), 'recent': recent, 'bests': bests}
+    return {'schema': 'argos-monitor-watch/1', 'activity': activity,
+            'concurrent': concurrent, 'recent_results': recent, 'personal_bests': bests}
+
+
 def tailscale_login():
     """Return the local Tailnet account identity, or None when unavailable."""
     executable = shutil.which('tailscale')
@@ -86,13 +280,19 @@ class RemoteMonitorServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
 
-    def __init__(self, *, proctor_campaign, store, startup=None, host='127.0.0.1', port=PORT,
+    def __init__(self, *, proctor_campaign, store, startup=None, auto_climb=None,
+                 lap_controller=None, queue_controller=None, host='127.0.0.1', port=PORT,
                  allowed_login=None):
         if host != '127.0.0.1' or type(port) is not int or not 0 <= port <= 65535:
             raise ValueError('Remote monitor must bind to loopback')
         self.proctor_campaign = proctor_campaign
         self.startup = startup
+        self.auto_climb = auto_climb
+        self.lap_controller = lap_controller
+        self.queue_controller = queue_controller
         self.store = store
+        self.watch_cache_lock = threading.Lock()
+        self.watch_cache = None
         # Fail closed until Tailscale is installed, authenticated, and the account
         # identity can be established. The listener remains loopback-only.
         self.allowed_login = allowed_login if allowed_login is not None else tailscale_login()
@@ -210,6 +410,12 @@ class RemoteMonitorHandler(BaseHTTPRequestHandler):
                 self.reply(200, payload)
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 self.reply(503, {'error': 'Campaign status unavailable'})
+            return
+        if path == '/api/monitor/watch':
+            try:
+                self.reply(200, watch_payload(self.server))
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                self.reply(503, {'error': 'Live activity feed unavailable'})
             return
         if path == '/api/monitor/results':
             try:

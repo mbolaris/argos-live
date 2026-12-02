@@ -24,6 +24,9 @@ from . import auto_climb, command_center, proctor_campaign
 from .web.server import DashboardServer
 from .web.remote_monitor import RemoteMonitorServer
 from .web.benchmarks import View as BenchmarkView
+from .shakedown.scorecard import View as ShakedownView
+from .shakedown.controller import LapController
+from .shakedown.queue import QueueController
 from .web import models as model_view, status as status_view
 from .web.status import read_json
 from .ollama import NoRedirect
@@ -136,12 +139,18 @@ def serve(home, root, *, port=0, browser=open_browser, no_browser=False, control
         controller, home=home, ssh_recovery=ssh_recovery_controller)
     storage_controller = storage_view.Controller(controller, home=home)
     command = command_center.Controller(home, results, lab=lab, storage=storage_controller)
+    shakedown_view = ShakedownView(results, home=home)
+    lap_controller = LapController(home)
+    queue_controller = QueueController(home, results)
     # A separate loopback listener provides only safe monitor projections. It
     # checks the identity headers added by Tailscale Serve and never shares the
     # operator dashboard's session token or mutation routes.
     try:
         remote_monitor = RemoteMonitorServer(proctor_campaign=proctor_campaign_controller,
-                                             store=results, startup=controller)
+                                             store=results, startup=controller,
+                                             auto_climb=auto_climb_controller,
+                                             lap_controller=lap_controller,
+                                             queue_controller=queue_controller)
     except OSError:
         # A monitor port conflict must not prevent the local assistant from starting.
         remote_monitor = None
@@ -149,7 +158,9 @@ def serve(home, root, *, port=0, browser=open_browser, no_browser=False, control
             storage=storage_controller, command=command, assistant_trial=trial, auto_climb=auto_climb_controller,
             proctor_campaign=proctor_campaign_controller,
             ssh_recovery=ssh_recovery_controller,
-            benchmarks=BenchmarkView(results), models_provider=lambda: model_view.snapshot(home),
+            benchmarks=BenchmarkView(results), shakedown=shakedown_view,
+            lap_controller=lap_controller, queue_controller=queue_controller,
+            models_provider=lambda: model_view.snapshot(home),
             status_provider=lambda: status_view.snapshot(home)) as server:
         worker = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .1}, daemon=True)
         monitor_worker = (threading.Thread(target=remote_monitor.serve_forever,

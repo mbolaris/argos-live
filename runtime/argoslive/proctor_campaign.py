@@ -898,6 +898,7 @@ class Controller:
                     last_round = runs[-1].get('round_number', len(runs)) if runs else 0
                     round_number = last_round + 1 if type(last_round) is int else len(runs) + 1
                     run = {'run_id': run_id, 'total': event.get('total'), 'completed': 0, 'items': [],
+                           'correct': 0, 'scored_total': 0, 'pass_streak': 0, 'miss_streak': 0,
                            'round_number': round_number,
                            'suite': event.get('suite') if isinstance(event.get('suite'), str) else None,
                            'suite_version': event.get('suite_version')
@@ -935,6 +936,15 @@ class Controller:
                     items = run.get('items') if isinstance(run.get('items'), list) else []
                     if not any(existing.get('item_id') == item_id for existing in items):
                         items.append(item)
+                        if score in (0, 1):
+                            run['scored_total'] = run.get('scored_total', 0) + 1
+                            run['correct'] = run.get('correct', 0) + score
+                            if score:
+                                run['pass_streak'] = run.get('pass_streak', 0) + 1
+                                run['miss_streak'] = 0
+                            else:
+                                run['miss_streak'] = run.get('miss_streak', 0) + 1
+                                run['pass_streak'] = 0
                     run['items'] = items[-100:]
                     completed = event.get('completed')
                     if type(completed) is int and completed >= 0:
