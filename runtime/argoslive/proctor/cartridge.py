@@ -164,7 +164,7 @@ def correct_answer(item, answer):
 def validate(conn):
     """Validate all rows, routing coverage, reachability, and supported scorers."""
     cartridge_version = conn.execute('PRAGMA user_version').fetchone()[0]
-    if cartridge_version not in (1, 2):
+    if cartridge_version not in (1, 2, 3):
         raise ValueError('Unsupported cartridge version')
     if [r[0] for r in conn.execute('PRAGMA integrity_check')] != ['ok']:
         raise ValueError('Invalid cartridge integrity')
@@ -177,6 +177,16 @@ def validate(conn):
     identifier(manifest['cartridge_id'])
     if any(not isinstance(manifest[k], str) or not 0 < len(manifest[k]) <= 4096 for k in ('title', 'version')):
         raise ValueError('Invalid cartridge metadata')
+    if cartridge_version < 3:
+        manifest['modelled_on'] = ''
+        manifest['disclaimer'] = ''
+    modelled_on, disclaimer = manifest['modelled_on'], manifest['disclaimer']
+    if (not isinstance(modelled_on, str) or len(modelled_on) > 500 or
+            not isinstance(disclaimer, str) or len(disclaimer) > 1000 or
+            bool(modelled_on) != bool(disclaimer)):
+        raise ValueError('Invalid exam-style metadata')
+    if modelled_on and manifest['content_origin'] != 'argos_original':
+        raise ValueError('Exam-style forms must use original Argos content')
     if manifest['calibration_status'] != 'uncalibrated':
         raise ValueError('Only uncalibrated cartridges are supported in v1')
     forms = {r['form_id']: dict(r) for r in conn.execute('SELECT * FROM forms')}
@@ -297,9 +307,10 @@ def compile_cartridge(source, destination):
             m = source['manifest']
             if type(m['abort_on_timeout']) is not bool:
                 raise ValueError('abort_on_timeout must be a boolean')
-            conn.execute('INSERT INTO manifest VALUES (?,?,?,?,?,?,?)',
+            conn.execute('INSERT INTO manifest VALUES (?,?,?,?,?,?,?,?,?)',
                          (m['cartridge_id'], m['version'], m['title'], m['content_origin'],
-                          m['calibration_status'], m['start_window_ms'], int(m['abort_on_timeout'])))
+                          m['calibration_status'], m['start_window_ms'], int(m['abort_on_timeout']),
+                          m.get('modelled_on', ''), m.get('disclaimer', '')))
             for form in source['forms']:
                 conn.execute('INSERT INTO forms VALUES (?,?)', (form['form_id'], form['entry_module_id']))
                 for module in form['modules']:

@@ -1,0 +1,1049 @@
+{
+  "manifest": {
+    "cartridge_id": "college-admission-style",
+    "version": "1.0.0",
+    "title": "College-admission style short form",
+    "content_origin": "argos_original",
+    "calibration_status": "uncalibrated",
+    "start_window_ms": 60000,
+    "abort_on_timeout": false,
+    "modelled_on": "Abbreviated Digital SAT public structure: Reading and Writing followed by Math, two 5-item modules per section, with a raw-score route to an easier or harder second module. Module limits use the published per-question pace; the short form omits the intermission.",
+    "disclaimer": "Original Argos short form only. It is not the SAT and is not affiliated with or endorsed by College Board. It is uncalibrated, reports raw counts only, and cannot predict an official score."
+  },
+  "forms": [
+    {
+      "form_id": "sat-practice-v1",
+      "entry_module_id": "practice_rw1",
+      "modules": [
+        {
+          "module_id": "practice_rw1",
+          "ordinal": 1,
+          "duration_ms": 356000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "practice-rw1-01",
+              "position": 1,
+              "domain": "reading_writing",
+              "prompt": "At Juniper Museum, historic maps were moved to a vault in 2022. A public digital catalog launched the next year. Map requests rose 42%, while in-person viewing hours stayed constant. Which conclusion is best supported?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "The maps became more durable after being moved.",
+                "B": "Visitors stopped requesting physical maps.",
+                "C": "The catalog increased access without increasing in-person exposure.",
+                "D": "Map requests rose because viewing hours increased."
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "practice-rw1-02",
+              "position": 2,
+              "domain": "reading_writing",
+              "prompt": "After two field seasons, Rao called her estimate tentative: the sample covered only two valleys, and a third survey might change the result. What does “tentative” mean here?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Provisional",
+                "B": "Widely accepted",
+                "C": "Unrelated",
+                "D": "Precisely measured"
+              },
+              "correct": "A"
+            },
+            {
+              "item_id": "practice-rw1-03",
+              "position": 3,
+              "domain": "reading_writing",
+              "prompt": "Choose the verb that completes the sentence correctly: “The collection of field notes, along with three maps, ___ in the archive.”",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "are stored",
+                "B": "were stored",
+                "C": "have been stored",
+                "D": "is stored"
+              },
+              "correct": "D"
+            },
+            {
+              "item_id": "practice-rw1-04",
+              "position": 4,
+              "domain": "reading_writing",
+              "prompt": "The irrigation system began operating in June. The team collected its soil samples in April. ___, irrigation cannot explain the moisture differences in those samples. Which choice completes the passage logically?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "For example",
+                "B": "Therefore",
+                "C": "Meanwhile",
+                "D": "In contrast"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "practice-rw1-05",
+              "position": 5,
+              "domain": "reading_writing",
+              "prompt": "In a trial, planted rain-garden blocks produced an average of 14 liters of runoff after a storm; nearby unplanted blocks produced 29 liters. Which statement best summarizes the evidence?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Every planted block produced no runoff.",
+                "B": "Unplanted blocks produced exactly twice as much runoff.",
+                "C": "Planted blocks produced 15 fewer liters on average.",
+                "D": "Rain gardens reduced runoff in every city."
+              },
+              "correct": "C"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 2,
+              "next_module_id": "practice_rw_easy"
+            },
+            {
+              "minimum": 3,
+              "maximum": 5,
+              "next_module_id": "practice_rw_hard"
+            }
+          ]
+        },
+        {
+          "module_id": "practice_rw_easy",
+          "ordinal": 2,
+          "duration_ms": 356000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "practice-rw_easy-01",
+              "position": 1,
+              "domain": "reading_writing",
+              "prompt": "A city doubled the evening frequency of its Route 8 shuttle. Evening ridership rose from 180 to 260 rides per week; daytime ridership was unchanged. Which inference is supported?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "The service change coincided with higher evening ridership.",
+                "B": "The change caused daytime ridership to fall.",
+                "C": "Every evening rider used the shuttle twice.",
+                "D": "The route carried more than 260 riders each evening."
+              },
+              "correct": "A"
+            },
+            {
+              "item_id": "practice-rw_easy-02",
+              "position": 2,
+              "domain": "reading_writing",
+              "prompt": "The archive’s records are sparse: only three of the twelve towns kept diaries for the full decade. What does “sparse” mean?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Carefully organized",
+                "B": "Limited in amount",
+                "C": "Recently corrected",
+                "D": "Difficult to translate"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "practice-rw_easy-03",
+              "position": 3,
+              "domain": "reading_writing",
+              "prompt": "The new prototype weighed 18% less than the old one. ___, its battery lasted only half as long. Which transition best signals the relationship?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "For instance",
+                "B": "Similarly",
+                "C": "However",
+                "D": "Consequently"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "practice-rw_easy-04",
+              "position": 4,
+              "domain": "reading_writing",
+              "prompt": "Choose the verb that completes the sentence correctly: “The tools that the lab purchased last year ___ still under warranty.”",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "is",
+                "B": "was",
+                "C": "are",
+                "D": "has been"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "practice-rw_easy-05",
+              "position": 5,
+              "domain": "reading_writing",
+              "prompt": "A writer’s notes say: the novel is set in 1890; it includes excerpts from a ship captain’s diary; it describes coastal trade. Which sentence best combines the notes?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "A ship captain wrote a novel in 1890 about diaries.",
+                "B": "Set in 1890, the novel uses excerpts from a captain’s diary to portray coastal trade.",
+                "C": "Coastal trade ended in 1890, according to a captain.",
+                "D": "The novel’s author was a ship captain who traded diaries."
+              },
+              "correct": "B"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 5,
+              "next_module_id": "practice_math1"
+            }
+          ]
+        },
+        {
+          "module_id": "practice_rw_hard",
+          "ordinal": 3,
+          "duration_ms": 356000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "practice-rw_hard-01",
+              "position": 1,
+              "domain": "reading_writing",
+              "prompt": "Study 1 found that plots with more shade had cooler afternoon soil. Study 2 found that shaded plots also retained more moisture, but sampled only one season. Which conclusion best reconciles the studies?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Shade is proven to cool soil in every climate.",
+                "B": "Moisture alone explains every temperature difference.",
+                "C": "The studies observed cooler soil with shade, but do not isolate the cause across seasons.",
+                "D": "The studies contradict one another."
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "practice-rw_hard-02",
+              "position": 2,
+              "domain": "reading_writing",
+              "prompt": "Mendez qualified her claim, noting that it applied only to large seeds grown in dry soil. What does “qualified” mean?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Restricted or made more precise",
+                "B": "Repeated without change",
+                "C": "Rejected as false",
+                "D": "Published anonymously"
+              },
+              "correct": "A"
+            },
+            {
+              "item_id": "practice-rw_hard-03",
+              "position": 3,
+              "domain": "reading_writing",
+              "prompt": "The sensor was designed for dry climates. ___, crews used it in the humid delta after sealing its vents. Which transition best fits?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "As a result",
+                "B": "Even so",
+                "C": "For example",
+                "D": "In the same way"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "practice-rw_hard-04",
+              "position": 4,
+              "domain": "reading_writing",
+              "prompt": "Choose the verb that completes the sentence correctly: “Neither the interns nor the supervisor ___ the labels before printing.”",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "check",
+                "B": "have checked",
+                "C": "were checking",
+                "D": "checks"
+              },
+              "correct": "D"
+            },
+            {
+              "item_id": "practice-rw_hard-05",
+              "position": 5,
+              "domain": "reading_writing",
+              "prompt": "In a survey, 16 of 20 readers under age 30 chose audio editions; 20 of 40 readers age 30 or older chose audio. Which comparison is supported?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Older readers were twice as likely to choose audio.",
+                "B": "A greater share of younger readers chose audio.",
+                "C": "Exactly 16 older readers chose print.",
+                "D": "Most readers in both groups chose print."
+              },
+              "correct": "B"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 5,
+              "next_module_id": "practice_math1"
+            }
+          ]
+        },
+        {
+          "module_id": "practice_math1",
+          "ordinal": 4,
+          "duration_ms": 477000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "practice-math1-01",
+              "position": 1,
+              "domain": "math",
+              "prompt": "If 4x + 7 = 31, what is the value of x?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "4",
+                "B": "5",
+                "C": "6",
+                "D": "8"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "practice-math1-02",
+              "position": 2,
+              "domain": "math",
+              "prompt": "A function is defined by f(n) = 3n + 8. What is f(5)?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "15",
+                "B": "18",
+                "C": "23",
+                "D": "40"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "practice-math1-03",
+              "position": 3,
+              "domain": "math",
+              "prompt": "A box contains 12 blue badges and 8 red badges. If one badge is selected at random, what is the probability it is blue?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "2/5",
+                "B": "3/5",
+                "C": "3/8",
+                "D": "5/3"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "practice-math1-04",
+              "position": 4,
+              "domain": "math",
+              "prompt": "A rectangle has perimeter 38 units and length 12 units. What is its area?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "72",
+                "B": "84",
+                "C": "108",
+                "D": "228"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "practice-math1-05",
+              "position": 5,
+              "domain": "math",
+              "prompt": "Solve (3/4)x = 18. Enter the value of x.",
+              "response_type": "numeric_grid",
+              "choices": {},
+              "correct": "24"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 2,
+              "next_module_id": "practice_math_easy"
+            },
+            {
+              "minimum": 3,
+              "maximum": 5,
+              "next_module_id": "practice_math_hard"
+            }
+          ]
+        },
+        {
+          "module_id": "practice_math_easy",
+          "ordinal": 5,
+          "duration_ms": 477000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "practice-math_easy-01",
+              "position": 1,
+              "domain": "math",
+              "prompt": "The equations x + y = 14 and x − y = 4 describe a pair of numbers. What is x?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "5",
+                "B": "7",
+                "C": "9",
+                "D": "10"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "practice-math_easy-02",
+              "position": 2,
+              "domain": "math",
+              "prompt": "The polynomial x² − 7x + 12 factors as (x − 3)(x − 4). What is the sum of its zeros?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "1",
+                "B": "7",
+                "C": "12",
+                "D": "−7"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "practice-math_easy-03",
+              "position": 3,
+              "domain": "math",
+              "prompt": "The mean of 6, 8, 9, and x is 9. What is x?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "9",
+                "B": "11",
+                "C": "13",
+                "D": "15"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "practice-math_easy-04",
+              "position": 4,
+              "domain": "math",
+              "prompt": "A right triangle has legs of lengths 5 and 12. What is the length of its hypotenuse?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "13",
+                "B": "15",
+                "C": "17",
+                "D": "60"
+              },
+              "correct": "A"
+            },
+            {
+              "item_id": "practice-math_easy-05",
+              "position": 5,
+              "domain": "math",
+              "prompt": "What is 15% of 80?",
+              "response_type": "numeric_grid",
+              "choices": {},
+              "correct": "12"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 5,
+              "next_module_id": null
+            }
+          ]
+        },
+        {
+          "module_id": "practice_math_hard",
+          "ordinal": 6,
+          "duration_ms": 477000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "practice-math_hard-01",
+              "position": 1,
+              "domain": "math",
+              "prompt": "The equations 2x + 3y = 31 and x − y = 3 have a solution (x, y). What is x + y?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "8",
+                "B": "10",
+                "C": "13",
+                "D": "18"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "practice-math_hard-02",
+              "position": 2,
+              "domain": "math",
+              "prompt": "For what value of x is 2^(x + 1) = 64?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "4",
+                "B": "5",
+                "C": "6",
+                "D": "7"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "practice-math_hard-03",
+              "position": 3,
+              "domain": "math",
+              "prompt": "A line has equation y = mx + 4 and passes through (6, 22). What is m?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "2",
+                "B": "3",
+                "C": "4",
+                "D": "11/3"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "practice-math_hard-04",
+              "position": 4,
+              "domain": "math",
+              "prompt": "Two similar triangles have corresponding sides 8 and 12. If the smaller triangle has a corresponding height of 5, what is the larger triangle’s height?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "6",
+                "B": "7.5",
+                "C": "9",
+                "D": "15"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "practice-math_hard-05",
+              "position": 5,
+              "domain": "math",
+              "prompt": "Thirty percent of n is 18. What is n?",
+              "response_type": "numeric_grid",
+              "choices": {},
+              "correct": "60"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 5,
+              "next_module_id": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "form_id": "sat-sealed-v1",
+      "entry_module_id": "heldout_rw1",
+      "modules": [
+        {
+          "module_id": "heldout_rw1",
+          "ordinal": 1,
+          "duration_ms": 356000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "heldout-rw1-01",
+              "position": 1,
+              "domain": "reading_writing",
+              "prompt": "A lake authority installed three tide gauges in 2021. By 2024, the gauges had recorded similar high-water peaks, but the number of days above the alert level differed by shoreline. Which conclusion is best supported?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "All shorelines experienced the same number of alert days.",
+                "B": "The gauges recorded similar peak levels but different durations above the alert threshold.",
+                "C": "The gauges were installed to prevent flooding.",
+                "D": "High-water peaks became lower after installation."
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "heldout-rw1-02",
+              "position": 2,
+              "domain": "reading_writing",
+              "prompt": "The new coating may mitigate corrosion: in a six-month trial, coated bolts rusted less than untreated bolts. What does “mitigate” mean?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Measure precisely",
+                "B": "Cause immediately",
+                "C": "Reduce the severity of",
+                "D": "Hide completely"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "heldout-rw1-03",
+              "position": 3,
+              "domain": "reading_writing",
+              "prompt": "The first orchard yielded more fruit in the second year. ___, the trees had received additional water during that year. Which transition best introduces a relevant qualification?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "For example",
+                "B": "Likewise",
+                "C": "In addition",
+                "D": "However"
+              },
+              "correct": "D"
+            },
+            {
+              "item_id": "heldout-rw1-04",
+              "position": 4,
+              "domain": "reading_writing",
+              "prompt": "Choose the verb that completes the sentence correctly: “The set of measurements from the three sites ___ consistent.”",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "are",
+                "B": "were",
+                "C": "have been",
+                "D": "is"
+              },
+              "correct": "D"
+            },
+            {
+              "item_id": "heldout-rw1-05",
+              "position": 5,
+              "domain": "reading_writing",
+              "prompt": "In a poll of 200 visitors, 120 preferred guided tours and 80 preferred self-guided visits. Which statement is supported?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Guided tours were preferred by 60% of respondents.",
+                "B": "Every visitor preferred a tour.",
+                "C": "Self-guided visits were preferred by 120 people.",
+                "D": "The poll proves guided tours are more educational."
+              },
+              "correct": "A"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 2,
+              "next_module_id": "heldout_rw_easy"
+            },
+            {
+              "minimum": 3,
+              "maximum": 5,
+              "next_module_id": "heldout_rw_hard"
+            }
+          ]
+        },
+        {
+          "module_id": "heldout_rw_easy",
+          "ordinal": 2,
+          "duration_ms": 356000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "heldout-rw_easy-01",
+              "position": 1,
+              "domain": "reading_writing",
+              "prompt": "A bird survey recorded 14 nests along a restored stream and 9 along an unrestored stream. The survey covered one spring. Which statement is best supported?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Restoration may be associated with more nests in this survey.",
+                "B": "Restoration always increases every bird population.",
+                "C": "The restored stream has exactly five more bird species.",
+                "D": "The streams had identical habitat conditions."
+              },
+              "correct": "A"
+            },
+            {
+              "item_id": "heldout-rw_easy-02",
+              "position": 2,
+              "domain": "reading_writing",
+              "prompt": "The two stations are adjacent, sharing a fence but serving different neighborhoods. What does “adjacent” mean?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Far apart",
+                "B": "Next to each other",
+                "C": "Recently renovated",
+                "D": "Owned jointly"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "heldout-rw_easy-03",
+              "position": 3,
+              "domain": "reading_writing",
+              "prompt": "The workshop offers free repairs each Saturday. ___, volunteers replaced 31 bicycle tires last month. Which transition best introduces a specific instance?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Nevertheless",
+                "B": "Similarly",
+                "C": "For example",
+                "D": "Instead"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "heldout-rw_easy-04",
+              "position": 4,
+              "domain": "reading_writing",
+              "prompt": "Choose the verb that completes the sentence correctly: “A group of volunteers ___ the shoreline markers each fall.”",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "inspect",
+                "B": "inspects",
+                "C": "were inspecting",
+                "D": "have inspected"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "heldout-rw_easy-05",
+              "position": 5,
+              "domain": "reading_writing",
+              "prompt": "A report’s notes say: residents designed the walking map; it marks 12 water fountains; it was printed in three languages. Which sentence best combines the notes?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Residents designed a multilingual walking map marking 12 water fountains.",
+                "B": "Twelve residents printed a map in three languages.",
+                "C": "The fountains designed a walking map for residents.",
+                "D": "The map lists three fountains in twelve languages."
+              },
+              "correct": "A"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 5,
+              "next_module_id": "heldout_math1"
+            }
+          ]
+        },
+        {
+          "module_id": "heldout_rw_hard",
+          "ordinal": 3,
+          "duration_ms": 356000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "heldout-rw_hard-01",
+              "position": 1,
+              "domain": "reading_writing",
+              "prompt": "A team found that older stone bridges had thicker arches than newer bridges. A second team noted that the older bridges also carried lighter traffic. Which conclusion is most defensible?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Bridge age alone determines arch thickness.",
+                "B": "The observation is real, but age cannot be isolated from traffic load using these comparisons.",
+                "C": "Newer bridges are unsafe.",
+                "D": "The teams reached opposite findings."
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "heldout-rw_hard-02",
+              "position": 2,
+              "domain": "reading_writing",
+              "prompt": "The curator reconciled two catalog entries by matching their dates and dimensions. What does “reconciled” mean?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Brought into agreement",
+                "B": "Removed from the archive",
+                "C": "Translated into another language",
+                "D": "Declared unreliable"
+              },
+              "correct": "A"
+            },
+            {
+              "item_id": "heldout-rw_hard-03",
+              "position": 3,
+              "domain": "reading_writing",
+              "prompt": "The map was designed for dry-season travel. ___, local guides used it during the rainy season after adding flood markers. Which transition best fits?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "Consequently",
+                "B": "For instance",
+                "C": "Likewise",
+                "D": "Nevertheless"
+              },
+              "correct": "D"
+            },
+            {
+              "item_id": "heldout-rw_hard-04",
+              "position": 4,
+              "domain": "reading_writing",
+              "prompt": "Choose the verb that completes the sentence correctly: “Each of the three proposals, including the one revised yesterday, ___ a distinct budget.”",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "have",
+                "B": "are having",
+                "C": "has",
+                "D": "were having"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "heldout-rw_hard-05",
+              "position": 5,
+              "domain": "reading_writing",
+              "prompt": "In a display trial, 24 of 30 visitors noticed a label placed beside an artifact; 15 of 30 noticed the same label across the room. Which comparison is supported?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "The nearby label was noticed by 30 more visitors.",
+                "B": "A greater proportion noticed the nearby label.",
+                "C": "The distant label was noticed by no one.",
+                "D": "Label placement caused every visitor to read it."
+              },
+              "correct": "B"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 5,
+              "next_module_id": "heldout_math1"
+            }
+          ]
+        },
+        {
+          "module_id": "heldout_math1",
+          "ordinal": 4,
+          "duration_ms": 477000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "heldout-math1-01",
+              "position": 1,
+              "domain": "math",
+              "prompt": "If 5x − 9 = 26, what is x?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "5",
+                "B": "7",
+                "C": "9",
+                "D": "17"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "heldout-math1-02",
+              "position": 2,
+              "domain": "math",
+              "prompt": "A function is defined by g(t) = 2t + 11. What is g(6)?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "13",
+                "B": "19",
+                "C": "23",
+                "D": "36"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "heldout-math1-03",
+              "position": 3,
+              "domain": "math",
+              "prompt": "A school has 9 teachers and 24 students in a program. What is the ratio of students to teachers in simplest form?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "3:8",
+                "B": "8:3",
+                "C": "9:24",
+                "D": "24:9"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "heldout-math1-04",
+              "position": 4,
+              "domain": "math",
+              "prompt": "A triangle has base 10 units and height 6 units. What is its area?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "16",
+                "B": "30",
+                "C": "60",
+                "D": "120"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "heldout-math1-05",
+              "position": 5,
+              "domain": "math",
+              "prompt": "Solve (2/5)n = 18. Enter the value of n.",
+              "response_type": "numeric_grid",
+              "choices": {},
+              "correct": "45"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 2,
+              "next_module_id": "heldout_math_easy"
+            },
+            {
+              "minimum": 3,
+              "maximum": 5,
+              "next_module_id": "heldout_math_hard"
+            }
+          ]
+        },
+        {
+          "module_id": "heldout_math_easy",
+          "ordinal": 5,
+          "duration_ms": 477000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "heldout-math_easy-01",
+              "position": 1,
+              "domain": "math",
+              "prompt": "The equations 2x + y = 11 and x − y = 1 have a solution (x, y). What is x?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "3",
+                "B": "4",
+                "C": "5",
+                "D": "6"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "heldout-math_easy-02",
+              "position": 2,
+              "domain": "math",
+              "prompt": "The polynomial x² − 9x + 20 factors as (x − 4)(x − 5). What is the product of its zeros?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "1",
+                "B": "9",
+                "C": "20",
+                "D": "−20"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "heldout-math_easy-03",
+              "position": 3,
+              "domain": "math",
+              "prompt": "A class has 30 students, and 12 selected a blue folder. What percentage selected a blue folder?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "18%",
+                "B": "30%",
+                "C": "40%",
+                "D": "60%"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "heldout-math_easy-04",
+              "position": 4,
+              "domain": "math",
+              "prompt": "A right triangle has legs of lengths 8 and 15. What is its hypotenuse?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "17",
+                "B": "19",
+                "C": "23",
+                "D": "120"
+              },
+              "correct": "A"
+            },
+            {
+              "item_id": "heldout-math_easy-05",
+              "position": 5,
+              "domain": "math",
+              "prompt": "The mean of 10, 12, and x is 14. Enter the value of x.",
+              "response_type": "numeric_grid",
+              "choices": {},
+              "correct": "20"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 5,
+              "next_module_id": null
+            }
+          ]
+        },
+        {
+          "module_id": "heldout_math_hard",
+          "ordinal": 6,
+          "duration_ms": 477000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "heldout-math_hard-01",
+              "position": 1,
+              "domain": "math",
+              "prompt": "The equations 3x + 2y = 29 and x − y = 3 have a solution (x, y). What is 2x + y?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "11",
+                "B": "15",
+                "C": "18",
+                "D": "22"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "heldout-math_hard-02",
+              "position": 2,
+              "domain": "math",
+              "prompt": "For what value of x is 3^x = 81?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "3",
+                "B": "4",
+                "C": "5",
+                "D": "27"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "heldout-math_hard-03",
+              "position": 3,
+              "domain": "math",
+              "prompt": "If 0.6(x − 5) = 9, what is x?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "10",
+                "B": "15",
+                "C": "20",
+                "D": "25"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "heldout-math_hard-04",
+              "position": 4,
+              "domain": "math",
+              "prompt": "Two similar triangles have corresponding sides 9 and 15. If the smaller triangle has a corresponding height of 6, what is the larger triangle’s height?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "8",
+                "B": "10",
+                "C": "12",
+                "D": "15"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "heldout-math_hard-05",
+              "position": 5,
+              "domain": "math",
+              "prompt": "Forty percent of n is 24. What is n?",
+              "response_type": "numeric_grid",
+              "choices": {},
+              "correct": "60"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 5,
+              "next_module_id": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
