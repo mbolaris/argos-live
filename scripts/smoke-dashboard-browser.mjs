@@ -580,20 +580,24 @@ try {
   const detailsSummary = details.locator('summary');
   if (await details.evaluate(node => node.open)) throw new Error('Recovery details should start collapsed');
   const startsBeforeDisclosure = recoveryCalls.length;
-  await detailsSummary.click();
-  if (recoveryCalls.length !== startsBeforeDisclosure) throw new Error('Opening recovery details triggered an action');
   await detailsSummary.focus();
+  await detailsSummary.press('Enter');
+  if (!(await details.evaluate(node => node.open))) throw new Error('Recovery details did not open from the keyboard');
+  if (recoveryCalls.length !== startsBeforeDisclosure) throw new Error('Opening recovery details triggered an action');
   await page.evaluate(() => window.refreshSshRecovery());
   if (!(await details.evaluate(node => node.open)) ||
       !(await detailsSummary.evaluate(node => document.activeElement === node))) {
     throw new Error('Recovery polling changed disclosure state or focus');
   }
-  await detailsSummary.click();
+  await detailsSummary.press('Enter');
+  if (await details.evaluate(node => node.open) || recoveryCalls.length !== startsBeforeDisclosure) {
+    throw new Error('Recovery details did not close read-only from the keyboard');
+  }
   await page.locator('#ssh-recovery').screenshot({path: 'work/dashboard-home-approval-desktop.png'});
   await page.setViewportSize({width: 390, height: 844});
   await page.locator('#ssh-recovery').screenshot({path: 'work/dashboard-home-approval-phone.png'});
   if (errors.length) throw new Error('Managed browser script failed');
-  console.log('PASS: dashboard cards, explicit chat action, one-click SSH recovery bound to signed status/boot, healthy/unavailable states fail closed, live Proctor question/timer/answer/score/latency, Home ready/approval fixtures, collapsed recovery disclosure, polling-preserved disclosure and focus, responsive layout, no script errors. Chromium proxy; Firefox/physical acceptance pending.');
+  console.log('PASS: dashboard cards, explicit chat action, one-click SSH recovery bound to signed status/boot, healthy/unavailable states fail closed, live Proctor question/timer/answer/score/latency, Home ready/approval fixtures, keyboard-operated collapsed recovery disclosure, polling-preserved disclosure and focus, responsive layout, no script errors. Chromium proxy; Firefox/physical acceptance pending.');
 } finally {
   if (page) await page.unrouteAll({behavior: 'ignoreErrors'});
   if (browser) await browser.close();
