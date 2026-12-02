@@ -9,17 +9,25 @@ adaptive scoring model, and calibration; a small Argos form does not provide tha
 
 ## SAT-style short form
 
-Run the two original forms against the locally selected Argos model, outside any active campaign:
+Run the two original forms against the locally selected Argos model, outside any active campaign.
+This is a planned interruption: each sitting can take up to 30 minutes, and the everyday assistant
+is unavailable while the forms run.
 
 ```text
-argos proctor sat
+argos proctor sat --json
 ```
 
-Add `--json` for the owner-facing raw result. The command runs a practice form first, then a
-separate sealed form only if practice completes. The sealed session uses a separate OpenClaw
-session, withholds correctness feedback from the model, and returns its raw counts only to the
-host. A started sealed session that ends incomplete remains quarantined; do not retry it as a
-fresh score without resolving that reservation.
+Before running, use the Argos dashboard's **Stop assistant** control and wait until its startup
+status is `stopped`. The CLI refuses to compete with an existing OpenClaw gateway or Ollama
+listener; do not kill processes or use systemd to work around that guard. After the command exits,
+use **Start assistant** and wait for `ready` with a verified model reply. If either administration
+is incomplete or leaves recovery required, do not retry it as a fresh score; resolve the workload
+recovery first.
+
+The command runs a practice form first, then a separate sealed form only if practice completes.
+The sealed session uses a separate OpenClaw session, withholds correctness feedback from the model,
+and returns its raw counts only to the host. Each administration has a 30-minute cap; a started
+sealed session that ends incomplete remains quarantined.
 
 Each administration is a 20-question short form: 10 Reading and Writing and 10 Math, split into
 two five-question modules per section. The first module routes 0–2 correct to the easier second
