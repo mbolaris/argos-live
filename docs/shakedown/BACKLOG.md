@@ -1039,7 +1039,7 @@ visible.
 
 **Depends.** SIM18, SIM33. **Verify.** Browser smoke.
 
-### SIM35 — Admissions-style forms — `todo`
+### SIM35 — Admissions-style forms — `in progress (PR #259)`
 
 **Goal.** Original forms modelled on the SAT, GRE General Test, LSAT, MCAT and DAT formats.
 
@@ -1063,7 +1063,7 @@ and every wrong option to a code, and a subject-matter review recorded in the PR
 **Depends.** SIM33, SIM34. **Verify.** Unit tests; hosted real-model run per form.
 
 **SAT-style short-form implementation note (2026-12-02).** An original, uncalibrated 20-item
-short form (10 Reading and Writing, 10 Math per route) is being added as the first executable
+short form (10 Reading and Writing, 10 Math per route) is the first executable
 SAT-style pilot. It has separate 30-item practice and sealed banks, adaptive second modules,
 closed-book timing, and raw counts only; see [EXAM-FORMS.md](EXAM-FORMS.md). This is not a full
 SAT-length form or an official-score estimate. The full SIM35a acceptance remains open pending
