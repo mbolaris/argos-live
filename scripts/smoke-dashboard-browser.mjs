@@ -538,8 +538,66 @@ try {
     throw new Error('Live watch did not publish the completed answer, latency, score and round receipt');
   }
   await page.screenshot({path: 'work/dashboard-live-proctor-watch.png', fullPage: true});
+
+  // Capture the actual Home layout with deterministic ready and owner-approval
+  // fixtures. These routes affect only this disposable browser page; no host
+  // service action is requested.
+  await page.unroute('**/api/command-center');
+  await page.route('**/api/command-center', route => route.fulfill({json: {
+    schema: 'argos-command-center/1', available: true, name: 'Argos', model: 'fixture:local-model',
+    quiet: false, report: null,
+    next_action: {id: 'baseline', title: 'Run a quick check',
+      reason: 'A short baseline gives this build a starting measurement.', action: 'baseline'},
+    build_path: null, systems: [], skill_map: null, selected_recipe: null,
+    journal: [], moment: null, unseen: 0,
+    scope: 'Fixture only. This screenshot validates layout, not system readiness.'
+  }}));
+  await page.unroute('**/api/status');
+  await page.route('**/api/status', async route => {
+    const response = await route.fetch();
+    const value = await response.json();
+    await route.fulfill({response, json: {...value, assistant: 'ready', chat_available: true}});
+  });
+  recovery = {available: true, status: {boot_id: recoveryBoot,
+    persistence_state: 'verified', paired_policy_valid: true, ssh_enabled: true,
+    ssh_active: false, port22_listening: false, restart_eligible: true, failure_code: null},
+    receipt: {payload: {receipt_id: recoveryReceipt}}, can_restart: true, active: false, job: null};
+  await page.setViewportSize({width: 1200, height: 1000});
+  await page.goto(url);
+  await page.waitForFunction(() => !document.getElementById('command-center')?.hidden &&
+    document.getElementById('cc-chat-status')?.textContent === 'Chat ready' &&
+    document.getElementById('ssh-recovery-details')?.open === false);
+  if (await page.locator('#chat').isDisabled()) throw new Error('Ready Home fixture did not enable chat');
+  await page.locator('#cc-next').screenshot({path: 'work/dashboard-home-ready-desktop.png'});
+  await page.setViewportSize({width: 390, height: 844});
+  await page.locator('#cc-next').screenshot({path: 'work/dashboard-home-ready-phone.png'});
+
+  await page.setViewportSize({width: 1200, height: 1000});
+  await page.waitForFunction(() => !document.getElementById('ssh-recovery-start')?.hidden &&
+    !document.getElementById('ssh-recovery-approval-effect')?.hidden &&
+    document.getElementById('ssh-recovery-status')?.textContent.includes('One safe start is available'));
+  const details = page.locator('#ssh-recovery-details');
+  const detailsSummary = details.locator('summary');
+  if (await details.evaluate(node => node.open)) throw new Error('Recovery details should start collapsed');
+  const startsBeforeDisclosure = recoveryCalls.length;
+  await detailsSummary.focus();
+  await detailsSummary.press('Enter');
+  if (!(await details.evaluate(node => node.open))) throw new Error('Recovery details did not open from the keyboard');
+  if (recoveryCalls.length !== startsBeforeDisclosure) throw new Error('Opening recovery details triggered an action');
+  await page.evaluate(() => window.refreshSshRecovery());
+  if (!(await details.evaluate(node => node.open)) ||
+      !(await detailsSummary.evaluate(node => document.activeElement === node))) {
+    throw new Error('Recovery polling changed disclosure state or focus');
+  }
+  await detailsSummary.press('Enter');
+  if (await details.evaluate(node => node.open) || recoveryCalls.length !== startsBeforeDisclosure) {
+    throw new Error('Recovery details did not close read-only from the keyboard');
+  }
+  await page.locator('#ssh-recovery').screenshot({path: 'work/dashboard-home-approval-desktop.png'});
+  await page.setViewportSize({width: 390, height: 844});
+  await page.locator('#ssh-recovery').screenshot({path: 'work/dashboard-home-approval-phone.png'});
   if (errors.length) throw new Error('Managed browser script failed');
-  console.log('PASS: dashboard cards, explicit chat action, one-click SSH recovery bound to signed status/boot, healthy/unavailable states fail closed, live Proctor question/timer/answer/score/latency, responsive layout, no script errors. Chromium proxy; Firefox/physical acceptance pending.');
+  console.log('PASS: dashboard cards, explicit chat action, one-click SSH recovery bound to signed status/boot, healthy/unavailable states fail closed, live Proctor question/timer/answer/score/latency, Home ready/approval fixtures, keyboard-operated collapsed recovery disclosure, polling-preserved disclosure and focus, responsive layout, no script errors. Chromium proxy; Firefox/physical acceptance pending.');
 } finally {
   if (page) await page.unrouteAll({behavior: 'ignoreErrors'});
   if (browser) await browser.close();
