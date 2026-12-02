@@ -66,6 +66,38 @@ class EvaluationJobTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             jobs.wait(job_id, seconds=601)
 
+    def test_running_status_projects_score_streak_and_item_without_answer_text(self):
+        progress_ready = threading.Event()
+
+        def evaluate(**options):
+            progress = options['progress']
+            progress({'phase': 'asking', 'completed': 0, 'total': 20,
+                      'item_id': 'quick-01', 'category': 'numeric'})
+            progress({'phase': 'scored', 'completed': 1, 'total': 20,
+                      'item_id': 'quick-01', 'category': 'numeric',
+                      'receipt': {'score': 1, 'output': 'fixture answer must stay private'}})
+            progress({'phase': 'asking', 'completed': 1, 'total': 20,
+                      'item_id': 'quick-02', 'category': 'choice'})
+            progress({'phase': 'scored', 'completed': 2, 'total': 20,
+                      'item_id': 'quick-02', 'category': 'choice',
+                      'receipt': {'score': 0, 'output': 'another private answer'}})
+            progress_ready.set()
+            self.gate.wait(10)
+            options['progress'] = None
+            return bench_openclaw._run(**options, runner=FakeOpenClaw(suite='quick'))
+
+        self.jobs = Jobs(self.home, evaluate=evaluate)
+        started = self.jobs.start('quick')
+        self.assertTrue(progress_ready.wait(5))
+        status = self.jobs.status(started['job_id'])
+        self.assertEqual((status['correct'], status['scored_total']), (1, 2))
+        self.assertEqual((status['pass_streak'], status['miss_streak']), (0, 1))
+        self.assertEqual((status['current_item_id'], status['current_category'], status['current_state']),
+                         ('quick-02', 'choice', 'scored'))
+        self.assertNotIn('fixture answer must stay private', json.dumps(status))
+        self.gate.set()
+        self.assertEqual(self.jobs.wait(started['job_id'], seconds=10)['result']['state'], 'completed')
+
     def test_challenge_job_advertises_its_own_workload_size(self):
         jobs = self.make_jobs()
         started = jobs.start('challenge')

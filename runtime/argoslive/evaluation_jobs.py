@@ -130,6 +130,10 @@ class Jobs:
                         record = {'schema': 'argos-evaluation-job/1', 'job_id': job_id,
                                   'suite': suite, 'state': 'running', 'settled': False,
                                   'completed': 0, 'total': total,
+                                  'correct': 0, 'scored_total': 0,
+                                  'pass_streak': 0, 'miss_streak': 0,
+                                  'current_item_id': None, 'current_category': None,
+                                  'current_state': None,
                                   'inference_dispatched': False,
                                   'reservation_id': slot.record['id'],
                                   'reservation_generation': slot.record['generation']}
@@ -153,6 +157,26 @@ class Jobs:
                                 record['inference_dispatched'] = True
                             record.update(completed=event.get('completed', record['completed']),
                                           total=event.get('total', record['total']))
+                            item_id = event.get('item_id')
+                            category = event.get('category')
+                            if isinstance(item_id, str):
+                                record['current_item_id'] = item_id[:128]
+                            if isinstance(category, str):
+                                record['current_category'] = category[:80]
+                            phase = event.get('phase')
+                            if phase in ('asking', 'scored'):
+                                record['current_state'] = phase
+                            receipt = event.get('receipt')
+                            score = receipt.get('score') if isinstance(receipt, dict) else None
+                            if type(score) is int and score in (0, 1):
+                                record['scored_total'] += 1
+                                record['correct'] += score
+                                if score:
+                                    record['pass_streak'] += 1
+                                    record['miss_streak'] = 0
+                                else:
+                                    record['miss_streak'] += 1
+                                    record['pass_streak'] = 0
                             publish()
 
                         options = {'home': self.home, 'progress': progress,
@@ -216,7 +240,14 @@ class Jobs:
             raise ValueError('Evaluation identity mismatch')
         if record['state'] == 'running' or not record.get('settled'):
             return {'status': 'running', 'job_id': job_id,
-                    'completed': record['completed'], 'total': record['total']}
+                    'completed': record['completed'], 'total': record['total'],
+                    'correct': record.get('correct', 0),
+                    'scored_total': record.get('scored_total', 0),
+                    'pass_streak': record.get('pass_streak', 0),
+                    'miss_streak': record.get('miss_streak', 0),
+                    'current_item_id': record.get('current_item_id'),
+                    'current_category': record.get('current_category'),
+                    'current_state': record.get('current_state')}
         value = {'status': 'completed', 'job_id': job_id,
                  'recovery_required': record['state'] == 'quarantined'}
         if 'result_id' in record:

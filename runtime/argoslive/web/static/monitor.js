@@ -1,18 +1,24 @@
 'use strict';
 const token = new URLSearchParams(location.search).get('token') || '';
 const history = [];
-let lastCampaign = null, lastResults = null;
-const safe = value => typeof value === 'string' ? value.replace(/[<>]/g, '').slice(0, 100) : '';
+const safe = value => typeof value === 'string' ? value.replace(/[<>]/g, '').slice(0, 160) : '';
 const fmtBytes = value => Number.isFinite(value) && value >= 0 ? `${(value / 1073741824).toFixed(1)} GiB` : '—';
 const fmtTime = seconds => Number.isFinite(seconds) && seconds >= 0 ? `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m` : '—';
-const fmtElapsed = seconds => Number.isFinite(seconds) && seconds >= 0 ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '—';
+const fmtElapsed = seconds => {
+  if (!Number.isFinite(seconds) || seconds < 0) return '—';
+  const hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds % 3600 / 60);
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
+    : `${minutes}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+};
 async function api(path) {
   const auth = token ? `${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}` : '';
   const response = await fetch(`${path}${auth}`, {cache: 'no-store'});
   if (!response.ok) throw new Error(`${response.status}`);
   return response.json();
 }
-function put(id, value) { document.getElementById(id).textContent = value === null || value === undefined || value === '' ? '—' : String(value); }
+function put(id, value) {
+  document.getElementById(id).textContent = value === null || value === undefined || value === '' ? '—' : String(value);
+}
 function updateChart() {
   const points = history.slice(-60);
   const path = (key, max, y0, height) => points.map((point, index) => {
@@ -25,40 +31,83 @@ function updateChart() {
   document.getElementById('temp-line').setAttribute('d', path('temp', 100, 30, 30));
   document.getElementById('util-line').setAttribute('d', path('util', 100, 78, 24));
 }
-function showCampaign(value) {
-  const c = value || {};
-  const progress = c.progress || {};
-  const runs = Array.isArray(c.evaluation_runs) ? c.evaluation_runs : [];
-  const run = runs.length ? runs[runs.length - 1] : null;
-  const itemCount = run && Number.isFinite(run.total) ? run.total : null;
-  const done = run && Number.isFinite(run.completed) ? run.completed : 0;
-  const active = c.active === true;
-  put('run-state', active ? 'Running' : safe(c.phase || 'Idle'));
-  put('run-name', active ? `${safe(c.measurement_suite || 'Evaluation')} · ${safe(c.model || '')}` : 'No active campaign');
-  put('phase', safe(c.phase || 'Idle'));
-  put('elapsed', fmtElapsed(c.elapsed_seconds));
-  put('item', c.current ? `${safe(c.current.item_id)} · ${safe(c.current.category)} · ${safe(c.current.state)}` : '—');
-  put('saved', Number.isInteger(progress.saved_evaluation_count) ? progress.saved_evaluation_count : '—');
-  put('run-count', itemCount ? `${done} / ${itemCount}` : '—');
-  const bar = document.getElementById('run-progress');
-  bar.max = itemCount || 1;
-  bar.value = itemCount ? Math.min(done, itemCount) : 0;
-  const notes = [];
-  if (c.failure_code) notes.push(`Failure: ${safe(c.failure_code)}.`);
-  if (c.result_campaign?.audit_status) notes.push(`Audit: ${safe(c.result_campaign.audit_status)}.`);
-  if (active) notes.push('In progress: no final score yet.');
-  else if (c.phase === 'completed') notes.push('Completed; verify the saved run and audit before interpreting it.');
-  else notes.push('No active campaign.');
-  put('run-note', notes.join(' '));
-  document.getElementById('run-state').className = active ? 'pill active' : 'pill';
-  const stage = safe(progress.stage || c.phase || 'idle').replaceAll('-', ' ');
-  const current = c.current || {};
-  put('current-action', active ? `Now: ${stage}${current.category ? ` · ${safe(current.category)}` : ''}${current.state ? ` · ${safe(current.state)}` : ''}${Number.isFinite(progress.current_elapsed_seconds) ? ` · ${fmtElapsed(progress.current_elapsed_seconds)}` : ''}` : `Last outcome: ${safe(c.result_campaign?.outcome || c.phase || 'idle').replaceAll('_', ' ')}`);
-  const list = document.getElementById('activity'); list.replaceChildren();
-  for (const step of (Array.isArray(c.steps) ? c.steps.slice(-6) : [])) {
-    const li = document.createElement('li');
-    li.textContent = `${safe(step.tool || 'step').replaceAll('_', ' ')} · ${safe(step.resolution || step.step_status || step.status || 'unknown').replaceAll('_', ' ')}`;
-    list.append(li);
+function showWatch(data) {
+  const activity = data?.activity || null;
+  const conflicts = Array.isArray(data?.concurrent) ? data.concurrent : [];
+  const alert = document.getElementById('concurrent-alert');
+  const state = document.getElementById('watch-state');
+  state.textContent = conflicts.length ? 'Conflict' : activity ? 'Running' : 'Idle';
+  state.className = conflicts.length ? 'pill warning' : activity ? 'pill active' : 'pill';
+  alert.hidden = !conflicts.length;
+  alert.textContent = conflicts.length
+    ? `More than one controller reports active: ${conflicts.map(row => safe(row.label)).join(', ')}. Progress is withheld until the host state is clear.` : '';
+  if (!activity && !conflicts.length) {
+    put('activity-title', 'No activity running');
+    put('activity-stage', 'The watch is ready for the next campaign, lap or experiment.');
+    put('run-count', '—');
+    put('live-item', '—'); put('live-score', '—'); put('live-clock', '—'); put('live-phase', 'Idle');
+    put('pass-streak', '0'); put('miss-streak', '0');
+    const bar = document.getElementById('run-progress'); bar.max = 1; bar.value = 0;
+  } else if (activity) {
+    put('activity-title', `${safe(activity.label)} · ${safe(activity.title)}`);
+    put('activity-stage', safe(activity.stage).replaceAll('-', ' ') || safe(activity.state));
+    put('live-phase', safe(activity.state).replaceAll('-', ' '));
+    put('live-clock', fmtElapsed(activity.elapsed_seconds));
+    const current = activity.current || {};
+    put('live-item', [current.item_id, current.category, current.state].filter(Boolean).map(safe).join(' · ') || 'Between items');
+    const scored = Number.isInteger(activity.scored_total) ? activity.scored_total : 0;
+    const correct = Number.isInteger(activity.correct) ? activity.correct : 0;
+    if (scored > 0) put('live-score', `${correct} / ${scored} scored${Number.isInteger(activity.total) ? ` · ${activity.total} total` : ''}`);
+    else if (activity.stage === 'speed' || activity.stage?.startsWith('speed:')) put('live-score', 'Speed measurement · no accuracy score');
+    else put('live-score', 'No scored items yet');
+    put('pass-streak', Number.isInteger(activity.pass_streak) ? activity.pass_streak : '—');
+    put('miss-streak', Number.isInteger(activity.miss_streak) ? activity.miss_streak : '—');
+    const done = Number.isInteger(activity.completed) ? activity.completed : 0;
+    const total = Number.isInteger(activity.total) && activity.total > 0 ? activity.total : null;
+    put('run-count', total ? `${done} / ${total}` : '—');
+    const bar = document.getElementById('run-progress'); bar.max = total || 1; bar.value = total ? Math.min(done, total) : 0;
+  } else {
+    put('activity-title', 'Multiple active workloads reported');
+    put('activity-stage', 'The host reported concurrent activity.');
+    put('run-count', '—');
+    put('live-item', 'Withheld'); put('live-score', 'Withheld'); put('live-clock', '—'); put('live-phase', 'Needs review');
+    put('pass-streak', '—'); put('miss-streak', '—');
+    const bar = document.getElementById('run-progress'); bar.max = 1; bar.value = 0;
+  }
+  showRecent(data?.recent_results);
+  showBests(data?.personal_bests);
+}
+function showRecent(rows) {
+  const list = document.getElementById('recent-results'); list.replaceChildren();
+  if (!Array.isArray(rows) || !rows.length) {
+    const item = document.createElement('li'); item.textContent = 'No saved ability results yet.'; list.append(item); return;
+  }
+  for (const row of rows.slice(0, 5)) {
+    const item = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = safe((row.suite_version || row.suite || 'Ability run').replace(/^ability\//, ''));
+    const score = document.createElement('span');
+    score.textContent = Number.isInteger(row.correct) && Number.isInteger(row.scored_total) && row.scored_total > 0
+      ? `${row.complete === true ? '' : 'Partial '}${row.correct} / ${row.scored_total}`
+      : safe(row.state || 'incomplete');
+    const detail = document.createElement('small');
+    const date = row.created ? new Date(row.created).toLocaleString() : 'Date unavailable';
+    detail.textContent = `${safe(row.model || 'Model unavailable')} · ${date}${row.personal_best ? ' · Personal best' : ''}`;
+    item.append(title, score, detail); list.append(item);
+  }
+}
+function showBests(rows) {
+  const list = document.getElementById('personal-bests'); list.replaceChildren();
+  if (!Array.isArray(rows) || !rows.length) {
+    const item = document.createElement('li'); item.textContent = 'No complete-lap personal bests recorded.'; list.append(item); return;
+  }
+  for (const row of rows.slice(0, 5)) {
+    const item = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = `${safe((row.suite_version || 'Form').replace(/^ability\//, ''))}${row.slice_name ? ` · ${safe(row.slice_name)}` : ''}`;
+    const score = document.createElement('span');
+    score.textContent = Number.isInteger(row.correct) && Number.isInteger(row.total) ? `${row.correct} / ${row.total}` : 'Score unavailable';
+    item.append(title, score); list.append(item);
   }
 }
 function showTelemetry(t) {
@@ -76,96 +125,32 @@ function showTelemetry(t) {
   put('cpu-sensor', cpu ? safe(cpu.sensor) : 'No CPU temperature sensor reported');
   const drives = Array.isArray(t.nvme_temperature_sensors) ? t.nvme_temperature_sensors.filter(x => Number.isFinite(x.temperature_c)) : [];
   put('nvme-temp', drives.length ? `${Math.max(...drives.map(x => x.temperature_c)).toFixed(1)} °C` : '—');
-  put('ram', fmtBytes(t.memory?.available_bytes));
-  put('ram-total', `of ${fmtBytes(t.memory?.total_bytes)}`);
-  put('disk', fmtBytes(t.root_disk?.free_bytes));
-  put('disk-total', `of ${fmtBytes(t.root_disk?.total_bytes)}`);
+  put('ram', fmtBytes(t.memory?.available_bytes)); put('ram-total', `of ${fmtBytes(t.memory?.total_bytes)}`);
+  put('disk', fmtBytes(t.root_disk?.free_bytes)); put('disk-total', `of ${fmtBytes(t.root_disk?.total_bytes)}`);
   put('uptime', fmtTime(t.uptime_seconds));
   const assistant = t.assistant || {};
   put('token-rate', Number.isFinite(assistant.generation_tokens_per_second) ? assistant.generation_tokens_per_second.toFixed(1) : '—');
   put('first-token', Number.isFinite(assistant.time_to_first_token_seconds) ? assistant.time_to_first_token_seconds.toFixed(1) : '—');
-  put('assistant-state', safe(assistant.phase || 'unknown'));
-  put('assistant-model', safe(assistant.model || 'Model unavailable'));
+  put('assistant-state', safe(assistant.phase || 'unknown')); put('assistant-model', safe(assistant.model || 'Model unavailable'));
   put('cpu-load', Number.isFinite(t.cpu_load_1m) ? t.cpu_load_1m.toFixed(2) : '—');
   history.push({temp: gpu?.temperature_c, util: gpu?.utilization_percent});
   if (history.length > 120) history.shift();
   updateChart();
 }
-function showResults(data) {
-  const body = document.getElementById('results');
-  body.replaceChildren();
-  const rows = Array.isArray(data?.rounds) ? data.rounds.slice(0, 6) : [];
-  const latest = rows.find(row => row.complete === true);
-  const partitionText = part => Number.isInteger(part?.correct) && Number.isInteger(part?.total) ? `${part.correct}/${part.total}` : 'unavailable';
-  if (latest) {
-    const parts = latest.partitions || {};
-    const name = safe((latest.suite_version || latest.suite || 'test').replace(/^argos-openclaw-ability\//, ''));
-    const scores = parts.practice || parts.heldout ? `Practice ${partitionText(parts.practice)} · held-out ${partitionText(parts.heldout)}` : `Score ${latest.correct}/${latest.scored_total}`;
-    put('ability-latest', `Latest: ${name} · ${scores} · ${safe(latest.model || 'model unavailable')} · ${latest.created ? new Date(latest.created).toLocaleString() : 'date unavailable'}`);
-  } else put('ability-latest', 'No completed scored form available.');
-  if (!rows.length) { body.innerHTML = '<tr><td colspan="4">No saved runs yet.</td></tr>'; return; }
-  for (const row of rows) {
-    const tr = document.createElement('tr');
-    const suite = safe((row.suite_version || row.suite || 'Test').replace(/^argos-openclaw-ability\//, ''));
-    const parts = row.partitions || {};
-    const result = row.complete === true && (parts.practice || parts.heldout)
-      ? `Practice ${partitionText(parts.practice)} · held-out ${partitionText(parts.heldout)}`
-      : row.complete === true && Number.isFinite(row.correct) && Number.isFinite(row.scored_total)
-        ? `${row.correct} / ${row.scored_total}` : 'Not scored';
-    const state = row.complete === true ? 'Complete' : safe(row.state || 'Incomplete');
-    const created = row.created ? new Date(row.created).toLocaleString() : '—';
-    for (const value of [suite, result, state, created]) {
-      const td = document.createElement('td'); td.textContent = value; tr.append(td);
-    }
-    body.append(tr);
-  }
-}
-function showConfiguration() {
-  const campaign = lastCampaign || {};
-  const active = campaign.active === true;
-  const recent = Array.isArray(lastResults?.rounds) ? lastResults.rounds : [];
-  const config = active ? campaign.recorded_settings : recent.find(row => row.recorded_settings)?.recorded_settings;
-  const list = document.getElementById('test-config'); list.replaceChildren();
-  if (!config) {
-    put('test-config-source', active ? 'Current evaluation settings are not available yet.' : 'No recorded evaluation settings available.');
-    return;
-  }
-  put('test-config-source', `${active ? 'Current evaluation' : 'Most recent saved evaluation'} · ${safe(config.run_id || '').slice(0, 12)}`);
-  const rows = [['Model', config.model], ['Suite', config.suite_version], ['Execution', config.execution_path],
-    ['Context window', config.context_window], ['Model output cap', config.max_tokens]];
-  const scopes = config.configured_generation || {};
-  const names = {defaults: 'Defaults', default_params: 'Default parameters', model_params: 'Model parameters',
-    agent_params: 'Agent parameters', agent_model_params: 'Agent model parameters', provider_model_params: 'Provider model parameters'};
-  for (const [scope, values] of Object.entries(scopes)) {
-    if (!names[scope] || !values || typeof values !== 'object') continue;
-    rows.push([names[scope], Object.entries(values).map(([key, value]) => `${key}: ${value}`).join(' · ')]);
-  }
-  for (const [label, value] of rows) {
-    const dt = document.createElement('dt'), dd = document.createElement('dd');
-    dt.textContent = label; dd.textContent = value == null || value === '' ? 'Not recorded' : String(value);
-    list.append(dt, dd);
-  }
-}
 async function refresh() {
-  const [campaign, telemetry, recent] = await Promise.allSettled([
-    api('/api/monitor/campaign'), api('/api/telemetry'), api('/api/monitor/results')
-  ]);
-  if (campaign.status === 'fulfilled') { lastCampaign = campaign.value; showCampaign(campaign.value); }
-  else {
-    put('run-state', 'Unavailable');
-    put('current-action', 'Campaign data unavailable; previous details may be stale.');
+  const [watch, telemetry] = await Promise.allSettled([api('/api/monitor/watch'), api('/api/telemetry')]);
+  if (watch.status === 'fulfilled') {
+    showWatch(watch.value);
+    put('updated', `Updated ${new Date().toLocaleTimeString()} · host snapshot`);
+  } else {
+    put('watch-state', 'Unavailable'); put('activity-title', 'Live feed unavailable');
+    put('activity-stage', 'The last snapshot may be stale; retrying automatically.');
+    put('watch-note', 'Could not read the host activity snapshot.');
   }
-  if (telemetry.status === 'fulfilled') {
-    showTelemetry(telemetry.value);
-    put('updated', `Updated ${new Date(telemetry.value.captured_utc).toLocaleTimeString()} · samples are point-in-time readings`);
-  } else put('updated', 'Health data unavailable; previous readings may be stale.');
-  if (recent.status === 'fulfilled') { lastResults = recent.value; showResults(recent.value); }
-  else put('ability-latest', 'Saved results unavailable.');
-  const failed = [campaign, telemetry, recent].filter(value => value.status === 'rejected').length;
-  put('connection', failed === 0 ? 'Connected' : failed === 3 ? 'Connection lost' : 'Partial connection');
-  document.getElementById('connection').className = failed ? 'bad' : 'ok';
-  if (campaign.status === 'fulfilled' && recent.status === 'fulfilled') showConfiguration();
-  else put('test-config-source', 'Configuration data unavailable; previous details may be stale.');
+  if (telemetry.status === 'fulfilled') showTelemetry(telemetry.value);
+  const failures = [watch, telemetry].filter(value => value.status === 'rejected').length;
+  put('connection', failures === 0 ? 'Connected' : failures === 2 ? 'Connection lost' : 'Partial connection');
+  document.getElementById('connection').className = failures ? 'bad' : 'ok';
 }
 refresh();
-setInterval(refresh, 10000);
+setInterval(refresh, 5000);
