@@ -3,8 +3,9 @@
 Current priority is stated only in [NOW.md](NOW.md). The dated checkpoints below are history.
 
 Historical dashboard work is tracked under [simplifying Home, campaign watch and the phone monitor](#simplify-the-owner-dashboard).
-Home is complete in PR #256. The separate campaign-watch and phone-monitor items are frozen under
-[NOW.md](NOW.md); WATCH1 is the active unified live feed and keeps machine readings behind a disclosure.
+Home is complete in PR #256. The separate campaign-watch and phone-monitor items are superseded by
+WATCH1, whose source implementation merged in PR #257. Deployment and device validation status are
+tracked in [NOW.md](NOW.md); machine readings stay behind a disclosure.
 
 ## Newer candidate checkpoint — October 20, 2026
 
