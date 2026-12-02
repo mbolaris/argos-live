@@ -1,10 +1,10 @@
-"""Owner-started Proctor practice and improvement sessions through the managed gateway.
+"""Owner-started Proctor practice, short-form assessment, and improvement sessions.
 
-This service is cooperative enforcement for the same-UID Argos account. It is
-deliberately coaching-only until protected service identity and calibrated forms
-are deployed. Agent tool calls cannot select the cartridge, form, exposure tier,
-subject identity, policy, caller credential, or signing key; Proctor scores do
-not qualify an improvement campaign.
+This service provides cooperative enforcement within the same-UID Argos account.
+Agent tool calls cannot select the cartridge, form, exposure tier, subject
+identity, policy, caller credential, or signing key. Shipped exam-style forms
+are original and uncalibrated; they report raw counts and cannot predict an
+official scaled score. Proctor scores do not qualify an improvement campaign.
 """
 import argparse
 from contextlib import ExitStack
@@ -27,6 +27,7 @@ from .evaluation_context import DEFAULT_SETTINGS, configuration_from
 
 PILOT_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-practice-pilot.json'
 COMPOSED_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-practice-composed.json'
+SAT_STYLE_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-sat-style.json'
 CAMPAIGN_TIMEOUT_SECONDS = 7200
 CAMPAIGN_MAX_TURNS = 4
 CAMPAIGN_RESPONSE_TOKENS = 8192
@@ -44,7 +45,7 @@ CAMPAIGN_TOOL_NAMES = [
 UNMEASURED_CAMPAIGN_TOOL_NAMES = ['argos_inspect', 'argos_audit_instructions', 'argos_ssh_status']
 RECOVERY_CAMPAIGN_TOOL_NAMES = ['argos_ssh_status']
 POLICY = {'enforcement_level': 'declared', 'assistance_policy': 'closed_book'}
-PRACTICE_MAX_TURNS = 16
+PRACTICE_MAX_TURNS = 48
 PRACTICE_MAX_SECONDS = 1800
 PRACTICE_START_RETRIES_MAX = 2
 MESSAGE = ('Your first action must be to call argos_proctor_start with an empty JSON object {}. '
@@ -69,6 +70,13 @@ MESSAGE = ('Your first action must be to call argos_proctor_start with an empty 
 START_RETRY_MESSAGE = ('The previous turn ended without starting the Proctor exam. Your first action must be a real '
                        'argos_proctor_start tool call with an empty JSON object {}. Do not answer in prose or print '
                        'tool-call syntax as text. Use only Proctor tools. ')
+HELD_OUT_MESSAGE = ('Your first action must be to call argos_proctor_start with an empty JSON object {}. '
+    'Complete the host-selected held-out Argos exam using only the argos_proctor_* tools. Start the exam, answer each '
+    'active item, submit each module, and continue when the host permits it. The host submits a fully answered module '
+    'after your turn ends. Follow each response next_step by calling its tool with its arguments. For each question, '
+    'call argos_proctor_answer with only your answer as a string. A response is recorded without correctness feedback. '
+    'The held-out exam gives no practice feedback. Do not use outside tools, ask the owner for help, or change files or '
+    'instructions. Stop when the host reports the exam is complete.')
 
 
 def valid_practice_turn_receipt(host_turns, start_retries):
@@ -364,7 +372,7 @@ def refuse_live_backend():
 
 
 def make_session(home, cartridge_path, form_id, model, config_hash, *, model_identity,
-                 openssl='openssl'):
+                 tier='practice', openssl='openssl'):
     """Provision/reopen the service-owned practice database and host-only keys."""
     model_verify.validate_identity_receipt(model_identity, model)
     root = _private_directory(Path(home) / '.local/state/argos-live/proctor')
@@ -397,7 +405,7 @@ def make_session(home, cartridge_path, form_id, model, config_hash, *, model_ide
         'model_identity': model_identity,
     }
     session = proctor.AgentSession(engine, caller_id=caller_id, caller_token=caller_token,
-        form_id=form_id, tier='practice', subject=subject, policy=POLICY)
+        form_id=form_id, tier=tier, subject=subject, policy=POLICY)
     return db, session, cart
 
 
@@ -470,10 +478,15 @@ def _report_progress(callback, **event):
             pass
 
 
-def run_practice_turns(bridge, exam, executable, config_path, *, on_progress=None):
+def run_practice_turns(bridge, exam, executable, config_path, *, tier='practice', session_key=None,
+                       on_progress=None):
     """Retain one host lease across bounded, independently drained SDK turns."""
+    if tier not in {'practice', 'held_out'}:
+        raise ValueError('Unsupported Proctor administration tier')
+    session_key = session_key or 'agent:main:argos_proctor_practice'
     deadline = time.monotonic() + PRACTICE_MAX_SECONDS
-    message, stagnant, payloads = MESSAGE, 0, []
+    base_message = MESSAGE if tier == 'practice' else HELD_OUT_MESSAGE
+    message, stagnant, payloads = base_message, 0, []
     format_retries_remaining = 2
     no_answer_retries_remaining = 2
     no_start_retries_remaining = PRACTICE_START_RETRIES_MAX
@@ -486,7 +499,7 @@ def run_practice_turns(bridge, exam, executable, config_path, *, on_progress=Non
         if remaining <= 0:
             break
         if number:
-            bridge.next_practice_turn('agent:main:argos_proctor_practice_' + str(number))
+            bridge.next_practice_turn(session_key + '_' + str(number))
         before = practice_progress(exam)
         _report_progress(on_progress, phase='practice', stage='turn-start', turn=number + 1,
                          total=PRACTICE_MAX_TURNS, state=before[0] if before else 'starting')
@@ -546,18 +559,20 @@ def run_practice_turns(bridge, exam, executable, config_path, *, on_progress=Non
         message = (practice_turn_message(exam, bridge, retry_format=retry_format,
                                          retry_tool_call=retry_tool_call)
                    if exam.session_id is not None else
-                   START_RETRY_MESSAGE + MESSAGE if retry_start else MESSAGE)
+                   START_RETRY_MESSAGE + base_message if retry_start else base_message)
         if not message:
             break
     # This still requires proven worker drainage. An incomplete practice signs
-    # ABANDONED before release; failed/uncertain workers cannot reach this call.
+    # ABANDONED before release; a started incomplete held-out exam remains
+    # quarantined. Failed/uncertain workers cannot reach this call.
     bridge._complete()
     return {'payloads': payloads, 'host_turns': turns, 'start_retries': start_retry_count}
 
 
 def default_cartridge(home, form_id='pilot-a'):
     """Compile a host-selected bundled practice form to a private snapshot."""
-    definitions = {'pilot-a': PILOT_DEFINITION, 'composed-a': COMPOSED_DEFINITION}
+    definitions = {'pilot-a': PILOT_DEFINITION, 'composed-a': COMPOSED_DEFINITION,
+                   'sat-practice-v1': SAT_STYLE_DEFINITION, 'sat-sealed-v1': SAT_STYLE_DEFINITION}
     if form_id not in definitions:
         raise ValueError('Unknown bundled practice form')
     root = _private_directory(Path(home) / '.local/state/argos-live/proctor')
@@ -577,13 +592,16 @@ def default_cartridge(home, form_id='pilot-a'):
     return destination
 
 
-def run_practice(home, cartridge_path=None, form_id='pilot-a', *, executable=None, openssl='openssl',
-                 on_progress=None):
-    """Run one full owner-started practice exam under the exclusive host lease."""
+def _run_hosted_form(home, cartridge_path, form_id, *, tier, executable=None, openssl='openssl',
+                     on_progress=None, session_key=None):
+    """Run one host-selected Proctor form under the exclusive host lease."""
     if sys.platform != 'linux':
         raise ValueError('Host-admitted Proctor practice currently requires Linux')
+    if tier not in {'practice', 'held_out'}:
+        raise ValueError('Unsupported Proctor administration tier')
     if session_mode.guest():
         raise ValueError('Proctor practice cannot run in a reset-on-reboot guest session')
+    started = time.monotonic()
     home = Path(home).resolve(strict=True)
     state_path = home / '.config/argos-live/state.json'
     state = json.loads(state_path.read_text(encoding='utf-8'))
@@ -600,40 +618,84 @@ def run_practice(home, cartridge_path=None, form_id='pilot-a', *, executable=Non
     refuse_live_gateway(config_path)
     refuse_live_backend()
     db, exam, cart = make_session(home, cartridge_path, form_id, model, config_hash,
-                                  model_identity=model_identity, openssl=openssl)
+                                  model_identity=model_identity, tier=tier, openssl=openssl)
     executable = executable or shutil.which('openclaw')
     if not executable:
         db.close()
         raise ValueError('Pinned OpenClaw executable is unavailable')
     try:
         with ExitStack() as stack:
+            session_key = session_key or ('agent:main:argos_proctor_' + form_id.replace('-', '_'))
             bridge, controller_env = stack.enter_context(controller_bridge.owned(
-            home, session_key='agent:main:argos_proctor_practice', exam_session=exam,
+            home, session_key=session_key, exam_session=exam,
             on_progress=on_progress))
             stack.enter_context(owned_ollama.owned(target, port=11434, context_tokens=32768,
                 lease_store=home / '.local/state/argos-live'))
             stack.enter_context(owned_gateway.owned(home, executable=executable, config_path=config_path,
                 controller_environment=controller_env))
             stack.callback(bridge.drain_before_backends_stop)
-            result = run_practice_turns(bridge, exam, executable, config_path, on_progress=on_progress)
-        status = exam.status()
-        if status['state'] not in {'COMPLETED', 'ABANDONED', 'TIMED_OUT', 'INVALIDATED'}:
-            exam.host_abandon()
-        feedback = exam.practice_feedback()
+            result = run_practice_turns(bridge, exam, executable, config_path, tier=tier,
+                                        session_key=session_key, on_progress=on_progress)
+        if tier == 'practice':
+            feedback = exam.practice_feedback()
+            envelope = exam.host_transcript()
+        else:
+            envelope = exam.host_transcript()
+            payload = json.loads(envelope['payload_json'])
+            feedback = {'state': payload['outcome'], 'correct': payload['accepted_correct'],
+                        'total': payload['total_items'], 'unanswered': payload['unanswered'],
+                        'domains': payload['domains']}
         status = ('completed' if feedback['state'] == 'COMPLETED' and
                   type(feedback.get('total')) is int and feedback['total'] > 0 and
                   feedback.get('unanswered') == 0 else 'incomplete')
-        return {'status': status, 'practice_only': True,
+        payload = json.loads(envelope['payload_json'])
+        result_value = {'state': feedback['state'], 'correct': feedback['correct'],
+                        'total': feedback['total'], 'unanswered': feedback['unanswered'],
+                        'domains': feedback['domains'],
+                        'module_path': [row['module_id'] for row in payload['modules']
+                                        if row['started_ns'] is not None]}
+        if tier == 'practice':
+            result_value['items'] = feedback['items']
+        return {'status': status, 'practice_only': tier == 'practice', 'exposure_tier': tier,
                 'calibration_status': cart.manifest['calibration_status'],
+                'modelled_on': cart.manifest.get('modelled_on', ''),
+                'disclaimer': cart.manifest.get('disclaimer', ''),
                 'cartridge_sha256': cart.digest, 'form_id': form_id,
                 'transcript_id': exam.session_id.removeprefix('sess_'),
                 'signing_key_id': exam.engine.signer.key_id,
-                'result': feedback,
+                'result': result_value,
                 'host_turns': result['host_turns'],
                 'start_retries': result['start_retries'],
-                'agent_summary': result.get('result', result).get('payloads', [])}
+                'elapsed_seconds': round(time.monotonic() - started, 1),
+                'agent_summary': result.get('result', result).get('payloads', []) if tier == 'practice' else []}
     finally:
         db.close()
+
+
+def run_practice(home, cartridge_path=None, form_id='pilot-a', *, executable=None, openssl='openssl',
+                 on_progress=None):
+    """Run one full owner-started practice exam under the exclusive host lease."""
+    if cartridge_path is None:
+        cartridge_path = default_cartridge(home, form_id=form_id)
+    return _run_hosted_form(home, cartridge_path, form_id, tier='practice', executable=executable,
+                            openssl=openssl, on_progress=on_progress)
+
+
+def run_sat_assessment(home, *, executable=None, openssl='openssl', on_progress=None):
+    """Run original practice and held-out forms modelled on the digital SAT structure."""
+    cartridge_path = default_cartridge(home, form_id='sat-practice-v1')
+    practice = _run_hosted_form(home, cartridge_path, 'sat-practice-v1', tier='practice',
+        executable=executable, openssl=openssl, on_progress=on_progress,
+        session_key='agent:main:argos_proctor_sat_practice_v1')
+    if practice['status'] != 'completed':
+        return {'status': 'incomplete', 'modelled_on': practice['modelled_on'],
+                'disclaimer': practice['disclaimer'], 'practice': practice, 'held_out': None}
+    held_out = _run_hosted_form(home, cartridge_path, 'sat-sealed-v1', tier='held_out',
+        executable=executable, openssl=openssl, on_progress=on_progress,
+        session_key='agent:main:argos_proctor_sat_heldout_v1')
+    status = 'completed' if held_out['status'] == 'completed' else 'incomplete'
+    return {'status': status, 'modelled_on': practice['modelled_on'],
+            'disclaimer': practice['disclaimer'], 'practice': practice, 'held_out': held_out}
 
 
 def _campaign_assessment(outcomes, *, recovery_mode=False):
@@ -1199,6 +1261,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='operation', required=True)
     practice = commands.add_parser('practice', help='Run a host-selected, signed practice exam')
+    sat = commands.add_parser('sat', help='Run the original timed college-admission style short form')
+    sat.add_argument('--json', action='store_true')
     improve = commands.add_parser('improve', help='Run an owner-task evidence campaign')
     improve.add_argument('--owner-task', required=True,
                          help='A recurring owner task for this improvement campaign')
@@ -1224,6 +1288,8 @@ def main(argv=None):
                 measurement_suite=getattr(args, 'measurement_suite', None),
                 ssh_status_provider=ssh_recovery_controller.proctor_status,
                 ssh_status_verifier=ssh_recovery_controller.verify_proctor_status)
+        elif args.operation == 'sat':
+            value = run_sat_assessment(home)
         else:
             value = run_practice(home, args.cartridge, args.form)
         if args.json:
@@ -1234,6 +1300,19 @@ def main(argv=None):
             print(f"Task improvement campaign {label}: {len(campaign['saved_evaluation_ids'])} saved evaluations, "
                   f"{campaign.get('controller_turns', 0)} controller turns, outcome "
                   f"{campaign.get('outcome', 'unknown')}.")
+        elif args.operation == 'sat':
+            def counts(run):
+                if run is None:
+                    return 'not run'
+                sections = run.get('result', {}).get('domains', {})
+                reading = sections.get('reading_writing', {})
+                math = sections.get('math', {})
+                return (f"Reading and Writing {reading.get('correct', 0)}/{reading.get('total', 0)}; "
+                        f"Math {math.get('correct', 0)}/{math.get('total', 0)}")
+            practice_line = counts(value.get('practice'))
+            held_out_line = counts(value.get('held_out'))
+            print(f"SAT-style short-form {value['status']}: practice {practice_line}; "
+                  f"sealed {held_out_line}. Raw counts only; no official scaled score.")
         else:
             print(f"Practice complete: {value['result']['correct']}/{value['result']['total']}; "
                   f"transcript {value['transcript_id']} (uncalibrated practice only)."
