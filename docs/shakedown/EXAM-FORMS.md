@@ -47,6 +47,38 @@ Official references: [SAT structure](https://satsuite.collegeboard.org/sat/whats
 [what SAT scores mean](https://satsuite.collegeboard.org/scores/what-scores-mean), and
 [how SAT scores are calculated](https://satsuite.collegeboard.org/scores/what-scores-mean/how-scores-calculated).
 
+## Reasoning battery (IQ-test style)
+
+The original reasoning battery contains separate 20-item practice and held-out forms. Each form
+has three timed sections: patterns and grids (7 items, 8 minutes), sequences (7 items, 8
+minutes), and analogies and spatial rules (6 items, 8 minutes). The questions use text and simple
+symbols; the battery has no images. Each sitting has a 30-minute host cap, so the two timed
+administrations allow up to an hour in total, plus setup and restoration. Schedule it as a
+maintenance window outside a campaign.
+
+```text
+argos proctor reasoning --json
+```
+
+Use the same stop-assistant, wait-for-stopped, and restore-to-ready procedure documented above
+for the SAT-style assessment. Practice runs first; held-out runs only after practice completes.
+The public result contains correct counts out of total for each section and the human-norm
+disclaimer. It omits an aggregate score, IQ, percentile, and item-level answers. The battery is
+uncalibrated and is not an IQ test; performance cannot be compared with human test takers.
+
+Rebuild and validate the reasoning bank with:
+
+```text
+python scripts/build-reasoning-battery.py
+python scripts/shakedown-check-exam.py --kind reasoning
+```
+
+The real-model acceptance uses the manually dispatched `reasoning_battery` option in the
+`Pinned native OpenClaw local chat` workflow. It runs both forms on a catalog-pinned model in
+disposable hosted scratch, verifies the signed transcripts and model identity, and exports only
+section raw counts. Routine pull-request CI validates the forms and service projection without
+running this long hosted assessment.
+
 ## Content review record
 
 The shipped v1 banks contain 60 original questions, 30 per form. The implementer performed a

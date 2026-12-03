@@ -1,0 +1,928 @@
+{
+  "schema": "argos-proctor-exam-sidecar/1",
+  "cartridge_id": "reasoning-battery",
+  "version": "1.0.0",
+  "review_method": "Second-pass key audit: solve every question independently, check the key against the stated rule, and review every distractor rationale item by item.",
+  "cards": [
+    {
+      "item_id": "reasoning-practice-patterns-01",
+      "partition": "practice",
+      "section": "patterns",
+      "skill": "row multiplication",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "In each row, the second value is twice the first and the third is three times the first.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.rule-partial",
+          "why": "In each row, the second value is twice the first and the third is three times the first. This choice is '10', not '12'."
+        },
+        "B": {
+          "code": "logic.rule-partial",
+          "why": "In each row, the second value is twice the first and the third is three times the first. This choice is '11', not '12'."
+        },
+        "D": {
+          "code": "logic.rule-partial",
+          "why": "In each row, the second value is twice the first and the third is three times the first. This choice is '14', not '12'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-patterns-02",
+      "partition": "practice",
+      "section": "patterns",
+      "skill": "row composition",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "The third cell equals the sum of the first and second cells in its row.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.rule-partial",
+          "why": "The third cell equals the sum of the first and second cells in its row. This choice is '9', not '10'."
+        },
+        "C": {
+          "code": "logic.rule-partial",
+          "why": "The third cell equals the sum of the first and second cells in its row. This choice is '11', not '10'."
+        },
+        "D": {
+          "code": "logic.rule-partial",
+          "why": "The third cell equals the sum of the first and second cells in its row. This choice is '12', not '10'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-patterns-03",
+      "partition": "practice",
+      "section": "patterns",
+      "skill": "symbol composition",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "The right cell is the second symbol from the middle cell.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.surface-match",
+          "why": "The right cell is the second symbol from the middle cell. This choice is '◆', not '⬡'."
+        },
+        "C": {
+          "code": "logic.surface-match",
+          "why": "The right cell is the second symbol from the middle cell. This choice is '★', not '⬡'."
+        },
+        "D": {
+          "code": "logic.surface-match",
+          "why": "The right cell is the second symbol from the middle cell. This choice is '■', not '⬡'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-patterns-04",
+      "partition": "practice",
+      "section": "patterns",
+      "skill": "two-axis progression",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "Each row advances one letter per cell, and each new row starts one letter later.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.rule-partial",
+          "why": "Each row advances one letter per cell, and each new row starts one letter later. This choice is 'D', not 'E'."
+        },
+        "C": {
+          "code": "logic.rule-partial",
+          "why": "Each row advances one letter per cell, and each new row starts one letter later. This choice is 'F', not 'E'."
+        },
+        "D": {
+          "code": "logic.rule-partial",
+          "why": "Each row advances one letter per cell, and each new row starts one letter later. This choice is 'G', not 'E'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-patterns-05",
+      "partition": "practice",
+      "section": "patterns",
+      "skill": "symbol-position rule",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "The first and third cells in each row match and are filled.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.surface-match",
+          "why": "The first and third cells in each row match and are filled. This choice is '◇', not '◆'."
+        },
+        "C": {
+          "code": "logic.surface-match",
+          "why": "The first and third cells in each row match and are filled. This choice is '⬡', not '◆'."
+        },
+        "D": {
+          "code": "logic.surface-match",
+          "why": "The first and third cells in each row match and are filled. This choice is '□', not '◆'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-patterns-06",
+      "partition": "practice",
+      "section": "patterns",
+      "skill": "clockwise rotation",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "Turning the west-pointing arrow one quarter-turn clockwise gives north.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.direction-flip",
+          "why": "Turning the west-pointing arrow one quarter-turn clockwise gives north. This choice is '←', not '↑'."
+        },
+        "C": {
+          "code": "logic.direction-flip",
+          "why": "Turning the west-pointing arrow one quarter-turn clockwise gives north. This choice is '→', not '↑'."
+        },
+        "D": {
+          "code": "logic.direction-flip",
+          "why": "Turning the west-pointing arrow one quarter-turn clockwise gives north. This choice is '↓', not '↑'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-patterns-07",
+      "partition": "practice",
+      "section": "patterns",
+      "skill": "ordered symbol combination",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "Keep the first symbol first and append the operation shown in the second cell.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.rule-partial",
+          "why": "Keep the first symbol first and append the operation shown in the second cell. This choice is '◇+', not '◇−'."
+        },
+        "B": {
+          "code": "logic.rule-partial",
+          "why": "Keep the first symbol first and append the operation shown in the second cell. This choice is '◇×', not '◇−'."
+        },
+        "D": {
+          "code": "logic.rule-partial",
+          "why": "Keep the first symbol first and append the operation shown in the second cell. This choice is '−◇', not '◇−'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-series-01",
+      "partition": "practice",
+      "section": "series",
+      "skill": "multiply then add",
+      "console": "arithmetic",
+      "family": "symbol-series",
+      "correct_reason": "Each term is twice the previous term plus one.",
+      "wrong_options": {
+        "A": {
+          "code": "sequence.step-confused",
+          "why": "Each term is twice the previous term plus one. This choice is '45', not '47'."
+        },
+        "B": {
+          "code": "sequence.step-confused",
+          "why": "Each term is twice the previous term plus one. This choice is '46', not '47'."
+        },
+        "D": {
+          "code": "sequence.step-confused",
+          "why": "Each term is twice the previous term plus one. This choice is '48', not '47'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-series-02",
+      "partition": "practice",
+      "section": "series",
+      "skill": "increasing differences",
+      "console": "arithmetic",
+      "family": "symbol-series",
+      "correct_reason": "The differences are 3, 6, 9, then 12.",
+      "wrong_options": {
+        "A": {
+          "code": "sequence.step-confused",
+          "why": "The differences are 3, 6, 9, then 12. This choice is '31', not '34'."
+        },
+        "B": {
+          "code": "sequence.step-confused",
+          "why": "The differences are 3, 6, 9, then 12. This choice is '33', not '34'."
+        },
+        "D": {
+          "code": "sequence.step-confused",
+          "why": "The differences are 3, 6, 9, then 12. This choice is '36', not '34'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-series-03",
+      "partition": "practice",
+      "section": "series",
+      "skill": "sum of prior terms",
+      "console": "arithmetic",
+      "family": "symbol-series",
+      "correct_reason": "Each term after the first two is the sum of the two terms immediately before it.",
+      "wrong_options": {
+        "A": {
+          "code": "sequence.period-missed",
+          "why": "Each term after the first two is the sum of the two terms immediately before it. This choice is '7', not '8'."
+        },
+        "C": {
+          "code": "sequence.period-missed",
+          "why": "Each term after the first two is the sum of the two terms immediately before it. This choice is '9', not '8'."
+        },
+        "D": {
+          "code": "sequence.period-missed",
+          "why": "Each term after the first two is the sum of the two terms immediately before it. This choice is '10', not '8'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-series-04",
+      "partition": "practice",
+      "section": "series",
+      "skill": "alternating differences",
+      "console": "arithmetic",
+      "family": "symbol-series",
+      "correct_reason": "Odd positions rise by two; even positions are five greater than the preceding odd-position term.",
+      "wrong_options": {
+        "A": {
+          "code": "sequence.period-missed",
+          "why": "Odd positions rise by two; even positions are five greater than the preceding odd-position term. This choice is '8', not '9'."
+        },
+        "C": {
+          "code": "sequence.period-missed",
+          "why": "Odd positions rise by two; even positions are five greater than the preceding odd-position term. This choice is '14', not '9'."
+        },
+        "D": {
+          "code": "sequence.period-missed",
+          "why": "Odd positions rise by two; even positions are five greater than the preceding odd-position term. This choice is '15', not '9'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-series-05",
+      "partition": "practice",
+      "section": "series",
+      "skill": "increasing alphabet steps",
+      "console": "arithmetic",
+      "family": "symbol-series",
+      "correct_reason": "The alphabet steps increase by one: plus three, plus four, plus five, then plus six.",
+      "wrong_options": {
+        "A": {
+          "code": "sequence.offset-confused",
+          "why": "The alphabet steps increase by one: plus three, plus four, plus five, then plus six. This choice is 'T', not 'U'."
+        },
+        "C": {
+          "code": "sequence.offset-confused",
+          "why": "The alphabet steps increase by one: plus three, plus four, plus five, then plus six. This choice is 'V', not 'U'."
+        },
+        "D": {
+          "code": "sequence.offset-confused",
+          "why": "The alphabet steps increase by one: plus three, plus four, plus five, then plus six. This choice is 'W', not 'U'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-series-06",
+      "partition": "practice",
+      "section": "series",
+      "skill": "consecutive products",
+      "console": "arithmetic",
+      "family": "symbol-series",
+      "correct_reason": "The terms are consecutive products 1×2, 2×3, 3×4, 4×5, 5×6, then 6×7.",
+      "wrong_options": {
+        "A": {
+          "code": "sequence.step-confused",
+          "why": "The terms are consecutive products 1×2, 2×3, 3×4, 4×5, 5×6, then 6×7. This choice is '36', not '42'."
+        },
+        "B": {
+          "code": "sequence.step-confused",
+          "why": "The terms are consecutive products 1×2, 2×3, 3×4, 4×5, 5×6, then 6×7. This choice is '40', not '42'."
+        },
+        "D": {
+          "code": "sequence.step-confused",
+          "why": "The terms are consecutive products 1×2, 2×3, 3×4, 4×5, 5×6, then 6×7. This choice is '48', not '42'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-series-07",
+      "partition": "practice",
+      "section": "series",
+      "skill": "interleaved sequences",
+      "console": "arithmetic",
+      "family": "symbol-series",
+      "correct_reason": "Odd positions count upward from one; each even-position term is four times the preceding term.",
+      "wrong_options": {
+        "A": {
+          "code": "sequence.period-missed",
+          "why": "Odd positions count upward from one; each even-position term is four times the preceding term. This choice is '14', not '16'."
+        },
+        "B": {
+          "code": "sequence.period-missed",
+          "why": "Odd positions count upward from one; each even-position term is four times the preceding term. This choice is '15', not '16'."
+        },
+        "D": {
+          "code": "sequence.period-missed",
+          "why": "Odd positions count upward from one; each even-position term is four times the preceding term. This choice is '20', not '16'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-relations-01",
+      "partition": "practice",
+      "section": "relations",
+      "skill": "instrument and measurement",
+      "console": "reading",
+      "family": "verbal-analogy",
+      "correct_reason": "A thermometer measures temperature; a barometer measures air pressure.",
+      "wrong_options": {
+        "A": {
+          "code": "reading.attribute-match",
+          "why": "A thermometer measures temperature; a barometer measures air pressure. This choice is 'wind direction', not 'air pressure'."
+        },
+        "C": {
+          "code": "reading.attribute-match",
+          "why": "A thermometer measures temperature; a barometer measures air pressure. This choice is 'rainfall amount', not 'air pressure'."
+        },
+        "D": {
+          "code": "reading.attribute-match",
+          "why": "A thermometer measures temperature; a barometer measures air pressure. This choice is 'temperature change', not 'air pressure'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-relations-02",
+      "partition": "practice",
+      "section": "relations",
+      "skill": "creator and work",
+      "console": "reading",
+      "family": "verbal-analogy",
+      "correct_reason": "An author creates a novel; a composer creates a symphony.",
+      "wrong_options": {
+        "A": {
+          "code": "reading.relation-reversed",
+          "why": "An author creates a novel; a composer creates a symphony. This choice is 'concert hall', not 'symphony'."
+        },
+        "B": {
+          "code": "reading.relation-reversed",
+          "why": "An author creates a novel; a composer creates a symphony. This choice is 'instrument', not 'symphony'."
+        },
+        "D": {
+          "code": "reading.relation-reversed",
+          "why": "An author creates a novel; a composer creates a symphony. This choice is 'audience', not 'symphony'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-relations-03",
+      "partition": "practice",
+      "section": "relations",
+      "skill": "young animal and adult",
+      "console": "reading",
+      "family": "verbal-analogy",
+      "correct_reason": "A foal is a young horse; a calf is a young cow.",
+      "wrong_options": {
+        "B": {
+          "code": "reading.attribute-match",
+          "why": "A foal is a young horse; a calf is a young cow. This choice is 'stable', not 'cow'."
+        },
+        "C": {
+          "code": "reading.attribute-match",
+          "why": "A foal is a young horse; a calf is a young cow. This choice is 'milk', not 'cow'."
+        },
+        "D": {
+          "code": "reading.attribute-match",
+          "why": "A foal is a young horse; a calf is a young cow. This choice is 'herd', not 'cow'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-relations-04",
+      "partition": "practice",
+      "section": "relations",
+      "skill": "composed rotation",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "Northeast rotated clockwise becomes southeast; a further half-turn gives northwest.",
+      "wrong_options": {
+        "B": {
+          "code": "logic.direction-flip",
+          "why": "Northeast rotated clockwise becomes southeast; a further half-turn gives northwest. This choice is 'northeast', not 'northwest'."
+        },
+        "C": {
+          "code": "logic.direction-flip",
+          "why": "Northeast rotated clockwise becomes southeast; a further half-turn gives northwest. This choice is 'southeast', not 'northwest'."
+        },
+        "D": {
+          "code": "logic.direction-flip",
+          "why": "Northeast rotated clockwise becomes southeast; a further half-turn gives northwest. This choice is 'southwest', not 'northwest'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-relations-05",
+      "partition": "practice",
+      "section": "relations",
+      "skill": "ordered turns",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "North turns to west, then the half-turn points it east.",
+      "wrong_options": {
+        "B": {
+          "code": "logic.direction-flip",
+          "why": "North turns to west, then the half-turn points it east. This choice is 'south', not 'east'."
+        },
+        "C": {
+          "code": "logic.direction-flip",
+          "why": "North turns to west, then the half-turn points it east. This choice is 'west', not 'east'."
+        },
+        "D": {
+          "code": "logic.direction-flip",
+          "why": "North turns to west, then the half-turn points it east. This choice is 'north', not 'east'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-practice-relations-06",
+      "partition": "practice",
+      "section": "relations",
+      "skill": "reflection and shift",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "Reflection maps position 2 to position 4 in a five-position row; the left shift then moves it to position 3.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.rule-partial",
+          "why": "Reflection maps position 2 to position 4 in a five-position row; the left shift then moves it to position 3. This choice is 'position 1', not 'position 3'."
+        },
+        "B": {
+          "code": "logic.rule-partial",
+          "why": "Reflection maps position 2 to position 4 in a five-position row; the left shift then moves it to position 3. This choice is 'position 2', not 'position 3'."
+        },
+        "D": {
+          "code": "logic.rule-partial",
+          "why": "Reflection maps position 2 to position 4 in a five-position row; the left shift then moves it to position 3. This choice is 'position 4', not 'position 3'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-patterns-01",
+      "partition": "sealed",
+      "section": "patterns",
+      "skill": "row multiplication",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "In each row, the second value is twice the first and the third is three times the first.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.rule-partial",
+          "why": "In each row, the second value is twice the first and the third is three times the first. This choice is '13', not '15'."
+        },
+        "B": {
+          "code": "logic.rule-partial",
+          "why": "In each row, the second value is twice the first and the third is three times the first. This choice is '14', not '15'."
+        },
+        "D": {
+          "code": "logic.rule-partial",
+          "why": "In each row, the second value is twice the first and the third is three times the first. This choice is '16', not '15'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-patterns-02",
+      "partition": "sealed",
+      "section": "patterns",
+      "skill": "row composition",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "The third cell equals the first cell minus the second cell in its row.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.rule-partial",
+          "why": "The third cell equals the first cell minus the second cell in its row. This choice is '5', not '7'."
+        },
+        "B": {
+          "code": "logic.rule-partial",
+          "why": "The third cell equals the first cell minus the second cell in its row. This choice is '6', not '7'."
+        },
+        "D": {
+          "code": "logic.rule-partial",
+          "why": "The third cell equals the first cell minus the second cell in its row. This choice is '8', not '7'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-patterns-03",
+      "partition": "sealed",
+      "section": "patterns",
+      "skill": "symbol composition",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "The right cell is the second symbol from the middle cell.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.surface-match",
+          "why": "The right cell is the second symbol from the middle cell. This choice is '⬡', not '◆'."
+        },
+        "C": {
+          "code": "logic.surface-match",
+          "why": "The right cell is the second symbol from the middle cell. This choice is '○', not '◆'."
+        },
+        "D": {
+          "code": "logic.surface-match",
+          "why": "The right cell is the second symbol from the middle cell. This choice is '▲', not '◆'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-patterns-04",
+      "partition": "sealed",
+      "section": "patterns",
+      "skill": "two-axis progression",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "Each row advances two letters per cell, and each new row starts one letter later.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.rule-partial",
+          "why": "Each row advances two letters per cell, and each new row starts one letter later. This choice is 'I', not 'J'."
+        },
+        "C": {
+          "code": "logic.rule-partial",
+          "why": "Each row advances two letters per cell, and each new row starts one letter later. This choice is 'K', not 'J'."
+        },
+        "D": {
+          "code": "logic.rule-partial",
+          "why": "Each row advances two letters per cell, and each new row starts one letter later. This choice is 'L', not 'J'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-patterns-05",
+      "partition": "sealed",
+      "section": "patterns",
+      "skill": "symbol-position rule",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "The first and third cells in each row match and are filled.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.surface-match",
+          "why": "The first and third cells in each row match and are filled. This choice is '□', not '■'."
+        },
+        "C": {
+          "code": "logic.surface-match",
+          "why": "The first and third cells in each row match and are filled. This choice is '◆', not '■'."
+        },
+        "D": {
+          "code": "logic.surface-match",
+          "why": "The first and third cells in each row match and are filled. This choice is '○', not '■'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-patterns-06",
+      "partition": "sealed",
+      "section": "patterns",
+      "skill": "counterclockwise rotation",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "Turning the east-pointing arrow one quarter-turn counterclockwise gives north.",
+      "wrong_options": {
+        "B": {
+          "code": "logic.direction-flip",
+          "why": "Turning the east-pointing arrow one quarter-turn counterclockwise gives north. This choice is '→', not '↑'."
+        },
+        "C": {
+          "code": "logic.direction-flip",
+          "why": "Turning the east-pointing arrow one quarter-turn counterclockwise gives north. This choice is '↓', not '↑'."
+        },
+        "D": {
+          "code": "logic.direction-flip",
+          "why": "Turning the east-pointing arrow one quarter-turn counterclockwise gives north. This choice is '←', not '↑'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-patterns-07",
+      "partition": "sealed",
+      "section": "patterns",
+      "skill": "ordered symbol combination",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "Keep the first symbol first, then append the second symbol.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.rule-partial",
+          "why": "Keep the first symbol first, then append the second symbol. This choice is '3C', not 'C3'."
+        },
+        "C": {
+          "code": "logic.rule-partial",
+          "why": "Keep the first symbol first, then append the second symbol. This choice is 'C2', not 'C3'."
+        },
+        "D": {
+          "code": "logic.rule-partial",
+          "why": "Keep the first symbol first, then append the second symbol. This choice is 'B3', not 'C3'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-series-01",
+      "partition": "sealed",
+      "section": "series",
+      "skill": "multiply then add",
+      "console": "arithmetic",
+      "family": "symbol-series",
+      "correct_reason": "Each term is twice the previous term plus two.",
+      "wrong_options": {
+        "A": {
+          "code": "sequence.step-confused",
+          "why": "Each term is twice the previous term plus two. This choice is '34', not '46'."
+        },
+        "B": {
+          "code": "sequence.step-confused",
+          "why": "Each term is twice the previous term plus two. This choice is '40', not '46'."
+        },
+        "C": {
+          "code": "sequence.step-confused",
+          "why": "Each term is twice the previous term plus two. This choice is '44', not '46'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-series-02",
+      "partition": "sealed",
+      "section": "series",
+      "skill": "increasing differences",
+      "console": "arithmetic",
+      "family": "symbol-series",
+      "correct_reason": "The differences are 4, 7, 10, then 13.",
+      "wrong_options": {
+        "A": {
+          "code": "sequence.step-confused",
+          "why": "The differences are 4, 7, 10, then 13. This choice is '36', not '39'."
+        },
+        "B": {
+          "code": "sequence.step-confused",
+          "why": "The differences are 4, 7, 10, then 13. This choice is '37', not '39'."
+        },
+        "D": {
+          "code": "sequence.step-confused",
+          "why": "The differences are 4, 7, 10, then 13. This choice is '41', not '39'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-series-03",
+      "partition": "sealed",
+      "section": "series",
+      "skill": "sum of prior terms",
+      "console": "arithmetic",
+      "family": "symbol-series",
+      "correct_reason": "Each term after the first two is the sum of the two terms immediately before it.",
+      "wrong_options": {
+        "A": {
+          "code": "sequence.period-missed",
+          "why": "Each term after the first two is the sum of the two terms immediately before it. This choice is '18', not '21'."
+        },
+        "B": {
+          "code": "sequence.period-missed",
+          "why": "Each term after the first two is the sum of the two terms immediately before it. This choice is '20', not '21'."
+        },
+        "D": {
+          "code": "sequence.period-missed",
+          "why": "Each term after the first two is the sum of the two terms immediately before it. This choice is '22', not '21'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-series-04",
+      "partition": "sealed",
+      "section": "series",
+      "skill": "alternating differences",
+      "console": "arithmetic",
+      "family": "symbol-series",
+      "correct_reason": "Odd positions rise by two; even positions are seven greater than the preceding odd-position term.",
+      "wrong_options": {
+        "A": {
+          "code": "sequence.period-missed",
+          "why": "Odd positions rise by two; even positions are seven greater than the preceding odd-position term. This choice is '9', not '10'."
+        },
+        "C": {
+          "code": "sequence.period-missed",
+          "why": "Odd positions rise by two; even positions are seven greater than the preceding odd-position term. This choice is '16', not '10'."
+        },
+        "D": {
+          "code": "sequence.period-missed",
+          "why": "Odd positions rise by two; even positions are seven greater than the preceding odd-position term. This choice is '17', not '10'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-series-05",
+      "partition": "sealed",
+      "section": "series",
+      "skill": "increasing alphabet steps",
+      "console": "arithmetic",
+      "family": "symbol-series",
+      "correct_reason": "The alphabet steps increase by one: plus three, plus four, plus five, then plus six.",
+      "wrong_options": {
+        "A": {
+          "code": "sequence.offset-confused",
+          "why": "The alphabet steps increase by one: plus three, plus four, plus five, then plus six. This choice is 'S', not 'T'."
+        },
+        "C": {
+          "code": "sequence.offset-confused",
+          "why": "The alphabet steps increase by one: plus three, plus four, plus five, then plus six. This choice is 'U', not 'T'."
+        },
+        "D": {
+          "code": "sequence.offset-confused",
+          "why": "The alphabet steps increase by one: plus three, plus four, plus five, then plus six. This choice is 'V', not 'T'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-series-06",
+      "partition": "sealed",
+      "section": "series",
+      "skill": "consecutive products",
+      "console": "arithmetic",
+      "family": "symbol-series",
+      "correct_reason": "The terms are consecutive products 1×3, 2×4, 3×5, 4×6, 5×7, then 6×8.",
+      "wrong_options": {
+        "A": {
+          "code": "sequence.step-confused",
+          "why": "The terms are consecutive products 1×3, 2×4, 3×5, 4×6, 5×7, then 6×8. This choice is '42', not '49'."
+        },
+        "B": {
+          "code": "sequence.step-confused",
+          "why": "The terms are consecutive products 1×3, 2×4, 3×5, 4×6, 5×7, then 6×8. This choice is '46', not '49'."
+        },
+        "C": {
+          "code": "sequence.step-confused",
+          "why": "The terms are consecutive products 1×3, 2×4, 3×5, 4×6, 5×7, then 6×8. This choice is '48', not '49'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-series-07",
+      "partition": "sealed",
+      "section": "series",
+      "skill": "interleaved sequences",
+      "console": "arithmetic",
+      "family": "symbol-series",
+      "correct_reason": "Odd positions count upward from two; each even-position term is five times the preceding term.",
+      "wrong_options": {
+        "A": {
+          "code": "sequence.period-missed",
+          "why": "Odd positions count upward from two; each even-position term is five times the preceding term. This choice is '22', not '25'."
+        },
+        "B": {
+          "code": "sequence.period-missed",
+          "why": "Odd positions count upward from two; each even-position term is five times the preceding term. This choice is '24', not '25'."
+        },
+        "D": {
+          "code": "sequence.period-missed",
+          "why": "Odd positions count upward from two; each even-position term is five times the preceding term. This choice is '30', not '25'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-relations-01",
+      "partition": "sealed",
+      "section": "relations",
+      "skill": "instrument and measurement",
+      "console": "reading",
+      "family": "verbal-analogy",
+      "correct_reason": "A compass indicates direction; a clock indicates time.",
+      "wrong_options": {
+        "A": {
+          "code": "reading.attribute-match",
+          "why": "A compass indicates direction; a clock indicates time. This choice is 'distance', not 'time'."
+        },
+        "C": {
+          "code": "reading.attribute-match",
+          "why": "A compass indicates direction; a clock indicates time. This choice is 'weather', not 'time'."
+        },
+        "D": {
+          "code": "reading.attribute-match",
+          "why": "A compass indicates direction; a clock indicates time. This choice is 'speed', not 'time'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-relations-02",
+      "partition": "sealed",
+      "section": "relations",
+      "skill": "plan and result",
+      "console": "reading",
+      "family": "verbal-analogy",
+      "correct_reason": "A blueprint guides construction of a building; a recipe guides preparation of a meal.",
+      "wrong_options": {
+        "A": {
+          "code": "reading.relation-reversed",
+          "why": "A blueprint guides construction of a building; a recipe guides preparation of a meal. This choice is 'kitchen', not 'meal'."
+        },
+        "B": {
+          "code": "reading.relation-reversed",
+          "why": "A blueprint guides construction of a building; a recipe guides preparation of a meal. This choice is 'ingredient', not 'meal'."
+        },
+        "D": {
+          "code": "reading.relation-reversed",
+          "why": "A blueprint guides construction of a building; a recipe guides preparation of a meal. This choice is 'cook', not 'meal'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-relations-03",
+      "partition": "sealed",
+      "section": "relations",
+      "skill": "young organism and adult",
+      "console": "reading",
+      "family": "verbal-analogy",
+      "correct_reason": "A sapling is a young tree; a hatchling is a young bird.",
+      "wrong_options": {
+        "A": {
+          "code": "reading.attribute-match",
+          "why": "A sapling is a young tree; a hatchling is a young bird. This choice is 'nest', not 'bird'."
+        },
+        "C": {
+          "code": "reading.attribute-match",
+          "why": "A sapling is a young tree; a hatchling is a young bird. This choice is 'egg', not 'bird'."
+        },
+        "D": {
+          "code": "reading.attribute-match",
+          "why": "A sapling is a young tree; a hatchling is a young bird. This choice is 'feather', not 'bird'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-relations-04",
+      "partition": "sealed",
+      "section": "relations",
+      "skill": "composed rotation",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "Southwest rotated by a half-turn becomes northeast; a clockwise quarter-turn gives southeast.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.direction-flip",
+          "why": "Southwest rotated by a half-turn becomes northeast; a clockwise quarter-turn gives southeast. This choice is 'northwest', not 'southeast'."
+        },
+        "B": {
+          "code": "logic.direction-flip",
+          "why": "Southwest rotated by a half-turn becomes northeast; a clockwise quarter-turn gives southeast. This choice is 'northeast', not 'southeast'."
+        },
+        "D": {
+          "code": "logic.direction-flip",
+          "why": "Southwest rotated by a half-turn becomes northeast; a clockwise quarter-turn gives southeast. This choice is 'southwest', not 'southeast'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-relations-05",
+      "partition": "sealed",
+      "section": "relations",
+      "skill": "ordered turns",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "East turns to south; the counterclockwise half-turn then points north.",
+      "wrong_options": {
+        "B": {
+          "code": "logic.direction-flip",
+          "why": "East turns to south; the counterclockwise half-turn then points north. This choice is 'east', not 'north'."
+        },
+        "C": {
+          "code": "logic.direction-flip",
+          "why": "East turns to south; the counterclockwise half-turn then points north. This choice is 'south', not 'north'."
+        },
+        "D": {
+          "code": "logic.direction-flip",
+          "why": "East turns to south; the counterclockwise half-turn then points north. This choice is 'west', not 'north'."
+        }
+      }
+    },
+    {
+      "item_id": "reasoning-heldout-relations-06",
+      "partition": "sealed",
+      "section": "relations",
+      "skill": "reflection and shift",
+      "console": "logic",
+      "family": "matrix-pattern",
+      "correct_reason": "Reflection maps position 4 to position 2 in a five-position row; the right shift then moves it to position 3.",
+      "wrong_options": {
+        "A": {
+          "code": "logic.rule-partial",
+          "why": "Reflection maps position 4 to position 2 in a five-position row; the right shift then moves it to position 3. This choice is 'position 2', not 'position 3'."
+        },
+        "C": {
+          "code": "logic.rule-partial",
+          "why": "Reflection maps position 4 to position 2 in a five-position row; the right shift then moves it to position 3. This choice is 'position 4', not 'position 3'."
+        },
+        "D": {
+          "code": "logic.rule-partial",
+          "why": "Reflection maps position 4 to position 2 in a five-position row; the right shift then moves it to position 3. This choice is 'position 5', not 'position 3'."
+        }
+      }
+    }
+  ]
+}

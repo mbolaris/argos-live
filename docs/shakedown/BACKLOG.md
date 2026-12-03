@@ -986,7 +986,7 @@ cartridge form. Manifest fields: `modelled_on` (free text naming the public form
 
 **Depends.** SIM2. **Verify.** Unit tests.
 
-### SIM32 — Content policy and authoring kit — `todo`
+### SIM32 — Content policy and authoring kit — `done`
 
 **Goal.** Make it hard to ship an exam form that is unlawful or misleading.
 
@@ -1004,7 +1004,11 @@ trademarked exam name as its title, or has an item without a sidecar card. An it
 
 **Depends.** SIM31. **Verify.** Unit tests; CI.
 
-### SIM33 — First form: reasoning battery — `todo`
+**Implemented.** `EXAM-FORMS.md` contains the authoring checklist; the checker rejects missing
+manifest/disclaimer fields, trademarked titles, missing sidecar cards, and missing distractor
+explanations. CI checks the shipped SAT-style and reasoning forms.
+
+### SIM33 — First form: reasoning battery — `in progress (hosted real-model acceptance pending)`
 
 **Goal.** The form people will call "the IQ test", done honestly.
 
@@ -1020,7 +1024,10 @@ similar, added to the taxonomy in this ticket).
   have.
 - Every item has one defensible key, checked by a second-pass review recorded in the PR.
 
-**Depends.** SIM32. **Verify.** Unit tests; hosted real-model run.
+**Depends.** SIM32. **Verify.** Unit tests and form checker pass; manually dispatched hosted
+real-model acceptance remains pending. The acceptance verifies both signed completed transcripts,
+model identity, section counts, and the public section-only projection. It runs both forms on a
+disposable hosted runner with a 130-minute job cap; it does not use Toronado.
 
 ### SIM34 — Exam room view — `todo`
 
