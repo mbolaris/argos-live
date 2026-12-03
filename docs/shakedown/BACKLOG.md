@@ -1029,6 +1029,13 @@ real-model acceptance remains pending. The acceptance verifies both signed compl
 model identity, section counts, and the public section-only projection. It runs both forms on a
 disposable hosted runner with a 130-minute job cap; it does not use Toronado.
 
+**First hosted attempt (2026-12-03).** The 30-minute practice administration ended with a worker
+failure and recovery-required state in disposable scratch, before a signed completion receipt was
+available. No held-out questions were started. The initial report preserved only the exception
+class, so the retry harness now records bounded turn progress and safe worker failure codes, and
+caps output generation in that disposable CPU profile. Do not repeat the run until this harness
+update passes CI.
+
 ### SIM34 — Exam room view — `todo`
 
 **Goal.** A display people recognise without explanation.

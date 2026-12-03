@@ -143,6 +143,40 @@ class ReasoningFormTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'section raw count is invalid'):
             real_smoke['validate_public_result'](invalid)
 
+    def test_hosted_failure_receipt_filters_worker_text_and_turn_identifiers(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'controller-failure.json'
+            path.write_text(json.dumps({
+                'schema': 'argos-controller-failure/1',
+                'failure': {
+                    'code': 'worker-exit', 'exception_class': 'RuntimeError', 'returncode': 1,
+                    'stdout_bytes': 42, 'stderr_bytes': 17,
+                    'worker_response': {
+                        'json_valid': True, 'status': 'error', 'error_code': 'MODEL_TIMEOUT',
+                        'session_id': 'private-session-id', 'raw_text': 'private model output',
+                    },
+                    'stderr': 'private stderr and token',
+                },
+            }), encoding='utf-8')
+            safe = real_smoke['safe_failure'](path)
+        encoded = json.dumps(safe)
+        self.assertEqual(safe['code'], 'worker-exit')
+        self.assertEqual(safe['worker_response']['error_code'], 'MODEL_TIMEOUT')
+        self.assertNotIn('private-session-id', encoded)
+        self.assertNotIn('private model output', encoded)
+        self.assertNotIn('private stderr', encoded)
+
+    def test_hosted_progress_exports_only_bounded_turn_facts(self):
+        event = {
+            'phase': 'practice', 'stage': 'turn-finished', 'turn': 3, 'total': 48,
+            'state': 'ACTIVE', 'session_id': 'private-session-id', 'model_text': 'private output',
+        }
+        safe = real_smoke['safe_progress'](event, 12.3)
+        self.assertEqual(safe, {
+            'elapsed_seconds': 12.3, 'phase': 'practice', 'stage': 'turn-finished',
+            'state': 'ACTIVE', 'turn': 3, 'total': 48,
+        })
+
 
 if __name__ == '__main__':
     unittest.main()

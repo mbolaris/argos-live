@@ -4,9 +4,11 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import sys
 import tempfile
+import time
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,10 +18,72 @@ from argoslive.proctor.signing import Ed25519Signer, verify_envelope
 
 
 SECTION_SIZES = {'patterns': 7, 'series': 7, 'relations': 6}
+GENERATION_BUDGET = 512
 FORM_TIERS = {
     'reasoning-practice-v1': 'practice',
     'reasoning-heldout-v1': 'held_out',
 }
+
+
+def safe_failure(path):
+    """Export fixed-schema worker facts only; never copy stdout, stderr or prompts."""
+    path = Path(path)
+    if not path.is_file():
+        return None
+    try:
+        value = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {'schema_valid': False}
+    failure = value.get('failure') if isinstance(value, dict) else None
+    if (not isinstance(value, dict) or value.get('schema') != 'argos-controller-failure/1' or
+            not isinstance(failure, dict)):
+        return {'schema_valid': False}
+    result = {'schema_valid': True}
+    for key in ('code', 'exception_class'):
+        item = failure.get(key)
+        if isinstance(item, str) and re.fullmatch(r'[A-Za-z0-9_.-]{1,96}', item):
+            result[key] = item
+    for key in ('returncode', 'stdout_bytes', 'stderr_bytes', 'live_group_members'):
+        item = failure.get(key)
+        if type(item) is int and -255 <= item <= 2 * 1024**2:
+            result[key] = item
+    response = failure.get('worker_response')
+    if isinstance(response, dict):
+        safe = {}
+        for key in ('json_valid', 'size_limited', 'object', 'result_object', 'error_present',
+                    'session_bound'):
+            if type(response.get(key)) is bool:
+                safe[key] = response[key]
+        for key in ('status', 'error_code', 'error_name', 'error_type', 'error_kind'):
+            item = response.get(key)
+            if isinstance(item, str) and re.fullmatch(r'[A-Za-z0-9_.-]{1,96}', item):
+                safe[key] = item
+        if response.get('hook_block_code') in {
+                'host-slot-busy', 'session-binding-rejected', 'controller-request-rejected',
+                'invalid-admission-response', 'controller-transport', 'other-hook-block'}:
+            safe['hook_block_code'] = response['hook_block_code']
+        if type(response.get('payload_count')) is int and 0 <= response['payload_count'] <= 10000:
+            safe['payload_count'] = response['payload_count']
+        result['worker_response'] = safe
+    return result
+
+
+def safe_progress(event, elapsed):
+    """Keep only bounded turn counters and fixed state names from service telemetry."""
+    if not isinstance(event, dict):
+        return None
+    result = {'elapsed_seconds': round(elapsed, 1)}
+    for key, allowed in (
+            ('phase', {'practice'}),
+            ('stage', {'turn-start', 'turn-finished'}),
+            ('state', {'starting', 'READY', 'ACTIVE', 'BREAK', 'COMPLETED', 'ABANDONED',
+                       'TIMED_OUT', 'INVALIDATED', 'unavailable'})):
+        if event.get(key) in allowed:
+            result[key] = event[key]
+    for key in ('turn', 'total'):
+        if type(event.get(key)) is int and 0 <= event[key] <= 48:
+            result[key] = event[key]
+    return result if len(result) > 1 else None
 
 
 def validate_public_result(result):
@@ -109,49 +173,83 @@ def run(cli, ollama, model_store, model_tag, report):
     identity = model_verify.verify(model_store, entry, sync=False, include_identity=True)
     report = Path(report)
     report.parent.mkdir(parents=True, exist_ok=True)
+    started = time.monotonic()
+    progress = []
     try:
         with tempfile.TemporaryDirectory(prefix='argos-reasoning-real-', dir=scratch) as temporary:
             home = Path(temporary)
-            workspace = home / '.openclaw/workspace'
-            workspace.mkdir(mode=0o700, parents=True)
-            for target, source_name in auto_setup.WORKSPACE_FILES:
-                destination = workspace / target
-                destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                destination.write_bytes(auto_setup.workspace_file(source_name))
-            config = auto_setup.conversation_config(model_tag, workspace,
-                plugin_root=ROOT / 'openclaw-plugin/argos-improve')
-            config_path = home / '.openclaw/openclaw.json'
-            config_path.write_text(json.dumps(config), encoding='utf-8')
-            config_path.chmod(0o600)
-            state = home / '.config/argos-live/state.json'
-            state.parent.mkdir(mode=0o700, parents=True)
-            state.write_text(json.dumps({'model': model_tag}), encoding='utf-8')
+            try:
+                workspace = home / '.openclaw/workspace'
+                workspace.mkdir(mode=0o700, parents=True)
+                for target, source_name in auto_setup.WORKSPACE_FILES:
+                    destination = workspace / target
+                    destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    destination.write_bytes(auto_setup.workspace_file(source_name))
+                config = auto_setup.conversation_config(model_tag, workspace,
+                    plugin_root=ROOT / 'openclaw-plugin/argos-improve')
+                model_config = config['models']['providers']['ollama']['models'][0]
+                # The hosted CPU fixture needs a bounded completion budget for a 40-item
+                # battery; this applies only to disposable acceptance, not deployed profiles.
+                model_config['maxTokens'] = GENERATION_BUDGET
+                model_config['params'] = {'temperature': 0, 'num_predict': GENERATION_BUDGET}
+                config_path = home / '.openclaw/openclaw.json'
+                config_path.write_text(json.dumps(config), encoding='utf-8')
+                config_path.chmod(0o600)
+                state = home / '.config/argos-live/state.json'
+                state.parent.mkdir(mode=0o700, parents=True)
+                state.write_text(json.dumps({'model': model_tag}), encoding='utf-8')
 
-            def source(_home, *, include_model_identity=False):
-                return ((model_store, model_tag, identity) if include_model_identity
-                        else (model_store, model_tag))
+                def source(_home, *, include_model_identity=False):
+                    return ((model_store, model_tag, identity) if include_model_identity
+                            else (model_store, model_tag))
 
-            with patch.object(proctor_service.startup, 'source', side_effect=source), \
-                    patch.object(auto_setup, 'PLUGIN_ROOT', str(ROOT / 'openclaw-plugin/argos-improve')), \
-                    patch.dict(os.environ, {'PATH': str(ollama.resolve().parent) + os.pathsep + os.environ['PATH']}):
-                result = proctor_service.run_reasoning_assessment(home, executable=str(cli.resolve()))
-            validate_public_result(result)
-            forms = verify_transcripts(home, identity)
+                def on_progress(event):
+                    safe = safe_progress(event, time.monotonic() - started)
+                    if safe is not None and len(progress) < 128:
+                        progress.append(safe)
+
+                with patch.object(proctor_service.startup, 'source', side_effect=source), \
+                        patch.object(auto_setup, 'PLUGIN_ROOT', str(ROOT / 'openclaw-plugin/argos-improve')), \
+                        patch.dict(os.environ, {'PATH': str(ollama.resolve().parent) + os.pathsep + os.environ['PATH']}):
+                    result = proctor_service.run_reasoning_assessment(
+                        home, executable=str(cli.resolve()), on_progress=on_progress)
+                validate_public_result(result)
+                forms = verify_transcripts(home, identity)
+            except BaseException as error:
+                state_root = home / '.local/state/argos-live/workload'
+                turn_path = state_root / 'controller-turn.json'
+                try:
+                    turn = json.loads(turn_path.read_text(encoding='utf-8')) if turn_path.is_file() else {}
+                except (OSError, ValueError):
+                    turn = {}
+                failure = {
+                    'schema': 'argos-real-reasoning-battery/1', 'status': 'failed',
+                    'failure_class': type(error).__name__, 'practice_only': True,
+                    'elapsed_seconds': round(time.monotonic() - started, 1),
+                    'controller_failure': safe_failure(state_root / 'controller-failure.json'),
+                    'completed_worker_turns': len(turn.get('worker_turns', []))
+                    if isinstance(turn.get('worker_turns'), list) else 0,
+                    'progress': progress,
+                }
+                report.write_text(json.dumps(failure, indent=2) + '\n', encoding='utf-8')
+                raise
             report.write_text(json.dumps({
                 'schema': 'argos-real-reasoning-battery/1',
                 'status': result['status'],
                 'model_tag': model_tag,
                 'calibration_status': 'uncalibrated',
+                'generation_budget': GENERATION_BUDGET,
+                'elapsed_seconds': round(time.monotonic() - started, 1),
+                'progress': progress,
                 'public_result': result,
                 'verified_forms': forms,
             }, indent=2) + '\n', encoding='utf-8')
-    except BaseException as error:
-        report.write_text(json.dumps({
-            'schema': 'argos-real-reasoning-battery/1',
-            'status': 'failed',
-            'failure_class': type(error).__name__,
-            'practice_only': True,
-        }, indent=2) + '\n', encoding='utf-8')
+    except BaseException:
+        if not report.is_file():
+            report.write_text(json.dumps({
+                'schema': 'argos-real-reasoning-battery/1', 'status': 'failed',
+                'failure_class': 'setup-failed', 'practice_only': True,
+            }, indent=2) + '\n', encoding='utf-8')
         raise
 
 
