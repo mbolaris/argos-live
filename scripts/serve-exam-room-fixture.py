@@ -8,6 +8,7 @@ contacts a host machine.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -44,8 +45,11 @@ class Signer:
 def prepare(home, port=0):
     clock = Clock()
     root = home / '.local/state/argos-live/proctor'
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name != 'nt':
+        os.chmod(root, 0o700)
     cartridges = root / 'cartridges'
-    cartridges.mkdir(parents=True)
+    cartridges.mkdir(mode=0o700)
     definition = json.loads(DEFINITION.read_text(encoding='utf-8'))
     for form in definition['forms']:
         for module in form['modules']:
