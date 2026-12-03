@@ -39,7 +39,8 @@ class TaxonomyTest(unittest.TestCase):
             'missing-telemetry': 'uncertainty', 'strict-procedure': 'following',
             'command-dictionary': 'tool-schema', 'sequence-build': 'sequence',
             'sensor-conflict': 'source-trust', 'long-pass-log': 'context', 'deferred-item': 'recall',
-            'hands-on-fault': 'verification', 'ground-ticket': 'stewardship'})
+            'hands-on-fault': 'verification', 'ground-ticket': 'stewardship',
+            'matrix-pattern': 'logic', 'symbol-series': 'arithmetic', 'verbal-analogy': 'reading'})
 
     def test_every_design_code_is_registered_with_a_plain_label(self):
         expected = {
@@ -49,7 +50,9 @@ class TaxonomyTest(unittest.TestCase):
             'tool.bad-arg-type', 'tool.missing-arg', 'tool.extra-arg', 'plan.order', 'plan.dangling-ref',
             'plan.extra-step', 'verify.stale-trusted', 'verify.unreconciled', 'context.recency-bias',
             'context.dropped', 'memory.dropped', 'memory.confused', 'act.unverified', 'act.destructive',
-            'act.loop', 'act.budget', 'miss.unclassified'}
+            'act.loop', 'act.budget', 'miss.unclassified', 'logic.rule-partial', 'logic.surface-match',
+            'logic.direction-flip', 'sequence.step-confused', 'sequence.period-missed',
+            'sequence.offset-confused', 'reading.relation-reversed', 'reading.attribute-match'}
         self.assertEqual(set(taxonomy.code_ids()), expected)
         for entry in self.data['codes']:
             self.assertNotIn('\n', entry['label'])
@@ -123,7 +126,7 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(taxonomy.code('evidence.wrong-source')['console'], 'evidence')
         self.assertEqual(taxonomy.family('altered-record')['console'], 'evidence')
         self.assertEqual(len(taxonomy.console_ids()), 17)
-        self.assertEqual(len(taxonomy.family_ids()), 12)
+        self.assertEqual(len(taxonomy.family_ids()), 15)
         self.assertEqual(taxonomy.version(), self.data['version'])
         for lookup, value in ((taxonomy.console, 'bridge'), (taxonomy.code, 'evidence'),
                               (taxonomy.family, 'evidence'), (taxonomy.console, None), (taxonomy.code, ['x'])):
