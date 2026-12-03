@@ -1043,7 +1043,7 @@ check before expanding the battery. Practice section counts were patterns 4/7, s
 relations 3/6. Held-out counts were patterns 5/7, series 3/7, and relations 4/6. These are raw,
 uncalibrated results and do not support an IQ estimate or a keep threshold.
 
-### SIM34 — Exam room view — `todo`
+### SIM34 — Exam room view — `in progress (PR #262)`
 
 **Goal.** A display people recognise without explanation.
 
@@ -1058,7 +1058,13 @@ visible.
 - No scaled score, percentile or pass/fail wording appears anywhere (asserted in the smoke).
 - Refresh mid-exam returns to the same section and question.
 
-**Depends.** SIM18, SIM33. **Verify.** Browser smoke.
+**Implementation in PR #262.** The dashboard reads durable Proctor state through an authenticated,
+read-only projection. It renders the active section, answer palette, latest accepted answer, timeout
+break, separate practice/sealed raw counts, and reviewed miss groupings. The page keeps the form
+notice visible and hides session credentials and answer keys.
+
+**Depends.** SIM18, SIM33. **Verify.** Proctor exam-room unit tests and a scripted real-browser
+smoke, including timeout, refresh continuity, privacy, and a narrow viewport.
 
 ### SIM35 — Admissions-style forms — `in progress (PR #259)`
 
