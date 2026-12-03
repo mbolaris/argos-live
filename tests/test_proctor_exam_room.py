@@ -53,6 +53,10 @@ class ExamRoomTests(unittest.TestCase):
         self.assertGreaterEqual(len(data['sealed'][0]['sections']), 2)
         self.assertTrue(any(row['partition'] == 'practice' for row in data['misses']))
         self.assertTrue(any(row['partition'] == 'sealed' for row in data['misses']))
+        for partition, results in (('practice', data['practice']), ('sealed', data['sealed'])):
+            misses = sum(row['count'] for row in data['misses'] if row['partition'] == partition)
+            self.assertGreater(misses, 0)
+            self.assertIn(f'{misses} recorded misses', results[0]['debrief'])
         visible_copy = ' '.join([data['disclaimer'], data['active']['disclaimer'],
                                  *(result['disclaimer'] for result in data['sealed'])]).casefold()
         self.assertNotIn('scaled score', visible_copy)

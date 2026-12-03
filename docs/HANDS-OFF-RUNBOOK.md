@@ -322,3 +322,19 @@ runbook and backlog status, with its checks and post-merge tests passing.
   SSH, permissions or containment.
 - Stop the loop and report on a kernel storage or USB error, a failed health check,
   `recovery_required`, two consecutive failed evaluations, or the daily limit.
+
+## Runtime update, December 3 — SIM34 exam room
+
+PR #262 (`973b1d1`) passed all required checks and was deployed under standing order 3 as runtime
+bundle `u20261203s34`, based on the exact installed runtime commit `c4379da` (before digest
+`ee51e044…`; after digest `67f5e6e1…`, 167 files). The first preflight correctly refused a guessed
+base; a read-only tree lookup found the exact base, and the rebuilt receipt then passed preflight.
+The bundle rehearsal passed every applicable case; Windows could not create its symlink fixture.
+
+Before applying, a fresh encrypted records backup authenticated and all 6,715 manifest hashes
+verified; plaintext was not written to disk. Apply restarted the desktop process without rebooting.
+The updater health check saved one quick-suite result at 20/20, passed its saved-run audit, restored
+assistant readiness and released workload admission. The health campaign remains `incomplete`
+because it intentionally collected one run and no paired comparison; it is not improvement
+evidence. The live exam-room API then showed the saved SAT-style result and its one held-out miss in
+both the CONTEXT debrief and reviewed miss ledger, so no new SAT administration was required.

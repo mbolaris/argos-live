@@ -105,5 +105,10 @@ On 2026-12-02, `qwen3.8:27b` completed both forms in one Toronado maintenance wi
 results were Reading and Writing 10/10 and Math 10/10. Held-out results were Reading and Writing
 9/10 and Math 10/10. The assistant returned to ready afterward.
 
+On 2026-12-03, after the SIM34 runtime was deployed, an authenticated read-only exam-room audit
+found those saved results. The held-out debrief reported one miss grouped under CONTEXT, and the
+reviewed ledger mapped it to `Lost a fact from early in the input` (1). Practice had no recorded
+misses. This verified the displayed ledger and debrief without repeating either model administration.
+
 This is one engineering shakedown on the original, uncalibrated short form. Keep the section
 counts separate; they do not support a scaled score, percentile, or SAT-performance prediction.
