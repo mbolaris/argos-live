@@ -66,3 +66,12 @@ python scripts/shakedown-check-exam.py
 
 The checker requires both forms, both sections on every route, the routing thresholds, original
 content metadata, and exactly one sidecar card for every banked item and wrong option.
+
+## Toronado shakedown record
+
+On 2026-12-02, `qwen3.8:27b` completed both forms in one Toronado maintenance window. Practice
+results were Reading and Writing 10/10 and Math 10/10. Held-out results were Reading and Writing
+9/10 and Math 10/10. The assistant returned to ready afterward.
+
+This is one engineering shakedown on the original, uncalibrated short form. Keep the section
+counts separate; they do not support a scaled score, percentile, or SAT-performance prediction.

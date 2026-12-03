@@ -1062,12 +1062,14 @@ and every wrong option to a code, and a subject-matter review recorded in the PR
 
 **Depends.** SIM33, SIM34. **Verify.** Unit tests; hosted real-model run per form.
 
-**SAT-style short-form implementation note (2026-12-02).** An original, uncalibrated 20-item
-short form (10 Reading and Writing, 10 Math per route) is the first executable
-SAT-style pilot. It has separate 30-item practice and sealed banks, adaptive second modules,
-closed-book timing, and raw counts only; see [EXAM-FORMS.md](EXAM-FORMS.md). This is not a full
-SAT-length form or an official-score estimate. The full SIM35a acceptance remains open pending
-the host run and the separate SIM33/SIM34 work.
+**SAT-style short-form implementation and host record (2026-12-02).** An original, uncalibrated
+20-item short form (10 Reading and Writing, 10 Math per route) is the first executable SAT-style
+pilot. It has separate 30-item practice and sealed banks, adaptive second modules, closed-book
+timing, and raw counts only; see [EXAM-FORMS.md](EXAM-FORMS.md). A single Toronado shakedown
+completed both forms on `qwen3.8:27b`: practice Reading and Writing 10/10, Math 10/10; held-out
+Reading and Writing 9/10, Math 10/10. This is not a full SAT-length form or an official-score
+estimate. The host-run subcriterion is exercised; full SIM35a acceptance remains open pending
+verification that misses appear in the ledger and debrief, and the separate SIM33/SIM34 work.
 
 ### SIM36 — Private import of owner-supplied practice material — `todo`
 
