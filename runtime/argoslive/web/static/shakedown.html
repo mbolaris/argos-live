@@ -21,6 +21,43 @@
       <p>Change a build, run a lap, and compare the results on your machine.</p>
     </section>
     <p id="status" class="status" role="status" aria-live="polite">Loading saved runs…</p>
+    <section class="exam-room card" aria-labelledby="exam-room-title">
+      <div class="exam-room-heading">
+        <div><p class="eyebrow">PROCTOR</p><h2 id="exam-room-title">Exam room</h2>
+          <p class="muted">Follow a live section and review raw results from saved runs.</p></div>
+        <button id="exam-room-refresh" type="button" class="secondary">Refresh</button>
+      </div>
+      <p id="exam-room-disclaimer" class="exam-disclaimer">Original practice material. Results are uncalibrated raw counts only.</p>
+      <p id="exam-room-status" class="muted" role="status" aria-live="polite">Loading exam activity…</p>
+      <details id="exam-room-details" class="exam-room-details">
+        <summary id="exam-room-summary">Live section and recent results</summary>
+        <div id="exam-room-break" class="exam-break" hidden></div>
+        <section id="exam-room-active" class="exam-active" hidden aria-labelledby="exam-live-title">
+          <div class="exam-live-heading"><div><p class="eyebrow">LIVE SECTION</p><h3 id="exam-live-title"></h3></div>
+            <p id="exam-room-clock" class="exam-clock" aria-label="Section time remaining">—</p></div>
+          <p id="exam-room-notice" class="muted" hidden></p>
+          <div class="exam-live-grid">
+            <nav aria-label="Question progress"><h4>Questions</h4><ol id="exam-room-palette" class="exam-palette"></ol></nav>
+            <div class="exam-question-card"><h4 id="exam-room-current-heading">Current question</h4>
+              <p id="exam-room-current" class="exam-question"></p>
+              <ol id="exam-room-choices" class="exam-choices"></ol>
+              <div id="exam-room-latest" class="exam-latest" hidden><h4>Latest answer</h4>
+                <p id="exam-room-latest-question" class="muted"></p><p id="exam-room-latest-answer"></p></div>
+            </div>
+          </div>
+          <p id="exam-room-active-disclaimer" class="muted exam-run-disclaimer"></p>
+        </section>
+        <div class="exam-results-grid">
+          <section aria-labelledby="practice-results-title"><h3 id="practice-results-title">Practice results</h3>
+            <div id="exam-room-practice" class="exam-result-list"></div></section>
+          <section aria-labelledby="sealed-results-title"><h3 id="sealed-results-title">Sealed results</h3>
+            <div id="exam-room-sealed" class="exam-result-list"></div></section>
+        </div>
+        <section class="exam-console-board" aria-labelledby="exam-console-title"><h3 id="exam-console-title">Miss map</h3>
+          <p id="exam-room-debrief" class="muted">No completed runs with reviewed misses yet.</p>
+          <ul id="exam-room-misses" class="exam-misses"></ul></section>
+      </details>
+    </section>
     <section id="empty" class="empty card" hidden aria-labelledby="empty-title">
       <h2 id="empty-title">Your bench is ready</h2>
       <p>Run a quick lap to record your first speed and ability results.</p>
