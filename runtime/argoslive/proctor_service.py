@@ -28,6 +28,7 @@ from .evaluation_context import DEFAULT_SETTINGS, configuration_from
 PILOT_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-practice-pilot.json'
 COMPOSED_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-practice-composed.json'
 SAT_STYLE_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-sat-style.json'
+REASONING_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-reasoning-battery.json'
 CAMPAIGN_TIMEOUT_SECONDS = 7200
 CAMPAIGN_MAX_TURNS = 4
 CAMPAIGN_RESPONSE_TOKENS = 8192
@@ -573,8 +574,13 @@ def default_cartridge(home, form_id='pilot-a'):
     """Compile a host-selected bundled practice form to a private snapshot."""
     definitions = {'pilot-a': PILOT_DEFINITION, 'composed-a': COMPOSED_DEFINITION,
                    'sat-practice-v1': SAT_STYLE_DEFINITION, 'sat-sealed-v1': SAT_STYLE_DEFINITION}
+    definitions.update({'reasoning-practice-v1': REASONING_DEFINITION,
+                        'reasoning-heldout-v1': REASONING_DEFINITION})
     if form_id not in definitions:
         raise ValueError('Unknown bundled practice form')
+    if form_id.startswith('reasoning-'):
+        from .proctor import reasoning_forms
+        reasoning_forms.load()
     root = _private_directory(Path(home) / '.local/state/argos-live/proctor')
     definition = json.loads(definitions[form_id].read_text(encoding='utf-8'))
     digest_value = hashlib.sha256(json.dumps(definition, sort_keys=True, separators=(',', ':'))
@@ -681,21 +687,50 @@ def run_practice(home, cartridge_path=None, form_id='pilot-a', *, executable=Non
                             openssl=openssl, on_progress=on_progress)
 
 
-def run_sat_assessment(home, *, executable=None, openssl='openssl', on_progress=None):
-    """Run original practice and held-out forms modelled on the digital SAT structure."""
-    cartridge_path = default_cartridge(home, form_id='sat-practice-v1')
-    practice = _run_hosted_form(home, cartridge_path, 'sat-practice-v1', tier='practice',
+def _run_two_form_assessment(home, practice_id, heldout_id, session_prefix, *,
+                             executable=None, openssl='openssl', on_progress=None):
+    cartridge_path = default_cartridge(home, form_id=practice_id)
+    practice = _run_hosted_form(home, cartridge_path, practice_id, tier='practice',
         executable=executable, openssl=openssl, on_progress=on_progress,
-        session_key='agent:main:argos_proctor_sat_practice_v1')
+        session_key=f'agent:main:argos_proctor_{session_prefix}_practice_v1')
     if practice['status'] != 'completed':
         return {'status': 'incomplete', 'modelled_on': practice['modelled_on'],
                 'disclaimer': practice['disclaimer'], 'practice': practice, 'held_out': None}
-    held_out = _run_hosted_form(home, cartridge_path, 'sat-sealed-v1', tier='held_out',
+    held_out = _run_hosted_form(home, cartridge_path, heldout_id, tier='held_out',
         executable=executable, openssl=openssl, on_progress=on_progress,
-        session_key='agent:main:argos_proctor_sat_heldout_v1')
+        session_key=f'agent:main:argos_proctor_{session_prefix}_heldout_v1')
     status = 'completed' if held_out['status'] == 'completed' else 'incomplete'
     return {'status': status, 'modelled_on': practice['modelled_on'],
             'disclaimer': practice['disclaimer'], 'practice': practice, 'held_out': held_out}
+
+
+def run_sat_assessment(home, *, executable=None, openssl='openssl', on_progress=None):
+    """Run original practice and held-out forms modelled on the digital SAT structure."""
+    return _run_two_form_assessment(home, 'sat-practice-v1', 'sat-sealed-v1', 'sat',
+                                    executable=executable, openssl=openssl, on_progress=on_progress)
+
+
+def run_reasoning_assessment(home, *, executable=None, openssl='openssl', on_progress=None):
+    """Run the original, uncalibrated reasoning battery with section raw counts only."""
+    result = _run_two_form_assessment(home, 'reasoning-practice-v1', 'reasoning-heldout-v1', 'reasoning',
+                                      executable=executable, openssl=openssl, on_progress=on_progress)
+
+    def project(run):
+        if run is None:
+            return None
+        domains = (run.get('result') or {}).get('domains') or {}
+        sections = {}
+        for key in ('patterns', 'series', 'relations'):
+            value = domains.get(key) or {}
+            correct, total = value.get('correct'), value.get('total')
+            if type(correct) is not int or type(total) is not int:
+                correct, total = 0, 0
+            sections[key] = {'correct': correct, 'total': total}
+        return {'status': run.get('status'), 'sections': sections}
+
+    return {'status': result['status'], 'modelled_on': result.get('modelled_on'),
+            'disclaimer': result.get('disclaimer'), 'practice': project(result.get('practice')),
+            'held_out': project(result.get('held_out'))}
 
 
 def _campaign_assessment(outcomes, *, recovery_mode=False):
@@ -1263,6 +1298,8 @@ def main(argv=None):
     practice = commands.add_parser('practice', help='Run a host-selected, signed practice exam')
     sat = commands.add_parser('sat', help='Run the original timed college-admission style short form')
     sat.add_argument('--json', action='store_true')
+    reasoning = commands.add_parser('reasoning', help='Run the original timed reasoning battery')
+    reasoning.add_argument('--json', action='store_true')
     improve = commands.add_parser('improve', help='Run an owner-task evidence campaign')
     improve.add_argument('--owner-task', required=True,
                          help='A recurring owner task for this improvement campaign')
@@ -1290,6 +1327,8 @@ def main(argv=None):
                 ssh_status_verifier=ssh_recovery_controller.verify_proctor_status)
         elif args.operation == 'sat':
             value = run_sat_assessment(home)
+        elif args.operation == 'reasoning':
+            value = run_reasoning_assessment(home)
         else:
             value = run_practice(home, args.cartridge, args.form)
         if args.json:
@@ -1313,6 +1352,22 @@ def main(argv=None):
             held_out_line = counts(value.get('held_out'))
             print(f"SAT-style short-form {value['status']}: practice {practice_line}; "
                   f"sealed {held_out_line}. Raw counts only; no official scaled score.")
+        elif args.operation == 'reasoning':
+            def counts(run):
+                if run is None:
+                    return 'not run'
+                sections = run.get('sections', {})
+                return '; '.join(
+                    f"{label} {sections.get(key, {}).get('correct', 0)}/"
+                    f"{sections.get(key, {}).get('total', 0)}"
+                    for key, label in (('patterns', 'Patterns and grids'),
+                                       ('series', 'Sequences'),
+                                       ('relations', 'Analogies and spatial rules')))
+            practice_line = counts(value.get('practice'))
+            held_out_line = counts(value.get('held_out'))
+            print(f"Reasoning battery (IQ-test style) {value['status']}: practice {practice_line}; "
+                  f"held-out {held_out_line}. Raw counts per section only. An IQ score would require "
+                  'human norms; none is reported.')
         else:
             print(f"Practice complete: {value['result']['correct']}/{value['result']['total']}; "
                   f"transcript {value['transcript_id']} (uncalibrated practice only)."
