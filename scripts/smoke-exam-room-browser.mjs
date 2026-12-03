@@ -71,6 +71,14 @@ try {
     });
     return {status: response.status, body: await response.json()};
   }, token);
+  for (const partition of ['practice', 'sealed']) {
+    const ledgerMisses = projection.body.misses
+      .filter(miss => miss.partition === partition)
+      .reduce((total, miss) => total + miss.count, 0);
+    const debrief = (await page.locator(`#exam-room-${partition} .exam-debrief`).first().textContent()).trim();
+    check(`${partition} debrief tally matches its reviewed miss ledger`,
+      ledgerMisses > 0 && debrief.includes(`${ledgerMisses} recorded misses`));
+  }
   const keys = value => value && typeof value === 'object'
     ? Object.entries(value).flatMap(([key, nested]) => [key, ...keys(nested)]) : [];
   const privateNames = new Set(['session_id', 'examinee_token', 'token_hash', 'subject_json', 'answer_key', 'correct_answer']);

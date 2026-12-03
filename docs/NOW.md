@@ -79,6 +79,24 @@ returned schema `argos-monitor-watch/1` with five recent results. No activity wa
 the check. The Yugo mirror and its live phone layout still need verification. The runtime still has
 no simulation controller to project into the feed.
 
+## Status update, December 3 — SIM34 deployed; SIM35a audited
+
+PR #262 merged as `973b1d1` with all required checks green. Runtime bundle `u20261203s34` was built
+against Toronado's exact installed runtime tree (`c4379da`, digest `ee51e044…`), rehearsed, and
+deployed over pinned SSH without a reboot. A fresh encrypted records backup authenticated and all
+6,715 manifest hashes verified; plaintext was not written to disk. The new tree digest is
+`67f5e6e1…` (167 files).
+
+The updater's bounded `quick` health check saved one 20/20 evaluation and its audit passed. Its
+campaign remains labeled `incomplete` because a one-run health check cannot provide a paired
+comparison; this is operational health evidence, not a capability claim. The assistant returned to
+ready and workload admission was released.
+
+The authenticated, read-only `/api/shakedown/exam-room` projection returned the saved SAT-style
+results: practice Reading and Writing 10/10, Math 10/10; held-out Reading and Writing 9/10, Math
+10/10. Its single held-out miss appeared in both the debrief and reviewed ledger under CONTEXT.
+This closes SIM34 and SIM35a acceptance without another model run or reboot. SIM35b–35e remain open.
+
 ## The one goal
 
 **Argos gets measurably better at real tasks, by its own experiments, while the owner watches.**

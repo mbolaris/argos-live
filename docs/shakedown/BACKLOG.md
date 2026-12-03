@@ -1043,7 +1043,7 @@ check before expanding the battery. Practice section counts were patterns 4/7, s
 relations 3/6. Held-out counts were patterns 5/7, series 3/7, and relations 4/6. These are raw,
 uncalibrated results and do not support an IQ estimate or a keep threshold.
 
-### SIM34 — Exam room view — `in progress (PR #262)`
+### SIM34 — Exam room view — `done (PR #262)`
 
 **Goal.** A display people recognise without explanation.
 
@@ -1062,6 +1062,9 @@ visible.
 read-only projection. It renders the active section, answer palette, latest accepted answer, timeout
 break, separate practice/sealed raw counts, and reviewed miss groupings. The page keeps the form
 notice visible and hides session credentials and answer keys.
+
+PR #262 merged to `main` on 2026-12-03. Its unit, desktop/mobile browser, privacy, refresh, timeout,
+and narrow-viewport checks passed.
 
 **Depends.** SIM18, SIM33. **Verify.** Proctor exam-room unit tests and a scripted real-browser
 smoke, including timeout, refresh continuity, privacy, and a narrow viewport.
@@ -1095,8 +1098,15 @@ pilot. It has separate 30-item practice and sealed banks, adaptive second module
 timing, and raw counts only; see [EXAM-FORMS.md](EXAM-FORMS.md). A single Toronado shakedown
 completed both forms on `qwen3.8:27b`: practice Reading and Writing 10/10, Math 10/10; held-out
 Reading and Writing 9/10, Math 10/10. This is not a full SAT-length form or an official-score
-estimate. The host-run subcriterion is exercised; full SIM35a acceptance remains open pending
-verification that misses appear in the ledger and debrief, and the separate SIM33/SIM34 work.
+estimate.
+
+**SIM35a acceptance (verified 2026-12-03).** After SIM34 was deployed, an authenticated, read-only
+exam-room audit on Toronado found the saved completed results: practice 10/10 in both sections and
+held-out Reading and Writing 9/10, Math 10/10. The single held-out miss appeared in the debrief as
+one recorded miss grouped under CONTEXT and in the reviewed ledger as `Lost a fact from early in the
+input` (1). No additional model run was needed. The deterministic fixture and browser smoke also
+verify that practice and sealed ledger tallies match their debriefs. SIM35a's acceptance criteria
+are met; SIM35 remains in progress for forms 35b–35e.
 
 ### SIM36 — Private import of owner-supplied practice material — `todo`
 
