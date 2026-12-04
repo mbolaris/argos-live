@@ -651,6 +651,7 @@ class OpenClawRunner:
         self.home, self.executable = Path(home), executable
         self.cancel_event = None
         self.expected_model = None
+        self.expected_provider = 'ollama'
         self.model_tag = None
         self.recipe = None
         self.failure_context = {}
@@ -828,9 +829,10 @@ class OpenClawRunner:
         actual_session = agent_meta.get('sessionId') if isinstance(agent_meta, dict) else None
         if actual_session != session:
             raise TrialTurnError('session-mismatch')
-        if self.expected_model and (agent_meta.get('provider') != 'ollama' or
-                                    agent_meta.get('model') != self.expected_model):
-            raise TrialTurnError('model-mismatch')
+        if self.expected_model:
+            if (agent_meta.get('provider') != self.expected_provider or
+                    agent_meta.get('model') != self.expected_model):
+                raise TrialTurnError('model-mismatch')
         from .budgeted import generation_usage
         return {'text': reply, 'elapsed_seconds': round(time.monotonic() - started, 2),
                 'session_id': session, 'provider': agent_meta.get('provider'),

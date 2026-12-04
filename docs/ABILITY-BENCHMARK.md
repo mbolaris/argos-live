@@ -198,6 +198,41 @@ items, elapsed time and ETA from measured completed-item time; no ETA appears
 before the first item completes. No answer is retried or judged by another model.
 The first item includes loading time; this is an ability run, not a speed ranking.
 
+For a deployed OpenClaw profile, `argos bench openclaw --suite challenge-hard`
+uses the isolated embedded-agent path and records per-item latency and the
+verified provider/model identity. `--model-tag` can select an exact configured
+candidate without changing the owner's primary model. Add `--recipe standard`
+to pin context, output cap, temperature, and seed for a model comparison. The
+Qwen4 OpenAI-compatible route leaves thinking under its configured model/default
+controls; the run records this limitation, so inspect both configuration
+receipts before treating the comparison as fully matched. For example, select
+the local Qwen4 profile with:
+
+```sh
+argos bench openclaw --suite challenge-hard --recipe standard --model-tag llamacpp/hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD_Q4_K_M
+```
+
+The selector is accepted only when that exact identity is registered and present
+in both `agents.defaults.models` and `agents.defaults.modelPolicy.allow`; its provider
+must be the pinned `http://127.0.0.1:9931/v1` OpenAI-compatible endpoint. The
+temporary config contains only that provider/model and a dummy credential; the
+tool deny policy remains `*`. Every turn checks the returned provider and model.
+No owner token, gateway session, or other provider configuration is copied.
+The custom llama.cpp route verifies the configured model identity but does not
+produce an artifact-level GGUF digest; its result therefore keeps
+`manifest_digest` unknown.
+
+The Q4_K_M deployment is a different artifact from the FP8 abliterated Qwen4
+shown in some community comparisons. Argos results identify the actual selected
+model and configuration, but latency from this OpenClaw path is not a dedicated
+tokens-per-second benchmark. Compare the same suite version and inspect the
+recorded generation settings and `recipe_application` before attributing a
+score change to the model. When only provider-mapped recipe fields differ,
+`argos bench results --compare` labels the result `descriptive-model` and lists
+those fields; it does not claim a fully matched generation-settings comparison.
+These text suites do not measure image understanding or execute proposed tool
+calls; passing tool-format items is not evidence of successful tool use.
+
 The runner unloads the candidate in a finally block and reloads the previously
 loaded model with its reported context. More than one loaded model is refused.
 Other previous runner options cannot be recovered from `/api/ps`; restoration

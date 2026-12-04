@@ -29,6 +29,15 @@ class FakeOpenClaw:
                 'model': 'qwen3:4b-instruct-2507-q4_K_M'}
 
 
+class FakeQwen4OpenClaw(FakeOpenClaw):
+    identity = 'llamacpp/hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD_Q4_K_M'
+
+    def turn(self, prompt):
+        answer = super().turn(prompt)
+        answer.update(provider='llamacpp', model=self.identity.split('/', 1)[1])
+        return answer
+
+
 class FakeDocumentOpenClaw:
     def __init__(self):
         self.tasks = {item['prompt']: item for item in doc_trial.load()['items'] if item.get('scored')}
@@ -98,6 +107,41 @@ class OpenClawBenchmarkTests(unittest.TestCase):
             self.assertEqual(result['prompt_fingerprint']['workspace_agents_sha256'],
                              hashlib.sha256(instructions.read_bytes()).hexdigest())
             self.assertEqual(len(result['prompt_fingerprint']['workspace_context_sha256']), 64)
+
+    def test_openclaw_recipe_is_saved_as_valid_comparison_metadata(self):
+        from argoslive.recipe import canonical
+        recipe = canonical('standard')
+        result = bench_openclaw._run(home=Path.home(), runner=FakeOpenClaw(), recipe=recipe)
+        self.assertEqual(result['recipe'], recipe)
+        self.assertNotIn('recipe', result['settings'])
+        results.validate(result)
+
+    def test_allowlisted_qwen4_runs_without_fabricating_ollama_manifest_digest(self):
+        from argoslive.recipe import canonical
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            workspace = home / '.openclaw/workspace'
+            workspace.mkdir(parents=True)
+            configure_fake(home, workspace)
+            config = home / '.openclaw/openclaw.json'
+            value = json.loads(config.read_text(encoding='utf-8'))
+            model = FakeQwen4OpenClaw.identity
+            model_id = model.split('/', 1)[1]
+            value['agents']['defaults']['models'] = {model: {'params': {}}}
+            value['agents']['defaults']['modelPolicy'] = {'allow': [model]}
+            value['models']['providers']['llamacpp'] = {
+                'baseUrl': 'http://127.0.0.1:9931/v1', 'api': 'openai-completions',
+                'apiKey': 'owner-secret', 'models': [{'id': model_id, 'name': 'Qwen4 Q4_K_M',
+                    'api': 'openai-completions', 'reasoning': True, 'input': ['text'],
+                    'contextWindow': 131072, 'maxTokens': 4096}]}
+            config.write_text(json.dumps(value), encoding='utf-8')
+            result = bench_openclaw._run(home=home, runner=FakeQwen4OpenClaw(),
+                model_tag=model, recipe=canonical('standard'))
+        self.assertEqual(result['state'], 'completed')
+        self.assertEqual(result['model'], model)
+        self.assertIsNone(result['manifest_digest'])
+        self.assertEqual(result['settings']['recipe_application']['max_output_tokens'], 128)
+        results.validate(result)
 
     def test_challenge_form_is_a_distinct_saved_suite_with_full_coverage(self):
         result = bench_openclaw.run(suite='challenge', runner=FakeOpenClaw(suite='challenge'))

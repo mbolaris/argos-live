@@ -15,6 +15,7 @@ from .pull_jobs import write_json, LIMIT
 from .storage import safe_local
 
 DEFAULT = Path.home() / '.local/share/argos-live/results'
+RECIPE_PARAMETER_KEYS = frozenset({'num_ctx', 'num_predict', 'maxTokens', 'temperature', 'seed', 'think'})
 
 
 def diagnostic_checks(items):
@@ -380,6 +381,14 @@ def configuration_differences(before, after, prefix=''):
     return changes
 
 
+def comparison_recipe(value):
+    """Read the canonical recipe from current or older embedded result records."""
+    if isinstance(value.get('recipe'), dict):
+        return value['recipe']
+    settings = value.get('settings') if isinstance(value.get('settings'), dict) else {}
+    return settings.get('recipe') if isinstance(settings.get('recipe'), dict) else None
+
+
 def _comparison_settings(value):
     # The model is the thing an ability comparison is meant to vary. It
     # already has a dedicated top-level field, so keep all other settings
@@ -387,7 +396,7 @@ def _comparison_settings(value):
     settings = value.get('settings') if isinstance(value.get('settings'), dict) else {}
     excluded = {'assistant_model', 'model'}
     if settings.get('execution_path') == 'openclaw embedded; ephemeral state; tools denied; v2':
-        excluded.add('configured_generation')
+        excluded.update(('configured_generation', 'recipe', 'recipe_application'))
     return {key: setting for key, setting in settings.items() if key not in excluded}
 
 
@@ -423,7 +432,7 @@ def compare(values):
         if (value['kind'], value['suite_version'], _comparison_settings(value)) != (
                 first['kind'], first['suite_version'], first_settings):
             raise ValueError('Comparison requires the same benchmark kind, suite version and non-model settings')
-        if value.get('recipe') != first.get('recipe'):
+        if comparison_recipe(value) != comparison_recipe(first):
             raise ValueError('Comparison requires matching recipes')
         if not value['restoration']['succeeded']:
             raise ValueError('Cannot rank a run with failed cleanup/restoration')
@@ -440,21 +449,35 @@ def compare(values):
             for v in values):
         raise ValueError('Speed prompt coverage differs between runs')
     configuration_changes = []
+    descriptive_provider_configuration = False
     if first['settings'].get('execution_path') == 'openclaw embedded; ephemeral state; tools denied; v2':
         for value in values:
             changes = configuration_differences(first['settings']['configured_generation'],
                                                  value['settings']['configured_generation'])
-            if first['model'] == value['model']:
+            model_changed = first['model'] != value['model']
+            if not model_changed:
                 changes += configuration_differences(first['settings']['model'],
                                                      value['settings']['model'], 'model')
             instructions_changed = (first.get('prompt_fingerprint', {}).get('workspace_agents_sha256') !=
                                     value.get('prompt_fingerprint', {}).get('workspace_agents_sha256'))
             context_changed = (first.get('prompt_fingerprint', {}).get('workspace_context_sha256') !=
                                value.get('prompt_fingerprint', {}).get('workspace_context_sha256'))
-            if len(changes) + int(instructions_changed) + int(context_changed) + int(first['model'] != value['model']) > 1:
+            recipe = comparison_recipe(value)
+            recipe_parameter_changes = (model_changed and recipe is not None and
+                recipe == comparison_recipe(first) and all(
+                    change.get('path', '').rsplit('.', 1)[-1] in RECIPE_PARAMETER_KEYS for change in changes))
+            route_note = value['settings'].get('recipe_application')
+            thinking_uncontrolled = (isinstance(route_note, dict) and
+                                     route_note.get('thinking') ==
+                                     'not set by recipe; configured model/default controls remain in effect')
+            provider_recipe_fields_differ = bool(recipe_parameter_changes and (changes or thinking_uncontrolled))
+            if recipe_parameter_changes and not instructions_changed and not context_changed:
+                descriptive_provider_configuration |= provider_recipe_fields_differ
+            elif len(changes) + int(instructions_changed) + int(context_changed) + int(model_changed) > 1:
                 raise ValueError('Comparison changes more than one model, instruction or configuration setting')
             configuration_changes.append({'id': value['id'], 'changes': changes,
                                           'workspace_context_changed': context_changed,
+                                          'provider_recipe_fields_differ': provider_recipe_fields_differ,
                                           'evidence': 'configured settings; not proof of the effective wire request'})
     rows = []
     for value in values:
@@ -480,11 +503,16 @@ def compare(values):
                               -(row['value'] or 0), row['id']))
     prompt_hashes = [value.get('prompt_fingerprint', {}).get('workspace_agents_sha256')
                      if isinstance(value.get('prompt_fingerprint'), dict) else None for value in values]
+    limitations = ('Hardware and runtime versions can differ; inspect original runs. '
+                   'Missing measurements are unranked. Tool formatting is not tool execution.')
+    if descriptive_provider_configuration:
+        limitations += (' Provider-specific recipe fields differ across models; this is a descriptive model '
+                        'comparison, not a fully matched generation-settings result.')
     return {'kind': first['kind'], 'suite_version': first['suite_version'], 'settings': first_settings,
+            'comparison_mode': ('descriptive-model' if descriptive_provider_configuration else 'matched-settings'),
             'workspace_agents_changed': len(set(prompt_hashes)) > 1,
             'configuration_changes': configuration_changes,
-            'rows': rows, **matched_details(values), 'limitations': 'Hardware and runtime versions can differ; inspect original runs. '
-            'Missing measurements are unranked. Tool formatting is not tool execution.'}
+            'rows': rows, **matched_details(values), 'limitations': limitations}
 
 
 def comparison_rejection(values, error):
@@ -530,7 +558,7 @@ def comparison_rejection(values, error):
         settings = value.get('settings') if isinstance(value.get('settings'), dict) else {}
         coverage = value.get('coverage') if isinstance(value.get('coverage'), dict) else {}
         prompt_fingerprint = value.get('prompt_fingerprint') if isinstance(value.get('prompt_fingerprint'), dict) else {}
-        recipe = value.get('recipe')
+        recipe = comparison_recipe(value)
         summaries.append({key: item for key, item in {
             'id': value.get('id'), 'suite_version': value.get('suite_version'),
             'kind': value.get('kind'), 'model': value.get('model'), 'state': value.get('state'),
@@ -580,7 +608,7 @@ def comparison_rejection(values, error):
             'same_execution_path': (before_raw_settings.get('execution_path') ==
                                     after_raw_settings.get('execution_path')),
             'same_non_model_settings': before_settings == after_settings,
-            'same_recipe': before.get('recipe') == after.get('recipe'),
+            'same_recipe': comparison_recipe(before) == comparison_recipe(after),
             'same_coverage': before_coverage == after_coverage,
             'both_complete': all(
                 value.get('kind') != 'ability' or
@@ -818,8 +846,8 @@ def compare_experiment(baseline, candidate, *, allowed_intervention=None):
     from . import recipe as recipe_mod
     ctx_b = baseline.get('settings', {}).get('context', 2048)
     ctx_c = candidate.get('settings', {}).get('context', 2048)
-    b_rec = recipe_mod.resolve(baseline.get('recipe'), context=ctx_b)
-    c_rec = recipe_mod.resolve(candidate.get('recipe'), context=ctx_c)
+    b_rec = recipe_mod.resolve(comparison_recipe(baseline), context=ctx_b)
+    c_rec = recipe_mod.resolve(comparison_recipe(candidate), context=ctx_c)
 
     # Recipe experiments may change exactly one declared recipe field (including
     # thinking mode); presets are names, not the unit of intervention.
@@ -831,7 +859,7 @@ def compare_experiment(baseline, candidate, *, allowed_intervention=None):
         raise ValueError('Experiment comparison allows at most one recipe variable; multiple recipe settings differed')
 
     # Check non-recipe settings: must match
-    recipe_settings = {'recipe'} if baseline.get('recipe') is not None and candidate.get('recipe') is not None else set()
+    recipe_settings = {'recipe'} if comparison_recipe(baseline) is not None and comparison_recipe(candidate) is not None else set()
     if recipe_settings:
         recipe_settings.update(('context', 'generation_limit', 'seed', 'temperature', 'think'))
     b_settings_no_rec = {k: v for k, v in baseline.get('settings', {}).items() if k not in recipe_settings}

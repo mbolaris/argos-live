@@ -5,12 +5,14 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'runtime'))
 from argoslive import starter
 from argoslive.bench_speed import placement
+from argoslive.private_files import allocation_diagnostics
 from argoslive.storage import safe_local
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -35,22 +37,26 @@ before = snapshot()
 started = time.monotonic()
 # Request-level num_gpu=0 alone does not establish the daemon's backend on
 # every hosted runner. Use the same explicit CPU fixture as native-chat.
-with starter.serve(seed, executable=args.ollama.absolute(),
-                   llm_library='cpu_avx2', disable_vulkan=True) as client:
-    client.timeout = 120
-    answer = client.generate(starter.TAG, 'Say hello in one short sentence.',
-                             # CPU acceptance must request CPU explicitly;
-                             # Ollama otherwise chooses placement dynamically.
-                             # This affects only the hosted public fixture.
-                             options={'num_ctx': 2048, 'num_predict': 16, 'temperature': 0, 'seed': 1,
-                                      'num_gpu': 0},
-                             think=False, keep_alive='5m')
-    if not answer['text'].strip() or answer['final'].get('eval_count', 0) <= 0:
-        raise SystemExit('Read-only starter did not produce a measured reply')
-    observed = placement(client.ps()['models'], starter.TAG)
-    if observed['mode'] != 'CPU':
-        raise SystemExit('CPU inference was not established: ' + json.dumps(observed))
-    client.unload(starter.TAG)
+with tempfile.TemporaryDirectory(prefix='argos-starter-diagnostics-', dir=scratch) as logs:
+    log = Path(logs) / '.argos-daemon-lease' / 'ollama.log'
+    with starter.serve(seed, executable=args.ollama.absolute(),
+                       llm_library='cpu_avx2', disable_vulkan=True,
+                       lease_store=logs) as client:
+        client.timeout = 120
+        answer = client.generate(starter.TAG, 'Say hello in one short sentence.',
+                                 # CPU acceptance must request CPU explicitly;
+                                 # Ollama otherwise chooses placement dynamically.
+                                 # This affects only the hosted public fixture.
+                                 options={'num_ctx': 2048, 'num_predict': 16, 'temperature': 0, 'seed': 1,
+                                          'num_gpu': 0},
+                                 think=False, keep_alive='5m')
+        if not answer['text'].strip() or answer['final'].get('eval_count', 0) <= 0:
+            raise SystemExit('Read-only starter did not produce a measured reply')
+        observed = placement(client.ps()['models'], starter.TAG)
+        if observed['mode'] != 'CPU':
+            details = {'observed': observed, 'allocations': allocation_diagnostics(log)}
+            raise SystemExit('CPU inference was not established: ' + json.dumps(details))
+        client.unload(starter.TAG)
 if snapshot() != before:
     raise SystemExit('Read-only seed file inventory or metadata changed')
 identity = starter.verify(seed)

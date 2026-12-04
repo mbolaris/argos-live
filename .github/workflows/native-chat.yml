@@ -92,8 +92,8 @@ permissions:
 jobs:
   native-chat:
     runs-on: ubuntu-latest
-    # The 40-item CPU transfer check needs about 3 hours; keep routine CI bounded.
-    timeout-minutes: ${{ inputs.reasoning_battery && 130 || (inputs.hard_form_suite && inputs.hard_form_suite != 'none') && 130 || (inputs.tool_sequence_only || inputs.shakedown_ledger || (inputs.match_watch_rounds && inputs.match_watch_rounds != '0')) && 270 || 70 }}
+    # The default path can pull multi-GB models on a cold runner before CPU acceptance.
+    timeout-minutes: ${{ inputs.reasoning_battery && 130 || (inputs.hard_form_suite && inputs.hard_form_suite != 'none') && 130 || (inputs.tool_sequence_only || inputs.shakedown_ledger || (inputs.match_watch_rounds && inputs.match_watch_rounds != '0')) && 270 || 110 }}
     steps:
       - uses: actions/checkout@v4
       - name: Read exact Node pin

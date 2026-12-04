@@ -113,6 +113,46 @@ class ResultsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'non-model settings'):
             results.compare([first, changed])
 
+    def test_cross_provider_recipe_comparison_is_descriptive_and_rejects_other_params(self):
+        from argoslive.recipe import canonical
+        recipe = canonical('standard')
+        first = ability_result()
+        second = copy.deepcopy(first)
+        first['id'], second['id'] = 'a' * 32, 'b' * 32
+        second['created'] = '2999-01-01T00:00:00+00:00'
+
+        def embedded_result(value, identity, params):
+            value['model'] = identity
+            value['recipe'] = recipe
+            value['settings'] = {
+                'execution_path': 'openclaw embedded; ephemeral state; tools denied; v2',
+                'suite_sha256': '1' * 64, 'assistant_model': identity,
+                'model': {'primary': identity, 'metadata': {}},
+                'configured_generation': {scope: dict(params) for scope in
+                    ('defaults', 'default_params', 'model_params', 'agent_params',
+                     'agent_model_params', 'provider_model_params')}}
+            value['prompt_fingerprint'] = {'workspace_agents_sha256': None,
+                'evaluation_config_sha256': '2' * 64, 'workspace_context_sha256': '3' * 64}
+            return value
+
+        embedded_result(first, 'ollama/qwen3.8:27b',
+                        {'temperature': 0.0, 'seed': 1, 'num_ctx': 2048,
+                         'num_predict': 128, 'think': False})
+        qwen4 = 'llamacpp/hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD_Q4_K_M'
+        embedded_result(second, qwen4,
+                        {'temperature': 0.0, 'seed': 1, 'maxTokens': 128})
+        second['settings']['recipe_application'] = {
+            'thinking': 'not set by recipe; configured model/default controls remain in effect'}
+        compared = results.compare([first, second])
+        self.assertEqual(compared['comparison_mode'], 'descriptive-model')
+        self.assertTrue(compared['configuration_changes'][1]['provider_recipe_fields_differ'])
+        self.assertIn('descriptive model comparison', compared['limitations'])
+
+        changed = copy.deepcopy(second)
+        changed['settings']['configured_generation']['provider_model_params']['top_p'] = 0.9
+        with self.assertRaisesRegex(ValueError, 'configuration setting'):
+            results.compare([first, changed])
+
     def test_matched_speed_details_need_every_run(self):
         speed = bench_speed.run(Backend(), 'fixture:latest', hardware=lambda: {})
         other = dict(copy.deepcopy(speed), id='c' * 32, created='2999-01-01T00:00:00+00:00')

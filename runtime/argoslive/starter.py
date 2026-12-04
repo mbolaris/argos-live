@@ -45,11 +45,17 @@ def read_only(root=ROOT, *, data=None, include_model_identity=False):
 
 @contextmanager
 def serve(root=ROOT, *, executable=None, data=None, timeout=60,
-          llm_library=None, disable_vulkan=False):
+          llm_library=None, disable_vulkan=False, lease_store=None):
     """Own inference on image weights, with private temporary process leases."""
     root = safe_local(root)
     read_only(root, data=data)
     entry = next(entry for entry in (data or catalog.load())['models'] if entry['tag'] == TAG)
+    diagnostic_store = None
+    if lease_store is not None:
+        diagnostic_store = safe_local(lease_store)
+        if diagnostic_store == root or root in diagnostic_store.parents:
+            raise ValueError('Starter diagnostics must be stored outside the read-only model source')
+        diagnostic_store.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='argos-starter-') as temp:
         lease = Path(temp) / 'lease'
         lease.mkdir(mode=0o700)
@@ -62,7 +68,8 @@ def serve(root=ROOT, *, executable=None, data=None, timeout=60,
         (shadow / 'blobs').mkdir()
         for item in entry['artifacts']:
             os.symlink(model_verify.blob_path(root, item), shadow / 'blobs' / item['digest'].replace(':', '-'))
-        with owned(shadow, executable=executable, timeout=timeout, lease_store=lease,
+        with owned(shadow, executable=executable, timeout=timeout,
+                   lease_store=diagnostic_store or lease,
                    llm_library=llm_library, disable_vulkan=disable_vulkan) as client:
             raw = manifest.read_bytes()
             model_verify.check_local_manifest(raw, entry)

@@ -153,5 +153,37 @@ class StarterTests(unittest.TestCase):
         self.assertFalse(seen['target'].exists())
         self.assertEqual(self.snapshot(), before)
 
+    def test_custom_diagnostic_lease_store_is_outside_seed(self):
+        before = self.snapshot()
+        store = Path(self.temp.name) / 'private-diagnostics'
+        seen = {}
+        class Client:
+            def list(inner):
+                manifest = seen['target'] / model_verify.manifest_path(self.root, starter.TAG).relative_to(self.root)
+                return {'models': [{'name': starter.TAG,
+                    'digest': hashlib.sha256(manifest.read_bytes()).hexdigest()}]}
+        @contextmanager
+        def backend(target, **options):
+            seen.update(target=target, **options)
+            yield Client()
+        with patch('argoslive.starter.os.access', return_value=False), \
+                patch('argoslive.starter.owned', backend), \
+                patch('argoslive.starter.os.symlink'):
+            with starter.serve(self.root, data=self.data, lease_store=store):
+                self.assertEqual(seen['lease_store'], store)
+                self.assertTrue(store.is_dir())
+                self.assertNotEqual(seen['target'], self.root)
+        self.assertFalse(seen['target'].exists())
+        self.assertEqual(self.snapshot(), before)
+
+    def test_custom_diagnostic_lease_store_cannot_write_into_seed(self):
+        with patch('argoslive.starter.os.access', return_value=False), \
+                patch('argoslive.starter.owned') as backend:
+            with self.assertRaisesRegex(ValueError, 'outside the read-only model source'):
+                with starter.serve(self.root, data=self.data,
+                                   lease_store=self.root / 'diagnostics'):
+                    self.fail('Diagnostics store inside starter source was accepted')
+            backend.assert_not_called()
+
 if __name__ == '__main__':
     unittest.main()

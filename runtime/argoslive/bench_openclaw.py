@@ -135,12 +135,12 @@ def changed_inputs(workspace, saved):
 
 
 def run(*, suite='quick', home=None, runner=None, progress=None, clock=time.monotonic, cancel=None,
-        delegation=None, results_dir=None, model_tag=None):
+        delegation=None, results_dir=None, model_tag=None, recipe=None):
     """Evaluate and publish the outcome before returning/releasing admission."""
     home = Path.home() if home is None else Path(home)
     with reserve(home, 'evaluation', delegation=delegation) as slot:
-        result = _run(suite=suite, home=home, runner=runner, progress=progress, clock=clock,
-                      cancel=cancel, model_tag=model_tag)
+        result = _run(suite=suite, home=home, runner=runner, progress=progress, clock=clock, cancel=cancel,
+                      model_tag=model_tag, recipe=recipe)
         Store(results_dir if results_dir is not None else home / '.local/share/argos-live/results').save(result)
         slot.record_result(result['id'])
         if result['state'] == 'completed':
@@ -191,10 +191,12 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
     if suite == budgeted.SUITE:
         budgeted.require_configuration(configuration, budget_contract)
     selected_model_digest = None
-    if model_tag is not None:
+    if model_tag is not None and configuration['model']['primary'].startswith('ollama/'):
         selected_model_digest = model_manifest_digest(configuration['model']['primary'])
         if selected_model_digest is None:
             raise ValueError('Selected exact model is not installed with a verified digest; no model pull was attempted')
+    elif model_tag is not None and not configuration['model']['primary'].startswith('llamacpp/'):
+        raise ValueError('Selected model provider has no supported local identity receipt')
     owner_configuration = configuration_receipt(home)
     workspace_context = workspace_context_receipt(workspace)
     backend_receipt = None
@@ -232,7 +234,9 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
             raise TrialTurnError('configuration-changed-during-run')
     runner = runner or OpenClawRunner(home=home)
     if isinstance(runner, OpenClawRunner):
-        runner.expected_model = configuration['model']['primary'].removeprefix('ollama/')
+        provider, _separator, model = configuration['model']['primary'].partition('/')
+        runner.expected_provider = provider
+        runner.expected_model = model
         runner.cancel_event = cancel
         runner.model_tag = model_tag
         runner.recipe = recipe
@@ -245,8 +249,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
         'model': 'identity pending first OpenClaw turn', 'manifest_digest': None,
         'settings': {'execution_path': EXECUTION_PATH,
                      'suite_sha256': suite_digest, 'model': configuration['model'],
-                     'configured_generation': configuration['configured_generation'],
-                     'recipe': recipe},
+                     'configured_generation': configuration['configured_generation']},
         'prompt_fingerprint': {'workspace_agents_sha256': instruction_digest,
                                'evaluation_config_sha256': configuration['sha256'],
                                'workspace_context_sha256': workspace_context},
@@ -254,6 +257,15 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
         'omitted_categories': omitted_categories,
         'restoration': {'succeeded': True, 'mutated': False},
     }
+    if recipe is not None:
+        result['recipe'] = recipe
+    if recipe is not None and configuration['model']['primary'].startswith('llamacpp/'):
+        result['settings']['recipe_application'] = {
+            'context_tokens': configuration['model']['metadata'].get('contextTokens'),
+            'max_output_tokens': configuration['model']['metadata'].get('maxTokens'),
+            'temperature': configuration['configured_generation']['provider_model_params'].get('temperature'),
+            'seed': configuration['configured_generation']['provider_model_params'].get('seed'),
+            'thinking': 'not set by recipe; configured model/default controls remain in effect'}
     if item_ids is not None:
         result.update(slice_name=slice_name, slice_version=slice_version,
                       suite_total=suite_total, lap_id=lap_id)
@@ -473,11 +485,18 @@ class LiveBoard:
 def main(argv=None, *, delegation=None):
     parser = argparse.ArgumentParser(description='Evaluate the configured OpenClaw assistant with fixed Argos tasks.')
     parser.add_argument('--suite', choices=suite_choices(), default='quick')
-    parser.add_argument('--model-tag', help='evaluate an exact already-installed Ollama tag in the isolated evaluation profile')
+    parser.add_argument('--model-tag',
+                        help='Exact allowlisted local model tag; llama.cpp uses provider/model-id form')
+    parser.add_argument('--recipe', choices=('standard', 'concise'),
+                        help='Apply the same recorded generation settings for matched model comparisons')
     parser.add_argument('--home', type=Path, default=Path.home())
     parser.add_argument('--results-dir', type=Path, default=Store().root)
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args(argv)
+    recipe = None
+    if args.recipe:
+        from . import recipe as recipe_module
+        recipe = recipe_module.canonical(args.recipe)
     try:
         with graceful_termination() as cancel, reserve(args.home, 'evaluation', delegation=delegation) as slot:
             # Admission precedes even live-board publication; a rejected request
@@ -486,8 +505,8 @@ def main(argv=None, *, delegation=None):
             def progress(value):
                 print(json.dumps(value, ensure_ascii=False), file=__import__('sys').stderr, flush=True)
                 board.update(value)
-            result = _run(suite=args.suite, home=args.home, progress=progress,
-                          cancel=cancel, model_tag=args.model_tag)
+            result = _run(suite=args.suite, home=args.home, progress=progress, cancel=cancel,
+                          model_tag=args.model_tag, recipe=recipe)
             path = Store(args.results_dir).save(result)
             slot.record_result(result['id'])
             board.finish(result)
