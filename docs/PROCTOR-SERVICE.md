@@ -39,10 +39,16 @@ session as `ABANDONED`, signs the partial transcript, and reports an incomplete
 practice. A clean worker that never starts the exam produces a signed zero-item
 ABANDONED receipt without releasing any questions after the bounded start attempts; this is incomplete evidence
 and cannot pass image acceptance or start improvement. The launch prompt names
-argos_proctor_start({}) as the required first action. Assessment and held-out
-exams remain outside this entry point.
+argos_proctor_start({}) as the required first action. The original SAT-style short form
+is the exception: `argos proctor sat` runs a 20-item practice form, then a separate
+20-item held-out form only if practice completes. Each route contains 10 Reading and
+Writing and 10 Math questions in four timed five-question modules, with one score-based
+easier/harder second-module choice per section. It uses original items, no calculator or
+reference sheet, and no intermission. The held-out form withholds correctness feedback
+from the model and gives the owner the signed raw result. This short, uncalibrated form
+cannot predict an official SAT score; see [EXAM-FORMS.md](shakedown/EXAM-FORMS.md).
 
-The host can continue a practice exam across short agent turns. It verifies
+The host can continue a host-administered exam across short agent turns. It verifies
 each SDK worker and process group has exited before admitting another turn,
 retains the same exclusive workload reservation and exam, and fences off the
 previous turn's credentials. For an unanswered item, the host surfaces exactly
@@ -53,18 +59,19 @@ questions through the item tool. It submits a module after
 every item has a recorded agent answer and the worker has drained. It never
 fills in an answer. This automatic submission policy is
 recorded in the signed administration conditions. Breaks and deadlines remain host-owned.
-The signed subject configuration records this administration mode. Sixteen
-turns, thirty minutes, or two consecutive turns without progress bound this
-coaching procedure; an unfinished exam is signed as ABANDONED. Uncertain
-workers still quarantine the workload. Assessment and held-out sessions do not
-use this continuation policy.
+The signed subject configuration records this administration mode. Forty-eight
+turns, thirty minutes per form, or two consecutive turns without progress bound
+the procedure. An unfinished practice exam is signed as ABANDONED. A started
+held-out exam must complete or time out before the host releases its reservation;
+an interrupted started assessment remains quarantined and produces no score.
+Uncertain workers also quarantine the workload.
 
-A practice worker that exits on OpenClaw's `hook_block` may enter the existing
+A practice or held-out worker that exits on OpenClaw's `hook_block` may enter the
 no-answer retry path only when the response is bound to the current session,
 the agent-end hook was observed, no host tool was requested or failed, and the
-worker process group drained. The blocked turn receives no answer credit. Any
-unresolved attempt ends as signed incomplete practice; this recovery rule does
-not apply to assessment or held-out sessions.
+worker process group drained. The blocked turn receives no answer credit. An
+unresolved practice attempt is signed incomplete; an unresolved started held-out
+attempt stays quarantined and cannot produce a score.
 
 Start, status, answer, submit and continue responses include a `next_step`
 tool name and arguments to help the agent navigate the exam. After fetching an
@@ -172,6 +179,8 @@ Example:
 ```sh
 argos proctor practice
 argos proctor practice --cartridge /path/to/reviewed-cartridge.sqlite3 --form practice-a --json
+argos proctor sat
+argos proctor sat --json
 argos proctor improve --owner-task "use a tool correctly" --success-criteria "select the correct tool and arguments" --measurement-suite tool-schema
 ```
 

@@ -213,7 +213,7 @@ class LinuxHost:
 
     def gpu(self):
         values = {}
-        for key, query in (('memory', '--query-gpu=memory.used'),
+        for key, query in (('memory', '--query-gpu=uuid,memory.used'),
                            ('compute', '--query-compute-apps=pid')):
             try:
                 p = subprocess.run(['nvidia-smi', query, '--format=csv,noheader,nounits'],
@@ -222,6 +222,14 @@ class LinuxHost:
                                'stderr': p.stderr[:2048]}
             except (OSError, subprocess.TimeoutExpired):
                 values[key] = {'error': 'unavailable-or-timeout'}
+        from .recovery_gpu import parse_xml
+        try:
+            p = subprocess.run(['nvidia-smi', '-q', '-x'], capture_output=True, timeout=10)
+            values['detail'] = {'returncode': p.returncode}
+            if p.returncode == 0:
+                values['detail']['gpus'] = parse_xml(p.stdout)
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            values['detail'] = {'returncode': 1, 'error': 'gpu-detail-unavailable-or-invalid'}
         return values
 
     def terminate(self, targets):
@@ -278,7 +286,10 @@ def no_new_processes(before, after):
                    for pid, row in after.items())
 
 
-def gpu_idle(value):
+def gpu_idle(value, *, baseline=None, before=None, current=None):
+    if isinstance(value, dict) and 'detail' in value:
+        from .recovery_gpu import verify
+        return verify(value, baseline=baseline, before=before, current=current)['passed']
     try:
         memory, compute = value['memory'], value['compute']
         used = [int(x.strip()) for x in memory['output'].splitlines() if x.strip()]
@@ -401,7 +412,7 @@ def soft_reset(home, *, host=None):
                          quarantine_reason='soft-reset-interrupted', quarantine_boot_id=boot,
                          recovery_receipt=str(receipt_path))
             write_json(path, prior)
-            if any(part.get('returncode') != 0 for part in before_gpu.values()) or set(before_gpu) != {'memory', 'compute'}:
+            if any(part.get('returncode') != 0 for part in before_gpu.values()) or not {'memory', 'compute'} <= set(before_gpu):
                 gate = 'gpu'
                 raise ValueError('gpu-diagnostics-unavailable')
             gate = 'process'
@@ -424,17 +435,25 @@ def soft_reset(home, *, host=None):
             gate = 'gpu'
             after_gpu = host.gpu()
             receipt['gpu'] = after_gpu
-            if not gpu_idle(after_gpu):
+            if 'detail' in after_gpu:
+                from .recovery_gpu import verify
+                receipt['gpu_verification'] = verify(after_gpu, baseline=before_gpu, before=table, current=current)
+            if not gpu_idle(after_gpu, baseline=before_gpu, before=table, current=current):
                 raise ValueError('gpu-not-verified-idle')
             receipt['gates'][gate] = True
             gate = 'lock_health'
             if not host.health(home):
                 raise ValueError('runtime-not-healthy')
             receipt['gpu_after_health'] = host.gpu()
-            if not gpu_idle(receipt['gpu_after_health']):
+            after_health = host.processes()
+            if 'detail' in receipt['gpu_after_health']:
+                from .recovery_gpu import verify
+                receipt['gpu_after_health_verification'] = verify(receipt['gpu_after_health'],
+                    baseline=before_gpu, before=table, current=after_health)
+            if not gpu_idle(receipt['gpu_after_health'], baseline=before_gpu, before=table, current=after_health):
                 gate = 'gpu'
                 raise ValueError('gpu-not-idle-after-health')
-            if not no_new_processes(table, host.processes()):
+            if not no_new_processes(table, after_health):
                 gate = 'process'
                 raise ValueError('unproven-new-process-after-health')
             receipt['gates'][gate] = True

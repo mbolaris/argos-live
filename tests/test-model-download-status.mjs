@@ -5,6 +5,69 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../runtime/argoslive/web/static/app.js', import.meta.url), 'utf8');
 const start = source.indexOf('async function refreshModelControls()');
 const end = source.indexOf("document.getElementById('download-dismiss')", start);
+function inventoryHarness() {
+  const elements = new Map();
+  const pending = [];
+  const context = vm.createContext({
+    modelsRefreshGeneration: 0,
+    catalogPreview: null, modelDestination: null, modelEncryption: null,
+    downloadAvailable: false, downloadActive: false, selectionActive: false,
+    api: () => new Promise((resolve, reject) => pending.push({resolve, reject})),
+    document: {getElementById: id => {
+      if (!elements.has(id)) elements.set(id, {children: [], replaceChildren() { this.children = []; }});
+      return elements.get(id);
+    }},
+    card: (parent, title, text) => parent.children.push({title, text}),
+    selectionButton: () => {},
+  });
+  vm.runInContext(source.slice(source.indexOf('async function refreshModels()'),
+                              source.indexOf('async function refresh()')), context);
+  const inventory = tag => ({catalog: [], installed: [], jobs: [],
+    storage_state: 'not-configured', selected_source: 'bundled',
+    bundled: {state: 'available', models: [{tag}]}});
+  return {context, elements, pending, inventory};
+}
+
+for (const order of [[0, 1], [1, 0]]) {
+  test(`overlapping model refreshes render one newest inventory (${order})`, async () => {
+    const {context, elements, pending, inventory} = inventoryHarness();
+    const runs = [context.refreshModels(), context.refreshModels()];
+    for (const index of order) {
+      pending[index].resolve(inventory(index ? 'new:model' : 'old:model'));
+      await runs[index];
+    }
+    const cards = elements.get('bundled-models').children;
+    assert.equal(cards.length, 1);
+    assert.equal(cards[0].title, 'Bundled starter · new:model');
+  });
+}
+
+test('an older inventory failure cannot erase newer cards or status', async () => {
+  const {context, elements, pending, inventory} = inventoryHarness();
+  const old = context.refreshModels(), latest = context.refreshModels();
+  pending[1].resolve(inventory('new:model'));
+  await latest;
+  const status = elements.get('models-status').textContent;
+  pending[0].reject(new Error('older request failed'));
+  await old;
+  assert.equal(elements.get('bundled-models').children.length, 1);
+  assert.equal(elements.get('models-status').textContent, status);
+});
+
+test('a latest inventory failure clears stale cards and ignores late old success', async () => {
+  const {context, elements, pending, inventory} = inventoryHarness();
+  const initial = context.refreshModels();
+  pending[0].resolve(inventory('initial:model'));
+  await initial;
+  const old = context.refreshModels(), latest = context.refreshModels();
+  pending[2].reject(new Error('latest request failed'));
+  await latest;
+  pending[1].resolve(inventory('old:model'));
+  await old;
+  assert.equal(elements.get('bundled-models').children.length, 0);
+  assert.match(elements.get('models-status').textContent, /inventory unavailable/);
+});
+
 for (const [phase, active] of [['completed', false], ['interrupted', false], ['downloading', true]]) {
   test(`download controls and status reflect ${phase}`, async () => {
     const elements = new Map();

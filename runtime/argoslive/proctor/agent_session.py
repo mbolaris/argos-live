@@ -133,8 +133,8 @@ class AgentSession:
     def host_abandon(self):
         """Host-only close for an agent turn that ended before a terminal exam state."""
         if self.session_id is None:
-            if self.tier != 'practice':
-                raise ValueError('Only practice may record an unstarted host abandonment')
+            if self.tier not in {'practice', 'held_out'}:
+                raise ValueError('Only a host-administered exam may record an unstarted abandonment')
             value = self.engine.enroll(self.caller_id, self.caller_token,
                 self._key('host-unstarted-' + secrets.token_hex(16)), form_id=self.form_id,
                 tier=self.tier, subject=self.subject, policy=self.policy)

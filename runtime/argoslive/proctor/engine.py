@@ -471,6 +471,8 @@ class Proctor:
         payload = {'schema_version': 'argos.proctor.transcript.v1', 'session_id': sid,
                    'proctor_version': 'core/1', 'grader_version': 'choice-numeric-json/3',
                    'cartridge_id': self.cart.manifest['cartridge_id'], 'cartridge_digest': self.cart.digest,
+                   'modelled_on': self.cart.manifest.get('modelled_on', ''),
+                   'disclaimer': self.cart.manifest.get('disclaimer', ''),
                    'form_id': s['form_id'], 'content_origin': self.cart.manifest['content_origin'],
                    'calibration_status': 'uncalibrated', 'scaled_score': None, 'scale_range': None, 'scoring_basis': None,
                    'subject': json.loads(s['subject_json']), 'configuration_fingerprint': digest(s['subject_json']),

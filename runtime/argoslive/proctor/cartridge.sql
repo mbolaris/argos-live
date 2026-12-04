@@ -1,4 +1,4 @@
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 CREATE TABLE manifest (
     cartridge_id TEXT PRIMARY KEY NOT NULL,
     version TEXT NOT NULL,
@@ -6,7 +6,9 @@ CREATE TABLE manifest (
     content_origin TEXT NOT NULL CHECK(content_origin IN ('argos_original', 'published_practice_form', 'imported_open_dataset')),
     calibration_status TEXT NOT NULL CHECK(calibration_status = 'uncalibrated'),
     start_window_ms INTEGER NOT NULL CHECK(start_window_ms BETWEEN 1 AND 3600000),
-    abort_on_timeout INTEGER NOT NULL CHECK(abort_on_timeout IN (0, 1))
+    abort_on_timeout INTEGER NOT NULL CHECK(abort_on_timeout IN (0, 1)),
+    modelled_on TEXT NOT NULL DEFAULT '' CHECK(length(modelled_on) <= 500),
+    disclaimer TEXT NOT NULL DEFAULT '' CHECK(length(disclaimer) <= 1000)
 ) STRICT;
 CREATE TABLE forms (
     form_id TEXT PRIMARY KEY NOT NULL,

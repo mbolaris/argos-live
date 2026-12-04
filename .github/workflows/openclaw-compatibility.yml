@@ -31,6 +31,10 @@ on:
       - scripts/smoke-addon-inventory.py
       - scripts/smoke-dashboard-browser.mjs
       - scripts/smoke-proctor-match.mjs
+      - scripts/smoke-exam-room-browser.mjs
+      - scripts/serve-exam-room-fixture.py
+      - runtime/argoslive/proctor/exam_room.py
+      - tests/test_proctor_exam_room.py
       - scripts/serve-match-fixture.py
       - runtime/argoslive/proctor_match.py
       - runtime/argoslive/proctor_campaign.py
@@ -78,6 +82,10 @@ on:
       - scripts/smoke-addon-inventory.py
       - scripts/smoke-dashboard-browser.mjs
       - scripts/smoke-proctor-match.mjs
+      - scripts/smoke-exam-room-browser.mjs
+      - scripts/serve-exam-room-fixture.py
+      - runtime/argoslive/proctor/exam_room.py
+      - tests/test_proctor_exam_room.py
       - scripts/serve-match-fixture.py
       - runtime/argoslive/proctor_match.py
       - runtime/argoslive/proctor_campaign.py
@@ -165,9 +173,11 @@ jobs:
         run: python3 scripts/smoke-addon-inventory.py --openclaw work/compatibility-runtime/node_modules/.bin/openclaw --package-root work/compatibility-runtime/node_modules/openclaw --report work/addon-inventory.json
       - name: Browser dashboard smoke (Chromium proxy for Firefox ESR)
         run: |
+          python3 -m unittest discover -s tests -p test_proctor_exam_room.py -v
           node work/compatibility-runtime/node_modules/playwright-core/cli.js install --with-deps chromium
           scripts/ci-annotate-failure.sh 'Dashboard browser smoke' node scripts/smoke-dashboard-browser.mjs
           scripts/ci-annotate-failure.sh 'Proctor match browser smoke' node scripts/smoke-proctor-match.mjs
+          scripts/ci-annotate-failure.sh 'Exam room browser smoke' node scripts/smoke-exam-room-browser.mjs
           scripts/ci-annotate-failure.sh 'Journey browser smoke' node scripts/smoke-journey-browser.mjs
           scripts/ci-annotate-failure.sh 'Mission-first browser smoke' node scripts/smoke-mission-first.mjs
           scripts/ci-annotate-failure.sh 'Focused mission browser smoke' node scripts/smoke-mission-focus.mjs
@@ -207,6 +217,10 @@ jobs:
             work/dashboard-model-lab.png
             work/dashboard-live-proctor-watch.png
             work/dashboard-live-proctor-watch-thinking.png
+            work/dashboard-home-ready-desktop.png
+            work/dashboard-home-ready-phone.png
+            work/dashboard-home-approval-desktop.png
+            work/dashboard-home-approval-phone.png
             work/proctor-match-*.png
           if-no-files-found: error
           retention-days: 14

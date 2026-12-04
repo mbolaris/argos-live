@@ -7,19 +7,19 @@ sys.path.insert(0,str(ROOT/'runtime'))
 from argoslive import ability,auto_setup,bench_ability,bench_openclaw,budgeted,evaluation_context,results
 from argoslive.assistant_trial import TrialTurnError
 
-def receipt():
-    return {'sha256':'a'*64,'model':{'primary':budgeted.CONTRACT['model'],
+def receipt(primary=budgeted.CONTRACT['model']):
+    return {'sha256':'a'*64,'model':{'primary':primary,
         'metadata':{'maxTokens':4096,'reasoning':True}},
         'configured_generation':{'model_params':{'think':True}}}
 
-def usage(session='budget-turn'):
-    return {'session_id':session,'provider':'ollama','model':'qwen3.8:27b',
+def usage(session='budget-turn',model='qwen3.8:27b'):
+    return {'session_id':session,'provider':'ollama','model':model,
         'output_tokens':4096,'total_output_tokens':4096,'assistant_turns':1,
-        'incomplete_turn':True,'no_visible_reply':True}
+        'incomplete_turn':True,'no_visible_reply':True,'replay_invalid':True}
 
 def cli():
     return {'meta':{'error':{'kind':'incomplete_turn'},'aborted':False,
-        'finalAssistantMessageRawText':'','agentMeta':{'sessionId':'budget-turn',
+        'finalAssistantMessageRawText':'','replayInvalid':True,'agentMeta':{'sessionId':'budget-turn',
             'provider':'ollama','model':'qwen3.8:27b','lastCallUsage':{'output':4096},
             'usage':{'output':4096},'assistantTurns':1,
             'credentialSource':'private secret must not be copied'}},
@@ -36,8 +36,10 @@ class BudgetEvidenceTests(unittest.TestCase):
         self.assertIsNone(TrialTurnError('empty-reply',usage=dict(value,secret='private')).usage)
 
     def test_missing_mismatched_or_visible_reply_is_not_budget_proof(self):
-        for field in ('session','model','aborted','visible','payload','usage'):
+        for field in ('session','model','aborted','visible','payload','usage','replay_type','error_kind'):
             value=cli()
+            if field=='replay_type':value['meta']['replayInvalid']='true'
+            if field=='error_kind':value['meta']['error']['kind']='compaction'
             if field=='session':value['meta']['agentMeta']['sessionId']='other-turn'
             if field=='model':value['meta']['agentMeta']['model']='other-model'
             if field=='aborted':value['meta']['aborted']=True
@@ -48,6 +50,20 @@ class BudgetEvidenceTests(unittest.TestCase):
                 self.assertIsNone(budgeted.empty_turn_usage(json.dumps(value).encode(),
                     session='budget-turn',expected_model='qwen3.8:27b'))
         self.assertIsNone(budgeted.empty_turn_usage(b'not json',session='budget-turn',expected_model='qwen3.8:27b'))
+
+    def test_incomplete_turn_replay_flag_is_preserved_not_mistaken_for_bad_usage(self):
+        for flag in (True,False):
+            value=cli();value['meta']['replayInvalid']=flag
+            extracted=budgeted.empty_turn_usage(json.dumps(value).encode(),session='budget-turn',expected_model='qwen3.8:27b')
+            self.assertEqual(extracted,dict(usage(),replay_invalid=flag))
+            evidence=budgeted.exhaustion_evidence(extracted,receipt())
+            self.assertEqual(evidence['schema'],'argos-budget-exhaustion/2')
+            self.assertTrue(budgeted.valid_evidence(evidence,config_sha256='a'*64))
+        legacy=budgeted.exhaustion_evidence(dict(usage(),replay_invalid=False),receipt())
+        legacy.pop('replay_invalid');legacy['schema']='argos-budget-exhaustion/1'
+        self.assertTrue(budgeted.valid_evidence(legacy,config_sha256='a'*64))
+        invalid=dict(legacy,schema='argos-budget-exhaustion/2',replay_invalid='true')
+        self.assertFalse(budgeted.valid_evidence(invalid,config_sha256='a'*64))
 
     def test_configuration_is_checked_without_mutation(self):
         original=receipt();before=copy.deepcopy(original)
@@ -84,18 +100,18 @@ class BudgetRunTests(unittest.TestCase):
         (self.home/'.openclaw/openclaw.json').write_text(json.dumps(value),encoding='utf-8')
         patcher=patch.object(bench_openclaw,'model_manifest_digest',return_value=None);patcher.start();self.addCleanup(patcher.stop)
 
-    def runner(self,mode='mixed'):
+    def runner(self,mode='mixed',model='qwen3.8:27b'):
         tasks={item['prompt']:item for item in ability.load('mission-budget')['items']}
         class Runner:
             calls=0
             def turn(inner,prompt):
                 inner.calls+=1;task=tasks[prompt]
                 if mode=='all-budget' or inner.calls==1:
-                    proof=None if mode=='unknown' else usage(f'budget-turn-{inner.calls}')
+                    proof=None if mode=='unknown' else usage(f'budget-turn-{inner.calls}',model)
                     raise TrialTurnError('empty-reply',usage=proof)
                 text=task['wrong'] if mode=='mixed' and inner.calls==2 else task['malformed'] if mode=='mixed' and inner.calls==3 else task['reference']
                 return {'text':text,'session_id':f'answer-turn-{inner.calls}',
-                    'provider':'ollama','model':'qwen3.8:27b','elapsed_seconds':.1,
+                    'provider':'ollama','model':model,'elapsed_seconds':.1,
                     'generation_usage':{'last_output_tokens':32,'total_output_tokens':32,'assistant_turns':1}}
         return Runner()
 
@@ -103,7 +119,7 @@ class BudgetRunTests(unittest.TestCase):
         run=bench_openclaw.run(home=self.home,suite='mission-budget',runner=self.runner())
         self.assertEqual(run['state'],'completed')
         self.assertEqual({k:run['summary'][k] for k in ('correct','total','no_answers','wrong_answers','format_errors')},
-            {'correct':21,'total':24,'no_answers':1,'wrong_answers':1,'format_errors':1})
+            {'correct':27,'total':30,'no_answers':1,'wrong_answers':1,'format_errors':1})
         self.assertEqual(run['items'][0]['outcome'],'no_answer')
         self.assertTrue(results.validate(run))
         stored=results.Store(self.home/'.local/share/argos-live/results').load(run['id'])
@@ -137,7 +153,7 @@ class BudgetRunTests(unittest.TestCase):
     def test_all_no_answers_still_have_verified_identity_and_release(self):
         run=bench_openclaw.run(home=self.home,suite='mission-budget',runner=self.runner('all-budget'))
         self.assertEqual(run['model'],budgeted.CONTRACT['model'])
-        self.assertEqual(run['summary']['no_answers'],24)
+        self.assertEqual(run['summary']['no_answers'],30)
         self.assertEqual(run['summary']['format_errors'],0)
         for mutation in ('proof','config','session','legacy'):
             changed=copy.deepcopy(run)
@@ -163,5 +179,43 @@ class BudgetRunTests(unittest.TestCase):
             self.assertNotIn('openclaw-mission-budget',policy.get('minimum_correct_delta',{}))
             self.assertNotIn(run['suite_version'],policy.get('partition_keep_rules',{}))
             self.assertNotIn(run['suite_version'],policy.get('category_keep_rules',{}))
+
+    def test_legacy_1_0_0_result_remains_valid_after_expansion(self):
+        from argoslive.bench_ability import summaries
+        run=bench_openclaw.run(home=self.home,suite='mission-budget',runner=self.runner())
+        original_ids={item['id'] for item in ability.load('mission-budget',version='1.0.0')['items']}
+        run['id']='c'*32
+        run['suite_version']='argos-openclaw-ability/mission-budget/1.0.0'
+        run['budget_contract']=budgeted.CONTRACT_100
+        run['items']=[item for item in run['items'] if item['item_id'] in original_ids]
+        run['coverage']={'completed':24,'total':24,'complete':True}
+        run['summary']=summaries(run['items'])
+        self.assertTrue(results.validate(run))
+
+    def test_explicit_installed_model_runs_in_isolated_profile_without_live_config_change(self):
+        model_tag='hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M'
+        config_path=self.home/'.openclaw/openclaw.json'
+        original=config_path.read_bytes()
+        digest='sha256:'+'d'*64
+        with patch.object(bench_openclaw,'model_manifest_digest',return_value=digest):
+            run=bench_openclaw.run(home=self.home,suite='mission-budget',
+                runner=self.runner(model=model_tag),model_tag=model_tag)
+        self.assertEqual(config_path.read_bytes(),original)
+        self.assertEqual(run['suite_version'],'argos-openclaw-ability/mission-budget/1.0.1')
+        self.assertEqual(run['model'],'ollama/'+model_tag)
+        self.assertEqual(run['manifest_digest'],digest)
+        self.assertEqual(run['settings']['model']['primary'],'ollama/'+model_tag)
+        self.assertEqual(run['budget_contract'],budgeted.CONTRACT_101)
+        self.assertTrue(results.validate(run))
+
+    def test_explicit_model_tag_requires_a_verified_installed_digest_before_running(self):
+        config_path=self.home/'.openclaw/openclaw.json'
+        original=config_path.read_bytes()
+        model_tag='hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M'
+        runner=self.runner(model=model_tag)
+        with self.assertRaisesRegex(ValueError,'verified digest'):
+            bench_openclaw.run(home=self.home,suite='mission-budget',runner=runner,model_tag=model_tag)
+        self.assertEqual(runner.calls,0)
+        self.assertEqual(config_path.read_bytes(),original)
 
 if __name__=='__main__':unittest.main()

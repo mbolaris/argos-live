@@ -55,6 +55,27 @@ invented passages, five for each partition. It uses the same answer, quote, not-
 two-sentence summary proxy as `documents-short`; it does not judge full summary quality or test
 file reading. Both forms are calibrated against the pinned hosted CPU model. Those scores are
 specific to that model and runtime, not evidence about every deployed model.
+
+**Hosted practice samples, December 3, 2026:** both forms were run twice on the pinned
+`ollama/qwen3:4b-instruct-2507-q4_K_M`, at temperature 0, with the same fixed hash-ranked practice
+subset on each run.
+
+| Form | First run | Repeat | Score spread | Aggregate miss audit | Calibration |
+| --- | --- | --- | --- | --- | --- |
+| `challenge-hard` | 5/15 (33.3%), below target ([receipt](evidence/ev2-hosted-calibration-47183668705/ev2-challenge-hard-calibration.json)) | 6/15 (40.0%), at lower bound ([receipt](evidence/ev2-hosted-calibration-47216998785/ev2-challenge-hard-calibration.json)) | 1 item | Numeric 0/3 with three format errors both times; instruction 0/3 both times; choice 1/3 then 2/3; JSON 1/3 both times; tool-call 3/3 both times. | Not passed: two-run mean 11/30 (36.7%) is below 40%. |
+| `documents-long` | 11/12 (91.7%), above target ([receipt](evidence/ev2-hosted-calibration-47203849373/ev2-documents-long-calibration.json)) | 11/12 (91.7%), above target ([receipt](evidence/ev2-hosted-calibration-47216998558/ev2-documents-long-calibration.json)) | 0 items | Quote 2/3 both times; answer, not-stated, and summary 3/3 both times; no format errors. | Not passed: both runs exceed 70%. |
+
+Each run completed only its practice sample: 15 items for `challenge-hard` and 12 for
+`documents-long`, three per category; zero held-out items. A separate `challenge-hard` repeat
+attempt lost runner communication after 1h 7m and produced no score or artifact; the successful
+retry took 1h 3m 46s ([attempt 1](https://github.com/mbolaris/argos-live/actions/runs/47216998785?attempt=1),
+[attempt 2](https://github.com/mbolaris/argos-live/actions/runs/47216998785?attempt=2)). The first
+`challenge-hard` job took 42m 9s; `documents-long` took 1h 3m 34s and 39m 48s across its two runs.
+The aggregate receipts include no prompts, raw answers, item IDs, or held-out content, so the miss
+audit identifies categories and format errors but cannot explain the wording of individual misses.
+These are preliminary samples for this hosted model and runtime, not full-suite scores, held-out
+measurements, SAT scores, or evidence about Toronado's deployed model.
+
 Keep policy v6 requires two matched candidate runs to gain at least 4 practice items on
 `challenge-hard` or 3 on `documents-long`, no increase in format errors, and no regression on the
 held-out half compared with the best baseline half.
@@ -70,11 +91,14 @@ instruction change. A strong score would still be evidence only about these dete
 not GED/SAT/IQ performance, general intelligence, or successful real-world tool execution. Establish
 and report a fresh baseline before interpreting Argos results.
 
-`mission-budget` 1.0.0 is a separate, owner-approved 24-item fixed-budget
-task-completion candidate. Verified output-limit no-answers are distinct from
-wrong answers and malformed output. It uses the unchanged production model,
-thinking and per-model-call output limit, is uncalibrated and has no keep rule.
-See [its contract and qualification plan](MISSION-BUDGET.md) and
+`mission-budget` 1.0.0 is the owner-approved 24-item fixed-budget
+task-completion baseline. Version 1.0.1 adds six practice tasks, for 30 total
+(18 practice and 12 held-out), while preserving all 1.0.0 tasks and the fixed
+per-call output limit. It can evaluate an explicitly selected, already-installed
+local Ollama tag in an isolated profile. The new form is uncalibrated and has no
+keep rule; each model/version needs its own qualification and calibration.
+Verified output-limit no-answers are distinct from wrong answers and malformed
+output. See [its contract and qualification plan](MISSION-BUDGET.md) and
 [the diagnostic evidence](evidence/mission-budget-design-evidence.md).
 
 `mission-ops` 1.0.3 completed its standalone probe in 1,378 seconds with 19/20
@@ -194,6 +218,9 @@ must be the pinned `http://127.0.0.1:9931/v1` OpenAI-compatible endpoint. The
 temporary config contains only that provider/model and a dummy credential; the
 tool deny policy remains `*`. Every turn checks the returned provider and model.
 No owner token, gateway session, or other provider configuration is copied.
+The custom llama.cpp route verifies the configured model identity but does not
+produce an artifact-level GGUF digest; its result therefore keeps
+`manifest_digest` unknown.
 
 The Q4_K_M deployment is a different artifact from the FP8 abliterated Qwen4
 shown in some community comparisons. Argos results identify the actual selected

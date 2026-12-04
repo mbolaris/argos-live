@@ -209,7 +209,14 @@ class QueueController:
                         'stage': event.get('step', {}).get('kind'),
                         'suite': event.get('step', {}).get('suite'),
                         'completed': event.get('job', {}).get('completed'),
-                        'total': event.get('job', {}).get('total')}
+                        'total': event.get('job', {}).get('total'),
+                        'correct': event.get('job', {}).get('correct'),
+                        'scored_total': event.get('job', {}).get('scored_total'),
+                        'pass_streak': event.get('job', {}).get('pass_streak'),
+                        'miss_streak': event.get('job', {}).get('miss_streak'),
+                        'current_item_id': event.get('job', {}).get('current_item_id'),
+                        'current_category': event.get('job', {}).get('current_category'),
+                        'current_state': event.get('job', {}).get('current_state')}
                     if event.get('phase') == 'step-finished':
                         self.record['entries'][index]['steps'].append(event['result'])
                     self._persist()

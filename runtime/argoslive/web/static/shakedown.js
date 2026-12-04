@@ -596,6 +596,136 @@
     try { renderPacks(await get('/api/shakedown/packs')); }
     catch (error) { byId('packs-status').textContent = error.message; }
   }
+  let examPolling = false;
+  let examClockDeadline = null;
+  function examElement(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function examClockText(ms) {
+    if (ms === null || ms === undefined) return '—';
+    const seconds = Math.ceil(Math.max(0, ms) / 1000);
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  }
+  function renderExamResults(target, results, visibleDisclaimer) {
+    target.replaceChildren();
+    if (!results.length) {
+      target.append(examElement('p', 'muted exam-empty', 'No saved run in this group yet.'));
+      return;
+    }
+    for (const result of results) {
+      const card = examElement('article', 'exam-result-card');
+      card.append(examElement('h4', '', result.form));
+      const sections = examElement('ul', 'exam-section-scores');
+      for (const section of result.sections || []) {
+        sections.append(examElement('li', '', `${section.name}: ${section.correct} / ${section.total}`));
+      }
+      card.append(sections, examElement('p', 'muted exam-debrief', result.debrief));
+      if (result.state !== 'COMPLETED') card.append(examElement('p', 'muted', 'Section ended early; showing delivered items.'));
+      target.append(card);
+    }
+    for (const disclaimer of new Set(results.map(result => result.disclaimer).filter(value => value && value !== visibleDisclaimer))) {
+      target.append(examElement('p', 'muted exam-run-disclaimer', disclaimer));
+    }
+  }
+  function renderExamRoom(data) {
+    const active = data.active;
+    const breakCard = data.break;
+    const details = byId('exam-room-details');
+    const live = byId('exam-room-active');
+    const breakNode = byId('exam-room-break');
+    const resultsCount = (data.practice || []).length + (data.sealed || []).length;
+    const activeCount = active ? 1 : 0;
+    byId('exam-room-status').textContent = activeCount
+      ? `A ${active.state === 'BREAK' ? 'section break' : 'section'} is in progress.` +
+        `${breakCard?.another_run ? ' Another run is between sections.' : ''} Saved results: ${resultsCount}.`
+      : `No section in progress. Saved results: ${resultsCount}.`;
+    byId('exam-room-disclaimer').textContent = active?.disclaimer || data.disclaimer ||
+      'Original practice material. Results are uncalibrated raw counts only.';
+    if (active || breakCard) details.open = true;
+    byId('exam-room-summary').textContent = active || breakCard
+      ? `${active?.form || 'Exam'} · ${active?.section || breakCard?.next_section || 'Between sections'}`
+      : 'Live section and recent results';
+    live.hidden = !active || active.state === 'BREAK';
+    if (active && active.state !== 'BREAK') {
+      byId('exam-live-title').textContent = `${active.form} · ${active.section}`;
+      byId('exam-room-clock').textContent = examClockText(active.remaining_ms);
+      byId('exam-room-notice').hidden = !active.notice;
+      byId('exam-room-notice').textContent = active.notice || '';
+      byId('exam-room-active-disclaimer').textContent = active.disclaimer || '';
+      byId('exam-room-active-disclaimer').hidden = !active.disclaimer || active.disclaimer === byId('exam-room-disclaimer').textContent;
+      byId('exam-room-palette').replaceChildren(...(active.palette || []).map(item => {
+        const entry = examElement('li', `exam-palette-item state-${item.state}`);
+        entry.dataset.state = item.state;
+        entry.append(examElement('span', 'exam-palette-number', String(item.position)),
+          examElement('span', 'exam-palette-state', item.state));
+        return entry;
+      }));
+      byId('exam-room-current-heading').textContent = active.current
+        ? `Current question · ${active.current.position}` : 'Section progress';
+      byId('exam-room-current').textContent = active.current?.prompt ||
+        'All questions in this section have answers. Waiting for the section to close.';
+      byId('exam-room-choices').replaceChildren(...Object.entries(active.current?.choices || {}).map(([key, value]) =>
+        examElement('li', '', `${key}. ${value}`)));
+      const latest = active.latest_answer;
+      byId('exam-room-latest').hidden = !latest;
+      byId('exam-room-latest-question').textContent = latest ? `Question ${latest.position} · ${latest.section}: ${latest.question}` : '';
+      byId('exam-room-latest-answer').textContent = latest ? `Answer: ${latest.answer}` : '';
+    }
+    breakNode.hidden = !breakCard;
+    breakNode.replaceChildren();
+    if (breakCard) {
+      const disclaimer = examElement('p', 'muted exam-run-disclaimer', breakCard.disclaimer || '');
+      disclaimer.hidden = !breakCard.disclaimer || breakCard.disclaimer === byId('exam-room-disclaimer').textContent;
+      breakNode.append(examElement('p', 'eyebrow', `${breakCard.timed_out ? 'SECTION TIME ENDED' : 'SECTION BREAK'}${breakCard.another_run ? ' · ANOTHER RUN' : ''}`),
+        examElement('h3', '', breakCard.section === breakCard.next_section
+          ? `${breakCard.section} · module break` : `${breakCard.section} · ${breakCard.next_section}`),
+        examElement('p', '', breakCard.starts_now
+          ? `${breakCard.timed_out ? 'Time ended' : 'Section complete'} · ${breakCard.next_section} is now active.`
+          : `${breakCard.section === breakCard.next_section ? 'Next module' : 'Next section'} starts in ${examClockText(breakCard.remaining_ms)}.`), disclaimer);
+    }
+    const primaryDisclaimer = byId('exam-room-disclaimer').textContent;
+    renderExamResults(byId('exam-room-practice'), data.practice || [], primaryDisclaimer);
+    renderExamResults(byId('exam-room-sealed'), data.sealed || [], primaryDisclaimer);
+    const missList = byId('exam-room-misses');
+    missList.replaceChildren(...(data.misses || []).map(miss => examElement('li', '',
+      `${miss.partition === 'practice' ? 'Practice' : 'Sealed'} · ${miss.console_label} / ${miss.code_label} · ${miss.count}`)));
+    byId('exam-room-debrief').textContent = data.misses?.length
+      ? 'Misses are grouped by the reviewed console and code for each item.'
+      : 'No completed runs with reviewed misses yet.';
+    examClockDeadline = active?.remaining_ms !== undefined && active?.remaining_ms !== null
+      ? Date.now() + active.remaining_ms : (breakCard?.remaining_ms !== undefined && breakCard?.remaining_ms !== null
+        ? Date.now() + breakCard.remaining_ms : null);
+  }
+  async function loadExamRoom() {
+    try {
+      renderExamRoom(await get('/api/shakedown/exam-room'));
+    } catch (error) {
+      byId('exam-room-status').textContent = error.message;
+    }
+  }
+  async function pollExamRoom() {
+    if (examPolling) return;
+    examPolling = true;
+    try {
+      while (true) {
+        await loadExamRoom();
+        const active = !byId('exam-room-active').hidden || !byId('exam-room-break').hidden;
+        await new Promise(resolve => window.setTimeout(resolve, active ? 1000 : 5000));
+        if (examClockDeadline !== null) {
+          const remaining = Math.max(0, examClockDeadline - Date.now());
+          byId('exam-room-clock').textContent = examClockText(remaining);
+          if (!byId('exam-room-break').hidden) {
+            const paragraph = byId('exam-room-break').querySelector('p:nth-of-type(2)');
+            if (paragraph) paragraph.textContent = `Next section starts in ${examClockText(remaining)}.`;
+          }
+        }
+      }
+    } finally { examPolling = false; }
+  }
+  byId('exam-room-refresh').addEventListener('click', loadExamRoom);
   byId('refresh').addEventListener('click', load);
   byId('export-scorecard').addEventListener('click', saveExport);
   byId('lap-size').addEventListener('change', renderEstimate);
@@ -645,5 +775,6 @@
   get('/api/shakedown/lap').then(showLap).catch(error => { byId('lap-state').textContent = error.message; });
   loadQueue();
   loadPacks();
+  pollExamRoom();
   load();
 })();

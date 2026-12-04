@@ -75,7 +75,10 @@ class LapController:
                     if 'job' in event:
                         job = event['job']
                         self.record['progress'] = {key: job.get(key) for key in
-                                                    ('status', 'completed', 'total')}
+                                                    ('status', 'completed', 'total', 'correct',
+                                                     'scored_total', 'pass_streak', 'miss_streak',
+                                                     'current_item_id', 'current_category',
+                                                     'current_state')}
                     if event.get('phase') == 'step-finished':
                         self.record['steps'].append(event['result'])
                         self.record['progress'] = None

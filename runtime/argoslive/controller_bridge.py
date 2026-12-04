@@ -28,6 +28,7 @@ from .results import Store, compare, comparison_rejection
 LIMIT = 32768
 PROCTOR_TOOLS = {'proctor_start', 'proctor_status', 'proctor_item',
                  'proctor_answer', 'proctor_continue', 'proctor_submit', 'proctor_feedback'}
+HOST_EXAM_TIERS = {'practice', 'held_out'}
 EVALUATION_WAIT_SECONDS = 480
 TOOL_QUEUE_WAIT_SECONDS = 20
 DEFAULT_WORKER_TIMEOUT = 1800
@@ -39,7 +40,7 @@ MAX_CAMPAIGN_SUITE_ITEMS = 80
 # Item count of every suite a campaign may evaluate. The proctor service checks
 # saved receipts against the same table.
 CAMPAIGN_SUITE_TOTALS = {
-    'quick': 20, 'standard': 70, 'challenge': 40, 'challenge-hard': 80, 'mission-ops': 40, 'mission-budget': 24,
+    'quick': 20, 'standard': 70, 'challenge': 40, 'challenge-hard': 80, 'mission-ops': 40, 'mission-budget': 30,
     'tool-schema': 40, 'tool-plan': 40, 'tool-sequence': 40, 'documents-short': 32,
     'documents-long': 40, 'owner-recovery-decision': 8}
 TASK_CAMPAIGN_SUITES = frozenset(CAMPAIGN_SUITE_TOTALS)
@@ -1366,12 +1367,12 @@ class Bridge:
         if not self.worker:
             raise workload.Busy(recovery=True)
         if not finalize:
-            practice_turn = self.exam_session is not None and self.exam_session.tier == 'practice'
+            practice_turn = self.exam_session is not None and self.exam_session.tier in HOST_EXAM_TIERS
             campaign_turn = (retain_controller and self.exam_session is None and
                              self.parent.record.get('kind') == 'controller' and
                              self.session_key.startswith('agent:main:argos_proctor_improvement_'))
             if not (practice_turn or campaign_turn):
-                raise ValueError('Only host-owned practice or controller campaigns may retain a drained turn')
+                raise ValueError('Only a host-administered exam or controller campaign may retain a drained turn')
         elif retain_controller:
             raise ValueError('A retained controller turn must be explicitly finalized by its host')
         try:
@@ -1505,7 +1506,7 @@ class Bridge:
         if not isinstance(value, dict) or value.get('status') != 'error' or self.worker is None or \
                 self.worker.returncode == 0:
             return False
-        practice_turn = self.exam_session is not None and self.exam_session.tier == 'practice'
+        practice_turn = self.exam_session is not None and self.exam_session.tier in HOST_EXAM_TIERS
         campaign_turn = (self.exam_session is None and self.task_campaign and
                          self.parent.record.get('kind') == 'controller' and
                          self.parent.record.get('phase') != 'delegated' and
@@ -1700,13 +1701,13 @@ class Bridge:
         return result
 
     def next_practice_turn(self, session_key):
-        """Host-only transition between verified drained practice workers.
+        """Host-only transition between verified drained exam workers.
 
         Keep the same exclusive reservation and exam. No agent IPC operation
         can invoke this method, release the lease, or claim worker drainage.
         """
         with self.lock:
-            if (self.exam_session is None or self.exam_session.tier != 'practice' or
+            if (self.exam_session is None or self.exam_session.tier not in HOST_EXAM_TIERS or
                     not self.verified or not self._accepted_practice_worker_exit() or
                     self.closed or self.uncertain or self.pending or self.tool_lock.locked() or
                     not self.active or not identity(session_key)):
@@ -1855,7 +1856,7 @@ class Bridge:
     def submit_answered_practice_module(self):
         """Host-only module closure after all agent answers and proven turn exit."""
         with self.lock:
-            if (self.exam_session is None or self.exam_session.tier != 'practice' or
+            if (self.exam_session is None or self.exam_session.tier not in HOST_EXAM_TIERS or
                     not self.verified or not self._accepted_practice_worker_exit() or
                     self.closed or self.uncertain or self.pending or self.tool_lock.locked() or not self.active):
                 raise workload.Busy(recovery=True)
@@ -1879,7 +1880,7 @@ class Bridge:
         with self.lock:
             if (not self.verified or not self.worker or
                     not (self.worker.poll() == 0 or self.exam_session is not None and
-                         self.exam_session.tier == 'practice' and self.worker_outcome in
+                         self.exam_session.tier in HOST_EXAM_TIERS and self.worker_outcome in
                          {'incomplete-turn', 'blocked-turn'}) or
                     self.tool_lock.locked() or self.pending or
                     self.uncertain or not self.active):
@@ -1888,10 +1889,16 @@ class Bridge:
                 try:
                     # Require a terminal, privately persisted signed transcript
                     # before releasing the exclusive Proctor reservation.
-                    if (self.exam_session.tier == 'practice' and
+                    if (self.exam_session.tier in HOST_EXAM_TIERS and
                             (self.exam_session.session_id is None or
                              self.exam_session.status()['state'] not in
                              {'COMPLETED', 'ABANDONED', 'TIMED_OUT', 'INVALIDATED'})):
+                        # Practice may save an abandoned partial transcript. A
+                        # started held-out assessment stays quarantined until it
+                        # completes or times out; otherwise a retry could expose
+                        # a contaminated sealed form as a fresh score.
+                        if self.exam_session.tier == 'held_out' and self.exam_session.session_id is not None:
+                            raise ValueError('Started held-out exam is not terminal')
                         self.exam_session.host_abandon()
                     envelope = self.exam_session.host_transcript()
                 except (ValueError, OSError):
@@ -1916,9 +1923,9 @@ class Bridge:
             self.closed = True
 
     def _accepted_practice_worker_exit(self):
-        """Only a clean SDK success or a safe, drained practice failure may continue."""
+        """Only a clean SDK success or a safe, drained host-exam failure may continue."""
         return bool(self.worker and (self.worker.poll() == 0 or
-                     self.exam_session is not None and self.exam_session.tier == 'practice' and
+                     self.exam_session is not None and self.exam_session.tier in HOST_EXAM_TIERS and
                      self.worker_outcome in {'incomplete-turn', 'blocked-turn'} and
                      self.worker.poll() is not None))
 

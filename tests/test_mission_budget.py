@@ -1,4 +1,4 @@
-"""All 24 references are re-derived from prompt data by independent exact methods."""
+"""Mission-budget references are re-derived from prompt data by exact methods."""
 from collections import Counter
 from fractions import Fraction as F
 from itertools import permutations,product
@@ -90,20 +90,39 @@ class MissionBudgetTests(unittest.TestCase):
     def setUp(self):self.data=ability.load('mission-budget')
 
     def test_all_references_follow_from_prompt_data(self):
-        for item in self.data['items']:
-            with self.subTest(item=item['id']):
-                expected=item['scorer']['expected'];keys=list(expected)
-                self.assertEqual(SOLVERS[item['id'].split('-')[0]](payload(item)),F(expected[keys[0]],expected[keys[1]]))
+        for version in ('1.0.0', '1.0.1'):
+            for item in ability.load('mission-budget', version=version)['items']:
+                with self.subTest(version=version,item=item['id']):
+                    expected=item['scorer']['expected'];keys=list(expected)
+                    self.assertEqual(SOLVERS[item['id'].split('-')[0]](payload(item)),
+                        F(expected[keys[0]],expected[keys[1]]))
 
     def test_fixed_contract_and_balanced_partitions(self):
-        self.assertEqual(len(self.data['items']),24)
-        self.assertEqual(self.data['budget_contract'],budgeted.CONTRACT)
-        counts=Counter((item['id'].split('-')[0],item['scorer']['partition']) for item in self.data['items'])
-        self.assertEqual(len(counts),12);self.assertEqual(set(counts.values()),{2})
-        for item in self.data['items']:
-            keys=set(item['scorer']['expected'])
-            self.assertEqual(keys,{'numerator','denominator'} if item['scorer']['partition']=='practice' else {'upper','lower'})
-            self.assertIn('4096',item['prompt'])
+        expected_counts={'1.0.0':(24,2,2),'1.0.1':(30,3,2)}
+        for version,(total,practice_per_family,heldout_per_family) in expected_counts.items():
+            data=ability.load('mission-budget',version=version)
+            self.assertEqual(len(data['items']),total)
+            self.assertEqual(data['budget_contract'],budgeted.contract_for_version(version))
+            counts=Counter((item['id'].split('-')[0],item['scorer']['partition']) for item in data['items'])
+            self.assertEqual(len(counts),12)
+            self.assertEqual({key:value for key,value in counts.items() if key[1]=='practice'},
+                {(family,'practice'):practice_per_family for family in SOLVERS})
+            self.assertEqual({key:value for key,value in counts.items() if key[1]=='heldout'},
+                {(family,'heldout'):heldout_per_family for family in SOLVERS})
+            for item in data['items']:
+                keys=set(item['scorer']['expected'])
+                self.assertEqual(keys,{'numerator','denominator'} if item['scorer']['partition']=='practice' else {'upper','lower'})
+                self.assertIn('4096',item['prompt'])
+
+    def test_expanded_version_retains_the_complete_original_form(self):
+        original=ability.load('mission-budget',version='1.0.0')
+        expanded=ability.load('mission-budget',version='1.0.1')
+        current={item['id']:item for item in expanded['items']}
+        for item in original['items']:
+            self.assertEqual(current[item['id']],item)
+        self.assertEqual({item['id'] for item in expanded['items']}-
+                         {item['id'] for item in original['items']},
+                         {family+'-05' for family in SOLVERS})
 
     def test_validator_rejects_changed_budget_partition_or_unstated_keys(self):
         for edit in ('budget','partition','key'):

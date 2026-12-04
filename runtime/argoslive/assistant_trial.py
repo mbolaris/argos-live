@@ -112,7 +112,8 @@ class TrialTurnError(ValueError):
         if code not in {'cancelled', 'turn-timeout', 'assistant-error', 'empty-reply',
                         'invalid-reply', 'session-mismatch', 'model-mismatch',
                         'workspace-changed-during-run', 'configuration-changed-during-run',
-                        'worker-drain-unconfirmed', 'unverified-no-answer', 'unverified-budget'}:
+                        'worker-drain-unconfirmed', 'unverified-no-answer', 'unverified-budget',
+                        'inference-backend-unverified', 'inference-backend-changed-during-run'}:
             code = 'assistant-error'
         self.code = code
         from .budgeted import valid_usage
@@ -718,6 +719,33 @@ class OpenClawRunner:
                       model_tag=self.model_tag, recipe=self.recipe) as (home, config, workspace):
             return self._embedded_turn(text, timeout, home, config, workspace)
 
+    def _record_turn_failure(self, stdout, stderr, *, session, returncode, trigger, cleanup_completed):
+        """Best-effort private tails; diagnostics never change the turn outcome."""
+        stdout = stdout if isinstance(stdout, bytes) else b''
+        stderr = stderr if isinstance(stderr, bytes) else b''
+        try:
+            from .owned_gateway import private_log
+            root = storage.safe_local(self.home / '.local/state/argos-live')
+            root.mkdir(mode=0o700, parents=True, exist_ok=True)
+            limit = 65536
+            details = {'created_utc': datetime.now(timezone.utc).isoformat(),
+                       'context': self.failure_context, 'session_id': session,
+                       'returncode': returncode if type(returncode) is int else None,
+                       'trigger': trigger, 'cleanup_completed': cleanup_completed is True,
+                       'stdout_bytes': len(stdout), 'stderr_bytes': len(stderr),
+                       'stdout_truncated': len(stdout) > limit, 'stderr_truncated': len(stderr) > limit,
+                       'transport': _safe_transport_details(stdout, stderr)}
+            with private_log(root / 'trial-turn-failure.log') as log:
+                log.write(('Failure metadata: ' + json.dumps(details, sort_keys=True,
+                          separators=(',', ':')) + '\n').encode())
+                for name, output in (('stdout', stdout), ('stderr', stderr)):
+                    log.write((f'--- CLI {name} (tail, {min(len(output), limit)}/{len(output)} bytes) ---\n').encode())
+                    log.write(output[-limit:])
+                    if output and not output.endswith(b'\n'):
+                        log.write(b'\n')
+        except (OSError, ValueError):
+            pass  # Diagnostic availability must not change failure handling.
+
     def _embedded_turn(self, text, timeout, home, config, workspace):
         from .owned_gateway import environment
         if type(timeout) not in (int, float) or timeout <= 0:
@@ -734,53 +762,45 @@ class OpenClawRunner:
                    '--session-key', 'agent:main:argos-trial-' + session,
                    '--message', text, '--timeout', str(timeout), '--json']
         from .workload_recovery import spawn
+        stdout = stderr = b''
         with spawn(self.home, 'evaluation-turn', command, env=env, cwd=workspace, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               start_new_session=os.name == 'posix') as process:
             deadline = time.monotonic() + timeout
             while True:
                 if (self.cancel_event and self.cancel_event.is_set()) or time.monotonic() >= deadline:
                     cancelled = bool(self.cancel_event and self.cancel_event.is_set())
-                    # The CLI can respawn a Node child. Stop its owned group,
-                    # including descendants after an early launcher exit.
-                    if sys.platform == 'linux':
-                        drain_embedded_group(process)
-                        process.communicate(timeout=10)
-                    else:
-                        process.terminate()
-                        try:
-                            process.communicate(timeout=10)
-                        except subprocess.TimeoutExpired:
-                            process.kill(); process.communicate()
+                    # Preserve evidence even if verified group teardown or
+                    # final pipe collection fails; never mask its exception.
+                    cleanup_completed = False
+                    try:
+                        if sys.platform == 'linux':
+                            drain_embedded_group(process)
+                            stdout, stderr = process.communicate(timeout=10)
+                        else:
+                            process.terminate()
+                            try:
+                                stdout, stderr = process.communicate(timeout=10)
+                            except subprocess.TimeoutExpired:
+                                process.kill(); stdout, stderr = process.communicate()
+                        cleanup_completed = True
+                    except subprocess.TimeoutExpired as error:
+                        stdout = error.output if isinstance(error.output, bytes) else stdout
+                        stderr = error.stderr if isinstance(error.stderr, bytes) else stderr
+                        raise
+                    finally:
+                        self._record_turn_failure(stdout, stderr, session=session, returncode=process.returncode,
+                            trigger='cancelled' if cancelled else 'turn-timeout', cleanup_completed=cleanup_completed)
                     raise TrialTurnError('cancelled' if cancelled else 'turn-timeout')
                 try:
                     stdout, stderr = process.communicate(timeout=.2)
                     break
-                except subprocess.TimeoutExpired:
+                except subprocess.TimeoutExpired as error:
+                    stdout = error.output if isinstance(error.output, bytes) else stdout
+                    stderr = error.stderr if isinstance(error.stderr, bytes) else stderr
                     continue
         if process.returncode or len(stdout) > 1024**2:
-            # Keep CLI evidence private rather than discarding the cause behind
-            # assistant-error. Never return CLI output/configuration to the browser.
-            from .owned_gateway import private_log
-            root = storage.safe_local(self.home / '.local/state/argos-live')
-            root.mkdir(mode=0o700, parents=True, exist_ok=True)
-            limit = 65536
-            details = {'created_utc': datetime.now(timezone.utc).isoformat(),
-                       'context': self.failure_context, 'session_id': session,
-                       'returncode': process.returncode, 'stdout_bytes': len(stdout),
-                       'stderr_bytes': len(stderr), 'stdout_truncated': len(stdout) > limit,
-                       'stderr_truncated': len(stderr) > limit,
-                       'transport': _safe_transport_details(stdout, stderr)}
-            try:
-                with private_log(root / 'trial-turn-failure.log') as log:
-                    log.write(('Failure metadata: ' + json.dumps(details, sort_keys=True,
-                              separators=(',', ':')) + '\n').encode())
-                    for name, output in (('stdout', stdout), ('stderr', stderr)):
-                        log.write((f'--- CLI {name} (tail, {min(len(output), limit)}/{len(output)} bytes) ---\n').encode())
-                        log.write(output[-limit:])
-                        if output and not output.endswith(b'\n'):
-                            log.write(b'\n')
-            except (OSError, ValueError):
-                pass  # Diagnostic availability must not change failure handling.
+            self._record_turn_failure(stdout, stderr, session=session, returncode=process.returncode,
+                                      trigger='cli-exit', cleanup_completed=True)
             if model_gave_no_answer(stdout, stderr):
                 from .budgeted import empty_turn_usage
                 raise TrialTurnError('empty-reply', usage=empty_turn_usage(

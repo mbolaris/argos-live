@@ -11,6 +11,25 @@ The owner wants to sit back and watch Argos try to improve, without the Live dri
 every Python or web change and without being asked to take part in each step. Image rebuilds and SSD
 writes are now reserved for operating-system and boot changes.
 
+## Reporting progress and handing off
+
+Lead each handoff with four things the next operator or owner needs to know.
+
+| Field | What to record |
+| --- | --- |
+| Milestone | Name the last completed step and the next open one. For mission-budget, distinguish backend health, standalone qualification, calibration and an owner decision on the keep threshold. |
+| Evidence | Link the saved result. Include the run ID, completed item count, elapsed time and any score relevant to this milestone. For machine work, record chat readiness and any reset or reboot used. |
+| Next action | Give the next in-scope step and its success condition. After an interrupted run, identify the first failing item and the evidence to inspect. |
+| Owner decision | Name the specific action and why it needs fresh approval. If the next step is already covered, say so and proceed. |
+
+Use the standing orders for read-only checks, encrypted backups, qualifying
+runtime updates and evaluations within the approved envelope. The owner's later
+mission instructions require fresh approval for every merge and every reboot.
+A one-time recovery approval applies only to its specified failure. Stop on
+quarantine or two consecutive failed evaluations, preserve the records and report
+the blocker. See the [mission-budget qualification and calibration criteria](MISSION-BUDGET.md#qualification-and-calibration)
+for the next measurement and its acceptance criteria.
+
 ## Machines and access
 
 - **Toronado** (192.168.1.46): the production machine. Boots the Argos Live SSD with encrypted
@@ -303,3 +322,19 @@ runbook and backlog status, with its checks and post-merge tests passing.
   SSH, permissions or containment.
 - Stop the loop and report on a kernel storage or USB error, a failed health check,
   `recovery_required`, two consecutive failed evaluations, or the daily limit.
+
+## Runtime update, December 3 — SIM34 exam room
+
+PR #262 (`973b1d1`) passed all required checks and was deployed under standing order 3 as runtime
+bundle `u20261203s34`, based on the exact installed runtime commit `c4379da` (before digest
+`ee51e044…`; after digest `67f5e6e1…`, 167 files). The first preflight correctly refused a guessed
+base; a read-only tree lookup found the exact base, and the rebuilt receipt then passed preflight.
+The bundle rehearsal passed every applicable case; Windows could not create its symlink fixture.
+
+Before applying, a fresh encrypted records backup authenticated and all 6,715 manifest hashes
+verified; plaintext was not written to disk. Apply restarted the desktop process without rebooting.
+The updater health check saved one quick-suite result at 20/20, passed its saved-run audit, restored
+assistant readiness and released workload admission. The health campaign remains `incomplete`
+because it intentionally collected one run and no paired comparison; it is not improvement
+evidence. The live exam-room API then showed the saved SAT-style result and its one held-out miss in
+both the CONTEXT debrief and reviewed miss ledger, so no new SAT administration was required.

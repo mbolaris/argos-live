@@ -4,84 +4,86 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#09131e">
-  <title>Argos Live · Toronado monitor</title>
+  <title>Argos Live · Watch</title>
+  <link rel="icon" href="/favicon.svg?token=__SESSION_TOKEN__" type="image/svg+xml">
   <link rel="stylesheet" href="/monitor.css?token=__SESSION_TOKEN__">
   <script src="/monitor.js?token=__SESSION_TOKEN__" defer></script>
 </head>
 <body>
   <main>
     <header><a href="/?token=__SESSION_TOKEN__" class="brand">Argos Live</a><span class="live"><i></i> Private · read only</span></header>
-    <h1>Toronado monitor</h1>
-    <p class="subhead">Testing progress and machine health. Refreshes every 10 seconds.</p>
+    <h1>Live feed</h1>
+    <p class="subhead">One watch for campaigns, laps, Auto Climb and queued evaluations. Refreshes every 5 seconds.</p>
     <p id="updated" class="muted" role="status">Connecting…</p>
 
-    <section aria-labelledby="speed-title">
-      <div class="section-heading"><h2 id="speed-title">Model performance</h2><span class="muted">Last startup reply</span></div>
-      <div class="metric-grid system-grid">
-        <article class="card metric"><span>Output speed</span><strong id="token-rate">—</strong><small>tokens/s · last startup reply</small></article>
-        <article class="card metric"><span>First token</span><strong id="first-token">—</strong><small>seconds · last startup reply</small></article>
-        <article class="card metric"><span>Assistant</span><strong id="assistant-state">—</strong><small id="assistant-model">Model unavailable</small></article>
-        <article class="card metric"><span>CPU load</span><strong id="cpu-load">—</strong><small>1 minute average · not percent</small></article>
-      </div>
-    </section>
-
-    <section aria-labelledby="run-title">
-      <div class="section-heading"><h2 id="run-title">Current test</h2><span id="run-state" class="pill">Loading</span></div>
-      <div class="hero card">
-        <div id="run-name" class="run-name">Checking campaign…</div>
+    <section aria-labelledby="activity-title-heading" class="watch-section">
+      <div class="section-heading"><h2 id="activity-title-heading">On the bench</h2><span id="watch-state" class="pill">Loading</span></div>
+      <article class="card hero" aria-live="polite">
+        <div id="activity-title" class="run-name">Checking for live work…</div>
+        <div id="activity-stage" class="muted">Waiting for the host snapshot.</div>
+        <div id="concurrent-alert" class="alert" hidden></div>
         <div class="progress-row"><progress id="run-progress" max="1" value="0"></progress><strong id="run-count">—</strong></div>
         <div class="facts">
-          <div><span>Phase</span><strong id="phase">—</strong></div>
-          <div><span>Elapsed</span><strong id="elapsed">—</strong></div>
-          <div><span>Current / last item</span><strong id="item">—</strong></div>
-          <div><span>Saved evaluations</span><strong id="saved">—</strong></div>
+          <div><span>Current item</span><strong id="live-item">—</strong></div>
+          <div><span>Running score</span><strong id="live-score">—</strong></div>
+          <div><span>Clock</span><strong id="live-clock">—</strong></div>
+          <div><span>Phase</span><strong id="live-phase">—</strong></div>
         </div>
-        <p id="run-note" class="note">Only a completed, audited run counts as a result. A practice score is not a capability gain.</p>
-        <p id="current-action" class="action">Waiting for a campaign.</p>
-        <ol id="activity" class="activity" aria-label="Recent campaign activity"></ol>
-        <div class="config"><h3>Configuration under test</h3><p id="test-config-source" class="note">Waiting for a saved evaluation record.</p><dl id="test-config"></dl><p class="note">These are settings recorded for the named evaluation, not proof of every effective runtime parameter. During a new run, the record may appear only after it is saved.</p></div>
-      </div>
+        <div class="streaks"><span>Pass streak <strong id="pass-streak">—</strong></span><span>Miss streak <strong id="miss-streak">—</strong></span></div>
+        <p id="watch-note" class="note">Only host-reported progress is shown. Prompts and answers stay on the host.</p>
+      </article>
     </section>
 
-    <section aria-labelledby="ability-title">
-      <div class="section-heading"><h2 id="ability-title">Ability snapshot</h2><span class="pill">Experimental</span></div>
-      <div class="card"><div class="score-label">Overall smartness score</div><div class="score-value">Not calibrated</div>
-      <p class="note">There is not yet a broad, calibrated score that predicts IQ, SAT, or GED results. The latest scored form is shown below; it measures only that form and may be a trial that was later restored.</p>
-      <p id="ability-latest" class="action">Loading saved results…</p></div>
+    <section aria-labelledby="recent-title">
+      <div class="section-heading"><h2 id="recent-title">Last five results</h2><span class="muted">Saved ability runs</span></div>
+      <ul id="recent-results" class="result-list card"><li>Loading saved results…</li></ul>
     </section>
 
-    <section aria-labelledby="gpu-title">
-      <div class="section-heading"><h2 id="gpu-title">GPU</h2><span id="gpu-name" class="muted">—</span></div>
-      <div class="metric-grid">
-        <article class="card metric"><span>Temperature</span><strong id="gpu-temp">—</strong><small>°C</small></article>
-        <article class="card metric"><span>Utilization</span><strong id="gpu-util">—</strong><small>%</small></article>
-        <article class="card metric"><span>VRAM</span><strong id="gpu-vram">—</strong><small id="gpu-vram-total">used / total</small></article>
-        <article class="card metric"><span>Board power</span><strong id="gpu-power">—</strong><small id="gpu-power-limit">watts</small></article>
-      </div>
-      <svg class="chart card" viewBox="0 0 600 120" role="img" aria-label="Recent GPU temperature and utilization trend">
-        <text x="12" y="21">GPU °C</text><path id="temp-line" d="" />
-        <text x="12" y="111">Utilization %</text><path id="util-line" d="" />
-      </svg>
+    <section aria-labelledby="bests-title">
+      <div class="section-heading"><h2 id="bests-title">Personal bests</h2><span class="muted">Complete Shakedown laps</span></div>
+      <ul id="personal-bests" class="result-list card"><li>Loading personal bests…</li></ul>
+      <p class="footnote">A best applies only to its recorded form and slice. Scores from different forms are not combined.</p>
     </section>
 
-    <section aria-labelledby="system-title">
-      <h2 id="system-title">System health</h2>
-      <div class="metric-grid system-grid">
-        <article class="card metric"><span>RAM available</span><strong id="ram">—</strong><small id="ram-total">of —</small></article>
-        <article class="card metric"><span>Root disk free</span><strong id="disk">—</strong><small id="disk-total">of —</small></article>
-        <article class="card metric"><span>CPU temperature</span><strong id="cpu-temp">—</strong><small id="cpu-sensor">Unavailable until a CPU sensor is reported</small></article>
-        <article class="card metric"><span>Hottest NVMe</span><strong id="nvme-temp">—</strong><small>composite sensor · °C</small></article>
-        <article class="card metric"><span>System uptime</span><strong id="uptime">—</strong><small>since boot</small></article>
-      </div>
-      <p id="health-note" class="muted">Unavailable measurements are shown as —.</p>
-    </section>
+    <details class="machine-details">
+      <summary>Machine details</summary>
+      <section aria-labelledby="speed-title">
+        <div class="section-heading"><h2 id="speed-title">Model performance</h2><span class="muted">Last startup reply</span></div>
+        <div class="metric-grid system-grid">
+          <article class="card metric"><span>Output speed</span><strong id="token-rate">—</strong><small>tokens/s</small></article>
+          <article class="card metric"><span>First token</span><strong id="first-token">—</strong><small>seconds</small></article>
+          <article class="card metric"><span>Assistant</span><strong id="assistant-state">—</strong><small id="assistant-model">Model unavailable</small></article>
+          <article class="card metric"><span>CPU load</span><strong id="cpu-load">—</strong><small>1 minute average · not percent</small></article>
+        </div>
+      </section>
 
-    <section aria-labelledby="results-title">
-      <div class="section-heading"><h2 id="results-title">Recent saved results</h2><span class="muted">Newest first</span></div>
-      <div class="table-wrap card"><table><thead><tr><th>Test</th><th>Result</th><th>State</th><th>Time</th></tr></thead><tbody id="results"><tr><td colspan="4">Loading saved results…</td></tr></tbody></table></div>
-      <p class="muted footnote">Unfinished runs are marked incomplete and are not used as evidence. No prompts, answers, or answer keys are shown here.</p>
-    </section>
-    <footer><span>Argos Live · authenticated session</span><span id="connection">Connecting</span></footer>
+      <section aria-labelledby="gpu-title">
+        <div class="section-heading"><h2 id="gpu-title">GPU</h2><span id="gpu-name" class="muted">—</span></div>
+        <div class="metric-grid">
+          <article class="card metric"><span>Temperature</span><strong id="gpu-temp">—</strong><small>°C</small></article>
+          <article class="card metric"><span>Utilization</span><strong id="gpu-util">—</strong><small>%</small></article>
+          <article class="card metric"><span>VRAM</span><strong id="gpu-vram">—</strong><small id="gpu-vram-total">used / total</small></article>
+          <article class="card metric"><span>Board power</span><strong id="gpu-power">—</strong><small id="gpu-power-limit">watts</small></article>
+        </div>
+        <svg class="chart card" viewBox="0 0 600 120" role="img" aria-label="Recent GPU temperature and utilization trend">
+          <text x="12" y="21">GPU °C</text><path id="temp-line" d="" />
+          <text x="12" y="111">Utilization %</text><path id="util-line" d="" />
+        </svg>
+      </section>
+
+      <section aria-labelledby="system-title">
+        <h2 id="system-title">System health</h2>
+        <div class="metric-grid system-grid">
+          <article class="card metric"><span>RAM available</span><strong id="ram">—</strong><small id="ram-total">of —</small></article>
+          <article class="card metric"><span>Root disk free</span><strong id="disk">—</strong><small id="disk-total">of —</small></article>
+          <article class="card metric"><span>CPU temperature</span><strong id="cpu-temp">—</strong><small id="cpu-sensor">Unavailable until a CPU sensor is reported</small></article>
+          <article class="card metric"><span>Hottest NVMe</span><strong id="nvme-temp">—</strong><small>composite sensor · °C</small></article>
+          <article class="card metric"><span>System uptime</span><strong id="uptime">—</strong><small>since boot</small></article>
+        </div>
+        <p id="health-note" class="muted">Unavailable measurements are shown as —.</p>
+      </section>
+    </details>
+    <footer><span>Argos Live · authenticated read-only mirror</span><span id="connection">Connecting</span></footer>
   </main>
 </body>
 </html>

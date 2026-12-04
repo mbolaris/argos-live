@@ -8,8 +8,9 @@ DATA = Path(__file__).with_name('data') / 'ability'
 KINDS = {'numeric', 'choice', 'instruction', 'json', 'tool-call', 'tool-sequence'}
 DEFAULT_KINDS = {'numeric', 'choice', 'instruction', 'json', 'tool-call'}
 SUITE_COUNTS = {'quick': 20, 'standard': 70, 'challenge': 40, 'challenge-hard': 80, 'challenge-deep': 100, 'tool-schema': 40,
-                'tool-plan': 40, 'tool-sequence': 40, 'mission-ops': 40, 'mission-budget': 24}
+                'tool-plan': 40, 'tool-sequence': 40, 'mission-ops': 40, 'mission-budget': 30}
 MISSION_OPS_COUNTS = {'1.0.0': 60, '1.0.1': 60, '1.0.2': 40, '1.0.3': 40}
+MISSION_BUDGET_COUNTS = {'1.0.0': 24, '1.0.1': 30}
 SUITE_KINDS = {'tool-schema': {'tool-call'}, 'tool-plan': {'tool-call'},
                'tool-sequence': {'tool-sequence'}, 'mission-ops': {'numeric', 'choice', 'json', 'tool-sequence'},
                'mission-budget': {'json'}}
@@ -120,15 +121,24 @@ def score(item, response):
 
 
 def validate(data):
+    expected_count = None
+    if isinstance(data, dict):
+        suite, version = data.get('suite'), data.get('version')
+        if suite == 'mission-ops' and isinstance(version, str):
+            expected_count = MISSION_OPS_COUNTS.get(version)
+        elif suite == 'mission-budget' and isinstance(version, str):
+            expected_count = MISSION_BUDGET_COUNTS.get(version)
+        elif isinstance(suite, str):
+            expected_count = SUITE_COUNTS.get(suite)
     if (not isinstance(data, dict) or data.get('schema') != 'argos-ability-suite/1'
             or not isinstance(data.get('suite'), str)
             or data.get('suite') not in SUITE_COUNTS
+            or not isinstance(data.get('version'), str)
             or not re.fullmatch(r'\d+\.\d+\.\d+', data.get('version', ''))
             or data.get('license') != 'MIT' or data.get('source') != 'original-argos-live'
             or data.get('omitted_categories') != ['code-execution']
             or not isinstance(data.get('items'), list)
-            or len(data['items']) != (MISSION_OPS_COUNTS.get(data['version']) if data['suite'] == 'mission-ops'
-                                      else SUITE_COUNTS[data['suite']])):
+            or expected_count is None or len(data['items']) != expected_count):
         raise ValueError('Invalid ability suite (expected ' + SUITE_NAMES + ')')
     seen, kinds = set(), set()
     for item in data['items']:
@@ -276,7 +286,8 @@ def validate(data):
         from . import budgeted
         from math import gcd
         from collections import Counter
-        if data.get('budget_contract') != budgeted.CONTRACT or data['version'] != '1.0.0':
+        if (data.get('budget_contract') != budgeted.contract_for_version(data['version']) or
+                data['version'] not in MISSION_BUDGET_COUNTS):
             raise ValueError('Invalid mission-budget contract')
         counts = Counter()
         for item in data['items']:
@@ -292,8 +303,13 @@ def validate(data):
                     '4096' not in item['prompt']):
                 raise ValueError('Invalid mission-budget task or explicit output contract')
             counts[family, side] += 1
-        if len(counts) != 12 or set(counts.values()) != {2}:
-            raise ValueError('mission-budget requires two tasks per family in each partition')
+        per_partition = {'1.0.0': {'practice': 2, 'heldout': 2},
+                         '1.0.1': {'practice': 3, 'heldout': 2}}[data['version']]
+        expected = {(family, side): per_partition[side]
+                    for family in ('sampling', 'fuel', 'causal', 'knowledge', 'channels', 'depth')
+                    for side in ('practice', 'heldout')}
+        if counts != expected:
+            raise ValueError('mission-budget family and partition counts do not match its version')
     if data['suite'] in ('tool-schema', 'tool-plan', 'tool-sequence'):
         partitions = {partition: [item for item in data['items']
                                   if item['scorer'].get('partition') == partition]
@@ -390,7 +406,8 @@ ARCHIVED_SUITE_FILES = {('mission-ops', '1.0.0'): 'archive/mission-ops-1.0.0.jso
                         ('challenge', '1.1.0'): 'archive/challenge-1.1.0.json',
                         ('challenge', '1.2.0'): 'archive/challenge-1.2.0.json',
                         ('challenge', '1.3.0'): 'archive/challenge-1.3.0.json',
-                        ('tool-plan', '1.0.0'): 'archive/tool-plan-1.0.0.json'}
+                        ('tool-plan', '1.0.0'): 'archive/tool-plan-1.0.0.json',
+                        ('mission-budget', '1.0.0'): 'archive/mission-budget-1.0.0.json'}
 
 
 def load(suite='quick', version=None):

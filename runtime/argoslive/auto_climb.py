@@ -832,6 +832,7 @@ class Controller:
                 'active': active,
                 'phase': phase,
                 'session_id': sess.get('session_id'),
+                'session_started_at': sess.get('created_at'),
                 'approved_envelope': sess.get('approved_envelope', DEFAULT_ENVELOPE),
                 'budgets_used': sess.get('budgets_used', {
                     'duration_seconds': 0,

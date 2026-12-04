@@ -1,0 +1,1340 @@
+{
+  "schema": "argos-proctor-exam-sidecar/1",
+  "cartridge_id": "college-admission-style",
+  "version": "1.0.0",
+  "review_method": "Each key and distractor rationale is recorded item by item.",
+  "cards": [
+    {
+      "item_id": "practice-rw1-01",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Information and Ideas",
+      "console": "evidence",
+      "family": "altered-record",
+      "correct_reason": "Requests rose while in-person hours stayed constant after the catalog launched.",
+      "wrong_options": {
+        "A": {
+          "code": "evidence.unsupported",
+          "why": "Durability was not measured."
+        },
+        "B": {
+          "code": "evidence.unsupported",
+          "why": "Requests increased rather than stopped."
+        },
+        "D": {
+          "code": "evidence.unsupported",
+          "why": "Viewing hours stayed constant."
+        }
+      }
+    },
+    {
+      "item_id": "practice-rw1-02",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Craft and Structure",
+      "console": "context",
+      "family": "long-pass-log",
+      "correct_reason": "Rao says later evidence may change the estimate.",
+      "wrong_options": {
+        "B": {
+          "code": "context.dropped",
+          "why": "The statement is not described as accepted."
+        },
+        "C": {
+          "code": "context.dropped",
+          "why": "The estimate concerns the survey."
+        },
+        "D": {
+          "code": "context.dropped",
+          "why": "The estimate is explicitly subject to change."
+        }
+      }
+    },
+    {
+      "item_id": "practice-rw1-03",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Standard English Conventions",
+      "console": "following",
+      "family": "strict-procedure",
+      "correct_reason": "The singular subject is “collection”; the intervening phrase does not change its number.",
+      "wrong_options": {
+        "A": {
+          "code": "format.constraint",
+          "why": "The subject is singular."
+        },
+        "B": {
+          "code": "format.constraint",
+          "why": "The past-tense plural verb disagrees with “collection.”"
+        },
+        "C": {
+          "code": "format.constraint",
+          "why": "The plural auxiliary disagrees with “collection.”"
+        }
+      }
+    },
+    {
+      "item_id": "practice-rw1-04",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Expression of Ideas",
+      "console": "context",
+      "family": "long-pass-log",
+      "correct_reason": "The April collection date supports the conclusion that later irrigation did not cause the measured differences.",
+      "wrong_options": {
+        "A": {
+          "code": "context.dropped",
+          "why": "No example follows."
+        },
+        "C": {
+          "code": "context.dropped",
+          "why": "The sentence states a consequence, not simultaneous events."
+        },
+        "D": {
+          "code": "context.dropped",
+          "why": "No opposing comparison is introduced."
+        }
+      }
+    },
+    {
+      "item_id": "practice-rw1-05",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Information and Ideas",
+      "console": "evidence",
+      "family": "altered-record",
+      "correct_reason": "The reported averages differ by 29 minus 14, or 15 liters.",
+      "wrong_options": {
+        "A": {
+          "code": "evidence.unsupported",
+          "why": "The planted-block average is 14 liters, not zero."
+        },
+        "B": {
+          "code": "evidence.unsupported",
+          "why": "Twenty-nine is not exactly twice fourteen."
+        },
+        "D": {
+          "code": "evidence.unsupported",
+          "why": "The trial reports blocks at one site, not every city."
+        }
+      }
+    },
+    {
+      "item_id": "practice-rw_easy-01",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Information and Ideas",
+      "console": "evidence",
+      "family": "altered-record",
+      "correct_reason": "The reported weekly evening count increased after frequency doubled.",
+      "wrong_options": {
+        "B": {
+          "code": "evidence.unsupported",
+          "why": "Daytime ridership was unchanged."
+        },
+        "C": {
+          "code": "evidence.unsupported",
+          "why": "The counts do not track individual riders."
+        },
+        "D": {
+          "code": "evidence.unsupported",
+          "why": "The figure is a weekly count, not a nightly count."
+        }
+      }
+    },
+    {
+      "item_id": "practice-rw_easy-02",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Craft and Structure",
+      "console": "context",
+      "family": "long-pass-log",
+      "correct_reason": "The sentence explains that records exist for few towns.",
+      "wrong_options": {
+        "A": {
+          "code": "context.dropped",
+          "why": "Organization is not discussed."
+        },
+        "C": {
+          "code": "context.dropped",
+          "why": "No corrections are mentioned."
+        },
+        "D": {
+          "code": "context.dropped",
+          "why": "The limitation is missing records, not translation."
+        }
+      }
+    },
+    {
+      "item_id": "practice-rw_easy-03",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Expression of Ideas",
+      "console": "context",
+      "family": "long-pass-log",
+      "correct_reason": "The lighter weight is a benefit contrasted with shorter battery life.",
+      "wrong_options": {
+        "A": {
+          "code": "context.dropped",
+          "why": "A specific example does not follow."
+        },
+        "B": {
+          "code": "context.dropped",
+          "why": "The two results differ in value."
+        },
+        "D": {
+          "code": "context.dropped",
+          "why": "The passage does not say reduced weight caused the shorter battery life."
+        }
+      }
+    },
+    {
+      "item_id": "practice-rw_easy-04",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Standard English Conventions",
+      "console": "following",
+      "family": "strict-procedure",
+      "correct_reason": "“Tools” is plural, so the present-tense verb is “are.”",
+      "wrong_options": {
+        "A": {
+          "code": "format.constraint",
+          "why": "The plural subject does not take “is.”"
+        },
+        "B": {
+          "code": "format.constraint",
+          "why": "The plural subject does not take “was.”"
+        },
+        "D": {
+          "code": "format.constraint",
+          "why": "“Has” is singular."
+        }
+      }
+    },
+    {
+      "item_id": "practice-rw_easy-05",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Expression of Ideas",
+      "console": "evidence",
+      "family": "altered-record",
+      "correct_reason": "This option preserves all three notes without adding a claim.",
+      "wrong_options": {
+        "A": {
+          "code": "evidence.unsupported",
+          "why": "The notes do not say the captain wrote the novel."
+        },
+        "C": {
+          "code": "evidence.unsupported",
+          "why": "No end date for trade is given."
+        },
+        "D": {
+          "code": "evidence.unsupported",
+          "why": "The notes do not identify the author as a captain."
+        }
+      }
+    },
+    {
+      "item_id": "practice-rw_hard-01",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Information and Ideas",
+      "console": "evidence",
+      "family": "altered-record",
+      "correct_reason": "Both report an association, and the second study’s design limits causal claims.",
+      "wrong_options": {
+        "A": {
+          "code": "evidence.unsupported",
+          "why": "The evidence covers few settings."
+        },
+        "B": {
+          "code": "evidence.unsupported",
+          "why": "No study isolates moisture as the sole cause."
+        },
+        "D": {
+          "code": "evidence.unsupported",
+          "why": "Both report cooler soil in shaded plots."
+        }
+      }
+    },
+    {
+      "item_id": "practice-rw_hard-02",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Craft and Structure",
+      "console": "context",
+      "family": "long-pass-log",
+      "correct_reason": "Mendez states limits on where the claim applies.",
+      "wrong_options": {
+        "B": {
+          "code": "context.dropped",
+          "why": "The claim is narrowed."
+        },
+        "C": {
+          "code": "context.dropped",
+          "why": "Mendez still makes the claim within stated limits."
+        },
+        "D": {
+          "code": "context.dropped",
+          "why": "Publication details are not mentioned."
+        }
+      }
+    },
+    {
+      "item_id": "practice-rw_hard-03",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Expression of Ideas",
+      "console": "context",
+      "family": "long-pass-log",
+      "correct_reason": "Use in a humid region contrasts with the sensor’s intended environment.",
+      "wrong_options": {
+        "A": {
+          "code": "context.dropped",
+          "why": "The passage does not state a causal result."
+        },
+        "C": {
+          "code": "context.dropped",
+          "why": "The sentence gives a contrast, not an example of dry use."
+        },
+        "D": {
+          "code": "context.dropped",
+          "why": "The conditions are different."
+        }
+      }
+    },
+    {
+      "item_id": "practice-rw_hard-04",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Standard English Conventions",
+      "console": "following",
+      "family": "strict-procedure",
+      "correct_reason": "With “neither/nor,” the verb agrees with the nearer singular subject “supervisor.”",
+      "wrong_options": {
+        "A": {
+          "code": "format.constraint",
+          "why": "The nearer subject is singular."
+        },
+        "B": {
+          "code": "format.constraint",
+          "why": "The plural auxiliary disagrees with “supervisor.”"
+        },
+        "C": {
+          "code": "format.constraint",
+          "why": "The plural verb disagrees with “supervisor.”"
+        }
+      }
+    },
+    {
+      "item_id": "practice-rw_hard-05",
+      "partition": "practice",
+      "section": "reading_writing",
+      "skill": "Information and Ideas",
+      "console": "evidence",
+      "family": "altered-record",
+      "correct_reason": "The younger group’s audio share is 80%; the older group’s is 50%.",
+      "wrong_options": {
+        "A": {
+          "code": "evidence.unsupported",
+          "why": "The younger, not older, share is higher."
+        },
+        "C": {
+          "code": "evidence.unsupported",
+          "why": "The older group’s print count is not specified."
+        },
+        "D": {
+          "code": "evidence.unsupported",
+          "why": "Audio was the majority choice for younger readers."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math1-01",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Algebra",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Subtract 7 to get 4x = 24, then divide by 4.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This does not satisfy 4x = 24."
+        },
+        "B": {
+          "code": "calc.stage-dropped",
+          "why": "This does not satisfy 4x = 24."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This does not satisfy 4x = 24."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math1-02",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Algebra",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Substitute 5: 3(5) + 8 = 23.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This omits the added 8."
+        },
+        "B": {
+          "code": "calc.stage-dropped",
+          "why": "This uses an incorrect multiplication or addition."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This multiplies 8 by 5 instead of using the function."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math1-03",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Problem-Solving and Data Analysis",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "There are 20 badges total, and 12/20 simplifies to 3/5.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This uses the red count as the numerator."
+        },
+        "C": {
+          "code": "calc.stage-dropped",
+          "why": "The denominator omits some badges."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "A probability cannot exceed 1."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math1-04",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Geometry and Trigonometry",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "The width is 7 because 2(12 + w) = 38; area is 12 × 7 = 84.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This uses an incorrect width."
+        },
+        "C": {
+          "code": "calc.stage-dropped",
+          "why": "This does not apply the perimeter equation."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This multiplies the perimeter by the length."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math1-05",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Algebra",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Multiply both sides by 4/3.",
+      "wrong_options": {
+        "numeric_response": {
+          "code": "calc.stage-dropped",
+          "why": "The coefficient 3/4 must be inverted when isolating x."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math_easy-01",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Algebra",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Adding the equations gives 2x = 18, so x = 9.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This does not satisfy both equations."
+        },
+        "B": {
+          "code": "calc.stage-dropped",
+          "why": "This is half the sum, not x."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This does not satisfy x − y = 4 and x + y = 14."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math_easy-02",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Advanced Math",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "The zeros are 3 and 4, whose sum is 7.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This subtracts the zeros."
+        },
+        "C": {
+          "code": "calc.stage-dropped",
+          "why": "This multiplies the zeros."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "The sum is positive."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math_easy-03",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Problem-Solving and Data Analysis",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "A mean of 9 across four values requires a sum of 36; x = 36 − 23 = 13.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This makes the total 32, whose mean is 8."
+        },
+        "B": {
+          "code": "calc.stage-dropped",
+          "why": "This makes the total 34."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This makes the total 38."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math_easy-04",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Geometry and Trigonometry",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "By the Pythagorean theorem, the hypotenuse is √(25 + 144) = 13.",
+      "wrong_options": {
+        "B": {
+          "code": "calc.stage-dropped",
+          "why": "The square root of 169 is 13."
+        },
+        "C": {
+          "code": "calc.stage-dropped",
+          "why": "This is not √169."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This multiplies the leg lengths."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math_easy-05",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Problem-Solving and Data Analysis",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Compute 0.15 × 80.",
+      "wrong_options": {
+        "numeric_response": {
+          "code": "calc.stage-dropped",
+          "why": "Convert 15% to 0.15 before multiplying by 80."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math_hard-01",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Algebra",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Substitute x = y + 3: 5y + 6 = 31, so y = 5 and x = 8; x + y = 13.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This is x alone."
+        },
+        "B": {
+          "code": "calc.stage-dropped",
+          "why": "This is not the sum of the solved values."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This doubles the requested sum and then adds extra."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math_hard-02",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Advanced Math",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Since 64 = 2⁶, x + 1 = 6 and x = 5.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This gives an exponent of 5."
+        },
+        "C": {
+          "code": "calc.stage-dropped",
+          "why": "This forgets the +1."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This gives an exponent of 8."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math_hard-03",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Algebra",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Substitution gives 22 = 6m + 4, so m = 3.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This does not satisfy 22 = 6m + 4."
+        },
+        "C": {
+          "code": "calc.stage-dropped",
+          "why": "This does not satisfy the point."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This forgets to subtract the intercept first."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math_hard-04",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Geometry and Trigonometry",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "The scale factor is 12/8 = 1.5, so the larger height is 5 × 1.5 = 7.5.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This applies the wrong scale factor."
+        },
+        "C": {
+          "code": "calc.stage-dropped",
+          "why": "This uses 1.8 instead of 1.5."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This multiplies the smaller height by the side length."
+        }
+      }
+    },
+    {
+      "item_id": "practice-math_hard-05",
+      "partition": "practice",
+      "section": "math",
+      "skill": "Problem-Solving and Data Analysis",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Solve 0.30n = 18.",
+      "wrong_options": {
+        "numeric_response": {
+          "code": "calc.stage-dropped",
+          "why": "Divide 18 by 0.30 to recover the whole amount."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw1-01",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Information and Ideas",
+      "console": "evidence",
+      "family": "altered-record",
+      "correct_reason": "The passage distinguishes similar peaks from differing alert-day counts.",
+      "wrong_options": {
+        "A": {
+          "code": "evidence.unsupported",
+          "why": "The alert-day counts differed."
+        },
+        "C": {
+          "code": "evidence.unsupported",
+          "why": "No preventive effect is reported."
+        },
+        "D": {
+          "code": "evidence.unsupported",
+          "why": "The peaks are described as similar."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw1-02",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Craft and Structure",
+      "console": "context",
+      "family": "long-pass-log",
+      "correct_reason": "The coating is associated with less rust, so it may reduce corrosion.",
+      "wrong_options": {
+        "A": {
+          "code": "context.dropped",
+          "why": "The coating changes corrosion rather than measuring it."
+        },
+        "B": {
+          "code": "context.dropped",
+          "why": "The coating is not described as causing corrosion."
+        },
+        "D": {
+          "code": "context.dropped",
+          "why": "Rust was reduced, not said to be invisible."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw1-03",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Expression of Ideas",
+      "console": "context",
+      "family": "long-pass-log",
+      "correct_reason": "The extra water qualifies a simple comparison between years.",
+      "wrong_options": {
+        "A": {
+          "code": "context.dropped",
+          "why": "No example follows."
+        },
+        "B": {
+          "code": "context.dropped",
+          "why": "The next fact limits rather than mirrors the result."
+        },
+        "C": {
+          "code": "context.dropped",
+          "why": "The next fact complicates the conclusion."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw1-04",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Standard English Conventions",
+      "console": "following",
+      "family": "strict-procedure",
+      "correct_reason": "“Set” is the singular subject.",
+      "wrong_options": {
+        "A": {
+          "code": "format.constraint",
+          "why": "The subject is singular."
+        },
+        "B": {
+          "code": "format.constraint",
+          "why": "The plural verb disagrees with “set.”"
+        },
+        "C": {
+          "code": "format.constraint",
+          "why": "The plural auxiliary disagrees with “set.”"
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw1-05",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Information and Ideas",
+      "console": "evidence",
+      "family": "altered-record",
+      "correct_reason": "120 divided by 200 equals 60%.",
+      "wrong_options": {
+        "B": {
+          "code": "evidence.unsupported",
+          "why": "The poll reports two different preferences."
+        },
+        "C": {
+          "code": "evidence.unsupported",
+          "why": "The self-guided count is 80."
+        },
+        "D": {
+          "code": "evidence.unsupported",
+          "why": "The poll asks preference, not educational value."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw_easy-01",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Information and Ideas",
+      "console": "evidence",
+      "family": "altered-record",
+      "correct_reason": "The survey counted five more nests along the restored stream, but only for one spring.",
+      "wrong_options": {
+        "B": {
+          "code": "evidence.unsupported",
+          "why": "One survey cannot establish an always-effect."
+        },
+        "C": {
+          "code": "evidence.unsupported",
+          "why": "The count is nests, not species."
+        },
+        "D": {
+          "code": "evidence.unsupported",
+          "why": "No habitat comparison is given."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw_easy-02",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Craft and Structure",
+      "console": "context",
+      "family": "long-pass-log",
+      "correct_reason": "The shared fence indicates the stations are next to one another.",
+      "wrong_options": {
+        "A": {
+          "code": "context.dropped",
+          "why": "A shared fence signals proximity."
+        },
+        "C": {
+          "code": "context.dropped",
+          "why": "Renovation is not mentioned."
+        },
+        "D": {
+          "code": "context.dropped",
+          "why": "The sentence says they serve different areas."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw_easy-03",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Expression of Ideas",
+      "console": "context",
+      "family": "long-pass-log",
+      "correct_reason": "The tire repairs are a concrete example of the workshop’s service.",
+      "wrong_options": {
+        "A": {
+          "code": "context.dropped",
+          "why": "The sentence does not contrast with the service."
+        },
+        "B": {
+          "code": "context.dropped",
+          "why": "The count illustrates the first sentence."
+        },
+        "D": {
+          "code": "context.dropped",
+          "why": "The repairs are not presented as an alternative."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw_easy-04",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Standard English Conventions",
+      "console": "following",
+      "family": "strict-procedure",
+      "correct_reason": "“Group” is a singular collective noun in this sentence.",
+      "wrong_options": {
+        "A": {
+          "code": "format.constraint",
+          "why": "The subject is singular."
+        },
+        "C": {
+          "code": "format.constraint",
+          "why": "The plural verb disagrees with “group.”"
+        },
+        "D": {
+          "code": "format.constraint",
+          "why": "The plural auxiliary disagrees with “group.”"
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw_easy-05",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Expression of Ideas",
+      "console": "evidence",
+      "family": "altered-record",
+      "correct_reason": "This preserves the designer, fountain count, and language count.",
+      "wrong_options": {
+        "B": {
+          "code": "evidence.unsupported",
+          "why": "The notes say 12 fountains, not 12 residents."
+        },
+        "C": {
+          "code": "evidence.unsupported",
+          "why": "The fountains did not design the map."
+        },
+        "D": {
+          "code": "evidence.unsupported",
+          "why": "The two counts are reversed."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw_hard-01",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Information and Ideas",
+      "console": "evidence",
+      "family": "altered-record",
+      "correct_reason": "The second factor is a plausible confound, so the comparison does not isolate age.",
+      "wrong_options": {
+        "A": {
+          "code": "evidence.unsupported",
+          "why": "Traffic load varies with age in the comparison."
+        },
+        "C": {
+          "code": "evidence.unsupported",
+          "why": "No safety measure is reported."
+        },
+        "D": {
+          "code": "evidence.unsupported",
+          "why": "The observations are compatible."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw_hard-02",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Craft and Structure",
+      "console": "context",
+      "family": "long-pass-log",
+      "correct_reason": "Matching the entries resolves their apparent difference.",
+      "wrong_options": {
+        "B": {
+          "code": "context.dropped",
+          "why": "The entries remain in the catalog."
+        },
+        "C": {
+          "code": "context.dropped",
+          "why": "No translation occurs."
+        },
+        "D": {
+          "code": "context.dropped",
+          "why": "The curator resolves, rather than dismisses, them."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw_hard-03",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Expression of Ideas",
+      "console": "context",
+      "family": "long-pass-log",
+      "correct_reason": "The rainy-season use contrasts with the map’s original purpose.",
+      "wrong_options": {
+        "A": {
+          "code": "context.dropped",
+          "why": "The passage does not show that dry-season design caused use."
+        },
+        "B": {
+          "code": "context.dropped",
+          "why": "The next clause is a contrast, not an example of dry-season travel."
+        },
+        "C": {
+          "code": "context.dropped",
+          "why": "The conditions differ."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw_hard-04",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Standard English Conventions",
+      "console": "following",
+      "family": "strict-procedure",
+      "correct_reason": "“Each” is singular, so it takes “has.”",
+      "wrong_options": {
+        "A": {
+          "code": "format.constraint",
+          "why": "The subject is singular."
+        },
+        "B": {
+          "code": "format.constraint",
+          "why": "The plural auxiliary disagrees with “each.”"
+        },
+        "D": {
+          "code": "format.constraint",
+          "why": "The plural verb disagrees with “each.”"
+        }
+      }
+    },
+    {
+      "item_id": "heldout-rw_hard-05",
+      "partition": "sealed",
+      "section": "reading_writing",
+      "skill": "Information and Ideas",
+      "console": "evidence",
+      "family": "altered-record",
+      "correct_reason": "The observed shares are 80% nearby and 50% across the room.",
+      "wrong_options": {
+        "A": {
+          "code": "evidence.unsupported",
+          "why": "The count difference is 9, not 30."
+        },
+        "C": {
+          "code": "evidence.unsupported",
+          "why": "Fifteen visitors noticed the distant label."
+        },
+        "D": {
+          "code": "evidence.unsupported",
+          "why": "The trial does not show that every visitor read it."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math1-01",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Algebra",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Add 9 to get 5x = 35, then divide by 5.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This does not satisfy 5x = 35."
+        },
+        "C": {
+          "code": "calc.stage-dropped",
+          "why": "This does not satisfy 5x = 35."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This adds 9 but does not divide by 5."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math1-02",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Algebra",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Substitute 6: 2(6) + 11 = 23.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This omits most of the added amount."
+        },
+        "B": {
+          "code": "calc.stage-dropped",
+          "why": "This uses an incorrect multiplication or addition."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This multiplies 6 by 6."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math1-03",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Problem-Solving and Data Analysis",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Students to teachers is 24:9, which simplifies to 8:3.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This reverses the requested ratio."
+        },
+        "C": {
+          "code": "calc.stage-dropped",
+          "why": "This is not simplified."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This is not simplified."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math1-04",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Geometry and Trigonometry",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "The area is one-half the base times the height: 10 × 6 ÷ 2 = 30.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This adds the dimensions."
+        },
+        "C": {
+          "code": "calc.stage-dropped",
+          "why": "This omits the factor of one-half."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This doubles the rectangle area."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math1-05",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Problem-Solving and Data Analysis",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Multiply both sides by 5/2.",
+      "wrong_options": {
+        "numeric_response": {
+          "code": "calc.stage-dropped",
+          "why": "Divide by 2/5, or multiply by its reciprocal 5/2."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math_easy-01",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Algebra",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Substitute y = x − 1: 3x − 1 = 11, so x = 4.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This does not satisfy both equations."
+        },
+        "C": {
+          "code": "calc.stage-dropped",
+          "why": "This does not satisfy 2x + y = 11."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This does not satisfy x − y = 1."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math_easy-02",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Advanced Math",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "The zeros are 4 and 5, and their product is 20.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This subtracts the zeros."
+        },
+        "B": {
+          "code": "calc.stage-dropped",
+          "why": "This adds the zeros."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "The product is positive."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math_easy-03",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Problem-Solving and Data Analysis",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "12/30 = 0.4 = 40%.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This subtracts the counts."
+        },
+        "B": {
+          "code": "calc.stage-dropped",
+          "why": "This reports the class size as a percent."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This reverses the 12-to-30 share."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math_easy-04",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Geometry and Trigonometry",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "The hypotenuse is √(8² + 15²) = √289 = 17.",
+      "wrong_options": {
+        "B": {
+          "code": "calc.stage-dropped",
+          "why": "This is not √289."
+        },
+        "C": {
+          "code": "calc.stage-dropped",
+          "why": "This is not √289."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This multiplies the leg lengths."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math_easy-05",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Problem-Solving and Data Analysis",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "The three values must sum to 42, so x = 20.",
+      "wrong_options": {
+        "numeric_response": {
+          "code": "calc.stage-dropped",
+          "why": "Multiply the mean by three before subtracting 10 and 12."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math_hard-01",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Algebra",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Substitute x = y + 3: 5y + 9 = 29, so y = 4 and x = 7; 2x + y = 18.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This is not the requested weighted sum."
+        },
+        "B": {
+          "code": "calc.stage-dropped",
+          "why": "This substitutes an incorrect value."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This doubles the result."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math_hard-02",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Advanced Math",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Since 81 = 3⁴, x = 4.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "3 cubed is 27."
+        },
+        "C": {
+          "code": "calc.stage-dropped",
+          "why": "3 to the fifth power is 243."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This confuses the base with the exponent."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math_hard-03",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Algebra",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Divide by 0.6 to get x − 5 = 15, then add 5.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This does not satisfy the equation."
+        },
+        "B": {
+          "code": "calc.stage-dropped",
+          "why": "This omits the final addition of 5."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This adds 5 twice."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math_hard-04",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Geometry and Trigonometry",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "The scale factor is 15/9 = 5/3, so 6 × 5/3 = 10.",
+      "wrong_options": {
+        "A": {
+          "code": "calc.stage-dropped",
+          "why": "This applies the wrong scale factor."
+        },
+        "C": {
+          "code": "calc.stage-dropped",
+          "why": "This uses a factor of 2."
+        },
+        "D": {
+          "code": "calc.stage-dropped",
+          "why": "This copies the larger side length, not the height."
+        }
+      }
+    },
+    {
+      "item_id": "heldout-math_hard-05",
+      "partition": "sealed",
+      "section": "math",
+      "skill": "Problem-Solving and Data Analysis",
+      "console": "arithmetic",
+      "family": "budget-calculation",
+      "correct_reason": "Solve 0.40n = 24.",
+      "wrong_options": {
+        "numeric_response": {
+          "code": "calc.stage-dropped",
+          "why": "Divide 24 by 0.40 to recover the whole amount."
+        }
+      }
+    }
+  ]
+}

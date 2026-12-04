@@ -10,7 +10,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'runtime'))
-from argoslive.web.remote_monitor import tailscale_login, RemoteMonitorServer, evaluation_settings
+from argoslive.web.remote_monitor import (tailscale_login, RemoteMonitorServer, evaluation_settings,
+                                          watch_payload, _activity_snapshot)
 from argoslive.web.telemetry import _hwmon_temperatures
 
 
@@ -45,6 +46,106 @@ class TailscaleIdentityTests(unittest.TestCase):
 
 
 class MonitorProjectionTests(unittest.TestCase):
+    @staticmethod
+    def controller(snapshot):
+        return type('Controller', (), {'snapshot': lambda self: snapshot})()
+
+    def test_watch_payload_shows_running_score_results_and_scoped_bests_only(self):
+        class Store:
+            def load(self, run_id):
+                return {'id': run_id, 'suite_version': 'ability/challenge/v1', 'slice_name': 'quick',
+                        'summary': {'correct': 8, 'total': 10}, 'created': '2026-11-30T12:00:00Z',
+                        'items': [{'question': 'private best prompt', 'output': 'private best answer'}],
+                        'settings': {'apiKey': 'must stay private'}}
+
+        campaign = {'active': True, 'phase': 'campaign', 'measurement_suite': 'challenge',
+                    'model': 'fixture-model', 'elapsed_seconds': 73,
+                    'progress': {'stage': 'evaluation-question', 'current': {
+                        'run_id': 'a' * 32, 'item_id': 'challenge-04', 'category': 'numeric',
+                        'state': 'thinking', 'question': 'private live question', 'answer': 'private answer'},
+                        'evaluation_runs': [{'completed': 3, 'total': 5, 'correct': 2,
+                            'scored_total': 3, 'pass_streak': 1, 'miss_streak': 0,
+                            'items': [{'score': 1}, {'score': 0}, {'score': 1}]}]}}
+        rounds = [{'run_id': 'b' * 32, 'suite_version': 'ability/challenge/v1',
+                   'state': 'completed', 'complete': True, 'correct': 8, 'scored_total': 10,
+                   'model': 'fixture-model', 'created': '2026-11-30T12:00:00Z'}]
+        server = type('Server', (), {})()
+        server.proctor_campaign = self.controller(campaign)
+        server.auto_climb = None
+        server.lap_controller = type('Lap', (), {'home': Path('fixture-home'),
+            'snapshot': lambda self: {'state': 'idle'}})()
+        server.queue_controller = self.controller({'state': 'idle'})
+        server.store = Store()
+        server.watch_cache_lock = threading.Lock()
+        server.watch_cache = None
+        with patch('argoslive.proctor_match.recent', return_value=rounds), \
+             patch('argoslive.shakedown.personal_best.best_run_ids', return_value={'b' * 32}):
+            payload = watch_payload(server)
+        self.assertEqual(payload['activity']['kind'], 'campaign')
+        self.assertEqual(payload['activity']['current'], {
+            'item_id': 'challenge-04', 'category': 'numeric', 'state': 'thinking'})
+        self.assertEqual((payload['activity']['correct'], payload['activity']['scored_total']), (2, 3))
+        self.assertEqual(payload['activity']['pass_streak'], 1)
+        self.assertTrue(payload['recent_results'][0]['personal_best'])
+        self.assertEqual(payload['personal_bests'][0]['slice_name'], 'quick')
+        serialized = json.dumps(payload)
+        for private in ('private live question', 'private answer', 'private best prompt',
+                        'private best answer', 'must stay private'):
+            self.assertNotIn(private, serialized)
+
+    def test_watch_projection_supports_auto_climb_lap_and_queue(self):
+        idle = {'state': 'idle'}
+        auto = {'active': True, 'phase': 'evaluation', 'session_started_at': '2026-11-30T11:59:00Z',
+                'active_model': {'model': 'fixture-model'}, 'receipts': [
+                    {'passed': True, 'reply': {'text': 'private reply'}}, {'passed': False}],
+                'progress': {'label': 'practice baseline', 'done': 2, 'total': 5,
+                             'current': {'id': 'task-03', 'kind': 'format', 'question': 'private question'}}}
+        server = type('Server', (), {})()
+        server.proctor_campaign = self.controller({'active': False})
+        server.auto_climb = self.controller(auto)
+        server.lap_controller = self.controller(idle)
+        server.queue_controller = self.controller(idle)
+        activity, conflicts = _activity_snapshot(server)
+        self.assertEqual(conflicts, [])
+        self.assertEqual(activity['kind'], 'auto-climb')
+        self.assertEqual((activity['correct'], activity['scored_total']), (1, 2))
+        self.assertEqual(activity['miss_streak'], 1)
+        self.assertEqual(activity['current']['state'], 'thinking')
+        self.assertNotIn('private', json.dumps(activity))
+
+        server.auto_climb = None
+        server.lap_controller = self.controller({'state': 'running', 'stage': 'ability:quick',
+            'started_at': '2026-11-30T11:59:00Z', 'progress': {'completed': 4, 'total': 10,
+                'correct': 3, 'scored_total': 4, 'pass_streak': 2, 'miss_streak': 0,
+                'current_item_id': 'quick-05', 'current_category': 'numeric', 'current_state': 'asking'}})
+        activity, conflicts = _activity_snapshot(server)
+        self.assertEqual(conflicts, [])
+        self.assertEqual(activity['kind'], 'lap')
+        self.assertEqual(activity['current']['state'], 'asking')
+        self.assertEqual(activity['pass_streak'], 2)
+
+        server.lap_controller = self.controller(idle)
+        server.queue_controller = self.controller({'state': 'running', 'position': 1,
+            'entries': [{'state': 'running'}], 'active_entry': 0,
+            'started_at': '2026-11-30T11:59:00Z', 'active_progress': {'stage': 'speed',
+                'completed': 3, 'total': 12, 'correct': 2, 'scored_total': 2,
+                'pass_streak': 2, 'miss_streak': 0}})
+        activity, conflicts = _activity_snapshot(server)
+        self.assertEqual(conflicts, [])
+        self.assertEqual(activity['kind'], 'queue')
+        self.assertIsNone(activity['correct'])
+        self.assertIsNone(activity['pass_streak'])
+
+    def test_watch_projection_withholds_metrics_when_workload_sources_conflict(self):
+        server = type('Server', (), {})()
+        server.proctor_campaign = self.controller({'active': True, 'phase': 'campaign'})
+        server.auto_climb = self.controller({'active': True, 'phase': 'evaluation'})
+        server.lap_controller = self.controller({'state': 'idle'})
+        server.queue_controller = self.controller({'state': 'idle'})
+        activity, conflicts = _activity_snapshot(server)
+        self.assertIsNone(activity)
+        self.assertEqual([row['label'] for row in conflicts], ['Campaign', 'Auto Climb'])
+
     def test_evaluation_settings_only_returns_recorded_nonsecret_controls(self):
         class Store:
             def load(self, identifier):
@@ -88,7 +189,10 @@ class MonitorProjectionTests(unittest.TestCase):
                 return {'phase': 'ready', 'model': 'local', 'metrics': {
                     'generation_tokens_per_second': 12.5, 'time_to_first_token_seconds': 2.0,
                     'secret': 'never expose'}}
-        server = RemoteMonitorServer(proctor_campaign=Campaign(), startup=Startup(), store=None,
+        class Store:
+            def list(self):
+                return {'runs': []}
+        server = RemoteMonitorServer(proctor_campaign=Campaign(), startup=Startup(), store=Store(),
                                      port=0, allowed_login='owner@example.test')
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
@@ -110,6 +214,12 @@ class MonitorProjectionTests(unittest.TestCase):
             data = json.load(response)
         self.assertEqual(data['steps'][0]['step_status'], 'rejected')
         self.assertNotIn('secret', data['steps'][0])
+        with patch('argoslive.shakedown.personal_best.best_run_ids', return_value=set()):
+            with urlopen(Request(base + '/api/monitor/watch', headers=headers), timeout=3) as response:
+                data = json.load(response)
+        self.assertEqual(data['schema'], 'argos-monitor-watch/1')
+        self.assertEqual(data['activity']['kind'], 'campaign')
+        self.assertNotIn('secret', json.dumps(data))
 
 
 if __name__ == '__main__':

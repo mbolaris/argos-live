@@ -103,10 +103,11 @@ versions were too easy. Version 1.0.2 exceeded the timing margin, and seven of i
 eight misses were empty replies at the output-token limit. The new version bounds
 allocation search and changes scheduling and replay rules; it must be timed and
 calibrated on the deployed model before any keep rule is set.
-The separate [`mission-budget` candidate](MISSION-BUDGET.md) has 24 fixed-budget
-tasks. Verified budget no-answers are reported separately from wrong answers and
-malformed output. The owner approved that measurement target; it is not yet
-calibrated and cannot keep a change.
+The separate [`mission-budget` candidate](MISSION-BUDGET.md) keeps its original
+24-item baseline as version 1.0.0 and adds six practice tasks in version 1.0.1
+(30 total, 18 practice and 12 held-out). Verified budget no-answers are reported
+separately from wrong answers and malformed output. Version 1.0.1 is uncalibrated
+and cannot keep a change; qualify and calibrate every model/version separately.
 A campaign suite has at most 80 items. A delegated evaluation that runs past the 30-minute worker limit is
 stopped and the campaign reservation stays quarantined until verified recovery.
 Verified soft-reset recovery can clear eligible same-boot quarantines; a reboot is

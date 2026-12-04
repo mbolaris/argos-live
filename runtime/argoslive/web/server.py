@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import secrets
+import sqlite3
 import threading
 from urllib.parse import parse_qs, quote, urlsplit
 
@@ -19,6 +20,7 @@ from argoslive.shakedown.controller import LapController
 from argoslive.shakedown.queue import QueueController
 from argoslive.shakedown.export import Exporter as ShakedownExporter
 from argoslive.shakedown import packs as benchmark_packs
+from argoslive.proctor.exam_room import View as ProctorExamRoomView
 
 ASSETS = Path(__file__).with_name('static')
 FILES = {'/': ('index.html', 'text/html; charset=utf-8'),
@@ -44,7 +46,7 @@ class DashboardServer(ThreadingHTTPServer):
     allow_reuse_address = False
 
     def __init__(self, host='127.0.0.1', port=8765, *, status_provider=live_status.snapshot,
-                 chat_provider=None, models_provider=models.snapshot, benchmarks=None, startup=None, lab=None, downloads=None, selection=None, storage=None, command=None, assistant_trial=None, auto_climb=None, proctor_campaign=None, ssh_recovery=None, shakedown=None, lap_controller=None, queue_controller=None, pack_downloads=None):
+                 chat_provider=None, models_provider=models.snapshot, benchmarks=None, startup=None, lab=None, downloads=None, selection=None, storage=None, command=None, assistant_trial=None, auto_climb=None, proctor_campaign=None, ssh_recovery=None, shakedown=None, lap_controller=None, queue_controller=None, pack_downloads=None, exam_room=None):
         # Explicit IPv4 loopback prevents wildcard, DNS and LAN binding surprises.
         if host != '127.0.0.1':
             raise ValueError('Dashboard bind must be 127.0.0.1')
@@ -65,13 +67,17 @@ class DashboardServer(ThreadingHTTPServer):
         self.models_provider = models_provider
         self.benchmarks = benchmarks or BenchmarkView()
         owner_home = (proctor_campaign.home if proctor_campaign and hasattr(proctor_campaign, 'home') else
-                      shakedown.home if shakedown and hasattr(shakedown, 'home') else Path.home())
+                      shakedown.home if shakedown and hasattr(shakedown, 'home') else
+                      exam_room.home if exam_room and hasattr(exam_room, 'home') else Path.home())
         self.owner_home = owner_home
         self.shakedown = shakedown or ShakedownView(self.benchmarks.store, home=owner_home)
+        self.exam_room = exam_room or ProctorExamRoomView(owner_home)
         self.lap_controller = lap_controller or LapController(owner_home)
         self.queue_controller = queue_controller or QueueController(owner_home, self.shakedown.store)
         self.shakedown_exporter = ShakedownExporter(self.shakedown.store, self.shakedown, home=owner_home)
         self.shakedown_lock = threading.RLock()
+        self.watch_cache_lock = threading.Lock()
+        self.watch_cache = None
         self.pack_downloads = pack_downloads or benchmark_packs.Downloads(owner_home)
         self.chat_provider = chat_provider or (lambda: live_status.chat_url(Path.home() / '.openclaw/openclaw.json'))
         super().__init__((host, port), Handler)
@@ -231,6 +237,20 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, TypeError, KeyError, AttributeError):
                 self.reply(503, {'error': 'Scorecard unavailable'}, head=head)
             return
+        if path == '/api/shakedown/exam-room':
+            try:
+                query = parse_qs(urlsplit(self.path).query, max_num_fields=2)
+            except ValueError:
+                self.reply(400, {'error': 'Invalid exam room request'}, head=head)
+                return
+            if set(query) - {'token'}:
+                self.reply(400, {'error': 'Unknown exam room parameter'}, head=head)
+                return
+            try:
+                self.reply(200, self.server.exam_room.snapshot(), head=head)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, sqlite3.Error):
+                self.reply(503, {'error': 'Exam room unavailable'}, head=head)
+            return
         if path == '/api/shakedown/comparison':
             try:
                 query = parse_qs(urlsplit(self.path).query, max_num_fields=3)
@@ -368,9 +388,24 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(503, {'error': 'Live status unavailable'}, head=head)
         elif path == '/api/telemetry':
             try:
-                self.reply(200, live_telemetry.snapshot(), head=head)
+                sample = live_telemetry.snapshot()
+                try:
+                    state = self.server.startup.snapshot() if self.server.startup else {}
+                    metrics = state.get('metrics') or {}
+                    sample['assistant'] = {'phase': state.get('phase'), 'model': state.get('model'),
+                        'generation_tokens_per_second': metrics.get('generation_tokens_per_second'),
+                        'time_to_first_token_seconds': metrics.get('time_to_first_token_seconds')}
+                except (OSError, ValueError, TypeError, AttributeError):
+                    sample['assistant'] = None
+                self.reply(200, sample, head=head)
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 self.reply(503, {'error': 'Live telemetry unavailable'}, head=head)
+        elif path == '/api/monitor/watch':
+            try:
+                from .remote_monitor import watch_payload
+                self.reply(200, watch_payload(self.server), head=head)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                self.reply(503, {'error': 'Live activity feed unavailable'}, head=head)
         elif path == '/api/monitor/campaign':
             try:
                 state = self.server.proctor_campaign.snapshot() if self.server.proctor_campaign else {}

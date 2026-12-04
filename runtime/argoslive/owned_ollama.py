@@ -137,6 +137,13 @@ def _owned(target, *, executable=None, timeout=180, lease_store=None, port=0, co
     if llm_library is not None and llm_library not in {'cpu', 'cpu_avx', 'cpu_avx2', 'cpu_avx512'}:
         raise ValueError('Owned Ollama LLM library is outside the supported allowlist')
     target = safe_local(target)
+    expected_version = PIN
+    if executable is None:
+        from .backend_release import selection, binary
+        selected = selection()
+        if selected is not None:
+            executable = binary()
+            expected_version = selected['release']['version']
     executable = executable or shutil.which('ollama')
     if not executable:
         raise ValueError('Pinned Ollama executable is unavailable')
@@ -194,7 +201,7 @@ def _owned(target, *, executable=None, timeout=180, lease_store=None, port=0, co
                 except NotRunning:
                     time.sleep(0.1)
                     continue
-                if version != PIN:
+                if version != expected_version:
                     raise ValueError('Ollama version differs from the pinned runtime')
                 yield client
                 return

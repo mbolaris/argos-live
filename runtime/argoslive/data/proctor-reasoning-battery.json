@@ -1,0 +1,683 @@
+{
+  "manifest": {
+    "cartridge_id": "reasoning-battery",
+    "version": "1.0.0",
+    "title": "Reasoning battery (IQ-test style)",
+    "content_origin": "argos_original",
+    "calibration_status": "uncalibrated",
+    "start_window_ms": 60000,
+    "abort_on_timeout": false,
+    "modelled_on": "Original matrix-pattern, series, analogy and spatial-rule questions using text or simple symbol notation, divided into three timed sections; no images are used.",
+    "disclaimer": "Original Argos reasoning battery only. It is not an IQ test and is not calibrated to human norms. It reports correct counts by section only; no IQ score or percentile is available."
+  },
+  "forms": [
+    {
+      "form_id": "reasoning-practice-v1",
+      "entry_module_id": "reasoning-practice_patterns",
+      "modules": [
+        {
+          "module_id": "reasoning-practice_patterns",
+          "ordinal": 1,
+          "duration_ms": 480000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "reasoning-practice-patterns-01",
+              "position": 1,
+              "domain": "patterns",
+              "prompt": "Complete the grid. Each row follows the same rule.\n2 | 4 | 6\n3 | 6 | 9\n4 | 8 | ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "10",
+                "B": "11",
+                "C": "12",
+                "D": "14"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "reasoning-practice-patterns-02",
+              "position": 2,
+              "domain": "patterns",
+              "prompt": "Complete the grid. In each row, the last number is the sum of the first two.\n1 | 4 | 5\n2 | 6 | 8\n3 | 7 | ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "9",
+                "B": "10",
+                "C": "11",
+                "D": "12"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-practice-patterns-03",
+              "position": 3,
+              "domain": "patterns",
+              "prompt": "Each row is “first symbol, both symbols, second symbol.”\n● | ●▲ | ▲\n■ | ■★ | ★\n◆ | ◆⬡ | ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "◆",
+                "B": "⬡",
+                "C": "★",
+                "D": "■"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-practice-patterns-04",
+              "position": 4,
+              "domain": "patterns",
+              "prompt": "Complete the letter grid. Read each row from left to right.\nA | B | C\nB | C | D\nC | D | ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "D",
+                "B": "E",
+                "C": "F",
+                "D": "G"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-practice-patterns-05",
+              "position": 5,
+              "domain": "patterns",
+              "prompt": "In each row, the outline symbol is between two matching filled symbols.\n▲ | △ | ▲\n■ | □ | ■\n◆ | ◇ | ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "◇",
+                "B": "◆",
+                "C": "⬡",
+                "D": "□"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-practice-patterns-06",
+              "position": 6,
+              "domain": "patterns",
+              "prompt": "A pointer turns one quarter-turn clockwise at each step. Complete the row.\n↑ | → | ↓\n← | ↑ | →\n↓ | ← | ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "←",
+                "B": "↑",
+                "C": "→",
+                "D": "↓"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-practice-patterns-07",
+              "position": 7,
+              "domain": "patterns",
+              "prompt": "In each row, the third cell combines the first two symbols.\n○ | + | ○+\n□ | × | □×\n◇ | − | ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "◇+",
+                "B": "◇×",
+                "C": "◇−",
+                "D": "−◇"
+              },
+              "correct": "C"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 7,
+              "next_module_id": "reasoning-practice_series"
+            }
+          ]
+        },
+        {
+          "module_id": "reasoning-practice_series",
+          "ordinal": 2,
+          "duration_ms": 480000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "reasoning-practice-series-01",
+              "position": 1,
+              "domain": "series",
+              "prompt": "What number comes next? 2, 5, 11, 23, ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "45",
+                "B": "46",
+                "C": "47",
+                "D": "48"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "reasoning-practice-series-02",
+              "position": 2,
+              "domain": "series",
+              "prompt": "What number comes next? 4, 7, 13, 22, ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "31",
+                "B": "33",
+                "C": "34",
+                "D": "36"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "reasoning-practice-series-03",
+              "position": 3,
+              "domain": "series",
+              "prompt": "What number comes next? 1, 1, 2, 3, 5, ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "7",
+                "B": "8",
+                "C": "9",
+                "D": "10"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-practice-series-04",
+              "position": 4,
+              "domain": "series",
+              "prompt": "What number comes next? 3, 8, 5, 10, 7, 12, ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "8",
+                "B": "9",
+                "C": "14",
+                "D": "15"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-practice-series-05",
+              "position": 5,
+              "domain": "series",
+              "prompt": "What letter comes next? C, F, J, O, ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "T",
+                "B": "U",
+                "C": "V",
+                "D": "W"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-practice-series-06",
+              "position": 6,
+              "domain": "series",
+              "prompt": "What number comes next? 2, 6, 12, 20, 30, ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "36",
+                "B": "40",
+                "C": "42",
+                "D": "48"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "reasoning-practice-series-07",
+              "position": 7,
+              "domain": "series",
+              "prompt": "What number comes next? 1, 4, 2, 8, 3, 12, 4, ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "14",
+                "B": "15",
+                "C": "16",
+                "D": "20"
+              },
+              "correct": "C"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 7,
+              "next_module_id": "reasoning-practice_relations"
+            }
+          ]
+        },
+        {
+          "module_id": "reasoning-practice_relations",
+          "ordinal": 3,
+          "duration_ms": 480000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "reasoning-practice-relations-01",
+              "position": 1,
+              "domain": "relations",
+              "prompt": "Thermometer is to temperature as barometer is to ___.",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "wind direction",
+                "B": "air pressure",
+                "C": "rainfall amount",
+                "D": "temperature change"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-practice-relations-02",
+              "position": 2,
+              "domain": "relations",
+              "prompt": "Author is to novel as composer is to ___.",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "concert hall",
+                "B": "instrument",
+                "C": "symphony",
+                "D": "audience"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "reasoning-practice-relations-03",
+              "position": 3,
+              "domain": "relations",
+              "prompt": "Foal is to horse as calf is to ___.",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "cow",
+                "B": "stable",
+                "C": "milk",
+                "D": "herd"
+              },
+              "correct": "A"
+            },
+            {
+              "item_id": "reasoning-practice-relations-04",
+              "position": 4,
+              "domain": "relations",
+              "prompt": "A marker points northeast. Rotate it 90 degrees clockwise, then 180 degrees. Which way does it point?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "northwest",
+                "B": "northeast",
+                "C": "southeast",
+                "D": "southwest"
+              },
+              "correct": "A"
+            },
+            {
+              "item_id": "reasoning-practice-relations-05",
+              "position": 5,
+              "domain": "relations",
+              "prompt": "A token faces north. Turn it 90 degrees counterclockwise, then 180 degrees clockwise. Which direction does it face?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "east",
+                "B": "south",
+                "C": "west",
+                "D": "north"
+              },
+              "correct": "A"
+            },
+            {
+              "item_id": "reasoning-practice-relations-06",
+              "position": 6,
+              "domain": "relations",
+              "prompt": "A token is at position 2 in a row of 5. Reflect the row left to right, then shift the token one position left. Where is it?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "position 1",
+                "B": "position 2",
+                "C": "position 3",
+                "D": "position 4"
+              },
+              "correct": "C"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 6,
+              "next_module_id": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "form_id": "reasoning-heldout-v1",
+      "entry_module_id": "reasoning-heldout_patterns",
+      "modules": [
+        {
+          "module_id": "reasoning-heldout_patterns",
+          "ordinal": 1,
+          "duration_ms": 480000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "reasoning-heldout-patterns-01",
+              "position": 1,
+              "domain": "patterns",
+              "prompt": "Complete the grid. Each row follows the same rule.\n3 | 6 | 9\n4 | 8 | 12\n5 | 10 | ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "13",
+                "B": "14",
+                "C": "15",
+                "D": "16"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "reasoning-heldout-patterns-02",
+              "position": 2,
+              "domain": "patterns",
+              "prompt": "In each row, the final value is the difference between the first two values.\n9 | 4 | 5\n12 | 7 | 5\n15 | 8 | ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "5",
+                "B": "6",
+                "C": "7",
+                "D": "8"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "reasoning-heldout-patterns-03",
+              "position": 3,
+              "domain": "patterns",
+              "prompt": "Each row is “first symbol, both symbols, second symbol.”\n★ | ★□ | □\n▲ | ▲○ | ○\n⬡ | ⬡◆ | ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "⬡",
+                "B": "◆",
+                "C": "○",
+                "D": "▲"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-heldout-patterns-04",
+              "position": 4,
+              "domain": "patterns",
+              "prompt": "Complete the letter grid. Read each row from left to right.\nD | F | H\nE | G | I\nF | H | ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "I",
+                "B": "J",
+                "C": "K",
+                "D": "L"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-heldout-patterns-05",
+              "position": 5,
+              "domain": "patterns",
+              "prompt": "In each row, the outline symbol is between two matching filled symbols.\n● | ○ | ●\n▲ | △ | ▲\n■ | □ | ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "□",
+                "B": "■",
+                "C": "◆",
+                "D": "○"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-heldout-patterns-06",
+              "position": 6,
+              "domain": "patterns",
+              "prompt": "A pointer turns one quarter-turn counterclockwise at each step. Complete the row.\n↑ | ← | ↓\n→ | ↑ | ←\n↓ | → | ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "↑",
+                "B": "→",
+                "C": "↓",
+                "D": "←"
+              },
+              "correct": "A"
+            },
+            {
+              "item_id": "reasoning-heldout-patterns-07",
+              "position": 7,
+              "domain": "patterns",
+              "prompt": "In each row, the third cell combines the first two symbols in order.\nA | 1 | A1\nB | 2 | B2\nC | 3 | ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "3C",
+                "B": "C3",
+                "C": "C2",
+                "D": "B3"
+              },
+              "correct": "B"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 7,
+              "next_module_id": "reasoning-heldout_series"
+            }
+          ]
+        },
+        {
+          "module_id": "reasoning-heldout_series",
+          "ordinal": 2,
+          "duration_ms": 480000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "reasoning-heldout-series-01",
+              "position": 1,
+              "domain": "series",
+              "prompt": "What number comes next? 1, 4, 10, 22, ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "34",
+                "B": "40",
+                "C": "44",
+                "D": "46"
+              },
+              "correct": "D"
+            },
+            {
+              "item_id": "reasoning-heldout-series-02",
+              "position": 2,
+              "domain": "series",
+              "prompt": "What number comes next? 5, 9, 16, 26, ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "36",
+                "B": "37",
+                "C": "39",
+                "D": "41"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "reasoning-heldout-series-03",
+              "position": 3,
+              "domain": "series",
+              "prompt": "What number comes next? 2, 3, 5, 8, 13, ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "18",
+                "B": "20",
+                "C": "21",
+                "D": "22"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "reasoning-heldout-series-04",
+              "position": 4,
+              "domain": "series",
+              "prompt": "What number comes next? 4, 11, 6, 13, 8, 15, ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "9",
+                "B": "10",
+                "C": "16",
+                "D": "17"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-heldout-series-05",
+              "position": 5,
+              "domain": "series",
+              "prompt": "What letter comes next? B, E, I, N, ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "S",
+                "B": "T",
+                "C": "U",
+                "D": "V"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-heldout-series-06",
+              "position": 6,
+              "domain": "series",
+              "prompt": "What number comes next? 3, 8, 15, 24, 35, ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "42",
+                "B": "46",
+                "C": "48",
+                "D": "49"
+              },
+              "correct": "D"
+            },
+            {
+              "item_id": "reasoning-heldout-series-07",
+              "position": 7,
+              "domain": "series",
+              "prompt": "What number comes next? 2, 10, 3, 15, 4, 20, 5, ?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "22",
+                "B": "24",
+                "C": "25",
+                "D": "30"
+              },
+              "correct": "C"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 7,
+              "next_module_id": "reasoning-heldout_relations"
+            }
+          ]
+        },
+        {
+          "module_id": "reasoning-heldout_relations",
+          "ordinal": 3,
+          "duration_ms": 480000,
+          "break_ms": 0,
+          "aids": [],
+          "items": [
+            {
+              "item_id": "reasoning-heldout-relations-01",
+              "position": 1,
+              "domain": "relations",
+              "prompt": "Compass is to direction as clock is to ___.",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "distance",
+                "B": "time",
+                "C": "weather",
+                "D": "speed"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-heldout-relations-02",
+              "position": 2,
+              "domain": "relations",
+              "prompt": "Blueprint is to building as recipe is to ___.",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "kitchen",
+                "B": "ingredient",
+                "C": "meal",
+                "D": "cook"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "reasoning-heldout-relations-03",
+              "position": 3,
+              "domain": "relations",
+              "prompt": "Sapling is to tree as hatchling is to ___.",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "nest",
+                "B": "bird",
+                "C": "egg",
+                "D": "feather"
+              },
+              "correct": "B"
+            },
+            {
+              "item_id": "reasoning-heldout-relations-04",
+              "position": 4,
+              "domain": "relations",
+              "prompt": "A marker points southwest. Rotate it 180 degrees, then 90 degrees clockwise. Which way does it point?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "northwest",
+                "B": "northeast",
+                "C": "southeast",
+                "D": "southwest"
+              },
+              "correct": "C"
+            },
+            {
+              "item_id": "reasoning-heldout-relations-05",
+              "position": 5,
+              "domain": "relations",
+              "prompt": "A token faces east. Turn it 90 degrees clockwise, then 180 degrees counterclockwise. Which direction does it face?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "north",
+                "B": "east",
+                "C": "south",
+                "D": "west"
+              },
+              "correct": "A"
+            },
+            {
+              "item_id": "reasoning-heldout-relations-06",
+              "position": 6,
+              "domain": "relations",
+              "prompt": "A token is at position 4 in a row of 5. Reflect the row left to right, then shift the token one position right. Where is it?",
+              "response_type": "mcq_single",
+              "choices": {
+                "A": "position 2",
+                "B": "position 3",
+                "C": "position 4",
+                "D": "position 5"
+              },
+              "correct": "B"
+            }
+          ],
+          "routes": [
+            {
+              "minimum": 0,
+              "maximum": 6,
+              "next_module_id": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

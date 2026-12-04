@@ -29,6 +29,15 @@ class FakeOpenClaw:
                 'model': 'qwen3:4b-instruct-2507-q4_K_M'}
 
 
+class FakeQwen4OpenClaw(FakeOpenClaw):
+    identity = 'llamacpp/hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD_Q4_K_M'
+
+    def turn(self, prompt):
+        answer = super().turn(prompt)
+        answer.update(provider='llamacpp', model=self.identity.split('/', 1)[1])
+        return answer
+
+
 class FakeDocumentOpenClaw:
     def __init__(self):
         self.tasks = {item['prompt']: item for item in doc_trial.load()['items'] if item.get('scored')}
@@ -105,6 +114,33 @@ class OpenClawBenchmarkTests(unittest.TestCase):
         result = bench_openclaw._run(home=Path.home(), runner=FakeOpenClaw(), recipe=recipe)
         self.assertEqual(result['recipe'], recipe)
         self.assertNotIn('recipe', result['settings'])
+        results.validate(result)
+
+    def test_allowlisted_qwen4_runs_without_fabricating_ollama_manifest_digest(self):
+        from argoslive.recipe import canonical
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            workspace = home / '.openclaw/workspace'
+            workspace.mkdir(parents=True)
+            configure_fake(home, workspace)
+            config = home / '.openclaw/openclaw.json'
+            value = json.loads(config.read_text(encoding='utf-8'))
+            model = FakeQwen4OpenClaw.identity
+            model_id = model.split('/', 1)[1]
+            value['agents']['defaults']['models'] = {model: {'params': {}}}
+            value['agents']['defaults']['modelPolicy'] = {'allow': [model]}
+            value['models']['providers']['llamacpp'] = {
+                'baseUrl': 'http://127.0.0.1:9931/v1', 'api': 'openai-completions',
+                'apiKey': 'owner-secret', 'models': [{'id': model_id, 'name': 'Qwen4 Q4_K_M',
+                    'api': 'openai-completions', 'reasoning': True, 'input': ['text'],
+                    'contextWindow': 131072, 'maxTokens': 4096}]}
+            config.write_text(json.dumps(value), encoding='utf-8')
+            result = bench_openclaw._run(home=home, runner=FakeQwen4OpenClaw(),
+                model_tag=model, recipe=canonical('standard'))
+        self.assertEqual(result['state'], 'completed')
+        self.assertEqual(result['model'], model)
+        self.assertIsNone(result['manifest_digest'])
+        self.assertEqual(result['settings']['recipe_application']['max_output_tokens'], 128)
         results.validate(result)
 
     def test_challenge_form_is_a_distinct_saved_suite_with_full_coverage(self):
@@ -267,6 +303,46 @@ class OpenClawBenchmarkTests(unittest.TestCase):
         self.assertTrue(all(context['suite'] == 'owner-recovery-decision' for context in runner.contexts))
         self.assertTrue(all(context['suite_version'].endswith('/0.5.0') for context in runner.contexts))
         self.assertTrue(all(context['run_id'] == result['id'] for context in runner.contexts))
+
+    def backend_runner(self):
+        class RecordingRunner(OpenClawRunner):
+            def __init__(self, home):
+                super().__init__(home)
+                self.delegate = FakeOwnerRecoveryOpenClaw()
+
+            def turn(self, prompt):
+                return self.delegate.turn(prompt)
+        return RecordingRunner(Path.home())
+
+    def test_backend_provenance_is_saved_and_owner_configuration_unchanged(self):
+        from argoslive.backend_release import RELEASE
+        config = Path.home() / '.openclaw/openclaw.json'
+        before = config.read_bytes()
+        with patch('argoslive.backend_release.live_receipt', return_value=dict(RELEASE)):
+            result = bench_openclaw.run(suite='owner-recovery-decision', runner=self.backend_runner())
+        self.assertEqual(result['state'], 'completed')
+        self.assertEqual(result['settings']['inference_backend'], RELEASE)
+        saved = results.Store(Path.home() / '.local/share/argos-live/results').load(result['id'])
+        self.assertEqual(saved['settings']['inference_backend'], RELEASE)
+        self.assertEqual(config.read_bytes(), before)
+
+    def test_backend_change_preserves_failed_result_without_scoring_another_item(self):
+        from argoslive.backend_release import RELEASE
+        with patch('argoslive.backend_release.live_receipt', side_effect=[dict(RELEASE), None]):
+            result = bench_openclaw.run(suite='owner-recovery-decision', runner=self.backend_runner())
+        self.assertEqual(result['state'], 'failed')
+        self.assertEqual(result['failure_code'], 'inference-backend-changed-during-run')
+        self.assertEqual(result['items'], [])
+        results.validate(result)
+
+    def test_backend_verification_error_is_an_honest_saved_failure(self):
+        with patch('argoslive.backend_release.live_receipt', side_effect=ValueError('bad pin')):
+            result = bench_openclaw.run(suite='owner-recovery-decision', runner=self.backend_runner())
+        self.assertEqual(result['state'], 'failed')
+        self.assertEqual(result['failure_code'], 'inference-backend-unverified')
+        self.assertNotIn('inference_backend', result['settings'])
+        self.assertEqual(result['items'], [])
+        results.validate(result)
 
     def test_copied_context_presence_and_changes_invalidate_runs(self):
         with tempfile.TemporaryDirectory() as temp:
