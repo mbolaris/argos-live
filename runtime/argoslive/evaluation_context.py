@@ -21,8 +21,8 @@ EXECUTION_PATH = 'openclaw embedded; ephemeral state; tools denied; v2'
 WORKSPACE_FILES = ('AGENTS.md', 'SOUL.md', 'IDENTITY.md', 'USER.md', 'TOOLS.md')
 FILE_LIMIT = 1024 * 1024
 DEFAULT_SETTINGS = ('bootstrapMaxChars', 'bootstrapTotalMaxChars', 'contextTokens', 'thinkingDefault')
-# Pinned native Ollama request/runtime controls. Never transport, routing,
-# headers, credentials, plugins, external harnesses or tool policy.
+# Pinned local request/runtime controls. Never transport, routing, headers,
+# credentials, plugins, external harnesses or tool policy.
 NUMERIC_PARAMS = frozenset(('temperature', 'topP', 'maxTokens', 'seed', 'frequencyPenalty', 'presencePenalty',
     'num_ctx', 'num_keep', 'num_predict', 'top_k', 'top_p', 'min_p', 'typical_p', 'repeat_last_n',
     'repeat_penalty', 'presence_penalty', 'frequency_penalty', 'num_batch', 'num_gpu', 'main_gpu', 'num_thread'))
@@ -72,49 +72,100 @@ def configuration_from(original, *, model_tag=None, recipe=None):
             next((row for row in roster.get('list', []) if row.get('id') == 'main'), {}))
     selected = main.get('model', defaults['model'])
     primary = selected if isinstance(selected, str) else selected['primary']
-    if not isinstance(primary, str) or not primary.startswith('ollama/'):
-        raise ValueError('Evaluation requires a configured local Ollama model')
-    tag = primary.removeprefix('ollama/') if model_tag is None else model_tag
-    if (not isinstance(tag, str) or not tag or len(tag) > 256 or
-            any(char.isspace() for char in tag) or '/' in tag or '\\' in tag):
-        raise ValueError('Choose an exact local model tag')
-    primary = 'ollama/' + tag
-    provider = original['models']['providers']['ollama']
-    origin = urlsplit(provider['baseUrl'])
-    if (origin.scheme != 'http' or origin.hostname != '127.0.0.1' or
-            origin.port != 11434 or origin.username or origin.password or
-            origin.query or origin.fragment or origin.path not in ('', '/')):
-        raise ValueError('Evaluation requires the owned localhost model server')
-    selected_row = next((row for row in provider['models'] if row.get('id') == tag), None)
+    if not isinstance(primary, str) or '/' not in primary:
+        raise ValueError('Evaluation requires a configured local model identity')
+    if model_tag is None:
+        identity = primary
+    elif isinstance(model_tag, str) and model_tag.startswith('llamacpp/'):
+        identity = model_tag
+    else:
+        # Existing evaluation callers pass Ollama tags without their provider.
+        identity = 'ollama/' + model_tag if isinstance(model_tag, str) else ''
+    provider_name, separator, tag = identity.partition('/')
+    if (not separator or provider_name not in ('ollama', 'llamacpp') or not tag or len(identity) > 512 or
+            any(char.isspace() or ord(char) < 32 for char in identity) or '\\' in identity or
+            any(part in ('.', '..') for part in tag.split('/'))):
+        raise ValueError('Choose an exact configured local model identity')
+    provider = original['models']['providers'].get(provider_name)
+    if not isinstance(provider, dict):
+        raise ValueError('Configured local model provider is unavailable')
+    if provider_name == 'ollama':
+        if '/' in tag:
+            raise ValueError('Choose an exact local Ollama model tag')
+        origin = urlsplit(provider.get('baseUrl', ''))
+        if (origin.scheme != 'http' or origin.hostname != '127.0.0.1' or
+                origin.port != 11434 or origin.username or origin.password or
+                origin.query or origin.fragment or origin.path not in ('', '/')):
+            raise ValueError('Evaluation requires the owned localhost model server')
+    else:
+        # Qwen4 is served by the reviewed local llama.cpp OpenAI-compatible
+        # endpoint. Keep this route pinned; never copy an arbitrary provider URL
+        # or credentials into the temporary evaluation HOME.
+        origin = urlsplit(provider.get('baseUrl', ''))
+        if (provider.get('api') != 'openai-completions' or origin.scheme != 'http' or
+                origin.hostname != '127.0.0.1' or origin.port != 9931 or
+                origin.path != '/v1' or origin.username or origin.password or
+                origin.query or origin.fragment):
+            raise ValueError('Evaluation requires the reviewed local llama.cpp endpoint')
+        policy = defaults.get('modelPolicy')
+        allow = policy.get('allow', []) if isinstance(policy, dict) else []
+        configured_models = defaults.get('models', {})
+        if (not isinstance(allow, list) or identity not in allow or
+                not isinstance(configured_models, dict) or identity not in configured_models):
+            raise ValueError('The exact llama.cpp model must be explicitly allowlisted')
+    rows = provider.get('models')
+    if not isinstance(rows, list):
+        raise ValueError('Configured model metadata is unavailable')
+    selected_row = next((row for row in rows if isinstance(row, dict) and row.get('id') == tag), None)
     if selected_row is None:
         raise ValueError('Configured model metadata is unavailable')
+    if provider_name == 'llamacpp' and selected_row.get('api') not in (None, 'openai-completions'):
+        raise ValueError('Configured llama.cpp model API does not match the reviewed local endpoint')
     model = {key: copy.deepcopy(selected_row[key]) for key in
-             ('id', 'name', 'reasoning', 'input', 'cost', 'contextWindow', 'contextTokens', 'maxTokens')
+             ('id', 'name', 'api', 'reasoning', 'input', 'cost', 'contextWindow', 'contextTokens', 'maxTokens')
              if key in selected_row}
     model['params'] = parameters(selected_row.get('params'))
+    primary = identity
     copied = {key: copy.deepcopy(defaults[key]) for key in DEFAULT_SETTINGS if key in defaults}
     copied.update(model={'primary': primary}, heartbeat={'every': '0m'}, skipBootstrap=True,
                   params=parameters(defaults.get('params')),
                   models={primary: {'agentRuntime': {'id': 'openclaw'},
                                     'params': parameters(defaults.get('models', {}).get(primary, {}).get('params'))}})
+    if provider_name == 'llamacpp':
+        copied['modelPolicy'] = {'allow': [primary]}
     agent = {'params': parameters(main.get('params')),
              'models': {primary: {'params': parameters(main.get('models', {}).get(primary, {}).get('params'))}}}
-    local = {'baseUrl': 'http://127.0.0.1:11434', 'apiKey': 'ollama-local', 'api': 'ollama', 'models': [model]}
-    if 'maxTokens' in provider:
+    if provider_name == 'ollama':
+        local = {'baseUrl': 'http://127.0.0.1:11434', 'apiKey': 'ollama-local',
+                 'api': 'ollama', 'models': [model]}
+    else:
+        local = {'baseUrl': 'http://127.0.0.1:9931/v1', 'apiKey': 'local-evaluation-only',
+                 'api': 'openai-completions', 'models': [model]}
+    if 'maxTokens' in provider and recipe is None:
         local['maxTokens'] = provider['maxTokens']
     if recipe is not None:
         from . import recipe as recipe_mod
         resolved = recipe_mod.validate(copy.deepcopy(recipe))
         if resolved['thinking']:
             raise ValueError('Thinking-enabled recipes are supported only by model-only ability benchmarks')
-        model['params'].update(num_ctx=resolved['context'], num_predict=resolved['output_cap'],
-                               temperature=resolved['temperature'], seed=resolved['seed'],
-                               think=resolved['thinking'])
+        if provider_name == 'llamacpp':
+            # A custom OpenAI-compatible route uses catalog metadata for its
+            # effective context and output caps. Ollama's num_ctx/num_predict/
+            # think options are not portable to this adapter.
+            model['contextTokens'] = resolved['context']
+            model['maxTokens'] = resolved['output_cap']
+            model['params'].update(maxTokens=resolved['output_cap'],
+                                   temperature=resolved['temperature'], seed=resolved['seed'])
+        else:
+            model['params'].update(num_ctx=resolved['context'], num_predict=resolved['output_cap'],
+                                   temperature=resolved['temperature'], seed=resolved['seed'],
+                                   think=resolved['thinking'])
         copied['params'].update(model['params'])
         copied['models'][primary]['params'].update(model['params'])
         agent['params'].update(model['params'])
         agent['models'][primary]['params'].update(model['params'])
-    return {'agents': {'defaults': copied, 'entries': {'main': agent}}, 'models': {'providers': {'ollama': local}},
+    return {'agents': {'defaults': copied, 'entries': {'main': agent}},
+            'models': {'providers': {provider_name: local}},
             'tools': {'deny': ['*'], 'toolSearch': False},
             'plugins': {'allow': ['ollama'], 'entries': {'ollama': {'enabled': True}}, 'slots': {'memory': 'none'}},
             'skills': {'allowBundled': []}}
@@ -128,7 +179,8 @@ def receipt_from(config):
     defaults = config['agents']['defaults']
     primary = defaults['model']['primary']
     agent = config['agents']['entries']['main']
-    provider = config['models']['providers']['ollama']
+    provider_name = primary.partition('/')[0]
+    provider = config['models']['providers'][provider_name]
     model = provider['models'][0]
     generation = {'defaults': {key: defaults[key] for key in DEFAULT_SETTINGS if key in defaults},
                   'default_params': defaults['params'], 'model_params': defaults['models'][primary]['params'],

@@ -15,6 +15,8 @@ from argoslive.assistant_trial import OpenClawRunner
 
 
 class EvaluationIsolationTests(unittest.TestCase):
+    QWEN4 = 'llamacpp/hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD_Q4_K_M'
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -174,6 +176,82 @@ class EvaluationIsolationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'localhost'):
                 OpenClawRunner(self.home, executable='openclaw').turn('task')
             spawn.assert_not_called()
+
+    def configure_qwen4(self):
+        model_id = self.QWEN4.split('/', 1)[1]
+        self.value['agents']['defaults']['models'] = {self.QWEN4: {'params': {'temperature': 0.6}}}
+        self.value['agents']['defaults']['modelPolicy'] = {'allow': [self.QWEN4]}
+        self.value['models']['providers']['llamacpp'] = {
+            'baseUrl': 'http://127.0.0.1:9931/v1', 'api': 'openai-completions',
+            'apiKey': 'owner-llamacpp-secret', 'headers': {'Authorization': 'owner-header-secret'},
+            'models': [{'id': model_id, 'name': 'Qwen4 35B-A3B Q4_K_M', 'api': 'openai-completions',
+                        'reasoning': False, 'input': ['text'], 'contextWindow': 131072,
+                        'maxTokens': 4096, 'params': {'temperature': 0.7}}]}
+        self.config.write_text(json.dumps(self.value))
+
+    def test_qwen4_isolated_config_is_exact_local_allowlisted_and_secret_free(self):
+        self.configure_qwen4()
+        receipt = ec.configuration_receipt(self.home, model_tag=self.QWEN4)
+        from argoslive.recipe import canonical
+        matched_receipt = ec.configuration_receipt(self.home, model_tag=self.QWEN4,
+                                                   recipe=canonical('standard'))
+        self.assertEqual(matched_receipt['model']['metadata']['contextTokens'], 2048)
+        self.assertEqual(matched_receipt['model']['metadata']['maxTokens'], 128)
+        self.assertEqual(matched_receipt['configured_generation']['provider_model_params'],
+                         {'temperature': 0.0, 'seed': 1, 'maxTokens': 128})
+        with ec.isolated(self.home, self.workspace, model_tag=self.QWEN4) as (_, path, _):
+            copied = json.loads(path.read_bytes())
+            self.assertEqual(copied['agents']['defaults']['model']['primary'], self.QWEN4)
+            self.assertEqual(copied['agents']['defaults']['modelPolicy'], {'allow': [self.QWEN4]})
+            self.assertEqual(copied['models']['providers'], {'llamacpp': {
+                'baseUrl': 'http://127.0.0.1:9931/v1', 'apiKey': 'local-evaluation-only',
+                'api': 'openai-completions', 'models': [{'id': self.QWEN4.split('/', 1)[1],
+                    'name': 'Qwen4 35B-A3B Q4_K_M', 'api': 'openai-completions',
+                    'reasoning': False, 'input': ['text'], 'contextWindow': 131072,
+                    'maxTokens': 4096, 'params': {'temperature': 0.7}}]}})
+            self.assertEqual(copied['tools'], {'deny': ['*'], 'toolSearch': False})
+            self.assertEqual(copied['plugins']['allow'], ['ollama'])
+            raw = path.read_text()
+            for secret in ('owner-llamacpp-secret', 'owner-header-secret', 'owner-secret',
+                           'private-gateway-token', 'never-copy'):
+                self.assertNotIn(secret, raw)
+        self.assertEqual(receipt['model']['primary'], self.QWEN4)
+        self.assertEqual(receipt['model']['metadata']['api'], 'openai-completions')
+
+    def test_qwen4_selection_fails_closed_without_exact_allowlist_or_loopback_endpoint(self):
+        self.configure_qwen4()
+        self.value['agents']['defaults']['modelPolicy']['allow'] = ['llamacpp/*']
+        self.config.write_text(json.dumps(self.value))
+        with self.assertRaisesRegex(ValueError, 'explicitly allowlisted'):
+            ec.configuration(self.home, model_tag=self.QWEN4)
+        self.configure_qwen4()
+        self.value['models']['providers']['llamacpp']['baseUrl'] = 'https://example.com/v1'
+        self.config.write_text(json.dumps(self.value))
+        with self.assertRaisesRegex(ValueError, 'reviewed local llama.cpp endpoint'):
+            ec.configuration(self.home, model_tag=self.QWEN4)
+        self.configure_qwen4()
+        self.value['models']['providers']['llamacpp']['models'][0]['api'] = 'anthropic-messages'
+        self.config.write_text(json.dumps(self.value))
+        with self.assertRaisesRegex(ValueError, 'model API'):
+            ec.configuration(self.home, model_tag=self.QWEN4)
+
+    def test_runner_verifies_llamacpp_provider_and_exact_qwen4_model_identity(self):
+        self.configure_qwen4()
+        runner = OpenClawRunner(self.home, executable='openclaw')
+        runner.expected_provider = 'llamacpp'
+        runner.expected_model = self.QWEN4.split('/', 1)[1]
+        runner.model_tag = self.QWEN4
+        with patch('argoslive.assistant_trial.subprocess.Popen') as spawn:
+            process = spawn.return_value.__enter__.return_value
+            process.returncode = 0
+            def communicate(timeout):
+                command = spawn.call_args.args[0]
+                sid = command[command.index('--session-id') + 1]
+                return json.dumps({'result': {'payloads': [{'text': 'C'}], 'meta': {
+                    'agentMeta': {'sessionId': sid, 'provider': 'llamacpp',
+                                  'model': self.QWEN4.split('/', 1)[1]}}}}).encode(), b''
+            process.communicate.side_effect = communicate
+            self.assertEqual(runner.turn('Which planet?')['provider'], 'llamacpp')
 
     def test_linked_workspace_input_is_refused(self):
         with patch.object(ec.storage, 'safe_local', side_effect=lambda p: (_ for _ in ()).throw(ValueError('link'))

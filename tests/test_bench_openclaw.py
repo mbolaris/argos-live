@@ -99,6 +99,14 @@ class OpenClawBenchmarkTests(unittest.TestCase):
                              hashlib.sha256(instructions.read_bytes()).hexdigest())
             self.assertEqual(len(result['prompt_fingerprint']['workspace_context_sha256']), 64)
 
+    def test_openclaw_recipe_is_saved_as_valid_comparison_metadata(self):
+        from argoslive.recipe import canonical
+        recipe = canonical('standard')
+        result = bench_openclaw._run(home=Path.home(), runner=FakeOpenClaw(), recipe=recipe)
+        self.assertEqual(result['recipe'], recipe)
+        self.assertNotIn('recipe', result['settings'])
+        results.validate(result)
+
     def test_challenge_form_is_a_distinct_saved_suite_with_full_coverage(self):
         result = bench_openclaw.run(suite='challenge', runner=FakeOpenClaw(suite='challenge'))
         self.assertEqual(result['suite'], 'openclaw-challenge')
