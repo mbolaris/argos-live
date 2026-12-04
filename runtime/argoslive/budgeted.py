@@ -5,10 +5,25 @@ import re
 SUITE = 'mission-budget'
 OUTPUT_TOKENS = 4096
 BOUNDARY = 'correct task completion with the fixed per-model-call output limit and unchanged host retries; tools denied'
-CONTRACT = {'output_tokens': OUTPUT_TOKENS, 'thinking': True,
-            'model': 'ollama/qwen3.8:27b', 'scope': 'per-model-call', 'boundary': BOUNDARY}
+CONTRACT_100 = {'output_tokens': OUTPUT_TOKENS, 'thinking': True,
+                'model': 'ollama/qwen3.8:27b', 'scope': 'per-model-call', 'boundary': BOUNDARY}
+CONTRACT_101 = {'output_tokens': OUTPUT_TOKENS, 'thinking': True,
+                'model_policy': 'exact configured local Ollama model',
+                'scope': 'per-model-call', 'boundary': BOUNDARY}
+CONTRACT = CONTRACT_100  # Backward-compatible name for the frozen 1.0.0 profile.
+SUITE_VERSION_COUNTS = {'1.0.0': 24, '1.0.1': 30}
+SUITE_VERSION_CONTRACTS = {'1.0.0': CONTRACT_100, '1.0.1': CONTRACT_101}
+LOCAL_MODEL_TAG = re.compile(
+    r'[A-Za-z0-9][A-Za-z0-9_.-]*(?:/[A-Za-z0-9][A-Za-z0-9_.-]*)*(?::[A-Za-z0-9][A-Za-z0-9_.-]*)?')
 USAGE_KEYS = {'session_id', 'provider', 'model', 'output_tokens', 'total_output_tokens',
               'assistant_turns', 'incomplete_turn', 'no_visible_reply', 'replay_invalid'}
+
+
+def contract_for_version(version):
+    contract = SUITE_VERSION_CONTRACTS.get(version)
+    if contract is None:
+        raise ValueError('Unknown mission-budget version')
+    return contract
 
 def valid_generation_usage(value):
     return (isinstance(value, dict) and set(value) == {'last_output_tokens', 'total_output_tokens', 'assistant_turns'} and
@@ -68,16 +83,22 @@ def empty_turn_usage(stdout, *, session, expected_model):
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
 
-def require_configuration(receipt):
+def require_configuration(receipt, contract=None):
     """Refuse incompatible settings; never write or resolve a different profile."""
+    contract = CONTRACT if contract is None else contract
     model = receipt.get('model', {}) if isinstance(receipt, dict) else {}
     metadata = model.get('metadata', {}) if isinstance(model, dict) else {}
     generation = receipt.get('configured_generation', {}) if isinstance(receipt, dict) else {}
-    if (not isinstance(model, dict) or model.get('primary') != CONTRACT['model'] or
+    primary = model.get('primary') if isinstance(model, dict) else None
+    expected_model = contract.get('model')
+    model_ok = (primary == expected_model if expected_model is not None else
+                isinstance(primary, str) and primary.startswith('ollama/') and
+                LOCAL_MODEL_TAG.fullmatch(primary.removeprefix('ollama/')) is not None)
+    if (not isinstance(model, dict) or not model_ok or
             not isinstance(metadata, dict) or type(metadata.get('maxTokens')) is not int or
             metadata.get('maxTokens') != OUTPUT_TOKENS or metadata.get('reasoning') is not True or
             not isinstance(generation, dict)):
-        raise ValueError('mission-budget requires the unchanged 4096-token qwen3.8:27b profile')
+        raise ValueError('mission-budget model and 4096-token thinking profile do not match this suite version')
     thinking = []
     for scope, values in generation.items():
         if scope == 'provider_maxTokens' and (type(values) is not int or values != OUTPUT_TOKENS):
@@ -93,15 +114,18 @@ def require_configuration(receipt):
     if not thinking or any(value is not True for value in thinking):
         raise ValueError('mission-budget requires unchanged think=true')
 
-def exhaustion_evidence(usage, receipt):
-    require_configuration(receipt)
+def exhaustion_evidence(usage, receipt, *, contract=None):
+    contract = CONTRACT if contract is None else contract
+    require_configuration(receipt, contract)
+    expected_model = receipt['model']['primary'].removeprefix('ollama/')
     if (not valid_usage(usage) or usage['output_tokens'] != OUTPUT_TOKENS or
-            'ollama/' + usage['model'] != CONTRACT['model']):
+            usage['model'] != expected_model):
         return None
     return dict(usage, schema='argos-budget-exhaustion/2', limit_tokens=OUTPUT_TOKENS,
                 config_sha256=receipt['sha256'])
 
-def valid_evidence(evidence, *, config_sha256):
+def valid_evidence(evidence, *, config_sha256, contract=None, expected_model=None):
+    contract = CONTRACT if contract is None else contract
     if not isinstance(evidence, dict):
         return False
     schema = evidence.get('schema')
@@ -112,8 +136,15 @@ def valid_evidence(evidence, *, config_sha256):
     if schema == 'argos-budget-exhaustion/1':
         # Original receipts were emitted only when replayInvalid was not true.
         usage['replay_invalid'] = False
+    if expected_model is None:
+        expected_model = contract.get('model')
+        if isinstance(expected_model, str) and expected_model.startswith('ollama/'):
+            expected_model = expected_model.removeprefix('ollama/')
+    model_ok = (evidence.get('model') == expected_model if expected_model is not None else
+                isinstance(evidence.get('model'), str) and
+                re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}', evidence['model']) is not None)
     return (isinstance(config_sha256, str) and re.fullmatch(r'[0-9a-f]{64}', config_sha256) is not None and
             valid_usage(usage) and
             type(evidence['limit_tokens']) is int and evidence['limit_tokens'] == OUTPUT_TOKENS and evidence['output_tokens'] == OUTPUT_TOKENS and
-            'ollama/' + evidence['model'] == CONTRACT['model'] and
+            model_ok and
             evidence['config_sha256'] == config_sha256)

@@ -11,6 +11,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import tempfile
 import sqlite3
 from urllib.parse import urlsplit
@@ -74,9 +75,10 @@ def configuration_from(original, *, model_tag=None, recipe=None):
     primary = selected if isinstance(selected, str) else selected['primary']
     if not isinstance(primary, str) or not primary.startswith('ollama/'):
         raise ValueError('Evaluation requires a configured local Ollama model')
-    tag = primary.removeprefix('ollama/') if model_tag is None else model_tag
-    if (not isinstance(tag, str) or not tag or len(tag) > 256 or
-            any(char.isspace() for char in tag) or '/' in tag or '\\' in tag):
+    active_tag = primary.removeprefix('ollama/')
+    tag = active_tag if model_tag is None else model_tag
+    tag_pattern = r'[A-Za-z0-9][A-Za-z0-9_.-]*(?:/[A-Za-z0-9][A-Za-z0-9_.-]*)*(?::[A-Za-z0-9][A-Za-z0-9_.-]*)?'
+    if not isinstance(tag, str) or len(tag) > 256 or re.fullmatch(tag_pattern, tag) is None:
         raise ValueError('Choose an exact local model tag')
     primary = 'ollama/' + tag
     provider = original['models']['providers']['ollama']
@@ -86,19 +88,34 @@ def configuration_from(original, *, model_tag=None, recipe=None):
             origin.query or origin.fragment or origin.path not in ('', '/')):
         raise ValueError('Evaluation requires the owned localhost model server')
     selected_row = next((row for row in provider['models'] if row.get('id') == tag), None)
+    inherited_model_profile = False
     if selected_row is None:
-        raise ValueError('Configured model metadata is unavailable')
+        if model_tag is None:
+            raise ValueError('Configured model metadata is unavailable')
+        active_row = next((row for row in provider['models'] if row.get('id') == active_tag), None)
+        if active_row is None:
+            raise ValueError('Configured model metadata is unavailable')
+        # The explicit tag selects weights only. Reuse the active model's bounded
+        # context and generation profile in the temporary config; never add the
+        # candidate to the owner's persistent model roster.
+        selected_row = copy.deepcopy(active_row)
+        selected_row.update(id=tag, name=tag, reasoning=True)
+        inherited_model_profile = True
     model = {key: copy.deepcopy(selected_row[key]) for key in
              ('id', 'name', 'reasoning', 'input', 'cost', 'contextWindow', 'contextTokens', 'maxTokens')
              if key in selected_row}
     model['params'] = parameters(selected_row.get('params'))
     copied = {key: copy.deepcopy(defaults[key]) for key in DEFAULT_SETTINGS if key in defaults}
+    default_models = defaults.get('models', {})
+    main_models = main.get('models', {})
+    default_model_key = 'ollama/' + active_tag if inherited_model_profile and primary not in default_models else primary
+    main_model_key = 'ollama/' + active_tag if inherited_model_profile and primary not in main_models else primary
     copied.update(model={'primary': primary}, heartbeat={'every': '0m'}, skipBootstrap=True,
                   params=parameters(defaults.get('params')),
                   models={primary: {'agentRuntime': {'id': 'openclaw'},
-                                    'params': parameters(defaults.get('models', {}).get(primary, {}).get('params'))}})
+                                    'params': parameters(default_models.get(default_model_key, {}).get('params'))}})
     agent = {'params': parameters(main.get('params')),
-             'models': {primary: {'params': parameters(main.get('models', {}).get(primary, {}).get('params'))}}}
+             'models': {primary: {'params': parameters(main_models.get(main_model_key, {}).get('params'))}}}
     local = {'baseUrl': 'http://127.0.0.1:11434', 'apiKey': 'ollama-local', 'api': 'ollama', 'models': [model]}
     if 'maxTokens' in provider:
         local['maxTokens'] = provider['maxTokens']

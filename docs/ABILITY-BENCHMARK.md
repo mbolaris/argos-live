@@ -91,11 +91,14 @@ instruction change. A strong score would still be evidence only about these dete
 not GED/SAT/IQ performance, general intelligence, or successful real-world tool execution. Establish
 and report a fresh baseline before interpreting Argos results.
 
-`mission-budget` 1.0.0 is a separate, owner-approved 24-item fixed-budget
-task-completion candidate. Verified output-limit no-answers are distinct from
-wrong answers and malformed output. It uses the unchanged production model,
-thinking and per-model-call output limit, is uncalibrated and has no keep rule.
-See [its contract and qualification plan](MISSION-BUDGET.md) and
+`mission-budget` 1.0.0 is the owner-approved 24-item fixed-budget
+task-completion baseline. Version 1.0.1 adds six practice tasks, for 30 total
+(18 practice and 12 held-out), while preserving all 1.0.0 tasks and the fixed
+per-call output limit. It can evaluate an explicitly selected, already-installed
+local Ollama tag in an isolated profile. The new form is uncalibrated and has no
+keep rule; each model/version needs its own qualification and calibration.
+Verified output-limit no-answers are distinct from wrong answers and malformed
+output. See [its contract and qualification plan](MISSION-BUDGET.md) and
 [the diagnostic evidence](evidence/mission-budget-design-evidence.md).
 
 `mission-ops` 1.0.3 completed its standalone probe in 1,378 seconds with 19/20
