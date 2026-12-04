@@ -56,27 +56,25 @@ two-sentence summary proxy as `documents-short`; it does not judge full summary 
 file reading. Both forms are calibrated against the pinned hosted CPU model. Those scores are
 specific to that model and runtime, not evidence about every deployed model.
 
-**Hosted practice samples, December 3, 2026:** the pinned
-`ollama/qwen3:4b-instruct-2507-q4_K_M` landed outside the 40–70% target on both forms, in
-opposite directions:
+**Hosted practice samples, December 3, 2026:** both forms were run twice on the pinned
+`ollama/qwen3:4b-instruct-2507-q4_K_M`, at temperature 0, with the same fixed hash-ranked practice
+subset on each run.
 
-- `challenge-hard`: **5/15 (33.3%)**, below target, with three numeric format errors (numeric 0/3).
-  All 15 sampled practice items completed, three per category; no held-out items were sampled.
-  The answer-free [receipt](evidence/ev2-hosted-calibration-47183668705/ev2-challenge-hard-calibration.json)
-  contains aggregate counts only. A first attempt lost runner communication after 1h 7m and
-  produced no receipt; the successful retry took 42m 9s ([attempt 1](https://github.com/mbolaris/argos-live/actions/runs/47183668705?attempt=1),
-  [attempt 2](https://github.com/mbolaris/argos-live/actions/runs/47183668705?attempt=2)).
-- `documents-long`: **11/12 (91.7%)**, above target, with no format errors. All 12 sampled practice
-  items completed, three per category; no held-out items were sampled. Its
-  [answer-free receipt](evidence/ev2-hosted-calibration-47203849373/ev2-documents-long-calibration.json)
-  contains aggregate counts only. The hosted job took 1h 3m 34s
-  ([run 47203849373](https://github.com/mbolaris/argos-live/actions/runs/47203849373)).
+| Form | First run | Repeat | Score spread | Aggregate miss audit | Calibration |
+| --- | --- | --- | --- | --- | --- |
+| `challenge-hard` | 5/15 (33.3%), below target ([receipt](evidence/ev2-hosted-calibration-47183668705/ev2-challenge-hard-calibration.json)) | 6/15 (40.0%), at lower bound ([receipt](evidence/ev2-hosted-calibration-47216998785/ev2-challenge-hard-calibration.json)) | 1 item | Numeric 0/3 with three format errors both times; instruction 0/3 both times; choice 1/3 then 2/3; JSON 1/3 both times; tool-call 3/3 both times. | Not passed: two-run mean 11/30 (36.7%) is below 40%. |
+| `documents-long` | 11/12 (91.7%), above target ([receipt](evidence/ev2-hosted-calibration-47203849373/ev2-documents-long-calibration.json)) | 11/12 (91.7%), above target ([receipt](evidence/ev2-hosted-calibration-47216998558/ev2-documents-long-calibration.json)) | 0 items | Quote 2/3 both times; answer, not-stated, and summary 3/3 both times; no format errors. | Not passed: both runs exceed 70%. |
 
-EV2 calibration has therefore **not passed**. Review the per-form difficulty and scoring, especially
-the numeric formatting failure on `challenge-hard` and the high `documents-long` practice score,
-then repeat the aggregate-only practice samples. These small practice samples are preliminary
-evidence for this hosted model and runtime, not full-suite scores, held-out measurements, SAT scores,
-or evidence about Toronado's deployed model.
+Each run completed only its practice sample: 15 items for `challenge-hard` and 12 for
+`documents-long`, three per category; zero held-out items. A separate `challenge-hard` repeat
+attempt lost runner communication after 1h 7m and produced no score or artifact; the successful
+retry took 1h 3m 46s ([attempt 1](https://github.com/mbolaris/argos-live/actions/runs/47216998785?attempt=1),
+[attempt 2](https://github.com/mbolaris/argos-live/actions/runs/47216998785?attempt=2)). The first
+`challenge-hard` job took 42m 9s; `documents-long` took 1h 3m 34s and 39m 48s across its two runs.
+The aggregate receipts include no prompts, raw answers, item IDs, or held-out content, so the miss
+audit identifies categories and format errors but cannot explain the wording of individual misses.
+These are preliminary samples for this hosted model and runtime, not full-suite scores, held-out
+measurements, SAT scores, or evidence about Toronado's deployed model.
 
 Keep policy v6 requires two matched candidate runs to gain at least 4 practice items on
 `challenge-hard` or 3 on `documents-long`, no increase in format errors, and no regression on the

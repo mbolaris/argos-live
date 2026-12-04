@@ -1,0 +1,58 @@
+{
+  "schema": "argos-ev2-calibration-sample/1",
+  "suite": "documents-long",
+  "suite_version": "argos-openclaw-ability/documents-long/1.0.0",
+  "model": "ollama/qwen3:4b-instruct-2507-q4_K_M",
+  "evidence_kind": "practice-only calibration sample; not a full-suite score",
+  "coverage": {
+    "sample_completed": 12,
+    "sample_total": 12,
+    "complete": true,
+    "full_suite_items": 40,
+    "heldout_items_sampled": 0
+  },
+  "score": {
+    "correct": 11,
+    "total": 12,
+    "percent": 91.7,
+    "format_errors": 0
+  },
+  "categories": {
+    "answer": {
+      "correct": 3,
+      "total": 3,
+      "format_errors": 0
+    },
+    "quote": {
+      "correct": 2,
+      "total": 3,
+      "format_errors": 0
+    },
+    "not_stated": {
+      "correct": 3,
+      "total": 3,
+      "format_errors": 0
+    },
+    "summary": {
+      "correct": 3,
+      "total": 3,
+      "format_errors": 0
+    }
+  },
+  "partitions": {
+    "practice": {
+      "correct": 11,
+      "total": 12,
+      "format_errors": 0
+    }
+  },
+  "items_per_category": 3,
+  "target_percent": [
+    40,
+    70
+  ],
+  "in_target_band": false,
+  "raw_answers_exported": false,
+  "prompts_exported": false,
+  "model_digest_matches_verified_manifest": true
+}

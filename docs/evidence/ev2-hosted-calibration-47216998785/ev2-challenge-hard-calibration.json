@@ -1,0 +1,63 @@
+{
+  "schema": "argos-ev2-calibration-sample/1",
+  "suite": "challenge-hard",
+  "suite_version": "argos-openclaw-ability/challenge-hard/1.0.0",
+  "model": "ollama/qwen3:4b-instruct-2507-q4_K_M",
+  "evidence_kind": "practice-only calibration sample; not a full-suite score",
+  "coverage": {
+    "sample_completed": 15,
+    "sample_total": 15,
+    "complete": true,
+    "full_suite_items": 80,
+    "heldout_items_sampled": 0
+  },
+  "score": {
+    "correct": 6,
+    "total": 15,
+    "percent": 40.0,
+    "format_errors": 3
+  },
+  "categories": {
+    "numeric": {
+      "correct": 0,
+      "total": 3,
+      "format_errors": 3
+    },
+    "choice": {
+      "correct": 2,
+      "total": 3,
+      "format_errors": 0
+    },
+    "instruction": {
+      "correct": 0,
+      "total": 3,
+      "format_errors": 0
+    },
+    "json": {
+      "correct": 1,
+      "total": 3,
+      "format_errors": 0
+    },
+    "tool-call": {
+      "correct": 3,
+      "total": 3,
+      "format_errors": 0
+    }
+  },
+  "partitions": {
+    "practice": {
+      "correct": 6,
+      "total": 15,
+      "format_errors": 3
+    }
+  },
+  "items_per_category": 3,
+  "target_percent": [
+    40,
+    70
+  ],
+  "in_target_band": true,
+  "raw_answers_exported": false,
+  "prompts_exported": false,
+  "model_digest_matches_verified_manifest": true
+}

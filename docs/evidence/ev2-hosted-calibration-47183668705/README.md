@@ -12,7 +12,9 @@ lost communication; it produced no score or artifact.
 - Successful attempt runtime: 42m 9s
 - [Attempt 1, runner communication loss](https://github.com/mbolaris/argos-live/actions/runs/47183668705?attempt=1)
 - [Attempt 2, aggregate receipt](https://github.com/mbolaris/argos-live/actions/runs/47183668705?attempt=2)
+- [Repeat-run receipt: 6/15, one-item spread](../ev2-hosted-calibration-47216998785/ev2-challenge-hard-calibration.json)
 
 The receipt has no prompts, raw answers, item identifiers, or held-out content. This is a
 preliminary practice sample, not a full-suite score and not evidence about Toronado's deployed
-model.
+model. Across the two scored samples, the mean was 11/30 (36.7%), below target. A later repeat
+attempt initially lost runner communication without producing a receipt; the retry scored 6/15.
