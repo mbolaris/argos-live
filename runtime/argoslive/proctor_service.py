@@ -18,7 +18,7 @@ import socket
 import sys
 import time
 
-from . import addons, auto_setup, controller_bridge, instruction_changes, model_verify, owned_gateway, owned_ollama, proctor, session_mode, startup
+from . import addons, auto_setup, budgeted, controller_bridge, instruction_changes, model_verify, owned_gateway, owned_ollama, proctor, session_mode, startup
 from .private_files import private_log
 from .proctor.engine import Caller
 from .proctor.engine import digest
@@ -778,17 +778,18 @@ def _campaign_assessment(outcomes, *, recovery_mode=False):
     def run_suite(item):
         suite = item.get('suite')
         if isinstance(suite, str) and suite.startswith('openclaw-'):
-            return suite[len('openclaw-'):]
+            suite = suite[len('openclaw-'):]
         version = item.get('suite_version')
         if isinstance(version, str):
             parts = version.split('/')
             if len(parts) >= 3 and parts[0] == 'argos-openclaw-ability':
-                return parts[-2]
-        return None
+                return parts[-2], parts[-1]
+        return suite if isinstance(suite, str) else None, None
 
     def valid_eval_receipt(item):
-        suite = run_suite(item)
-        expected_total = controller_bridge.CAMPAIGN_SUITE_TOTALS.get(suite)
+        suite, version = run_suite(item)
+        expected_total = (budgeted.SUITE_VERSION_COUNTS.get(version) if suite == 'mission-budget' else
+                          controller_bridge.CAMPAIGN_SUITE_TOTALS.get(suite))
         return (expected_total is not None and
                 item.get('coverage_complete') is True and type(item.get('total')) is int and
                 item['total'] == expected_total and type(item.get('correct')) is int and

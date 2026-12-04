@@ -221,15 +221,21 @@ def validate(value):
         budget_sessions = set()
         if budget_result:
             from . import budgeted
-            budgeted.require_configuration({'model': value['settings'].get('model', {}),
-                'configured_generation': value['settings'].get('configured_generation', {})})
-            if (value.get('budget_contract') != budgeted.CONTRACT or
+            budget_version = (value.get('suite_version', '').rsplit('/', 1)[-1]
+                              if isinstance(value.get('suite_version'), str) else None)
+            budget_total = budgeted.SUITE_VERSION_COUNTS.get(budget_version)
+            budget_contract = budgeted.SUITE_VERSION_CONTRACTS.get(budget_version)
+            budget_configuration = {'model': value['settings'].get('model', {}),
+                'configured_generation': value['settings'].get('configured_generation', {})}
+            if budget_contract is not None:
+                budgeted.require_configuration(budget_configuration, budget_contract)
+            if (budget_contract is None or value.get('budget_contract') != budget_contract or
                     value.get('measurement_boundary') != budgeted.BOUNDARY or
                     value.get('calibration_status') != 'uncalibrated' or
-                    value.get('suite_version') != 'argos-openclaw-ability/mission-budget/1.0.0' or
-                    coverage['total'] != 24 or value['settings'].get('execution_path') !=
+                    value.get('suite_version') != 'argos-openclaw-ability/mission-budget/' + str(budget_version) or
+                    budget_total is None or coverage['total'] != budget_total or value['settings'].get('execution_path') !=
                     'openclaw embedded; ephemeral state; tools denied; v2' or
-                    (value['items'] and value['model'] != budgeted.CONTRACT['model'])):
+                    (value['items'] and value['model'] != value['settings']['model'].get('primary'))):
                 raise ValueError('Missing fixed-budget measurement contract')
         for item in value['items']:
             if (not isinstance(item, dict) or not isinstance(item.get('item_id'), str)
@@ -252,7 +258,10 @@ def validate(value):
                 if item['outcome'] == 'no_answer':
                     evidence = item.get('budget_evidence')
                     if (item.get('no_reply') is not True or item.get('format_valid') is not False or item.get('output') != '' or
-                            not budgeted.valid_evidence(evidence, config_sha256=(prompt_fingerprint or {}).get('evaluation_config_sha256')) or
+                            not budgeted.valid_evidence(evidence,
+                                config_sha256=(prompt_fingerprint or {}).get('evaluation_config_sha256'),
+                                contract=budget_contract,
+                                expected_model=value['settings']['model']['primary'].removeprefix('ollama/')) or
                             item.get('session_id') != evidence['session_id']):
                         raise ValueError('Unverified budget-exhausted no-answer')
                     if generation != {'last_output_tokens': evidence['output_tokens'],

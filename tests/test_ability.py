@@ -15,7 +15,7 @@ from argoslive import ability
 class AbilityTests(unittest.TestCase):
     def test_every_reference_wrong_and_malformed_answer(self):
         for suite, count in [('quick', 20), ('standard', 70), ('challenge', 40), ('challenge-hard', 80), ('challenge-deep', 100),
-                             ('tool-schema', 40), ('tool-plan', 40), ('tool-sequence', 40), ('mission-ops', 40), ('mission-budget', 24)]:
+                             ('tool-schema', 40), ('tool-plan', 40), ('tool-sequence', 40), ('mission-ops', 40), ('mission-budget', 30)]:
             data = ability.load(suite)
             self.assertEqual(len(data['items']), count)
             self.assertEqual(data['omitted_categories'], ['code-execution'])
@@ -35,6 +35,8 @@ class AbilityTests(unittest.TestCase):
         for suite in ('quick', 'standard', 'challenge', 'challenge-hard', 'challenge-deep', 'tool-schema', 'tool-plan', 'tool-sequence',
                       'mission-ops', 'mission-budget'):
             self.assertEqual(ability.load(suite), generator.build(suite))
+        self.assertEqual(ability.load('mission-budget', version='1.0.0'),
+                         generator.build('mission-budget', version='1.0.0'))
         self.assertEqual(ability.load('challenge', version='1.0.0'),
                          generator.build('challenge', version='1.0.0'))
         self.assertEqual(ability.load('mission-ops', version='1.0.0'),
@@ -362,6 +364,10 @@ class AbilityTests(unittest.TestCase):
             ability.validate(data)
         data = copy.deepcopy(ability.load())
         next(i for i in data['items'] if i['scorer']['kind'] == 'instruction')['scorer']['min_words'] = -1
+        with self.assertRaises(ValueError):
+            ability.validate(data)
+        data = copy.deepcopy(ability.load('mission-budget'))
+        data['version'] = []
         with self.assertRaises(ValueError):
             ability.validate(data)
         with self.assertRaises(ValueError):

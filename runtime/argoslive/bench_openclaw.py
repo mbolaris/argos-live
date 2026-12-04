@@ -135,11 +135,12 @@ def changed_inputs(workspace, saved):
 
 
 def run(*, suite='quick', home=None, runner=None, progress=None, clock=time.monotonic, cancel=None,
-        delegation=None, results_dir=None):
+        delegation=None, results_dir=None, model_tag=None):
     """Evaluate and publish the outcome before returning/releasing admission."""
     home = Path.home() if home is None else Path(home)
     with reserve(home, 'evaluation', delegation=delegation) as slot:
-        result = _run(suite=suite, home=home, runner=runner, progress=progress, clock=clock, cancel=cancel)
+        result = _run(suite=suite, home=home, runner=runner, progress=progress, clock=clock,
+                      cancel=cancel, model_tag=model_tag)
         Store(results_dir if results_dir is not None else home / '.local/share/argos-live/results').save(result)
         slot.record_result(result['id'])
         if result['state'] == 'completed':
@@ -186,8 +187,14 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
         from . import recipe as recipe_mod
         recipe = recipe_mod.validate(recipe)
     configuration = configuration_receipt(home, model_tag=model_tag, recipe=recipe)
+    budget_contract = budgeted.contract_for_version(data['version']) if suite == budgeted.SUITE else None
     if suite == budgeted.SUITE:
-        budgeted.require_configuration(configuration)
+        budgeted.require_configuration(configuration, budget_contract)
+    selected_model_digest = None
+    if model_tag is not None:
+        selected_model_digest = model_manifest_digest(configuration['model']['primary'])
+        if selected_model_digest is None:
+            raise ValueError('Selected exact model is not installed with a verified digest; no model pull was attempted')
     owner_configuration = configuration_receipt(home)
     workspace_context = workspace_context_receipt(workspace)
     backend_receipt = None
@@ -252,7 +259,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                       suite_total=suite_total, lap_id=lap_id)
     if suite == budgeted.SUITE:
         result.update(measurement_boundary=budgeted.BOUNDARY, calibration_status='uncalibrated',
-                      budget_contract=dict(budgeted.CONTRACT))
+                      budget_contract=dict(budget_contract))
     if isinstance(data.get('benchmark_pack'), dict):
         # Marks the run as a public subset wherever it is shown.
         result['benchmark_pack'] = data['benchmark_pack']
@@ -283,7 +290,8 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                     raise
                 evidence = None
                 if suite == budgeted.SUITE:
-                    evidence = budgeted.exhaustion_evidence(exc.usage, configuration)
+                    evidence = budgeted.exhaustion_evidence(exc.usage, configuration,
+                                                            contract=budget_contract)
                     if evidence is None:
                         raise TrialTurnError('unverified-no-answer')
                 # The assistant ran but produced no usable answer: score it as a
@@ -302,10 +310,15 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                                       'total_output_tokens': evidence['total_output_tokens'],
                                       'assistant_turns': evidence['assistant_turns']})
                     identity = evidence['provider'] + '/' + evidence['model']
+                    if identity != configuration['model']['primary']:
+                        raise TrialTurnError('model-mismatch')
+                    model_digest = model_manifest_digest(identity)
+                    if selected_model_digest is not None and model_digest != selected_model_digest:
+                        raise TrialTurnError('model-mismatch')
                     if result['model'] not in ('identity pending first OpenClaw turn', identity):
                         raise TrialTurnError('model-mismatch')
                     result['model'] = identity
-                    result['manifest_digest'] = model_manifest_digest(identity)
+                    result['manifest_digest'] = model_digest
                     result['settings']['assistant_model'] = identity
                 if suite in DOCUMENT_SUITES | {owner_recovery_eval.SUITE}:
                     scored['category'] = item_category
@@ -324,15 +337,19 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                 continue
             protect(task['id'])
             identity = '/'.join(str(answer.get(key) or 'unknown') for key in ('provider', 'model'))
-            if suite == budgeted.SUITE and identity != budgeted.CONTRACT['model']:
+            if ((suite == budgeted.SUITE or model_tag is not None) and
+                    identity != configuration['model']['primary']):
                 raise TrialTurnError('model-mismatch')
             if suite == budgeted.SUITE and (not budgeted.valid_generation_usage(answer.get('generation_usage')) or
                     answer['generation_usage']['last_output_tokens'] > budgeted.OUTPUT_TOKENS):
                 raise TrialTurnError('unverified-budget')
             if result['model'] == 'identity pending first OpenClaw turn':
                 result['model'] = identity
-                if isinstance(runner, OpenClawRunner):
-                    result['manifest_digest'] = model_manifest_digest(identity)
+                if isinstance(runner, OpenClawRunner) or selected_model_digest is not None:
+                    model_digest = model_manifest_digest(identity)
+                    if selected_model_digest is not None and model_digest != selected_model_digest:
+                        raise TrialTurnError('model-mismatch')
+                    result['manifest_digest'] = model_digest
                 result['settings']['assistant_model'] = identity
             elif result['model'] != identity:
                 raise TrialTurnError('model-mismatch')
@@ -390,6 +407,9 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
             result['state'] = 'failed'
             result['failure_code'] = 'instruction-changed-during-run'
     result['elapsed_seconds'] = max(0, clock() - started)
+    if selected_model_digest is not None and model_manifest_digest(configuration['model']['primary']) != selected_model_digest:
+        result['state'] = 'failed'
+        result['failure_code'] = 'model-changed-during-run'
     result['summary'] = summaries(result['items'])
     result['coverage'] = {'completed': len(result['items']),
                           'total': len(tasks),
@@ -453,6 +473,7 @@ class LiveBoard:
 def main(argv=None, *, delegation=None):
     parser = argparse.ArgumentParser(description='Evaluate the configured OpenClaw assistant with fixed Argos tasks.')
     parser.add_argument('--suite', choices=suite_choices(), default='quick')
+    parser.add_argument('--model-tag', help='evaluate an exact already-installed Ollama tag in the isolated evaluation profile')
     parser.add_argument('--home', type=Path, default=Path.home())
     parser.add_argument('--results-dir', type=Path, default=Store().root)
     parser.add_argument('--json', action='store_true')
@@ -465,7 +486,8 @@ def main(argv=None, *, delegation=None):
             def progress(value):
                 print(json.dumps(value, ensure_ascii=False), file=__import__('sys').stderr, flush=True)
                 board.update(value)
-            result = _run(suite=args.suite, home=args.home, progress=progress, cancel=cancel)
+            result = _run(suite=args.suite, home=args.home, progress=progress,
+                          cancel=cancel, model_tag=args.model_tag)
             path = Store(args.results_dir).save(result)
             slot.record_result(result['id'])
             board.finish(result)

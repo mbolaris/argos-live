@@ -53,7 +53,7 @@ if (fs.existsSync(process.env.ARGOS_CAPTURE+'.busy')) {
     pair_checks:{same_suite_version:true,same_recipe:false,same_coverage:true}}));
 } else if (args[1] === 'openclaw') {
   const suite = args[3] || 'quick';
-  const total = suite === 'mission-budget' ? 24 : suite === 'owner-recovery-decision' ? 8 : suite === 'documents-short' ? 32 : suite === 'documents-long' ? 40 : suite === 'challenge-hard' ? 80 : suite === 'challenge' || suite === 'tool-schema' || suite === 'tool-plan' || suite === 'tool-sequence' ? 40 : suite === 'standard' ? 70 : 20;
+  const total = suite === 'mission-budget' ? 30 : suite === 'owner-recovery-decision' ? 8 : suite === 'documents-short' ? 32 : suite === 'documents-long' ? 40 : suite === 'challenge-hard' ? 80 : suite === 'challenge' || suite === 'tool-schema' || suite === 'tool-plan' || suite === 'tool-sequence' ? 40 : suite === 'standard' ? 70 : 20;
   const correct = total - 2;
   process.stderr.write('x'.repeat(200000) + '\\n');
   console.error(JSON.stringify({phase:'unrelated',completed:0,total}));
@@ -154,13 +154,13 @@ if (fs.existsSync(process.env.ARGOS_CAPTURE+'.busy')) {
     const budgetProgress = [];
     const budgetRun = await tools.get('argos_evaluate').execute('budget-eval',
       {suite:'mission-budget'}, undefined, event => budgetProgress.push(event));
-    assert.match(budgetRun.content[0].text, /22\/24 passed/);
+    assert.match(budgetRun.content[0].text, /28\/30 passed/);
     assert.match(budgetRun.content[0].text, /1 verified budget no-answers; 1 wrong answers; 0 malformed/);
     assert.match(budgetRun.content[0].text, /Uncalibrated; ineligible for instruction keeps/);
     assert.match(budgetRun.content[0].text, /cannot authorize an instruction or model change/);
     assert.equal(budgetRun.details.calibration_status, 'uncalibrated');
     assert.equal(budgetRun.details.budget_contract.output_tokens, 4096);
-    assert.equal(budgetProgress[0].details.progress.total, 24);
+    assert.equal(budgetProgress[0].details.progress.total, 30);
     assert.deepEqual(JSON.parse(await readFile(capture, 'utf8')),
       ['bench', 'openclaw', '--suite', 'mission-budget', '--json']);
 

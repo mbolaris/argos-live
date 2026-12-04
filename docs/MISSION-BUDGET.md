@@ -5,11 +5,14 @@ The owner approved developing this separate measurement track on November 30,
 No keep rule was added or changed. Earlier suite versions and saved scores retain
 their original outcomes.
 
-The target is a correct completed answer under the existing `qwen3.8:27b`
-assistant profile: `think=true`, 4,096 output tokens **per model call**, tools
-denied in the ephemeral evaluator, and unchanged host retry behavior. The runner
-checks that configuration and refuses incompatible profiles; it never changes
-settings or the owner's instructions.
+Version 1.0.0 measured correct completed answers under the existing
+`qwen3.8:27b` assistant profile. Version 1.0.1 keeps `think=true`, 4,096 output
+tokens **per model call**, tools denied in the ephemeral evaluator and unchanged
+host retry behavior, and supports an explicitly selected, already-installed
+local Ollama model. Its exact identity is captured in the run receipt. The
+`--model-tag` option uses a copied evaluation profile: it neither changes the
+live assistant profile nor pulls model weights. The run refuses a selected tag
+that is absent from local model metadata or lacks a verified installed digest.
 
 The limit is not a 4,096-token total-task allowance. OpenClaw can make more than
 one call in an assistant turn. Safe per-item metadata records the last call's
@@ -34,6 +37,24 @@ are exact integer fractions. `scripts/build-mission-budget.py` regenerates the
 form; `tests/test_mission_budget.py` independently derives every answer from the
 prompt data, using alternate enumeration, conditional-chain formulas or graph
 methods rather than the generator's solver.
+
+`mission-budget` 1.0.1 expands the form to 30 tasks: 18 practice and 12
+held-out. It preserves every 1.0.0 task byte-for-byte and adds one practice task
+per family. The new count makes the proposed five-item gain with a two-item
+margin reachable if the best 1.0.1 baseline is at most 11/18. That is a design
+target, not a calibration result. The 1.0.0 baseline does not qualify 1.0.1.
+
+To compare an installed local model, run the same 1.0.1 form for each exact
+tag. For [Unsloth's Qwen4-35B-A3B GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF),
+the default Ollama quantization is `UD-Q4_K_M` (35.2 GB); its exact tag is
+`hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M`. Pull it before running
+`argos bench openclaw --suite mission-budget --model-tag hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M --json`.
+The evaluator places that tag only in its isolated profile and leaves the
+owner's persistent model roster and primary model unchanged. Both runs must use
+the same backend, output limit,
+thinking setting, workspace and instructions. The receipts include model and
+backend identity so differences in those settings are visible. The option does
+not alter the live assistant profile.
 
 ## Outcomes
 
@@ -79,20 +100,23 @@ that had stopped earlier attempts (`channels-02`, `channels-04` and
 `depth-01`) completed. The XML parser error and 180-second timeout did not recur
 in this run. This does not prove the earlier timeout cause is fixed.
 
-**Standalone qualification.** Time the full form outside a campaign on the
-selected backend. Record the run ID, backend receipt, items completed, elapsed
-time and practice score. Proceed to calibration only when all 24 items complete
-in 1,500 seconds or less and 5–9 of the 12 practice items are correct. This
-leaves at least five minutes within the campaign worker's 1,800-second limit.
-Keep both time limits fixed during qualification.
+**Standalone qualification.** Time each form version outside a campaign on the
+selected backend. For 1.0.1, record the run ID, backend receipt, items completed,
+elapsed time and practice score. Proceed to calibration only when all 30 items
+complete in 1,500 seconds or less and 8–14 of the 18 practice items are correct.
+This leaves at least five minutes within the campaign worker's 1,800-second
+limit. Keep both time limits fixed during qualification. If 1.0.1 misses this
+timing gate, shorten or restructure a new version before any campaign; do not
+start an over-budget campaign run.
 If the run stops early, preserve the partial result, the first failing item and
 its diagnostic evidence. Inspect the cause and reservation state before another
 attempt. The existing stop and recovery rules apply.
 
-**Calibration.** Run two measurement-only campaigns with two evaluations each
-on the same suite version and backend, keeping instructions and settings
-unchanged. Each of the four runs must score 40–80% on practice. Across the four
-runs, subtract the lowest score from the highest separately for practice and
+**Calibration.** Calibrate each suite version and model separately. Run two
+measurement-only campaigns with two evaluations each on the same suite version,
+model tag, backend and profile, keeping instructions and settings unchanged.
+Each of the four runs must score 40–80% on practice. Across the four runs,
+subtract the lowest score from the highest separately for practice and
 held-out. Each spread must be at most two items. Audit every item missed in all
 four runs for ambiguity in the prompt, reference answer or scoring.
 Budget no-answers need the verified diagnostic as well as an unambiguous task and
@@ -100,19 +124,20 @@ independently correct reference. Unknown causes do not qualify. Inspect readable
 misses for equivalent fractions or task-wording artifacts rather than calling
 every rejected answer a reasoning error.
 
-The December 1 calibration passed: practice scores were 5, 6, 5 and 5 of 12,
-held-out scores were 5, 5, 4 and 3 of 12, practice spread was 1 item and
-held-out spread was 2. All four runs completed in 1,255–1,334 seconds on the
-same backend and settings. Both campaigns ended with a verified host audit and
-no instruction changes. The persistent-miss audit passed all nine items.
+The December 1 calibration passed for 1.0.0 only: practice scores were 5, 6,
+5 and 5 of 12, held-out scores were 5, 5, 4 and 3 of 12, practice spread was 1
+item and held-out spread was 2. All four runs completed in 1,255–1,334 seconds
+on the same backend and settings. Both campaigns ended with a verified host
+audit and no instruction changes. The persistent-miss audit passed all nine items.
 See [the calibration evidence and audit](evidence/mission-budget-calibration-20261201.md).
 
 **Keep policy remains inactive.** Using the v7 practice-gain formula as a
-proposal, the largest spread of 2 items implies a minimum gain of 5. The best
-baseline is 6/12, so a candidate would need at least 11/12 practice. The
-reachability check fails because `6 + 5 > 12 - 2`. Mission-budget 1.0.0
-remains measurement-only and ineligible for keeps. If the owner considers a
-future keep rule, it should also guard against held-out regression, increased
-format errors and increased verified budget no-answers. The owner decides
-whether to add or adopt any keep policy. Argos chooses and performs its own
-improvement experiments.
+proposal, the 1.0.0 largest observed spread of 2 items implies a minimum gain
+of 5. Its best baseline is 6/12, so a candidate would need at least 11/12
+practice. The margin check fails because `6 + 5 > 12 - 2`. Version 1.0.1 has
+18 practice items, but its own timed baseline and calibration must be completed
+before checking reachability. With a five-item gain and two-item margin,
+reachability requires the best 1.0.1 baseline to be at most 11/18. No keep rule
+was added. Any future policy also needs guards for held-out regression, format
+errors and verified budget no-answers. The owner decides whether to add or adopt
+any keep policy. Argos chooses and performs its own improvement experiments.
