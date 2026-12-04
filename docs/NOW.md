@@ -99,22 +99,29 @@ This closes SIM34 and SIM35a acceptance without another model run or reboot. SIM
 
 ## Status update, December 3 — EV2 hosted practice samples complete
 
-EV1 is already merged in PR #192. EV2's implementation merged in PR #215 as `14555b3`; the
-hosted calibration is still preliminary. On the pinned hosted CPU model, `challenge-hard` completed
-its 15-item practice sample at **5/15 (33.3%)**, below the 40–70% target. There were three format
-errors, all in the numeric category (0/3). The answer-free [calibration receipt](evidence/ev2-hosted-calibration-47183668705/ev2-challenge-hard-calibration.json)
-contains aggregate counts only. The successful retry took 42m 9s; the first attempt lost runner
-communication after 1h 7m and produced no score or artifact ([attempt 1](https://github.com/mbolaris/argos-live/actions/runs/47183668705?attempt=1),
-[attempt 2](https://github.com/mbolaris/argos-live/actions/runs/47183668705?attempt=2)).
+EV1 is already merged in PR #192. EV2's implementation merged in PR #215 as `14555b3`; hosted
+practice calibration is still incomplete. The pinned `qwen3:4b-instruct-2507-q4_K_M` completed
+two samples of each fixed hash-ranked practice subset at temperature 0:
 
-The separate `documents-long` sample completed in [hosted workflow 47203849373](https://github.com/mbolaris/argos-live/actions/runs/47203849373):
-**11/12 (91.7%)** in a 1h 3m 34s job, above the target, with no format errors. Both practice samples
-are outside the 40–70% target, in opposite directions. The aggregate-only
-[documents-long receipt](evidence/ev2-hosted-calibration-47203849373/ev2-documents-long-calibration.json)
-records 12 practice items, three per category, and zero held-out items. These hosted samples are
-not full-suite scores or evidence for Toronado's deployed model. No held-out items, prompts, or raw
-answers were exported. EV2 is not calibrated; inspect per-form difficulty and scoring, then repeat
-the practice samples before considering held-out evaluation.
+- `challenge-hard`: **5/15 (33.3%)**, then **6/15 (40.0%)**. The spread is one item; the two-run
+  mean is 11/30 (36.7%), below the 40–70% target. Both runs had three numeric format errors (0/3)
+  and instruction 0/3; choice improved from 1/3 to 2/3. See the [first receipt](evidence/ev2-hosted-calibration-47183668705/ev2-challenge-hard-calibration.json)
+  and [repeat receipt](evidence/ev2-hosted-calibration-47216998785/ev2-challenge-hard-calibration.json).
+  A separate repeat attempt lost runner communication after 1h 7m and produced no receipt; its
+  retry scored 6/15 ([attempt 1](https://github.com/mbolaris/argos-live/actions/runs/47216998785?attempt=1),
+  [attempt 2](https://github.com/mbolaris/argos-live/actions/runs/47216998785?attempt=2)).
+- `documents-long`: **11/12 (91.7%)** in both runs, zero score spread, above target, with no format
+  errors. The only category miss was quote (2/3); answer, not-stated, and summary each scored 3/3.
+  See the [first receipt](evidence/ev2-hosted-calibration-47203849373/ev2-documents-long-calibration.json)
+  and [repeat receipt](evidence/ev2-hosted-calibration-47216998558/ev2-documents-long-calibration.json).
+
+The receipts support only an aggregate miss audit: no prompts, raw answers, item IDs, or held-out
+items were exported, so they do not explain the exact content of each wrong answer. `challenge-hard`
+has repeatable numeric-format misses; `documents-long` is consistently too easy for this model on
+the sampled categories. EV2 has not passed calibration. Review the form difficulty and scoring,
+then run new samples only after a concrete form change. These hosted samples are not full-suite
+scores or evidence for Toronado's deployed model. Both repeats used disposable GitHub-hosted runners;
+no Toronado reboot or deployment was performed.
 
 ## The one goal
 
@@ -154,7 +161,7 @@ with a practice half and a sealed half.
 | Order | Ticket | What it adds | Needs |
 | --- | --- | --- | --- |
 | A1 | **EV1** (new) Headroom report. Status: merged in PR #192. | `argos headroom`: per form, the deployed build's last three scores, flagged saturated, has room, too few runs, or never run. Tells Lane A what to write next and tells Argos where to aim. | nothing |
-| A2 | **EV2** (new) Hard forms in the shipped format. Status: implementation merged in PR #215; calibration not achieved. Hosted `challenge-hard` practice scored 5/15 (33.3%), below target, with three numeric format errors; `documents-long` scored 11/12 (91.7%), above target. Next: inspect per-form difficulty and scoring, then repeat both samples. | `challenge-hard` and `documents-long`: 120 total items aimed at a 40 to 70 percent pass rate. Hosted practice samples use the pinned `qwen3:4b-instruct-2507-q4_K_M` model; these results are not full-suite scores and do not establish scores for Toronado's deployed model. Full fixed-suite measurements remain available on Toronado after merge. Immediate headroom while generators are built. | nothing |
+| A2 | **EV2** (new) Hard forms in the shipped format. Status: implementation merged in PR #215; calibration not achieved. Two hosted practice samples per form show `challenge-hard` at 5/15 and 6/15 (mean 36.7%, one-item spread) and `documents-long` at 11/12 both times (zero spread). Next: revise the forms based on the category miss audit, then sample the new versions. | `challenge-hard` and `documents-long`: 120 total items aimed at a 40 to 70 percent pass rate. Hosted practice samples use the pinned `qwen3:4b-instruct-2507-q4_K_M` model; these results are not full-suite scores and do not establish scores for Toronado's deployed model. Full fixed-suite measurements remain available on Toronado after merge. Immediate headroom while generators are built. | nothing |
 | A3 | SIM44, SIM45 | Benchmark pack format and the first packs (MMLU and GSM8K subsets): numbers people recognise. | nothing |
 | A4 | SIM11, SIM12, SIM13 | Seeded generators for eight fault families. This is what makes the test set effectively unlimited and keeps a sealed half fresh. | SIM3 |
 | A5 | SIM46, SIM47 | Function-calling and instruction-following packs. | SIM44 |
