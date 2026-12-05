@@ -58,7 +58,7 @@ def child_environment(home):
     return env
 
 
-def failure_diagnostics(env, stdout=b'', stderr=b''):
+def failure_diagnostics(env, stdout=b'', stderr=b'', *, validate_config=False):
     """Export only fixed-label counters from this disposable smoke fixture.
 
     Never export event text, tool arguments, session IDs, configuration or raw
@@ -66,6 +66,27 @@ def failure_diagnostics(env, stdout=b'', stderr=b''):
     """
     report = {'stdout_bytes': len(stdout), 'stderr_bytes': len(stderr),
               'transcript_scan': 'absent'}
+    if validate_config:
+        # OpenClaw's validation response may include the config itself. Export
+        # only the bounded field paths, never messages or values.
+        try:
+            value = json.loads((stdout + stderr)[-65536:])
+            issues = next((value[key] for key in ('issues', 'errors', 'problems')
+                           if isinstance(value, dict) and isinstance(value.get(key), list)), [])
+            paths = []
+            for issue in issues[:32]:
+                path = issue.get('path') if isinstance(issue, dict) else None
+                if isinstance(path, list) and path and len(path) <= 8:
+                    parts = [str(item) for item in path]
+                    if all(re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]*', item) for item in parts):
+                        paths.append('.'.join(parts))
+                elif isinstance(path, str) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]{0,255}', path):
+                    paths.append(path)
+            report['config_validation_issue_count'] = len(issues)
+            report['config_validation_paths'] = sorted(set(paths))[:16]
+        except (ValueError, TypeError, AttributeError):
+            report['config_validation_issue_count'] = None
+            report['config_validation_paths'] = []
     report['wire_request'] = request_metrics(env)
     # The pinned host can return a structured failure with useful numeric usage
     # and prompt-size metadata. Never copy arbitrary keys or free text from it.
@@ -284,7 +305,8 @@ def command(cli, arguments, env, *, timeout=180):
             raise ValueError('Native OpenClaw command failed: ' + json.dumps({
                 'exit_code': process.returncode,
                 'elapsed_seconds': round(time.monotonic() - started, 1), **indicators,
-                **failure_diagnostics(env, stdout, stderr)}))
+                **failure_diagnostics(env, stdout, stderr,
+                                      validate_config=arguments[:2] == ['config', 'validate'])}))
         return stdout
     finally:
         stop_group(process)
