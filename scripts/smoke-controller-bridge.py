@@ -169,7 +169,6 @@ def run(cli, report):
             original_instructions = instructions.read_bytes()
             config = conversation_config('fixture:latest', workspace,
                                          plugin_root=ROOT / 'openclaw-plugin/argos-improve')
-            config['agents']['defaults']['heartbeat']['every'] = '0m'
             config['skills'] = {'allowBundled': [], 'load': {'watch': False},
                                 'workshop': {'autonomous': {'mode': 'off'}}}
             config['plugins']['allow'] = ['argos-improve']
@@ -259,7 +258,6 @@ def run(cli, report):
             (abort_workspace / 'AGENTS.md').write_text('Run an ability check, then reply READY.')
             abort_config = conversation_config('fixture:latest', abort_workspace,
                 plugin_root=ROOT / 'openclaw-plugin/argos-improve')
-            abort_config['agents']['defaults']['heartbeat']['every'] = '0m'
             abort_config['skills'] = {'allowBundled': [], 'load': {'watch': False},
                                       'workshop': {'autonomous': {'mode': 'off'}}}
             abort_config['plugins']['allow'] = ['argos-improve']

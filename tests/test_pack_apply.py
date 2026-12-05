@@ -177,7 +177,6 @@ class ApplyTests(unittest.TestCase):
             applied = json.loads((f[1] / 'openclaw.json').read_bytes())
             self.assertEqual(applied['agents']['ownership'], 'explicit')
             self.assertEqual(applied['agents']['defaults']['systemAgent']['agentId'], 'guide')
-            self.assertEqual(applied['agents']['defaults']['heartbeat']['agentId'], 'guide')
             self.assertEqual(applied['agents']['defaults']['authInheritance']['agentId'], 'guide')
             self.assertEqual(applied['talk']['agentId'], 'guide')
             self.assertTrue(all('default' not in item for item in applied['agents']['entries'].values()))

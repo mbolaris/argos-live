@@ -238,7 +238,7 @@ class ProctorServiceTests(unittest.TestCase):
                                  defaults['models']['ollama/qwen3.8:27b']['params'])
                 self.assertEqual(copied['thinkingDefault'], 'off')
                 self.assertEqual(copied['contextTokens'], 32768)
-                self.assertEqual(copied['heartbeat'], {'every': '0m'})
+                self.assertNotIn('heartbeat', copied)
                 self.assertEqual(receipt_from(configuration_from(json.loads(path.read_text())))['configured_generation'],
                                  receipt_from(configuration_from(owner))['configured_generation'])
 

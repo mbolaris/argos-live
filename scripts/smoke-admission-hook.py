@@ -113,7 +113,6 @@ def run(cli, report):
                 (workspace / 'AGENTS.md').write_text('Reply READY.')
                 capture = home / 'hook.jsonl'
                 config = conversation_config('fixture:latest', workspace, plugin_root=plugin)
-                config['agents']['defaults']['heartbeat']['every'] = '0m'
                 config['tools'] = {'profile': 'minimal', 'deny': ['*'], 'toolSearch': False}
                 config['skills'] = {'allowBundled': [], 'load': {'watch': False}}
                 config['plugins'] = {'enabled': True, 'allow': ['argos-admission-probe'],

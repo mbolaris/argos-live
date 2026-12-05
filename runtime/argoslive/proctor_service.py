@@ -323,7 +323,6 @@ def private_profile(home, model, *, plugin_root=None, owner_config_path=None, pu
     if purpose == 'campaign':
         row = config['models']['providers']['ollama']['models'][0]
         row['maxTokens'] = max(row.get('maxTokens', 0), CAMPAIGN_RESPONSE_TOKENS)
-    config['agents']['defaults']['heartbeat'] = {'every': '0m'}
     config['tools'] = {'profile': 'minimal', 'alsoAllow': allowed_tools,
                        # OpenClaw classifies extension tools in its runtime group;
                        # denying that group also hides the explicitly allowed Argos

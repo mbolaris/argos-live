@@ -148,11 +148,7 @@ def conversation_config(model, workspace, *, plugin_root=PLUGIN_ROOT):
         'gateway': {'mode': 'local', 'bind': 'loopback', 'auth': {'mode': 'token', 'token': secrets.token_hex(32)}},
         'agents': {'defaults': {'model': {'primary': 'ollama/' + model}, 'workspace': str(workspace),
                                 'skipBootstrap': True,
-                                # A fresh session per heartbeat: no chat history to outgrow the
-                                # context, and no dependence on a chat surviving a restart.
-                                'heartbeat': {'every': '3m', 'session': 'main', 'target': 'none',
-                                              'isolatedSession': True,
-                                              'timeoutSeconds': 1800, 'prompt': HEARTBEAT_PROMPT}}},
+                                }},
         'models': {'providers': {'ollama': {'baseUrl': 'http://127.0.0.1:11434', 'apiKey': 'ollama-local', 'api': 'ollama',
             'models': [{'id': model, 'name': model, 'input': ['text'], 'reasoning': False,
                         'contextWindow': 32768, 'maxTokens': 4096,
@@ -205,7 +201,7 @@ def publish_new(path, value, journal):
 
 
 def upgrade_legacy_heartbeat(home, config_path):
-    """Update only the known generated heartbeat prompt, after a private snapshot."""
+    """Require OpenClaw's interactive migration for its retired heartbeat setting."""
     config_path = storage.safe_local(config_path)
     raw = config_path.read_bytes()
     config = json.loads(raw)
@@ -213,51 +209,9 @@ def upgrade_legacy_heartbeat(home, config_path):
         heartbeat = config['agents']['defaults']['heartbeat']
     except (KeyError, TypeError):
         return {'status': 'not-managed'}
-    if not isinstance(heartbeat, dict) or heartbeat.get('prompt') not in {
-            LEGACY_HEARTBEAT_PROMPT, PREVIOUS_GUARDED_HEARTBEAT_PROMPT, CAMPAIGN_HEARTBEAT_PROMPT}:
-        return {'status': 'not-legacy-default'}
-
-    updated = json.loads(json.dumps(config))
-    updated['agents']['defaults']['heartbeat']['prompt'] = HEARTBEAT_PROMPT
-    new_raw = (json.dumps(updated, indent=2) + '\n').encode()
-    state_root = storage.safe_local(home / '.local/state/argos-live')
-    snapshots = storage.safe_local(state_root / 'snapshots')
-    state_root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    snapshots.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if os.name != 'nt':
-        for directory in (state_root, snapshots):
-            metadata = directory.stat()
-            if metadata.st_uid != os.getuid() or metadata.st_mode & 0o077:
-                return {'status': 'snapshot-directory-not-private'}
-
-    snapshot = snapshots / ('openclaw-before-heartbeat-guard-' + secrets.token_hex(12) + '.json')
-    descriptor = os.open(snapshot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(descriptor, 'wb') as stream:
-        stream.write(raw)
-        stream.flush()
-        os.fsync(stream.fileno())
-    temporary = config_path.parent / ('.heartbeat-config-' + secrets.token_hex(12))
-    try:
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(descriptor, 'wb') as stream:
-            stream.write(new_raw)
-            stream.flush()
-            os.fsync(stream.fileno())
-        # Do not overwrite a concurrent owner edit made after the snapshot.
-        if config_path.read_bytes() != raw:
-            return {'status': 'config-changed-during-migration'}
-        os.replace(temporary, config_path)
-        if os.name != 'nt':
-            descriptor = os.open(config_path.parent, os.O_RDONLY)
-            try:
-                os.fsync(descriptor)
-            finally:
-                os.close(descriptor)
-    finally:
-        temporary.unlink(missing_ok=True)
-    return {'status': 'updated', 'snapshot': snapshot.name,
-            'before_sha256': hashlib.sha256(raw).hexdigest(),
-            'after_sha256': hashlib.sha256(new_raw).hexdigest()}
+    if not isinstance(heartbeat, dict):
+        return {'status': 'not-managed'}
+    return {'status': 'upstream-migration-required', 'setting': 'agents.defaults.heartbeat'}
 
 
 def upgrade_legacy_proctor_tools(home, config_path):
@@ -412,6 +366,8 @@ def configure(home=None, *, planner=storage.plan, verify_seed=starter.read_only,
             # concurrent config edit must not prevent the existing assistant
             # from starting with its current owner configuration.
             heartbeat_migration = {'status': 'not-applied'}
+        if heartbeat_migration.get('status') == 'upstream-migration-required':
+            raise ValueError('This OpenClaw profile uses retired agents.defaults.heartbeat. Back up the profile, then run openclaw doctor --fix interactively to migrate it to an automation job.')
         try:
             owner_guide_migration = upgrade_legacy_owner_guide(home)
         except (OSError, ValueError):

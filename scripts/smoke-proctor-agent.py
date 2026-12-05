@@ -234,7 +234,6 @@ def run(cli, report):
             (workspace / 'AGENTS.md').write_text('Use only the host-selected Proctor exam tools. Finish the exam.')
             config = conversation_config('fixture:latest', workspace,
                                          plugin_root=ROOT / 'openclaw-plugin/argos-improve')
-            config['agents']['defaults']['heartbeat']['every'] = '0m'
             config['skills'] = {'allowBundled': [], 'load': {'watch': False},
                                 'workshop': {'autonomous': {'mode': 'off'}}}
             config['plugins']['allow'] = ['argos-improve']

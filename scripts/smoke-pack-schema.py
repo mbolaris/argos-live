@@ -70,7 +70,6 @@ def activation_smoke(cli, version, root):
     assert len(after['agents']['entries']) == 3
     assert after['agents']['ownership'] == 'explicit'
     assert after['agents']['defaults']['systemAgent']['agentId'] == 'guide'
-    assert after['agents']['defaults']['heartbeat']['agentId'] == 'guide'
     assert after['agents']['defaults']['authInheritance']['agentId'] == 'guide'
     assert after['talk']['agentId'] == 'guide'
     assert all('default' not in entry for entry in after['agents']['entries'].values())
@@ -143,7 +142,6 @@ def smoke(cli, expected_version, plugin_root):
         if (agents.get('ownership') != 'explicit'
                 or any('default' in entry for entry in agents.get('entries', {}).values())
                 or agents.get('defaults', {}).get('systemAgent', {}).get('agentId') != 'guide'
-                or agents.get('defaults', {}).get('heartbeat', {}).get('agentId') != 'guide'
                 or agents.get('defaults', {}).get('authInheritance', {}).get('agentId') != 'guide'
                 or config.get('talk', {}).get('agentId') != 'guide'):
             raise RuntimeError('OpenClaw Doctor did not preserve legacy default ownership explicitly')

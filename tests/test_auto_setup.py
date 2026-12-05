@@ -82,13 +82,7 @@ class AutoSetupTests(unittest.TestCase):
                     self.assertEqual((workspace / target).read_bytes(), auto_setup.workspace_file(source))
                 self.assertIn('best agent you can be', ' '.join((workspace / 'SOUL.md').read_text(encoding='utf-8').split()))
                 self.assertIs(config['tools']['toolSearch'], False)
-                heartbeat = config['agents']['defaults']['heartbeat']
-                self.assertEqual((heartbeat['session'], heartbeat['target']), ('main', 'none'))
-                self.assertIs(heartbeat['isolatedSession'], True)
-                # Campaign steps run only in host-controller turns; the heartbeat is status-only.
-                self.assertEqual(heartbeat['prompt'], auto_setup.HEARTBEAT_PROMPT)
-                self.assertIn('Do not act on a "## Next" step', heartbeat['prompt'])
-                self.assertIn('change instructions, configuration, snapshots, files or the log', heartbeat['prompt'])
+                self.assertNotIn('heartbeat', config['agents']['defaults'])
                 agents_guide = (workspace / 'AGENTS.md').read_text(encoding='utf-8')
                 self.assertIn('An owner-dependent `## Next` is paused.', agents_guide)
                 self.assertIn('Do not re-append the same waiting state', agents_guide)
@@ -111,7 +105,7 @@ class AutoSetupTests(unittest.TestCase):
         with patch('builtins.input', side_effect=AssertionError('prompt')):
             result = self.configure()
         self.assertEqual(result['status'], 'existing')
-        self.assertEqual(result['heartbeat_prompt_migration']['status'], 'not-legacy-default')
+        self.assertEqual(result['heartbeat_prompt_migration']['status'], 'not-managed')
         self.assertEqual((self.state.read_bytes(), self.config.read_bytes()), before)
         (self.models / '.argos-storage-id').write_text('wrong identity')
         with self.assertRaises(ValueError):
@@ -161,67 +155,43 @@ class AutoSetupTests(unittest.TestCase):
     def test_existing_exact_legacy_heartbeat_prompt_is_snapshotted_and_upgraded(self):
         self.configure()
         config = json.loads(self.config.read_text())
+        config['agents']['defaults']['heartbeat'] = {}
         config['agents']['defaults']['heartbeat']['prompt'] = auto_setup.LEGACY_HEARTBEAT_PROMPT
         config['tools']['elevated']['enabled'] = True
         config['models']['providers']['ollama']['models'][0]['params'] = {'temperature': 0.73}
         self.config.write_text(json.dumps(config, indent=2) + '\n')
         before = self.config.read_bytes()
 
-        result = self.configure()
-
-        self.assertEqual(result['heartbeat_prompt_migration']['status'], 'updated')
-        snapshot = self.home / '.local/state/argos-live/snapshots' / result['heartbeat_prompt_migration']['snapshot']
-        self.assertEqual(snapshot.read_bytes(), before)
-        updated = json.loads(self.config.read_text())
-        self.assertEqual(updated['agents']['defaults']['heartbeat']['prompt'], auto_setup.HEARTBEAT_PROMPT)
-        updated['agents']['defaults']['heartbeat']['prompt'] = auto_setup.LEGACY_HEARTBEAT_PROMPT
-        self.assertEqual(updated, config)
-        self.assertEqual(len(list(snapshot.parent.glob('openclaw-before-heartbeat-guard-*.json'))), 1)
-        again = self.configure()
-        self.assertEqual(again['heartbeat_prompt_migration']['status'], 'not-legacy-default')
-        self.assertEqual(len(list(snapshot.parent.glob('openclaw-before-heartbeat-guard-*.json'))), 1)
-        if os.name != 'nt':
-            self.assertEqual(snapshot.stat().st_mode & 0o777, 0o600)
+        with self.assertRaisesRegex(ValueError, 'openclaw doctor --fix interactively'):
+            self.configure()
+        self.assertEqual(self.config.read_bytes(), before)
 
     def test_existing_exact_previous_guarded_heartbeat_prompt_is_snapshotted_and_upgraded(self):
         self.configure()
         config = json.loads(self.config.read_text())
+        config['agents']['defaults']['heartbeat'] = {}
         config['agents']['defaults']['heartbeat']['prompt'] = auto_setup.PREVIOUS_GUARDED_HEARTBEAT_PROMPT
         config['tools']['elevated']['enabled'] = True
         config['models']['providers']['ollama']['models'][0]['params'] = {'temperature': 0.73}
         self.config.write_text(json.dumps(config, indent=2) + '\n')
         before = self.config.read_bytes()
 
-        result = self.configure()
-
-        self.assertEqual(result['heartbeat_prompt_migration']['status'], 'updated')
-        snapshot = self.home / '.local/state/argos-live/snapshots' / result['heartbeat_prompt_migration']['snapshot']
-        self.assertEqual(snapshot.read_bytes(), before)
-        updated = json.loads(self.config.read_text())
-        self.assertEqual(updated['agents']['defaults']['heartbeat']['prompt'], auto_setup.HEARTBEAT_PROMPT)
-        updated['agents']['defaults']['heartbeat']['prompt'] = auto_setup.PREVIOUS_GUARDED_HEARTBEAT_PROMPT
-        self.assertEqual(updated, config)
-        self.assertEqual(len(list(snapshot.parent.glob('openclaw-before-heartbeat-guard-*.json'))), 1)
+        with self.assertRaisesRegex(ValueError, 'openclaw doctor --fix interactively'):
+            self.configure()
+        self.assertEqual(self.config.read_bytes(), before)
 
     def test_campaign_heartbeat_prompt_is_upgraded_to_status_only(self):
         self.configure()
         config = json.loads(self.config.read_text())
+        config['agents']['defaults']['heartbeat'] = {}
         config['agents']['defaults']['heartbeat']['prompt'] = auto_setup.CAMPAIGN_HEARTBEAT_PROMPT
         config['agents']['defaults']['heartbeat']['every'] = '7m'  # Owner-chosen cadence is kept.
         self.config.write_text(json.dumps(config, indent=2) + '\n')
         before = self.config.read_bytes()
 
-        result = self.configure()
-
-        self.assertEqual(result['heartbeat_prompt_migration']['status'], 'updated')
-        snapshot = self.home / '.local/state/argos-live/snapshots' / result['heartbeat_prompt_migration']['snapshot']
-        self.assertEqual(snapshot.read_bytes(), before)
-        updated = json.loads(self.config.read_text())
-        self.assertEqual(updated['agents']['defaults']['heartbeat']['prompt'], auto_setup.HEARTBEAT_PROMPT)
-        updated['agents']['defaults']['heartbeat']['prompt'] = auto_setup.CAMPAIGN_HEARTBEAT_PROMPT
-        self.assertEqual(updated, config)
-        again = self.configure()
-        self.assertEqual(again['heartbeat_prompt_migration']['status'], 'not-legacy-default')
+        with self.assertRaisesRegex(ValueError, 'openclaw doctor --fix interactively'):
+            self.configure()
+        self.assertEqual(self.config.read_bytes(), before)
 
     def test_generated_heartbeat_takes_no_campaign_action(self):
         prompt = auto_setup.HEARTBEAT_PROMPT
@@ -232,7 +202,7 @@ class AutoSetupTests(unittest.TestCase):
         self.assertNotEqual(prompt, auto_setup.CAMPAIGN_HEARTBEAT_PROMPT)
         self.configure()
         config = json.loads(self.config.read_text())
-        self.assertEqual(config['agents']['defaults']['heartbeat']['prompt'], prompt)
+        self.assertNotIn('heartbeat', config['agents']['defaults'])
 
     def test_exact_legacy_owner_guide_is_snapshotted_and_only_targeted_sections_change(self):
         workspace = self.home / '.openclaw/workspace'
