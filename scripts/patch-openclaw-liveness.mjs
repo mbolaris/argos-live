@@ -5,28 +5,39 @@ import path from 'node:path';
 const packageRoot = path.resolve(process.argv[2] ?? '');
 if (!process.argv[2]) throw new Error('Usage: node patch-openclaw-liveness.mjs OPENCLAW_PACKAGE_ROOT');
 const metadata = JSON.parse(await readFile(path.join(packageRoot, 'package.json'), 'utf8'));
-const reviewedVersions = new Set(['2026.10.4', '2026.10.5', '2026.10.8', '2026.11.3']);
+const reviewedVersions = new Set(['2026.10.4', '2026.10.5', '2026.10.8', '2026.11.3', '2026.12.3']);
 if (metadata.name !== 'openclaw' || !reviewedVersions.has(metadata.version))
   throw new Error('Unsupported OpenClaw package. Review the pinned source before extending this patch.');
 
 const dist = path.join(packageRoot, 'dist');
 const activityName = (await findOne(dist, /^diagnostic-run-activity-[A-Za-z0-9_-]+\.mjs$/));
-const wrapperName = await findOne(dist, /^agent-tools\.before-tool-call-[A-Za-z0-9_-]+\.mjs$/);
+const latestWrapper = metadata.version === '2026.12.3';
+const wrapperName = await findOne(dist, latestWrapper
+  ? /^agent-tools\.before-tool-call\.wrapper-[A-Za-z0-9_-]+\.mjs$/
+  : /^agent-tools\.before-tool-call-[A-Za-z0-9_-]+\.mjs$/);
 const activityPath = path.join(dist, activityName);
 const wrapperPath = path.join(dist, wrapperName);
 let activity = await readFile(activityPath, 'utf8');
 let wrapper = await readFile(wrapperPath, 'utf8');
 
-const activityOld = 'return () => {\n\t\tif (resolveCurrentDiagnosticOwner(owner)) emitCoreSemanticRunProgressDiagnosticEvent({\n\t\t\trunId,\n\t\t\tsessionId: owner.sessionId,\n\t\t\tsessionKey: owner.sessionKey,\n\t\t\treason: `tool:${event.toolName}:completed`\n\t\t}, owner);\n\t};';
-const activityNew = 'return (phase = "completed") => {\n\t\tif (resolveCurrentDiagnosticOwner(owner)) emitCoreSemanticRunProgressDiagnosticEvent({\n\t\t\trunId,\n\t\t\tsessionId: owner.sessionId,\n\t\t\tsessionKey: owner.sessionKey,\n\t\t\treason: `tool:${event.toolName}:${phase}`\n\t\t}, owner);\n\t};';
-const wrapperOld = '\t\t\tconst recordProgress = captureDiagnosticToolProgress(eventBase);\n\t\t\trecordToolExecutionStarted(toolCallId, ctx?.runId);';
-const wrapperNew = '\t\t\tconst recordProgress = captureDiagnosticToolProgress(eventBase);\n\t\t\tlet lastArgosProgressAt = 0;\n\t\t\tconst progressUpdate = normalizedToolName === "argos_evaluate" && typeof onUpdate === "function" ? (update) => {\n\t\t\t\tconst now = Date.now();\n\t\t\t\tif (!signal?.aborted && now - lastArgosProgressAt >= 30000) {\n\t\t\t\t\tlastArgosProgressAt = now;\n\t\t\t\t\trecordProgress?.("progress");\n\t\t\t\t}\n\t\t\t\treturn onUpdate(update);\n\t\t\t} : onUpdate;\n\t\t\trecordToolExecutionStarted(toolCallId, ctx?.runId);';
+const activityOld = latestWrapper
+  ? 'return()=>{if(resolveCurrentDiagnosticOwner(i))emitCoreSemanticRunProgressDiagnosticEvent({runId:t,sessionId:i.sessionId,sessionKey:i.sessionKey,reason:`tool:${e.toolName}:completed`},i)}'
+  : 'return () => {\n\t\tif (resolveCurrentDiagnosticOwner(owner)) emitCoreSemanticRunProgressDiagnosticEvent({\n\t\t\trunId,\n\t\t\tsessionId: owner.sessionId,\n\t\t\tsessionKey: owner.sessionKey,\n\t\t\treason: `tool:${event.toolName}:completed`\n\t\t}, owner);\n\t};';
+const activityNew = latestWrapper
+  ? 'return(phase=`completed`)=>{if(resolveCurrentDiagnosticOwner(i))emitCoreSemanticRunProgressDiagnosticEvent({runId:t,sessionId:i.sessionId,sessionKey:i.sessionKey,reason:`tool:${e.toolName}:${phase}`},i)}'
+  : 'return (phase = "completed") => {\n\t\tif (resolveCurrentDiagnosticOwner(owner)) emitCoreSemanticRunProgressDiagnosticEvent({\n\t\t\trunId,\n\t\t\tsessionId: owner.sessionId,\n\t\t\tsessionKey: owner.sessionKey,\n\t\t\treason: `tool:${event.toolName}:${phase}`\n\t\t}, owner);\n\t};';
+const wrapperOld = latestWrapper
+  ? 'm&&g?e=>{if(j&&!p?.aborted)g.progressTool(k.toolCallId??k.toolName,[k.toolName]);m(e)}:m'
+  : '\t\t\tconst recordProgress = captureDiagnosticToolProgress(eventBase);\n\t\t\trecordToolExecutionStarted(toolCallId, ctx?.runId);';
+const wrapperNew = latestWrapper
+  ? 'm&&g?e=>{if(k.toolName===`argos_evaluate`&&!p?.aborted)A?.(`progress`);if(j&&!p?.aborted)g.progressTool(k.toolCallId??k.toolName,[k.toolName]);m(e)}:m'
+  : '\t\t\tconst recordProgress = captureDiagnosticToolProgress(eventBase);\n\t\t\tlet lastArgosProgressAt = 0;\n\t\t\tconst progressUpdate = normalizedToolName === "argos_evaluate" && typeof onUpdate === "function" ? (update) => {\n\t\t\t\tconst now = Date.now();\n\t\t\t\tif (!signal?.aborted && now - lastArgosProgressAt >= 30000) {\n\t\t\t\t\tlastArgosProgressAt = now;\n\t\t\t\t\trecordProgress?.("progress");\n\t\t\t\t}\n\t\t\t\treturn onUpdate(update);\n\t\t\t} : onUpdate;\n\t\t\trecordToolExecutionStarted(toolCallId, ctx?.runId);';
 const argsOld = '\t\t\t\t\t\tonUpdate,\n\t\t\t\t\t\t...executionArgs';
 const argsNew = '\t\t\t\t\t\tprogressUpdate,\n\t\t\t\t\t\t...executionArgs';
 
 activity = replaceOnce(activity, activityOld, activityNew, activityPath);
 wrapper = replaceOnce(wrapper, wrapperOld, wrapperNew, wrapperPath);
-wrapper = replaceOnce(wrapper, argsOld, argsNew, wrapperPath);
+if (!latestWrapper) wrapper = replaceOnce(wrapper, argsOld, argsNew, wrapperPath);
 await writeFile(activityPath, activity);
 await writeFile(wrapperPath, wrapper);
 

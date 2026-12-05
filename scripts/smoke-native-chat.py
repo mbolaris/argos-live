@@ -74,8 +74,25 @@ def failure_diagnostics(env, stdout=b'', stderr=b'', *, validate_config=False):
             issues = next((value[key] for key in ('issues', 'errors', 'problems')
                            if isinstance(value, dict) and isinstance(value.get(key), list)), [])
             paths = []
+            unknown_keys = []
+            reasons = set()
             for issue in issues[:32]:
                 path = issue.get('path') if isinstance(issue, dict) else None
+                message = issue.get('message', '') if isinstance(issue, dict) else ''
+                if isinstance(message, str):
+                    lowered = message.lower()
+                    unknown = re.search(
+                        r'\b(?:unrecognized|unknown|unexpected)\s+(?:config\s+)?keys?\b'
+                        r'[^A-Za-z0-9_-]*["\'`]?([A-Za-z][A-Za-z0-9_-]*)', message, re.I)
+                    if unknown:
+                        unknown_keys.append(unknown.group(1))
+                        reasons.add('unknown_key')
+                    elif 'expected' in lowered:
+                        reasons.add('invalid_type_or_value')
+                    elif 'required' in lowered or 'missing' in lowered:
+                        reasons.add('missing_value')
+                    else:
+                        reasons.add('schema_error')
                 if isinstance(path, list) and path and len(path) <= 8:
                     parts = [str(item) for item in path]
                     if all(re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]*', item) for item in parts):
@@ -84,9 +101,13 @@ def failure_diagnostics(env, stdout=b'', stderr=b'', *, validate_config=False):
                     paths.append(path)
             report['config_validation_issue_count'] = len(issues)
             report['config_validation_paths'] = sorted(set(paths))[:16]
+            report['config_validation_unknown_keys'] = sorted(set(unknown_keys))[:16]
+            report['config_validation_reasons'] = sorted(reasons)[:8]
         except (ValueError, TypeError, AttributeError):
             report['config_validation_issue_count'] = None
             report['config_validation_paths'] = []
+            report['config_validation_unknown_keys'] = []
+            report['config_validation_reasons'] = []
     report['wire_request'] = request_metrics(env)
     # The pinned host can return a structured failure with useful numeric usage
     # and prompt-size metadata. Never copy arbitrary keys or free text from it.
