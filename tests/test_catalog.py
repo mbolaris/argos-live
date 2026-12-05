@@ -22,7 +22,7 @@ class CatalogTests(unittest.TestCase):
         self.model = self.data['models'][0]
 
     def test_bundled_catalog_and_licenses_are_valid_and_exact_preferences_only(self):
-        self.assertEqual(len(self.data['models']), 11)
+        self.assertEqual(len(self.data['models']), 12)
         inventory = catalog.inventory(self.data)
         result = pack_import.model_resolution({'name': 'ollama/' + self.model['tag']}, inventory)
         self.assertEqual(result['status'], 'in catalog')
@@ -79,10 +79,10 @@ class CatalogTests(unittest.TestCase):
             catalog.validate(data)
 
     def test_bounded_catalog_policy_and_curated_lineup(self):
-        # Curated upgrade ladder (5 models) is valid
+        # Curated upgrade ladder (6 models) is valid
         curated_data = copy.deepcopy(self.data)
         curated_data['models'] = [m for m in self.data['models'] if catalog.is_curated(m['tag'])]
-        self.assertEqual(len(curated_data['models']), 5)
+        self.assertEqual(len(curated_data['models']), 6)
         self.assertEqual(catalog.validate(curated_data), curated_data)
 
         # Single-model catalog is valid
@@ -113,6 +113,7 @@ class CatalogTests(unittest.TestCase):
         self.assertTrue(catalog.is_curated('qwen3:8b'))
         self.assertTrue(catalog.is_curated('qwen3:14b'))
         self.assertTrue(catalog.is_curated('qwen3.8:27b'))
+        self.assertTrue(catalog.is_curated('qwen4:35b-a3b-q4_K_M'))
         self.assertFalse(catalog.is_curated('qwen3:4b'))
         self.assertFalse(catalog.is_curated('qwen3:1.7b'))
         self.assertFalse(catalog.is_curated('qwen3:30b'))
@@ -164,7 +165,7 @@ class CatalogTests(unittest.TestCase):
             calls.append(url)
             return responses[url]
         data, licenses = refresh.build(choices, get)
-        self.assertEqual(len(data['models']), 11)
+        self.assertEqual(len(data['models']), 12)
         self.assertTrue(licenses)
         self.assertFalse(any(url.endswith('sha256:' + 'a' * 64) for url in calls))
         self.assertEqual(len(data['models'][0]['license_digests']), 1)

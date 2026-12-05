@@ -1,6 +1,6 @@
 {
   "schema": "argos-catalog/1",
-  "updated": "2026-10-13T00:12:49.311054+00:00",
+  "updated": "2026-12-04T23:20:48.492654+00:00",
   "models": [
     {
       "tag": "qwen3:0.6b",
@@ -380,7 +380,7 @@
         "kv_heads": 4,
         "head_dim": 256,
         "bytes_per_element": 2,
-        "source_url": "https://huggingface.co/Qwen/Qwen3.8-27B/resolve/1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0/config.json",
+        "source_url": "https://huggingface.co/Qwen/Qwen3.8-27B/resolve/37561816e66b5b9153b1b64c10968c18c1e6f4a0/config.json",
         "source_sha256": "191e0af232104ed8b65258cf3fb2b842e288008baca7633c11b82a1ac7203aab"
       },
       "manifest_digest": "sha256:aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
@@ -413,6 +413,66 @@
       ],
       "total_download_bytes": 17741872154,
       "weight_bytes": 17741860480
+    },
+    {
+      "tag": "qwen4:35b-a3b-q4_K_M",
+      "family": "qwen4exp",
+      "quantization": "Q4_K_M",
+      "parameter_count": 56400000000,
+      "parameter_label": "56.4B",
+      "license": "Apache-2.0",
+      "license_digests": [
+        "sha256:a77197ae634a2711833136677536249134808a6e35137a028ffc384bb5ea7998"
+      ],
+      "capabilities": [
+        "text",
+        "tools",
+        "thinking",
+        "vision"
+      ],
+      "capability_verified": false,
+      "description": "Qwen4 35B-A3B 4-bit MoE; 37 GB download, plan substantial RAM/VRAM and storage.",
+      "publisher_url": "https://ollama.com/library/qwen4",
+      "context_tokens": 32768,
+      "kv_cache": {
+        "layers": 40,
+        "attention_layers": 10,
+        "kv_heads": 2,
+        "head_dim": 256,
+        "bytes_per_element": 2,
+        "source_url": "https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/849378c8db0d4537b7c6731738147378729d8920/config.json",
+        "source_sha256": "14f1a7430d1af641c545ad54bff3c0541994dc5a8061cd58245ff6f484a0b1ba"
+      },
+      "manifest_digest": "sha256:2590105c1e3ff8b0af8a47323af2ad954b1d4d547ff93b56ec765f9967d397cd",
+      "artifacts": [
+        {
+          "digest": "sha256:8115ca07fd44ac710963c7365d61228472817ef81fc0676258218c05ec44eab3",
+          "size": 179,
+          "media_type": "application/vnd.docker.container.image.v1+json"
+        },
+        {
+          "digest": "sha256:fa3362663e3f003bf4b5af85b263beab3f9ca2deb1375b4237445cba3e159b2e",
+          "size": 902822112,
+          "media_type": "application/vnd.ollama.image.projector"
+        },
+        {
+          "digest": "sha256:daea797ee6a0390bb39e5326cc8655400d2adaff038a9ef663991723546af1f5",
+          "size": 36078191648,
+          "media_type": "application/vnd.ollama.image.model"
+        },
+        {
+          "digest": "sha256:a77197ae634a2711833136677536249134808a6e35137a028ffc384bb5ea7998",
+          "size": 11311,
+          "media_type": "application/vnd.ollama.image.license"
+        },
+        {
+          "digest": "sha256:906ee87bde6cff7bf3c3b1550f55cbbec261e027187fbb9f511f908ffc418334",
+          "size": 114,
+          "media_type": "application/vnd.ollama.image.params"
+        }
+      ],
+      "total_download_bytes": 36981025364,
+      "weight_bytes": 36981013760
     },
     {
       "tag": "qwen3:30b",
@@ -476,8 +536,8 @@
       "tag": "qwen3-vl:4b",
       "family": "qwen3vl",
       "quantization": "Q4_K_M",
-      "parameter_count": 4400000000,
-      "parameter_label": "4.4B",
+      "parameter_count": 4000000000,
+      "parameter_label": "4.0B",
       "license": "Apache-2.0",
       "license_digests": [
         "sha256:7339fa418c9ad3e8e12e74ad0fd26a9cc4be8703f9c110728a992b193be85cb2"
@@ -501,31 +561,36 @@
         "source_url": "https://huggingface.co/Qwen/Qwen3-VL-4B-Thinking/resolve/1de27d8c51f12e819435303b9e84c4e25ba8401e/config.json",
         "source_sha256": "edac7703329133edfc53e46ac0081835144c99d7eebf28b71c732694d435224d"
       },
-      "manifest_digest": "sha256:1343d82ebee38e26a4dd6b0180b915eb91550184e67c505dea97509571c8f683",
+      "manifest_digest": "sha256:a1b29c246319cdcb1f3842f36d29f198f737c0cf516ba1bcba34b1b974e87980",
       "artifacts": [
         {
-          "digest": "sha256:3353ed4a819bb8696f0b26dfe2ecc23cf3ba70566112fe6a6673f83a6b62fc30",
-          "size": 551,
+          "digest": "sha256:4f11d2c2ba1604df8fdc6a04f5fc2d0ac8329a71e4a8de1782f71f244eac03d9",
+          "size": 199,
           "media_type": "application/vnd.docker.container.image.v1+json"
         },
         {
-          "digest": "sha256:9c60bdd691c1897bbfe5ddbc67336848e18c346b7ee2ab8541b135f208e5bb38",
-          "size": 3295612832,
-          "media_type": "application/vnd.ollama.image.model"
+          "digest": "sha256:ee8b93fa272aaa217f8552e59da89730c9a50ec5146357e2ee8fce36e55a7671",
+          "size": 839325984,
+          "media_type": "application/vnd.ollama.image.projector"
         },
         {
-          "digest": "sha256:7339fa418c9ad3e8e12e74ad0fd26a9cc4be8703f9c110728a992b193be85cb2",
-          "size": 11355,
-          "media_type": "application/vnd.ollama.image.license"
+          "digest": "sha256:02fb4392a076adea79559e7a0eb119859bf618f49cb20c966a5a068843273249",
+          "size": 2497281600,
+          "media_type": "application/vnd.ollama.image.model"
         },
         {
           "digest": "sha256:f6417cb1e26962991f8e875a93f3cb0f92bc9b4955e004881251ccbf934a19d2",
           "size": 42,
           "media_type": "application/vnd.ollama.image.params"
+        },
+        {
+          "digest": "sha256:7339fa418c9ad3e8e12e74ad0fd26a9cc4be8703f9c110728a992b193be85cb2",
+          "size": 11355,
+          "media_type": "application/vnd.ollama.image.license"
         }
       ],
-      "total_download_bytes": 3295624780,
-      "weight_bytes": 3295612832
+      "total_download_bytes": 3336619180,
+      "weight_bytes": 3336607584
     },
     {
       "tag": "qwen2.5-coder:7b",

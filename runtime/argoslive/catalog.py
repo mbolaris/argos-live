@@ -10,7 +10,8 @@ DIGEST = re.compile(r'sha256:[a-f0-9]{64}')
 LICENSE_DIGESTS = {'sha256:d18a5cc71b84bc4af394a31116bd3932b42241de70c77d2b76d69a314ec8aa12',
                    'sha256:7339fa418c9ad3e8e12e74ad0fd26a9cc4be8703f9c110728a992b193be85cb2',
                    'sha256:832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e',
-                   'sha256:4c6a8e842ef0d8504549facfb03f1273a8d0022991519bc1888522cc1a5517d1'}
+                   'sha256:4c6a8e842ef0d8504549facfb03f1273a8d0022991519bc1888522cc1a5517d1',
+                   'sha256:a77197ae634a2711833136677536249134808a6e35137a028ffc384bb5ea7998'}
 
 
 MIN_CATALOG_MODELS = 1
@@ -45,6 +46,12 @@ CURATED_LINEUP = {
         'role': 'High capacity',
         'short_label': 'High capacity',
         'rationale': 'Largest curated local candidate; check free VRAM and download space before trying',
+        'downloadable': True,
+    },
+    'qwen4:35b-a3b-q4_K_M': {
+        'role': 'Latest flagship',
+        'short_label': 'Qwen4 35B-A3B',
+        'rationale': 'Latest Qwen4 mixture-of-experts model; 37 GB download, check RAM/VRAM and storage before trying',
         'downloadable': True,
     },
 }

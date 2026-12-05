@@ -92,6 +92,20 @@
       "publisher_url": "https://ollama.com/library/qwen3.8"
     },
     {
+      "tag": "qwen4:35b-a3b-q4_K_M",
+      "family": "qwen4exp",
+      "quantization": "Q4_K_M",
+      "architecture_source": "https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/main/config.json",
+      "capabilities": [
+        "text",
+        "tools",
+        "thinking",
+        "vision"
+      ],
+      "description": "Qwen4 35B-A3B 4-bit MoE; 37 GB download, plan substantial RAM/VRAM and storage.",
+      "publisher_url": "https://ollama.com/library/qwen4"
+    },
+    {
       "tag": "qwen3:30b",
       "family": "qwen3moe",
       "quantization": "Q4_K_M",

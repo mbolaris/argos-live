@@ -55,6 +55,7 @@ on:
       - runtime/argos.py
       - .github/workflows/openclaw-compatibility.yml
       - versions.env
+      - scripts/lock-runtime.sh
       - live/config/includes.chroot/usr/local/share/argos-live/package-lock.json
   pull_request:
     paths:
@@ -106,6 +107,7 @@ on:
       - runtime/argos.py
       - .github/workflows/openclaw-compatibility.yml
       - versions.env
+      - scripts/lock-runtime.sh
       - live/config/includes.chroot/usr/local/share/argos-live/package-lock.json
 permissions:
   contents: read
@@ -132,8 +134,8 @@ jobs:
           source versions.env
           mkdir -p work/compatibility-runtime
           cp live/config/includes.chroot/usr/local/share/argos-live/package-lock.json work/compatibility-runtime/
-          printf '{"name":"argos-live-runtime","version":"0.1.0","private":true,"dependencies":{"openclaw":"%s"}}\n' "$OPENCLAW_VERSION" > work/compatibility-runtime/package.json
-          EXPECTED="$OPENCLAW_INTEGRITY" node -e 'const l=require("./work/compatibility-runtime/package-lock.json"); if(l.packages["node_modules/openclaw"].integrity !== process.env.EXPECTED) process.exit(1)'
+          printf '{"name":"argos-live-runtime","version":"0.1.0","private":true,"dependencies":{"openclaw":"%s"},"overrides":{"openclaw":{"ws":"%s"}}}\n' "$OPENCLAW_VERSION" "$OPENCLAW_WS_OVERRIDE" > work/compatibility-runtime/package.json
+          EXPECTED="$OPENCLAW_INTEGRITY" WS="$OPENCLAW_WS_OVERRIDE" node -e 'const l=require("./work/compatibility-runtime/package-lock.json"); if(l.packages["node_modules/openclaw"].integrity !== process.env.EXPECTED || l.packages["node_modules/ws"].version !== process.env.WS) process.exit(1)'
           npm ci --ignore-scripts --no-audit --no-fund --prefix work/compatibility-runtime
           npm ci --ignore-scripts --no-audit --no-fund --prefix openclaw-plugin/argos-improve
           python3 scripts/refresh-plugin-manifest.py openclaw-plugin/argos-improve

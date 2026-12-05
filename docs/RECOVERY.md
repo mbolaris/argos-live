@@ -8,6 +8,8 @@ If a model download is interrupted, repeat `argos download`; existing Ollama par
 
 For a larger model, run `argos select-model --model qwen3:8b`, review the choice, then `argos download`. Registry metadata determines missing artifact size and a margin before the download confirmation. Stop the running assistant before changing its configuration.
 
+For Qwen4-35B-A3B Q4_K_M, select `qwen4:35b-a3b-q4_K_M` and budget at least 40 GiB with `argos download --required-gib 40`. Its 33.6 GiB of weights exceed the recorded RTX 3090's 24 GB VRAM, so full GPU residency is not possible on that card. CPU/RAM offload requires enough available system memory and still needs an inference test; check storage and measured memory before selecting it. Catalog capability claims are not yet verified.
+
 If a build fails, inspect its log and wait for all build processes to exit. `scripts/resume-build.sh` resumes chroot and binary stages without restoring bootstrap over an installed root filesystem. Both build entry points acquire an outer lock. Never start a second live-build process on the same tree. `repair-resume-stages.sh` is a narrowly scoped repair for the documented bootstrap-stage recovery error; it is not a routine clean-build step.
 
 A DKMS public certificate is retained in the image; its generated private signing key is removed. Secure Boot acceptance and enrollment need separate testing and owner action. Do not copy the test VM's encryption key to a physical USB. Disposable VM images are named `TEST-DO-NOT-WRITE.raw` and are private test artifacts.

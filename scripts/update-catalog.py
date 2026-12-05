@@ -91,7 +91,7 @@ def build(spec, get=fetch):
         for item in artifacts.values():
             if item['media_type'] == 'application/vnd.ollama.image.license':
                 if item['digest'] not in catalog.LICENSE_DIGESTS:
-                    raise ValueError('Unreviewed license digest; manual review required')
+                    raise ValueError('Unreviewed license digest; manual review required: ' + item['digest'])
                 blob = checked_blob(repository, item, get)
                 if not re.search(rb'Apache License\s+Version 2\.0', blob):
                     raise ValueError('License changed or missing; manual review required')

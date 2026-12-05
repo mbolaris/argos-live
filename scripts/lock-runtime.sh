@@ -12,16 +12,17 @@ echo "$NODE_SHA256  node.tar.xz" | sha256sum -c -
 mkdir -p node
 tar -xJf node.tar.xz --strip-components=1 -C node
 export PATH="$cache/node/bin:$PATH"
-printf '{"name":"argos-live-runtime","version":"0.1.0","private":true,"allowScripts":{"openclaw":true},"dependencies":{"openclaw":"%s"}}\n' "$OPENCLAW_VERSION" > package.json
+printf '{"name":"argos-live-runtime","version":"0.1.0","private":true,"allowScripts":{"openclaw":true},"dependencies":{"openclaw":"%s"},"overrides":{"openclaw":{"ws":"%s"}}}\n' "$OPENCLAW_VERSION" "$OPENCLAW_WS_OVERRIDE" > package.json
 if [[ "$mode" == --check ]]; then
   cp "$src/live/config/includes.chroot/usr/local/share/argos-live/package-lock.json" .
-  EXPECTED="$OPENCLAW_INTEGRITY" PIN="$OPENCLAW_VERSION" node -e 'const l=require("./package-lock.json"); const p=l.packages["node_modules/openclaw"]; if(l.packages[""].dependencies.openclaw !== process.env.PIN || p.version !== process.env.PIN || p.integrity !== process.env.EXPECTED) process.exit(1)'
+  EXPECTED="$OPENCLAW_INTEGRITY" PIN="$OPENCLAW_VERSION" WS="$OPENCLAW_WS_OVERRIDE" node -e 'const l=require("./package-lock.json"); const p=l.packages["node_modules/openclaw"]; if(l.packages[""].dependencies.openclaw !== process.env.PIN || p.version !== process.env.PIN || p.integrity !== process.env.EXPECTED || p.dependencies.ws !== "8.22.0" || l.packages["node_modules/ws"].version !== process.env.WS) process.exit(1)'
   npm ci --ignore-scripts --no-audit --fund=false
 else
   npm install --package-lock-only --ignore-scripts
 fi
-# Bundled npm dependencies have advisories; review separately before release.
-EXPECTED="$OPENCLAW_INTEGRITY" node -e 'if(require("./package-lock.json").packages["node_modules/openclaw"].integrity !== process.env.EXPECTED) process.exit(1)'
+# Pin the patched same-major ws release for OpenClaw's exact 8.22.0 dependency.
+# Refuse an upstream ws change so the override is reviewed with its next candidate.
+EXPECTED="$OPENCLAW_INTEGRITY" WS="$OPENCLAW_WS_OVERRIDE" node -e 'const l=require("./package-lock.json"); const p=l.packages["node_modules/openclaw"]; if(p.integrity !== process.env.EXPECTED || p.dependencies.ws !== "8.22.0" || l.packages["node_modules/ws"].version !== process.env.WS) process.exit(1)'
 if [[ "$mode" != --check ]]; then
   cp package-lock.json "$src/live/config/includes.chroot/usr/local/share/argos-live/package-lock.json"
 fi

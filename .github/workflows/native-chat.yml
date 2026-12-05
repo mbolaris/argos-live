@@ -129,8 +129,8 @@ jobs:
           source versions.env
           mkdir -p work/native-runtime "$RUNNER_TEMP/argos-ollama"
           cp live/config/includes.chroot/usr/local/share/argos-live/package-lock.json work/native-runtime/
-          printf '{"name":"argos-live-runtime","version":"0.1.0","private":true,"dependencies":{"openclaw":"%s"}}\n' "$OPENCLAW_VERSION" > work/native-runtime/package.json
-          EXPECTED="$OPENCLAW_INTEGRITY" node -e 'const l=require("./work/native-runtime/package-lock.json"); if(l.packages["node_modules/openclaw"].integrity !== process.env.EXPECTED) process.exit(1)'
+          printf '{"name":"argos-live-runtime","version":"0.1.0","private":true,"dependencies":{"openclaw":"%s"},"overrides":{"openclaw":{"ws":"%s"}}}\n' "$OPENCLAW_VERSION" "$OPENCLAW_WS_OVERRIDE" > work/native-runtime/package.json
+          EXPECTED="$OPENCLAW_INTEGRITY" WS="$OPENCLAW_WS_OVERRIDE" node -e 'const l=require("./work/native-runtime/package-lock.json"); if(l.packages["node_modules/openclaw"].integrity !== process.env.EXPECTED || l.packages["node_modules/ws"].version !== process.env.WS) process.exit(1)'
           npm ci --ignore-scripts --no-audit --no-fund --prefix work/native-runtime
           if [[ '${{ inputs.tool_sequence_only }}' != true ]]; then
             npm ci --ignore-scripts --no-audit --no-fund --prefix openclaw-plugin/argos-improve

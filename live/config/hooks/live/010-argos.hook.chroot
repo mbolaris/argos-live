@@ -17,11 +17,11 @@ fi
 echo "$OLLAMA_SHA256  ollama.tar.zst" | sha256sum -c -
 tar --zstd -xf ollama.tar.zst -C /usr
 rm ollama.tar.zst
-printf '{"name":"argos-live-runtime","version":"0.1.0","private":true,"allowScripts":{"openclaw":true},"dependencies":{"openclaw":"%s"}}\n' "$OPENCLAW_VERSION" > package.json
+printf '{"name":"argos-live-runtime","version":"0.1.0","private":true,"allowScripts":{"openclaw":true},"dependencies":{"openclaw":"%s"},"overrides":{"openclaw":{"ws":"%s"}}}\n' "$OPENCLAW_VERSION" "$OPENCLAW_WS_OVERRIDE" > package.json
 # The checked-in transitive lock must match the root artifact's upstream integrity.
 test -f /usr/local/share/argos-live/package-lock.json
 cp /usr/local/share/argos-live/package-lock.json .
-EXPECTED="$OPENCLAW_INTEGRITY" node -e 'const l=require("./package-lock.json"); if(l.packages["node_modules/openclaw"].integrity !== process.env.EXPECTED) process.exit(1)'
+EXPECTED="$OPENCLAW_INTEGRITY" WS="$OPENCLAW_WS_OVERRIDE" node -e 'const l=require("./package-lock.json"); if(l.packages["node_modules/openclaw"].integrity !== process.env.EXPECTED || l.packages["node_modules/ws"].version !== process.env.WS) process.exit(1)'
 npm ci
 # Preserve exclusive benchmark execution while refreshing the stuck-session
 # tracker from real Argos evaluation progress updates.
