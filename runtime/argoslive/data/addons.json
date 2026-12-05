@@ -4,12 +4,12 @@
     "local-transcription",
     "local-image-generation"
   ],
-  "host_integrity": "sha512-FBq/q0TCaoA2b7qfdV0q81fHhI6RBB1zAQfJQREc1u2TlK5khVgCUsAlXskLWthyVqRz5PWEj+oOmfYgK58dHg==",
-  "host_version": "2026.11.3",
+  "host_integrity": "sha512-ZEgIm5BgB2z74hJq8xYgOIGgSZLf3mn6nN1rcnNC4nu9nfxQKkO6njgT/zFBiLJ0Ancww/bB/rumvY7nN3DTgA==",
+  "host_version": "2026.12.3",
   "note": "Metadata only. Contracts/default enablement are not effective agent tool grants or readiness.",
   "plugins": [
     {
-      "compatible_host": "2026.11.3",
+      "compatible_host": "2026.12.3",
       "declared_contracts": {
         "embeddingProviders": [
           "ollama"
@@ -30,22 +30,22 @@
       ],
       "distribution": "host-bundled",
       "enabled_by_upstream_default": true,
-      "host_integrity": "sha512-FBq/q0TCaoA2b7qfdV0q81fHhI6RBB1zAQfJQREc1u2TlK5khVgCUsAlXskLWthyVqRz5PWEj+oOmfYgK58dHg==",
+      "host_integrity": "sha512-ZEgIm5BgB2z74hJq8xYgOIGgSZLf3mn6nN1rcnNC4nu9nfxQKkO6njgT/zFBiLJ0Ancww/bB/rumvY7nN3DTgA==",
       "id": "ollama",
       "invocation_verified": false,
       "license": "MIT",
       "license_scope": "host-package",
-      "manifest_sha256": "cf76f1d04457fd8ea0e3377af5abf92f8a700ce807f6a326b7ce9df8356b2756",
+      "manifest_sha256": "bafff2b5cbe298ca64baae1dea82f573029418c3252ebb796a1ca1ba2a0eede7",
       "npm_dependencies": {
-        "typebox": "1.3.35"
+        "typebox": "1.4.3"
       },
       "package": "@openclaw/ollama-provider",
       "package_presence_verified": true,
-      "package_sha256": "88297e1a137d3740cbe4ad162a7481fbebcdd39c2d7a11253b43442572e3acd0",
-      "version": "2026.11.3"
+      "package_sha256": "c497154dcb431cb5ffb3325e3e4c9dde31af5cfc15f1f5a16fd158a6c0421be0",
+      "version": "2026.12.3"
     },
     {
-      "compatible_host": "2026.11.3",
+      "compatible_host": "2026.12.3",
       "declared_contracts": {
         "tools": [
           "intent",
@@ -56,25 +56,28 @@
       "declared_providers": [],
       "distribution": "host-bundled",
       "enabled_by_upstream_default": null,
-      "host_integrity": "sha512-FBq/q0TCaoA2b7qfdV0q81fHhI6RBB1zAQfJQREc1u2TlK5khVgCUsAlXskLWthyVqRz5PWEj+oOmfYgK58dHg==",
+      "host_integrity": "sha512-ZEgIm5BgB2z74hJq8xYgOIGgSZLf3mn6nN1rcnNC4nu9nfxQKkO6njgT/zFBiLJ0Ancww/bB/rumvY7nN3DTgA==",
       "id": "memory-core",
       "invocation_verified": false,
       "license": "MIT",
       "license_scope": "host-package",
-      "manifest_sha256": "d8a557f1cc4ba394a874ff07b08fc6e8fcf4099fa45adaa4bd714ed1b48fa896",
+      "manifest_sha256": "1b336f9e1c6dbac9833dc5f624f2600af7393fce64ae624c153a7f1c76e8444f",
       "npm_dependencies": {
-        "@openclaw/fs-safe": "0.26.5",
+        "@openclaw/fs-safe": "0.28.2",
+        "@solidjs/web": "2.0.0-rc.18",
         "json5": "2.2.3",
+        "kysely": "0.29.7",
         "p-limit": "7.3.3",
-        "typebox": "1.3.35"
+        "solid-js": "2.0.0-rc.18",
+        "typebox": "1.4.3"
       },
       "package": "@openclaw/memory-core",
       "package_presence_verified": true,
-      "package_sha256": "4569bb4695a94d1d8b0a7ee3c59f97c5833a7b2e697137d397ef197ffa15baad",
-      "version": "2026.11.3"
+      "package_sha256": "aaa549ccbe81b6732aca4f23b1bc1d236c0633ea9965bfbf4f5a2c2559b5d849",
+      "version": "2026.12.3"
     },
     {
-      "compatible_host": "2026.11.3",
+      "compatible_host": "2026.12.3",
       "declared_contracts": {
         "tools": [
           "browser"
@@ -83,28 +86,29 @@
       "declared_providers": [],
       "distribution": "host-bundled",
       "enabled_by_upstream_default": true,
-      "host_integrity": "sha512-FBq/q0TCaoA2b7qfdV0q81fHhI6RBB1zAQfJQREc1u2TlK5khVgCUsAlXskLWthyVqRz5PWEj+oOmfYgK58dHg==",
+      "host_integrity": "sha512-ZEgIm5BgB2z74hJq8xYgOIGgSZLf3mn6nN1rcnNC4nu9nfxQKkO6njgT/zFBiLJ0Ancww/bB/rumvY7nN3DTgA==",
       "id": "browser",
       "invocation_verified": false,
       "license": "MIT",
       "license_scope": "host-package",
-      "manifest_sha256": "6fb7a9c4c9992ca80802ada708b2575043b72caa2cbbce84c934572b2a37dfb3",
+      "manifest_sha256": "dbcb93c9b2b911ca450c54c3126547aed55ada6deec7cc94adbffde57848ece7",
       "npm_dependencies": {
-        "@modelcontextprotocol/sdk": "1.32.1",
-        "chrome-devtools-mcp": "1.10.1",
-        "express": "5.2.1",
-        "playwright-core": "1.63.0",
-        "typebox": "1.3.35",
+        "@modelcontextprotocol/client": "2.4.0",
+        "acorn": "8.19.0",
+        "chrome-devtools-mcp": "1.12.0",
+        "express": "5.3.0",
+        "playwright-core": "1.64.1",
+        "typebox": "1.4.3",
         "yargs-parser": "22.0.0",
-        "zod": "4.6.5"
+        "zod": "4.6.7"
       },
       "package": "@openclaw/browser-plugin",
       "package_presence_verified": true,
-      "package_sha256": "917f6e715e4162755f5701cce0f28c44d193ee0ed5071de23a98016435e39c4f",
-      "version": "2026.11.3"
+      "package_sha256": "78470af8c431beaf8d6dc230d1556e87a1e015066a030fc19843865c78c0c031",
+      "version": "2026.12.3"
     },
     {
-      "compatible_host": "2026.11.3",
+      "compatible_host": "2026.12.3",
       "declared_contracts": {
         "documentExtractors": [
           "pdf"
@@ -113,7 +117,7 @@
       "declared_providers": [],
       "distribution": "host-bundled",
       "enabled_by_upstream_default": true,
-      "host_integrity": "sha512-FBq/q0TCaoA2b7qfdV0q81fHhI6RBB1zAQfJQREc1u2TlK5khVgCUsAlXskLWthyVqRz5PWEj+oOmfYgK58dHg==",
+      "host_integrity": "sha512-ZEgIm5BgB2z74hJq8xYgOIGgSZLf3mn6nN1rcnNC4nu9nfxQKkO6njgT/zFBiLJ0Ancww/bB/rumvY7nN3DTgA==",
       "id": "document-extract",
       "invocation_verified": false,
       "license": "MIT",
@@ -124,11 +128,11 @@
       },
       "package": "@openclaw/document-extract-plugin",
       "package_presence_verified": true,
-      "package_sha256": "52b3b574e157d9d257dc86c47c7d5deb4b62564116376057e1acfc9b51ce7c76",
-      "version": "2026.11.3"
+      "package_sha256": "4c4265d445353fb5ea826eadc16fcfc67869f712847db2f102189ab6b48528df",
+      "version": "2026.12.3"
     },
     {
-      "compatible_host": "2026.11.3",
+      "compatible_host": "2026.12.3",
       "declared_contracts": {
         "speechProviders": [
           "tts-local-cli",
@@ -138,7 +142,7 @@
       "declared_providers": [],
       "distribution": "host-bundled",
       "enabled_by_upstream_default": true,
-      "host_integrity": "sha512-FBq/q0TCaoA2b7qfdV0q81fHhI6RBB1zAQfJQREc1u2TlK5khVgCUsAlXskLWthyVqRz5PWEj+oOmfYgK58dHg==",
+      "host_integrity": "sha512-ZEgIm5BgB2z74hJq8xYgOIGgSZLf3mn6nN1rcnNC4nu9nfxQKkO6njgT/zFBiLJ0Ancww/bB/rumvY7nN3DTgA==",
       "id": "tts-local-cli",
       "invocation_verified": false,
       "license": "MIT",
@@ -147,33 +151,34 @@
       "npm_dependencies": {},
       "package": "@openclaw/tts-local-cli",
       "package_presence_verified": true,
-      "package_sha256": "8475a7d9c92c8005296025940724045822b6936f721daec9abb807ea86c70f81",
-      "version": "2026.11.3"
+      "package_sha256": "2d3eea28fee72d238f1f176afb27e7f934b37bc86c0fcaedf64fb798d0801bdf",
+      "version": "2026.12.3"
     },
     {
-      "compatible_host": "2026.11.3",
+      "compatible_host": "2026.12.3",
       "declared_contracts": {},
       "declared_providers": [],
       "distribution": "host-bundled",
       "enabled_by_upstream_default": null,
-      "host_integrity": "sha512-FBq/q0TCaoA2b7qfdV0q81fHhI6RBB1zAQfJQREc1u2TlK5khVgCUsAlXskLWthyVqRz5PWEj+oOmfYgK58dHg==",
+      "host_integrity": "sha512-ZEgIm5BgB2z74hJq8xYgOIGgSZLf3mn6nN1rcnNC4nu9nfxQKkO6njgT/zFBiLJ0Ancww/bB/rumvY7nN3DTgA==",
       "id": "telegram",
       "invocation_verified": false,
       "license": "MIT",
       "license_scope": "host-package",
-      "manifest_sha256": "b7e58c72725beaa4f8a8a66a8521fc71da4f98597e45f9d5332e06b649ba2bfc",
+      "manifest_sha256": "7321fa2b738758e86590e220d8cb9432bbf21ca998146ac7ff2cac05ac77e769",
       "npm_dependencies": {
         "@grammyjs/transformer-throttler": "1.2.1",
         "abort-controller": "3.0.0",
         "grammy": "1.46.0",
-        "typebox": "1.3.35",
-        "undici": "8.12.2",
-        "zod": "4.6.5"
+        "quickjs-wasi": "3.6.3",
+        "typebox": "1.4.3",
+        "undici": "8.12.4",
+        "zod": "4.6.7"
       },
       "package": "@openclaw/telegram",
       "package_presence_verified": true,
-      "package_sha256": "8cae5153e9267cd6d3f40fa0a144efcfbc37e25951dba3f1e48bfdd4a2fba2c0",
-      "version": "2026.11.3"
+      "package_sha256": "7ae902f08aa2d256500e4359ce2ac41fe7f2f7c0340c025c42f0bc76f63974fb",
+      "version": "2026.12.3"
     }
   ],
   "schema": "argos-addons/1",
