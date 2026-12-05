@@ -1321,11 +1321,18 @@ class Bridge:
         config = read_json(path)
         plugins = config.get('plugins', {})
         entry = plugins.get('entries', {}).get('argos-improve', {})
-        if (plugins.get('enabled') is not True or 'argos-improve' not in plugins.get('allow', []) or
-                entry.get('enabled') is not True or entry.get('config', {}).get('hostAdmission') is not True or
-                entry.get('hooks', {}).get('allowConversationAccess') is not True or
-                config.get('skills', {}).get('workshop', {}).get('autonomous', {}).get('mode') != 'off'):
-            raise ValueError('Controller launch requires the reviewed admission hook policy')
+        policy = {
+            'plugins.enabled': plugins.get('enabled') is True,
+            'plugins.allow': 'argos-improve' in plugins.get('allow', []),
+            'plugin.enabled': entry.get('enabled') is True,
+            'plugin.hostAdmission': entry.get('config', {}).get('hostAdmission') is True,
+            'plugin.allowConversationAccess': entry.get('hooks', {}).get('allowConversationAccess') is True,
+            'skills.workshop.autonomous.off': (
+                config.get('skills', {}).get('workshop', {}).get('autonomous', {}).get('mode') == 'off'),
+        }
+        if not all(policy.values()):
+            missing = ', '.join(name for name, enabled in policy.items() if not enabled)
+            raise ValueError('Controller launch requires the reviewed admission hook policy: ' + missing)
         if not isinstance(message, str) or not 0 < len(message.encode()) <= 32768:
             raise ValueError('Bounded owner controller message required')
         with self.lock:
