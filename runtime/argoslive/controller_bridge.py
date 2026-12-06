@@ -1321,14 +1321,15 @@ class Bridge:
         config = read_json(path)
         plugins = config.get('plugins', {})
         entry = plugins.get('entries', {}).get('argos-improve', {})
+        workshop = plugins.get('entries', {}).get('skill-workshop', {})
         policy = {
             'plugins.enabled': plugins.get('enabled') is True,
             'plugins.allow': 'argos-improve' in plugins.get('allow', []),
             'plugin.enabled': entry.get('enabled') is True,
             'plugin.hostAdmission': entry.get('config', {}).get('hostAdmission') is True,
             'plugin.allowConversationAccess': entry.get('hooks', {}).get('allowConversationAccess') is True,
-            'skills.workshop.autonomous.off': (
-                config.get('skills', {}).get('workshop', {}).get('autonomous', {}).get('mode') == 'off'),
+            'skill-workshop.autonomous.off': (
+                workshop.get('config', {}).get('autonomous', {}).get('mode') == 'off'),
         }
         if not all(policy.values()):
             missing = ', '.join(name for name, enabled in policy.items() if not enabled)

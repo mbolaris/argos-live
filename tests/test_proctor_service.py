@@ -194,6 +194,8 @@ class ProctorServiceTests(unittest.TestCase):
         self.assertEqual(config['plugins']['allow'], ['argos-improve'])
         self.assertIs(config['plugins']['entries']['argos-improve']['config']['hostAdmission'], True)
         self.assertIs(config['plugins']['entries']['argos-improve']['hooks']['allowConversationAccess'], True)
+        self.assertIs(config['plugins']['entries']['skill-workshop']['enabled'], False)
+        self.assertEqual(config['plugins']['entries']['skill-workshop']['config']['autonomous']['mode'], 'off')
         second = proctor_service.private_profile(self.home, 'qwen3.8:27b',
             plugin_root='/opt/argos/plugins', owner_config_path=self.owner_config)
         self.assertEqual(second[2], config_path)

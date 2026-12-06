@@ -20,7 +20,7 @@ Debian current stable is 13.8. The fixed package snapshot is used instead of flo
 
 OpenClaw's tagged package declares its supported Node range in the verified npm metadata; selected Node 26.14 is from the supported 26.x line. Use native Ollama `http://127.0.0.1:11434` and `api: ollama`, without `/v1`: https://docs.openclaw.ai/providers/ollama/configuration
 
-Fresh profiles omit the retired `agents.defaults.heartbeat` setting. Existing owner profiles that still contain it are preserved and setup stops with instructions to back up the profile and run `openclaw doctor --fix` interactively; OpenClaw migrates heartbeat configuration to automation jobs. Proctor profiles also omit this retired setting.
+Fresh profiles omit the retired `agents.defaults.heartbeat` setting. Existing owner profiles that still contain it are preserved and setup stops with instructions to back up the profile and run `openclaw doctor --fix` interactively; OpenClaw migrates heartbeat configuration to automation jobs. Proctor profiles also omit this retired setting. OpenClaw 2026.12 moved Skill Workshop settings under `plugins.entries.skill-workshop.config`; Proctor profiles disable its autonomous mode there.
 
 Ollama lists RTX 3090 (compute capability 8.6) and driver 550+ support: https://docs.ollama.com/gpu . Debian's 550 package is a compatibility candidate, not proof of GPU execution. Acceptance requires live Linux `nvidia-smi`, loaded model GPU allocation in `ollama ps`, runtime logs, and an actual OpenClaw response.
 

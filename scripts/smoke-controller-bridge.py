@@ -169,10 +169,11 @@ def run(cli, report):
             original_instructions = instructions.read_bytes()
             config = conversation_config('fixture:latest', workspace,
                                          plugin_root=ROOT / 'openclaw-plugin/argos-improve')
-            config['skills'] = {'allowBundled': [], 'load': {'watch': False},
-                                'workshop': {'autonomous': {'mode': 'off'}}}
+            config['skills'] = {'allowBundled': [], 'load': {'watch': False}}
             config['plugins']['allow'] = ['argos-improve']
             config['plugins']['slots'] = {'memory': 'none'}
+            config['plugins']['entries']['skill-workshop'] = {
+                'enabled': False, 'config': {'autonomous': {'mode': 'off'}}}
             config['plugins']['entries']['argos-improve'].update(
                 hooks={'allowConversationAccess': True}, config={'hostAdmission': True})
             config['tools']['alsoAllow'].extend([
@@ -258,10 +259,11 @@ def run(cli, report):
             (abort_workspace / 'AGENTS.md').write_text('Run an ability check, then reply READY.')
             abort_config = conversation_config('fixture:latest', abort_workspace,
                 plugin_root=ROOT / 'openclaw-plugin/argos-improve')
-            abort_config['skills'] = {'allowBundled': [], 'load': {'watch': False},
-                                      'workshop': {'autonomous': {'mode': 'off'}}}
+            abort_config['skills'] = {'allowBundled': [], 'load': {'watch': False}}
             abort_config['plugins']['allow'] = ['argos-improve']
             abort_config['plugins']['slots'] = {'memory': 'none'}
+            abort_config['plugins']['entries']['skill-workshop'] = {
+                'enabled': False, 'config': {'autonomous': {'mode': 'off'}}}
             abort_config['plugins']['entries']['argos-improve'].update(
                 hooks={'allowConversationAccess': True}, config={'hostAdmission': True})
             abort_config['tools']['alsoAllow'].extend([

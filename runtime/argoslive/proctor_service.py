@@ -336,8 +336,9 @@ def private_profile(home, model, *, plugin_root=None, owner_config_path=None, pu
     config['plugins']['entries']['argos-improve'] = {
         'enabled': True, 'config': {'hostAdmission': True},
         'hooks': {'allowConversationAccess': True}}
-    config['skills'] = {'allowBundled': [], 'load': {'watch': False},
-                        'workshop': {'autonomous': {'mode': 'off'}}}
+    config['plugins']['entries']['skill-workshop'] = {
+        'enabled': False, 'config': {'autonomous': {'mode': 'off'}}}
+    config['skills'] = {'allowBundled': [], 'load': {'watch': False}}
     raw = (json.dumps(config, sort_keys=True, indent=2) + '\n').encode()
     if config_path.exists():
         prior = config_path.read_bytes()
