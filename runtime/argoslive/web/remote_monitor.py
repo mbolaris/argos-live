@@ -1,4 +1,4 @@
-"""Private, read-only monitor endpoint for Tailscale Serve."""
+"""Private monitor with optional desktop-approved controls for Tailscale Serve."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import math
@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from argoslive.web import telemetry
+from argoslive.web import telemetry, test_view
 
 ASSETS = Path(__file__).with_name('static')
 PORT = 8766
@@ -276,7 +276,7 @@ def tailscale_login():
 
 
 class RemoteMonitorServer(ThreadingHTTPServer):
-    """Only monitor assets and read-only projections; never the operator UI."""
+    """Private activity projections and separately authorized phone controls."""
     daemon_threads = True
     allow_reuse_address = False
 
@@ -295,6 +295,7 @@ class RemoteMonitorServer(ThreadingHTTPServer):
         self.watch_cache = None
         # Fail closed until Tailscale is installed, authenticated, and the account
         # identity can be established. The listener remains loopback-only.
+        self.controls = None
         self.allowed_login = allowed_login if allowed_login is not None else tailscale_login()
         super().__init__((host, port), RemoteMonitorHandler)
 
@@ -302,6 +303,14 @@ class RemoteMonitorServer(ThreadingHTTPServer):
 class RemoteMonitorHandler(BaseHTTPRequestHandler):
     server_version = 'ArgosReadOnlyMonitor'
     routes = {
+        '/controls': ('controls.html', 'text/html; charset=utf-8'),
+        '/controls.css': ('controls.css', 'text/css; charset=utf-8'),
+        '/controls.js': ('controls.js', 'text/javascript; charset=utf-8'),
+        '/navigation.js': ('navigation.js', 'text/javascript; charset=utf-8'),
+        '/navigation.css': ('navigation.css', 'text/css; charset=utf-8'),
+        '/tests': ('tests.html', 'text/html; charset=utf-8'),
+        '/tests.css': ('tests.css', 'text/css; charset=utf-8'),
+        '/tests.js': ('tests.js', 'text/javascript; charset=utf-8'),
         '/': ('monitor.html', 'text/html; charset=utf-8'),
         '/monitor.js': ('monitor.js', 'text/javascript; charset=utf-8'),
         '/monitor.css': ('monitor.css', 'text/css; charset=utf-8'),
@@ -356,12 +365,23 @@ class RemoteMonitorHandler(BaseHTTPRequestHandler):
             except OSError:
                 self.reply(503, {'error': 'Monitor page unavailable'})
                 return
-            if path == '/':
-                body = body.replace(b'__SESSION_TOKEN__', b'')
+            if path in ('/', '/tests'):
+                body = body.replace(b'__SESSION_TOKEN__', b'').replace(b'<body>', b'<body data-watch-only>')
             self.reply(200, body, mime)
             return
         if parsed.query:
             self.reply(400, {'error': 'Unexpected monitor query'})
+            return
+        if path == '/api/tests':
+            try:
+                data = test_view.snapshot()
+                for row in data['rows']:
+                    for report in row:
+                        if report:
+                            report['file'] = 'Private monitor'
+                self.reply(200, data)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                self.reply(503, {'error': 'Test reports unavailable'})
             return
         if path == '/api/telemetry':
             sample = telemetry.snapshot()
@@ -436,9 +456,37 @@ class RemoteMonitorHandler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_POST(self):
-        self.reply(405, {'error': 'Monitor is read-only'})
+        controls = self.server.controls
+        if not controls or not self.path.startswith('/api/phone/'):
+            self.reply(405, {'error': 'Action unavailable'})
+            return
+        if not self.authorized():
+            return
+        host = self.headers.get('Host', '')
+        if (not host or self.headers.get_all('Origin') != ['https://' + host]
+                or self.headers.get_all('X-Argos-Phone') != ['1']
+                or self.headers.get_all('Content-Type') != ['application/json']
+                or self.headers.get('Transfer-Encoding') is not None):
+            self.reply(403, {'error': 'Private same-origin request required'})
+            return
+        try:
+            lengths = self.headers.get_all('Content-Length') or []
+            if len(lengths) != 1 or not 1 <= int(lengths[0]) <= 32768:
+                raise ValueError
+            self.connection.settimeout(5)
+            body = json.loads(self.rfile.read(int(lengths[0])))
+            if not isinstance(body, dict):
+                raise ValueError
+            action = self.path.removeprefix('/api/phone/')
+            code, result = controls.handle(action, self.headers.get('X-Phone-Key', ''), body)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, RecursionError):
+            code, result = 409, {'error': 'Action unavailable. Check the desktop and Live feed.'}
+        self.reply(code, result)
 
-    do_PUT = do_POST
-    do_PATCH = do_POST
-    do_DELETE = do_POST
-    do_OPTIONS = do_POST
+    def reject_write(self):
+        self.reply(405, {'error': 'Action unavailable'})
+
+    do_PUT = reject_write
+    do_PATCH = reject_write
+    do_DELETE = reject_write
+    do_OPTIONS = reject_write

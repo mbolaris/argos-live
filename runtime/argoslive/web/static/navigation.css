@@ -1,0 +1,27 @@
+#argos-nav {position:sticky;top:0;z-index:30;background:#091520;border-bottom:1px solid #2d4659;padding:8px max(10px,env(safe-area-inset-right)) 5px;font:600 14px/1.25 system-ui,sans-serif}
+#argos-nav nav {display:flex;justify-content:center;gap:5px;flex-wrap:wrap}
+#argos-nav a {color:#c6d5e4;display:flex;align-items:center;justify-content:center;min-height:42px;padding:0 16px;text-decoration:none;border-radius:10px;box-sizing:border-box}
+#argos-nav a:hover,#argos-nav a:focus-visible {background:#23384e;color:white}
+#argos-nav a[aria-current] {color:#082124;background:#65e6d1}
+#argos-nav > a {color:#a6bed3;font-size:13px;min-height:28px;overflow-wrap:anywhere;text-align:center}
+#argos-nav > a::before {content:'↗';color:#65e6d1;margin-right:6px}
+html {scroll-padding-top:88px}
+body .lab-nav {position:static}
+body #assistant-status {display:block}
+body .header-actions {flex-wrap:wrap}
+@media(max-width:780px){
+  #argos-nav nav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+  #argos-nav nav:has(a:last-child:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
+  #argos-nav a {min-height:44px;font-size:13px;padding:2px}
+  #argos-nav > a {font-size:12px;min-height:32px}
+  #argos-nav {padding:4px}
+  html {scroll-padding-top:136px}
+  body main header {flex-wrap:wrap}
+  #tracks button,#replay,#pause,#filter {min-height:44px}
+  #links {touch-action:manipulation}
+  main,main section,main article {min-width:0;overflow-wrap:anywhere}
+  main input,main select,main textarea {max-width:100%;font-size:16px}
+}
+@media(max-height:500px){#argos-nav{position:static}html{scroll-padding-top:0}}
+
+@media(max-width:780px){#tracks button{min-width:44px} #rings text[font-size="13"]{font-size:16px}}

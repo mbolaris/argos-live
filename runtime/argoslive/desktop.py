@@ -142,7 +142,7 @@ def serve(home, root, *, port=0, browser=open_browser, no_browser=False, control
     shakedown_view = ShakedownView(results, home=home)
     lap_controller = LapController(home)
     queue_controller = QueueController(home, results)
-    # A separate loopback listener provides only safe monitor projections. It
+    # A separate loopback listener offers a private monitor. It
     # checks the identity headers added by Tailscale Serve and never shares the
     # operator dashboard's session token or mutation routes.
     try:
@@ -162,6 +162,19 @@ def serve(home, root, *, port=0, browser=open_browser, no_browser=False, control
             lap_controller=lap_controller, queue_controller=queue_controller,
             models_provider=lambda: model_view.snapshot(home),
             status_provider=lambda: status_view.snapshot(home)) as server:
+        if remote_monitor:
+            from .web.phone import Controls
+            from .web.remote_monitor import _activity_snapshot
+
+            def start_phone_lap(size):
+                with server.shakedown_lock:
+                    worker = queue_controller.worker
+                    if worker and worker.is_alive():
+                        raise ValueError('Queue active')
+                    lap_controller.start(size, None)
+
+            remote_monitor.controls = Controls(controller, start_phone_lap,
+                                                lambda: any(_activity_snapshot(remote_monitor)))
         worker = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .1}, daemon=True)
         monitor_worker = (threading.Thread(target=remote_monitor.serve_forever,
                            kwargs={'poll_interval': .2}, daemon=True, name='argos-remote-monitor')

@@ -468,6 +468,8 @@
     try {
       state.data = await get(scorecardUrl());
       byId('bench').hidden = state.data.empty;
+      byId('lap-launch').hidden = false;
+      for (const id of ['lap-size-label','lap-size','run-lap']) byId(id).hidden = state.data.empty;
       byId('empty').hidden = !state.data.empty;
       if (state.data.empty) status.textContent = 'No saved laps yet.';
       else {

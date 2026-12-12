@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone controls · Argos Live</title>
+<link rel="stylesheet" href="/monitor.css"><link rel="stylesheet" href="/navigation.css">
+<link rel="stylesheet" href="/controls.css">
+<script defer src="/navigation.js"></script><script defer src="/controls.js"></script>
+</head><body data-watch-only>
+<main>
+<header><a class="brand" href="/">Argos Live</a><button id="end" hidden>Disconnect</button></header>
+<h1>Phone controls</h1>
+<p id="session" role="status">Checking pairing…</p>
+<section id="pairing" class="card">
+<h2>Pair with your desktop</h2>
+<p>Request a code here. Compare it with the number on Toronado before approving there. Approval lasts 30 minutes. Pairing again replaces the previous session.</p>
+<strong id="code"></strong><button id="pair">Request code</button>
+</section>
+<p id="notice" role="status"></p>
+<div id="actions" hidden>
+<section class="card">
+<h2>Start an evaluation</h2>
+<p>Shakedown uses the desktop build and may interrupt chat. Track progress in <a href="/">Live feed</a>.</p>
+<label for="size">Lap size</label>
+<select id="size"><option value="quick">Quick</option><option value="standard">Standard</option><option value="full">Full</option></select>
+<button id="run">Start lap</button>
+</section>
+<section class="card">
+<h2>Chat with the local model</h2>
+<p>Direct model chat uses the last four exchanges here. No agent tools or desktop chat history. Leaving this page clears the conversation.</p>
+<div id="thread" role="log"></div>
+<form><label for="message">Message</label>
+<textarea id="message" required maxlength="2000" rows="3"></textarea>
+<button id="send">Send</button></form>
+</section></div>
+</main></body></html>
