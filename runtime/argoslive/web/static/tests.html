@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test lab · Argos Live</title><link rel="stylesheet" href="/tests.css?token=__SESSION_TOKEN__"><script defer src="/tests.js?token=__SESSION_TOKEN__"></script></head>
+<body><main><header><a href="/?token=__SESSION_TOKEN__">◈ &nbsp; Argos Live</a><span id="status" role="status">Connecting…</span></header>
+<div class="top"><div><small>QWEN4 &nbsp; / &nbsp; 35B–A3B</small><h1>Test lab</h1></div><button id="pause">Pause updates</button></div>
+<p id="legend"><i class="pass"></i>Correct <i class="miss"></i>Missed <i class="review"></i>Needs review <i class="error"></i>Run issue <i></i>No result</p>
+<section id="visuals">
+<div class="panel orbit">
+<div class="top"><h2>Run orbit</h2><button id="replay">▶ Replay cases</button></div>
+<svg id="rings" viewBox="0 0 510 436" role="img" aria-label="Coverage by suite, one ring per model"></svg>
+<div id="tracks" aria-label="Highlight a model from inner to outer ring"></div>
+<p id="caption"></p>
+</div>
+<div class="panel flow">
+<small>GENERAL ABILITY</small><h2>Where models stumble</h2>
+<p id="insight"></p>
+<svg id="links" viewBox="0 0 490 350" aria-label="Lines connect models to missed cases"></svg>
+<p id="readout"></p>
+</div>
+</section>
+<section id="summary"></section>
+<article><div class="top"><h2>Test map</h2><select id="filter" aria-label="Choose a test suite"><option value="-1">All suites</option><option value="0">General ability</option><option value="1">Archive</option><option value="2">Hard cases</option><option value="3">Refusals</option></select></div>
+
+<div id="map"></div><p id="detail">Select a block to inspect individual cases.</p><div id="cases"></div></article>
+<h2>General accuracy · all models</h2><div id="comparison"></div>
+<footer>Latest reports per model and suite · Refreshes every 5 seconds. Only general ability has automatic accuracy scores. Each square is one case in report order. A source receipt records a tool call. It cannot confirm that the source supports the answer.</footer>
+</main></body></html>

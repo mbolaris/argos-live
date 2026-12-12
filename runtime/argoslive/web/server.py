@@ -13,7 +13,8 @@ from argoslive import addons
 from argoslive.ability import object_pairs
 from argoslive.web import status as live_status
 from argoslive.web import telemetry as live_telemetry
-from argoslive.web import improve, models
+from argoslive.web import improve, models, test_view
+from argoslive.web.archive import ArchiveView
 from argoslive.web.benchmarks import View as BenchmarkView
 from argoslive.shakedown.scorecard import View as ShakedownView
 from argoslive.shakedown.controller import LapController
@@ -24,6 +25,11 @@ from argoslive.proctor.exam_room import View as ProctorExamRoomView
 
 ASSETS = Path(__file__).with_name('static')
 FILES = {'/': ('index.html', 'text/html; charset=utf-8'),
+         '/tests': ('tests.html', 'text/html; charset=utf-8'),
+         '/tests.js': ('tests.js', 'text/javascript; charset=utf-8'),
+         '/tests.css': ('tests.css', 'text/css; charset=utf-8'),
+         '/archive': ('archive.html', 'text/html; charset=utf-8'),
+         '/archive.html': ('archive.html', 'text/html; charset=utf-8'),
          '/favicon.svg': ('favicon.svg', 'image/svg+xml'),
          '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
          '/style.css': ('style.css', 'text/css; charset=utf-8'),
@@ -46,7 +52,7 @@ class DashboardServer(ThreadingHTTPServer):
     allow_reuse_address = False
 
     def __init__(self, host='127.0.0.1', port=8765, *, status_provider=live_status.snapshot,
-                 chat_provider=None, models_provider=models.snapshot, benchmarks=None, startup=None, lab=None, downloads=None, selection=None, storage=None, command=None, assistant_trial=None, auto_climb=None, proctor_campaign=None, ssh_recovery=None, shakedown=None, lap_controller=None, queue_controller=None, pack_downloads=None, exam_room=None):
+                 chat_provider=None, models_provider=models.snapshot, benchmarks=None, startup=None, lab=None, downloads=None, selection=None, storage=None, command=None, assistant_trial=None, auto_climb=None, proctor_campaign=None, ssh_recovery=None, shakedown=None, lap_controller=None, queue_controller=None, pack_downloads=None, exam_room=None, archive=None):
         # Explicit IPv4 loopback prevents wildcard, DNS and LAN binding surprises.
         if host != '127.0.0.1':
             raise ValueError('Dashboard bind must be 127.0.0.1')
@@ -58,6 +64,7 @@ class DashboardServer(ThreadingHTTPServer):
         self.downloads = downloads
         self.selection = selection
         self.assistant_trial = assistant_trial
+        self.archive = archive or ArchiveView()
         self.auto_climb = auto_climb
         self.proctor_campaign = proctor_campaign
         self.ssh_recovery = ssh_recovery
@@ -150,6 +157,34 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         path = urlsplit(self.path).path
+        if path == '/api/tests':
+            try:
+                self.reply(200, test_view.snapshot(), head=head)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                self.reply(503, {'error': 'Test reports unavailable'}, head=head)
+            return
+        if path == '/api/archive/status':
+            try:
+                self.reply(200, self.server.archive.snapshot(), head=head)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                self.reply(503, {'error': 'Archive status unavailable'}, head=head)
+            return
+        elif path == '/api/archive/search':
+            try:
+                query = parse_qs(urlsplit(self.path).query, max_num_fields=20).get('q', [''])[0]
+                self.reply(200, self.server.archive.search(query), head=head)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                self.reply(503, {'error': 'Core search unavailable'}, head=head)
+            return
+        elif path == '/api/archive/article':
+            try:
+                article_path = parse_qs(urlsplit(self.path).query, max_num_fields=20).get('path', [''])[0]
+                self.reply(200, self.server.archive.article(article_path), head=head)
+            except ValueError:
+                self.reply(404, {'error': 'Curated article not found'}, head=head)
+            except (OSError, UnicodeError, TypeError, KeyError, AttributeError, RuntimeError):
+                self.reply(503, {'error': 'Curated article unavailable'}, head=head)
+            return
         export_match = re.fullmatch(r'/api/shakedown/exports/([0-9a-f]{32})\.(json|svg|png)', path)
         if export_match:
             try:
@@ -465,7 +500,7 @@ class Handler(BaseHTTPRequestHandler):
             filename, mime = FILES[path]
             try:
                 body = (ASSETS / filename).read_bytes()
-                if path in ('/', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
+                if path in ('/', '/tests', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
                     body = body.replace(b'__SESSION_TOKEN__', quote(self.server.token).encode('ascii'))
             except OSError:
                 self.reply(503, {'error': 'Dashboard asset unavailable'}, head=head)

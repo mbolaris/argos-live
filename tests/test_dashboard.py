@@ -36,6 +36,17 @@ class DashboardTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_test_lab_is_session_scoped(self):
+        for path in ('/tests', '/tests.css', '/tests.js', '/api/tests'):
+            self.assertEqual(self.request(path)[0], 403)
+            with patch('argoslive.web.server.test_view.snapshot', return_value={'rows': []}):
+                code, headers, body = self.request(path + '?token=' + self.server.token)
+            self.assertEqual(code, 200)
+            self.assertEqual(headers['Cache-Control'], 'no-store')
+            self.assertNotIn(b'__SESSION_TOKEN__', body)
+            if path == '/tests':
+                self.assertIn(self.server.token.encode(), body)
+
     def test_only_explicit_loopback_bind_allowed(self):
         for host in ('0.0.0.0', '192.168.1.30', 'localhost', '::1'):
             with self.assertRaisesRegex(ValueError, '127.0.0.1'):
