@@ -236,7 +236,7 @@ function render() {
   if (focus.startsWith('block-')) byId(focus)?.focus({preventScroll:true});
 }
 async function update() {
-  if (paused || loading) return;
+  if (paused || loading || document.hidden) return;
   loading = true;
   try {
     const response = await fetch('/api/tests',{cache:'no-store',headers:{'X-Argos-Token':new URLSearchParams(location.search).get('token')}});

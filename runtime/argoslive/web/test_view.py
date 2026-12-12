@@ -37,10 +37,10 @@ def snapshot(root=ROOT):
             if not data.get('model','').startswith(PREFIX):
                 continue
             put(data['model'][len(PREFIX):], 0, path, [
-                [item['item_id'], 'pass' if item['score'] else 'miss', item.get('outcome','')]
+                [item['item_id'], 'pass' if item['score'] else 'miss', 'Correct' if item['score'] else 'Incorrect']
                 for item in data['items']])
         for path in folder.glob('*.jsonl'):
-            if path.is_symlink() or path.with_name('result.json' if path.stem=='progress' else path.stem+'.json').exists():
+            if path.is_symlink() or path.stat().st_size > 16000000 or path.with_name('result.json' if path.stem=='progress' else path.stem+'.json').exists():
                 continue
             if path.stem not in ('0','1','2','3','progress'):
                 continue
@@ -48,7 +48,7 @@ def snapshot(root=ROOT):
             for line in path.read_bytes().splitlines(keepends=True):
                 if line.endswith(b'\n'):
                     item = json.loads(line)['receipt']
-                    cells.append([item['item_id'], 'pass' if item['score'] else 'miss', item['outcome']])
+                    cells.append([item['item_id'], 'pass' if item['score'] else 'miss', 'Correct' if item['score'] else 'Incorrect'])
             put(TAGS[4 if path.stem=='progress' else int(path.stem)], 0, path, cells)
     for col, pattern in enumerate(['broad-50-*.json','challenge-v1-model-comparison-*.json','refusal/refusal-*.json'],1):
         for path in root.glob(pattern):

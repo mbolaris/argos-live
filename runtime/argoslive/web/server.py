@@ -25,9 +25,13 @@ from argoslive.proctor.exam_room import View as ProctorExamRoomView
 
 ASSETS = Path(__file__).with_name('static')
 FILES = {'/': ('index.html', 'text/html; charset=utf-8'),
+         '/navigation.js': ('navigation.js', 'text/javascript; charset=utf-8'),
+         '/navigation.css': ('navigation.css', 'text/css; charset=utf-8'),
          '/tests': ('tests.html', 'text/html; charset=utf-8'),
          '/tests.js': ('tests.js', 'text/javascript; charset=utf-8'),
          '/tests.css': ('tests.css', 'text/css; charset=utf-8'),
+         '/archive.css': ('archive.css', 'text/css; charset=utf-8'),
+         '/archive.js': ('archive.js', 'text/javascript; charset=utf-8'),
          '/archive': ('archive.html', 'text/html; charset=utf-8'),
          '/archive.html': ('archive.html', 'text/html; charset=utf-8'),
          '/favicon.svg': ('favicon.svg', 'image/svg+xml'),

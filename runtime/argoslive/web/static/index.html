@@ -9,11 +9,14 @@
   <link rel="stylesheet" href="/match.css?token=__SESSION_TOKEN__">
   <script src="/app.js?token=__SESSION_TOKEN__" defer></script>
   <script src="/match.js?token=__SESSION_TOKEN__" defer></script>
+  <link rel="stylesheet" href="/navigation.css?token=__SESSION_TOKEN__">
+  <script defer src="/navigation.js?token=__SESSION_TOKEN__"></script>
 </head>
 <body>
   <main>
-    <header><span class="brand">Argos Live</span><nav class="header-actions"><a href="/tests?token=__SESSION_TOKEN__">Test lab</a><a href="/archive?token=__SESSION_TOKEN__">Archive</a><a class="monitor-link" href="/monitor?token=__SESSION_TOKEN__">Toronado monitor ↗</a><a class="setup-link" href="#models-title">Models &amp; setup ↗</a></nav></header>
+    <header><span class="brand">Argos Live</span><a class="setup-link" href="#models-title">Models &amp; setup ↗</a></header>
     <h1>Build a better AI.</h1>
+    <p>Start a mission here or choose Evaluate for benchmark laps. Follow runs in Live feed and compare archive experiments in Test lab.</p>
     <section id="command-center" aria-labelledby="cc-title" hidden>
       <h2 id="cc-title">Mission control</h2>
       <nav class="session-path" aria-label="Your play session">

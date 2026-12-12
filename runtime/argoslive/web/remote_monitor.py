@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from argoslive.web import telemetry
+from argoslive.web import telemetry, test_view
 
 ASSETS = Path(__file__).with_name('static')
 PORT = 8766
@@ -302,6 +302,11 @@ class RemoteMonitorServer(ThreadingHTTPServer):
 class RemoteMonitorHandler(BaseHTTPRequestHandler):
     server_version = 'ArgosReadOnlyMonitor'
     routes = {
+        '/navigation.js': ('navigation.js', 'text/javascript; charset=utf-8'),
+        '/navigation.css': ('navigation.css', 'text/css; charset=utf-8'),
+        '/tests': ('tests.html', 'text/html; charset=utf-8'),
+        '/tests.css': ('tests.css', 'text/css; charset=utf-8'),
+        '/tests.js': ('tests.js', 'text/javascript; charset=utf-8'),
         '/': ('monitor.html', 'text/html; charset=utf-8'),
         '/monitor.js': ('monitor.js', 'text/javascript; charset=utf-8'),
         '/monitor.css': ('monitor.css', 'text/css; charset=utf-8'),
@@ -356,12 +361,23 @@ class RemoteMonitorHandler(BaseHTTPRequestHandler):
             except OSError:
                 self.reply(503, {'error': 'Monitor page unavailable'})
                 return
-            if path == '/':
-                body = body.replace(b'__SESSION_TOKEN__', b'')
+            if path in ('/', '/tests'):
+                body = body.replace(b'__SESSION_TOKEN__', b'').replace(b'<body>', b'<body data-watch-only>')
             self.reply(200, body, mime)
             return
         if parsed.query:
             self.reply(400, {'error': 'Unexpected monitor query'})
+            return
+        if path == '/api/tests':
+            try:
+                data = test_view.snapshot()
+                for row in data['rows']:
+                    for report in row:
+                        if report:
+                            report['file'] = 'Private monitor'
+                self.reply(200, data)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                self.reply(503, {'error': 'Test reports unavailable'})
             return
         if path == '/api/telemetry':
             sample = telemetry.snapshot()

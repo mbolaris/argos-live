@@ -37,7 +37,7 @@ class DashboardTests(unittest.TestCase):
             connection.close()
 
     def test_test_lab_is_session_scoped(self):
-        for path in ('/tests', '/tests.css', '/tests.js', '/api/tests'):
+        for path in ('/navigation.js', '/navigation.css', '/tests', '/tests.css', '/tests.js', '/api/tests'):
             self.assertEqual(self.request(path)[0], 403)
             with patch('argoslive.web.server.test_view.snapshot', return_value={'rows': []}):
                 code, headers, body = self.request(path + '?token=' + self.server.token)

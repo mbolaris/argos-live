@@ -596,6 +596,18 @@ try {
   await page.locator('#ssh-recovery').screenshot({path: 'work/dashboard-home-approval-desktop.png'});
   await page.setViewportSize({width: 390, height: 844});
   await page.locator('#ssh-recovery').screenshot({path: 'work/dashboard-home-approval-phone.png'});
+  const phone = await browser.newPage({viewport: {width: 360, height: 780}, hasTouch: true});
+  phone.on('pageerror', error => errors.push(error.message));
+  await phone.goto(url);
+  for (const name of ['Evaluate', 'Live feed', 'Test lab', 'Chat', 'Models', 'Archive', 'Home']) {
+    await phone.locator('#argos-nav nav').getByRole('link', {name, exact: true}).tap();
+    await phone.locator('#argos-nav [aria-current="page"]').filter({hasText:name}).waitFor();
+    if (await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth))
+      throw new Error(name + ' overflows the phone viewport');
+    if (['Chat','Models'].includes(name) && !await phone.locator('#workbench').evaluate(node => node.open))
+      throw new Error(name + ' landed in a collapsed panel');
+  }
+  await phone.close();
   if (errors.length) throw new Error('Managed browser script failed');
   console.log('PASS: dashboard cards, explicit chat action, one-click SSH recovery bound to signed status/boot, healthy/unavailable states fail closed, live Proctor question/timer/answer/score/latency, Home ready/approval fixtures, keyboard-operated collapsed recovery disclosure, polling-preserved disclosure and focus, responsive layout, no script errors. Chromium proxy; Firefox/physical acceptance pending.');
 } finally {

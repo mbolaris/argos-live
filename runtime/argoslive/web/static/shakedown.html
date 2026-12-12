@@ -8,6 +8,8 @@
   <link rel="icon" href="/favicon.svg?token=__SESSION_TOKEN__" type="image/svg+xml">
   <link rel="stylesheet" href="/shakedown.css?token=__SESSION_TOKEN__">
   <script src="/shakedown.js?token=__SESSION_TOKEN__" defer></script>
+  <link rel="stylesheet" href="/navigation.css?token=__SESSION_TOKEN__">
+  <script defer src="/navigation.js?token=__SESSION_TOKEN__"></script>
 </head>
 <body>
   <main>
@@ -18,9 +20,24 @@
     <section class="intro" aria-labelledby="title">
       <p class="eyebrow">LOCAL MODEL WORKBENCH</p>
       <h1 id="title">Shakedown</h1>
-      <p>Change a build, run a lap, and compare the results on your machine.</p>
+      <p>Start a benchmark lap here. Follow it in Live feed and return here for your scorecard.</p>
     </section>
     <p id="status" class="status" role="status" aria-live="polite">Loading saved runs…</p>
+    <section id="empty" class="empty card" hidden aria-labelledby="empty-title">
+      <h2 id="empty-title">Your bench is ready</h2>
+      <p>Run a quick lap to record your first speed and ability results.</p>
+      <button id="run-quick-empty" type="button" data-lap-size="quick">Run a quick lap</button>
+    </section>
+    <div id="lap-launch" hidden>
+      <section class="lap-controls card" aria-label="Run a Shakedown lap">
+        <label id="lap-size-label" for="lap-size">Lap size</label>
+        <select id="lap-size"><option value="quick">Quick</option><option value="standard">Standard</option><option value="full">Full</option></select>
+        <button id="run-lap" type="button">Run lap</button>
+        <button id="cancel-lap" type="button" class="secondary" hidden>Cancel lap</button>
+        <span id="lap-estimate" class="muted"></span>
+        <span id="lap-state" class="muted" role="status" aria-live="polite"></span>
+      </section>
+    </div>
     <section class="exam-room card" aria-labelledby="exam-room-title">
       <div class="exam-room-heading">
         <div><p class="eyebrow">PROCTOR</p><h2 id="exam-room-title">Exam room</h2>
@@ -58,11 +75,6 @@
           <ul id="exam-room-misses" class="exam-misses"></ul></section>
       </details>
     </section>
-    <section id="empty" class="empty card" hidden aria-labelledby="empty-title">
-      <h2 id="empty-title">Your bench is ready</h2>
-      <p>Run a quick lap to record your first speed and ability results.</p>
-      <button id="run-quick-empty" type="button" data-lap-size="quick">Run a quick lap</button>
-    </section>
     <section class="packs card" aria-labelledby="packs-title">
       <h2 id="packs-title">Public benchmark packs</h2>
       <p class="muted">Review the upstream licence and source before downloading a fixed subset. Pack files stay on this machine.</p>
@@ -82,14 +94,7 @@
       </div>
       <p id="export-status" class="muted" role="status" aria-live="polite"></p>
       <div id="export-links" class="export-links" aria-label="Saved Shakedown exports"></div>
-      <section class="lap-controls card" aria-label="Run a Shakedown lap">
-        <label for="lap-size">Lap size</label>
-        <select id="lap-size"><option value="quick">Quick</option><option value="standard">Standard</option><option value="full">Full</option></select>
-        <button id="run-lap" type="button">Run lap</button>
-        <button id="cancel-lap" type="button" class="secondary" hidden>Cancel lap</button>
-        <span id="lap-estimate" class="muted"></span>
-        <span id="lap-state" class="muted" role="status" aria-live="polite"></span>
-      </section>
+
       <details class="queue-controls card" id="queue-controls">
         <summary>Queue laps for later</summary>
         <p class="muted">Choose saved builds and lap sizes. Argos checks every model before it starts, then runs one lap at a time.</p>

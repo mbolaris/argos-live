@@ -205,6 +205,25 @@ class MonitorProjectionTests(unittest.TestCase):
         self.assertEqual(denied.exception.code, 403)
         denied.exception.close()
         headers = {'Tailscale-User-Login': 'owner@example.test', 'X-Forwarded-Proto': 'https'}
+        for path in ('/', '/tests', '/tests.js', '/tests.css', '/navigation.css', '/navigation.js', '/api/tests'):
+            with self.assertRaises(HTTPError) as rejected:
+                urlopen(base + path, timeout=3)
+            self.assertEqual(rejected.exception.code, 403)
+            rejected.exception.close()
+            with urlopen(Request(base + path, headers=headers), timeout=3) as response:
+                body = response.read()
+                if path in ('/', '/tests'):
+                    self.assertIn(b'data-watch-only', body)
+                    self.assertNotIn(b'__SESSION_TOKEN__', body)
+        for path in ('/api/assistant/chat','/api/shakedown/lap/start','/archive'):
+            with self.assertRaises(HTTPError) as rejected:
+                urlopen(Request(base + path, headers=headers), timeout=3)
+            self.assertEqual(rejected.exception.code, 404)
+            rejected.exception.close()
+        with self.assertRaises(HTTPError) as rejected:
+            urlopen(Request(base + '/api/shakedown/lap/start', data=b'', headers=headers), timeout=3)
+        self.assertEqual(rejected.exception.code, 405)
+        rejected.exception.close()
         with patch('argoslive.web.remote_monitor.telemetry.snapshot', return_value={'schema': 'sample'}):
             with urlopen(Request(base + '/api/telemetry', headers=headers), timeout=3) as response:
                 data = json.load(response)
