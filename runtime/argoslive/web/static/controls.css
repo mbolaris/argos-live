@@ -1,0 +1,11 @@
+section.card{padding:18px;margin:18px 0}
+p{color:#b9ccdc;line-height:1.5}
+#code{display:block;letter-spacing:.15em;font-size:34px;color:var(--mint)}
+button,select,textarea{font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid #486075;background:#102137;color:white;margin:6px 0;min-height:46px}
+button{background:var(--mint);color:#091520;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}
+textarea{width:100%;display:block}
+#thread p{white-space:pre-wrap;overflow-wrap:anywhere;background:#0c1622;border-radius:10px;padding:12px;color:white}
+#thread p:nth-child(odd){color:var(--mint)}
+#notice{color:#ffc780}
+[hidden]{display:none!important}

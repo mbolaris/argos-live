@@ -7,7 +7,7 @@
   const nav = document.createElement('nav');
   nav.setAttribute('aria-label', 'Argos workspace');
   const watch = watchOnly ? '/' : '/monitor';
-  const pages = watchOnly ? [['Live feed', '/'], ['Test lab', '/tests'], ['Recent results', '/#recent-title']] :
+  const pages = watchOnly ? [['Live feed', '/'], ['Test lab', '/tests'], ['Recent', '/#recent-title'], ['Controls', '/controls']] :
     [['Home', '/'], ['Evaluate', '/shakedown'], ['Live feed', watch], ['Test lab', '/tests'],
       ['Chat', '/#assistant-status'], ['Archive', '/archive'], ['Models', '/#models-title']];
   const url = path => {
