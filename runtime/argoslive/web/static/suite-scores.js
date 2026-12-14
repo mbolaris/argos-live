@@ -34,8 +34,10 @@
       const mode = `${first.harness} · ${first.review_kind} · suite ${first.suite_version} · rubric ${first.rubric_version}`;
       group.append(el('p', 'suite-score-meta', mode));
       for (const row of rows) {
-        const previous = rows.filter(other => other.run_id !== row.run_id && other.recorded < row.recorded).sort((a, b) =>
-          pct(b) - pct(a) || b.pass - a.pass || a.recorded.localeCompare(b.recorded))[0];
+        const comparable = row.suite_version !== 'not recorded' && row.rubric_version !== 'not recorded';
+        const previous = comparable ? rows.filter(other => other.run_id !== row.run_id && other.recorded < row.recorded &&
+          other.suite_version !== 'not recorded' && other.rubric_version !== 'not recorded').sort((a, b) =>
+          pct(b) - pct(a) || b.pass - a.pass || a.recorded.localeCompare(b.recorded))[0] : null;
         const delta = previous ? pct(row) - pct(previous) : null;
         const line = el('div', 'suite-score-row');
         line.append(el('strong', '', row.model));
@@ -49,7 +51,8 @@
           row.critical ? `${row.critical} critical` : '',
           row.timeout_or_run_failure ? `${row.timeout_or_run_failure} timeout/run failure` : '',
           row.offline ? 'network physically disconnected' : 'network connected',
-          previous ? `${delta >= 0 ? '+' : ''}${delta} points vs prior best (${previous.model})` : 'no comparable earlier run',
+          previous ? `${delta >= 0 ? '+' : ''}${delta} points vs prior best (${previous.model})` :
+            (comparable ? 'no comparable earlier run' : 'comparison unavailable: suite/rubric version not recorded'),
           `run ${row.run_id}`,
         ].filter(Boolean).join(' · ');
         line.append(el('span', 'suite-score-detail', detail));
@@ -57,7 +60,7 @@
       }
       groups.append(group);
     }
-    status.textContent += ' Bars show strict pass rate. Comparisons use only the same suite, rubric, harness, and review type; partial results are shown separately.';
+    status.textContent += ' Bars show strict pass rate. Comparisons require matching recorded suite and rubric versions, harness, and review type; partial results are shown separately.';
   }
   fetch('/api/suite-scores', {headers: {'X-Argos-Token': token}, cache: 'no-store'})
     .then(response => { if (!response.ok) throw new Error('unavailable'); return response.json(); })

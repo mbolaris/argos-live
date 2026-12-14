@@ -12,9 +12,13 @@ COUNT_FIELDS = ('attempts', 'pass', 'partial', 'fail', 'critical', 'timeout_or_r
 def _valid(row):
     if not isinstance(row, dict) or row.get('schema_version') != 1:
         return False
-    text_fields = ('run_id', 'suite', 'suite_version', 'rubric_version', 'model', 'recorded')
+    text_fields = ('run_id', 'suite', 'model', 'recorded')
     if any(not isinstance(row.get(key), str) or not 0 < len(row[key]) <= 120 for key in text_fields):
         return False
+    for key in ('suite_version', 'rubric_version'):
+        value = row.get(key)
+        if value is not None and (not isinstance(value, str) or not 0 < len(value) <= 120):
+            return False
     if row.get('harness') not in HARNESS or row.get('review_kind') not in REVIEWS:
         return False
     values = [row.get(key) for key in COUNT_FIELDS]
@@ -60,7 +64,8 @@ def snapshot(path=LEDGER):
             continue
         rows.append({
             'run_id': row['run_id'], 'suite': row['suite'],
-            'suite_version': row['suite_version'], 'rubric_version': row['rubric_version'],
+            'suite_version': row.get('suite_version') or 'not recorded',
+            'rubric_version': row.get('rubric_version') or 'not recorded',
             'harness': row['harness'], 'recorded': row['recorded'],
             'model': _model_name(row['model']), 'review_kind': row['review_kind'],
             'offline': row['network_physically_disconnected'],
