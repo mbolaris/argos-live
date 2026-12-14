@@ -47,6 +47,18 @@ class DashboardTests(unittest.TestCase):
             if path == '/tests':
                 self.assertIn(self.server.token.encode(), body)
 
+    def test_suite_scores_are_authenticated_and_read_only(self):
+        route = '/api/suite-scores'
+        self.assertEqual(self.request(route)[0], 403)
+        projection = {'schema': 'argos-suite-scores/1', 'available': True, 'skipped': 0,
+                      'rows': [{'model': 'Qwen4 Unbound 35B-A3B', 'pass': 5, 'attempts': 10}]}
+        with patch('argoslive.web.server.suite_scores.snapshot', return_value=projection):
+            code, headers, body = self.request(route + '?token=' + self.server.token)
+        self.assertEqual(code, 200)
+        self.assertEqual(headers['Cache-Control'], 'no-store')
+        self.assertEqual(json.loads(body), projection)
+        self.assertEqual(self.request('/suite-scores.js?token=' + self.server.token)[0], 200)
+
     def test_only_explicit_loopback_bind_allowed(self):
         for host in ('0.0.0.0', '192.168.1.30', 'localhost', '::1'):
             with self.assertRaisesRegex(ValueError, '127.0.0.1'):

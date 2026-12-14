@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/match.css?token=__SESSION_TOKEN__">
   <script src="/app.js?token=__SESSION_TOKEN__" defer></script>
   <script src="/match.js?token=__SESSION_TOKEN__" defer></script>
+  <script src="/suite-scores.js?token=__SESSION_TOKEN__" defer></script>
   <link rel="stylesheet" href="/navigation.css?token=__SESSION_TOKEN__">
   <script defer src="/navigation.js?token=__SESSION_TOKEN__"></script>
 </head>
@@ -739,6 +740,12 @@
       <p id="lab-unavailable">Open Argos Setup and Assistant to run guided tests in the managed workspace.</p>
       <p id="benchmarks-status" role="status">Checking saved benchmarks…</p>
       <div id="benchmark-runs" class="cards"></div>
+      <section id="suite-score-section" class="suite-score-section" aria-labelledby="suite-score-title">
+        <h3 id="suite-score-title">Agent and archive evaluations</h3>
+        <p>Saved suite results by model and test setup. Scores stay separate when their harness, rubric, or review type differs.</p>
+        <p id="suite-score-status" role="status" aria-live="polite">Loading evaluation scores…</p>
+        <div id="suite-score-groups" class="suite-score-groups"></div>
+      </section>
       <button id="compare-runs" type="button" disabled>Compare selected runs</button>
       <button id="compare-experiment" type="button" disabled>Controlled experiment comparison</button>
       <button id="download-comparison" type="button" disabled>Download comparison CSV</button>

@@ -13,7 +13,7 @@ from argoslive import addons
 from argoslive.ability import object_pairs
 from argoslive.web import status as live_status
 from argoslive.web import telemetry as live_telemetry
-from argoslive.web import improve, models, test_view
+from argoslive.web import improve, models, suite_scores, test_view
 from argoslive.web.archive import ArchiveView
 from argoslive.web.benchmarks import View as BenchmarkView
 from argoslive.shakedown.scorecard import View as ShakedownView
@@ -30,6 +30,7 @@ FILES = {'/': ('index.html', 'text/html; charset=utf-8'),
          '/tests': ('tests.html', 'text/html; charset=utf-8'),
          '/tests.js': ('tests.js', 'text/javascript; charset=utf-8'),
          '/tests.css': ('tests.css', 'text/css; charset=utf-8'),
+         '/suite-scores.js': ('suite-scores.js', 'text/javascript; charset=utf-8'),
          '/archive.css': ('archive.css', 'text/css; charset=utf-8'),
          '/archive.js': ('archive.js', 'text/javascript; charset=utf-8'),
          '/archive': ('archive.html', 'text/html; charset=utf-8'),
@@ -166,6 +167,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, test_view.snapshot(), head=head)
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 self.reply(503, {'error': 'Test reports unavailable'}, head=head)
+            return
+        if path == '/api/suite-scores':
+            try:
+                self.reply(200, suite_scores.snapshot(), head=head)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                self.reply(503, {'error': 'Evaluation scores unavailable'}, head=head)
             return
         if path == '/api/archive/status':
             try:
