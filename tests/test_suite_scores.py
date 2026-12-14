@@ -43,6 +43,19 @@ class SuiteScoreTests(unittest.TestCase):
         self.assertEqual(result['rows'], [])
         self.assertEqual(result['skipped'], 2)
 
+    def test_legacy_rows_without_version_metadata_are_shown_without_comparison_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'scores.jsonl'
+            value = row()
+            value.pop('suite_version')
+            value.pop('rubric_version')
+            path.write_text(json.dumps(value) + '\n', encoding='utf-8')
+            result = suite_scores.snapshot(path)
+        self.assertTrue(result['available'])
+        self.assertEqual(result['skipped'], 0)
+        self.assertEqual(result['rows'][0]['suite_version'], 'not recorded')
+        self.assertEqual(result['rows'][0]['rubric_version'], 'not recorded')
+
     def test_missing_ledger_is_reported_without_error(self):
         with tempfile.TemporaryDirectory() as directory:
             result = suite_scores.snapshot(Path(directory) / 'missing.jsonl')
