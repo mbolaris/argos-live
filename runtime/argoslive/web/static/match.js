@@ -156,6 +156,21 @@
     head.append(label, big, detail, saved);
     parts.push(head);
 
+    const evidence = el('aside', 'proctor-match-evidence-level');
+    evidence.setAttribute('aria-label', 'Evidence limits for this result');
+    evidence.append(el('h6', '', 'What this result establishes'));
+    const evidenceTags = el('div', 'proctor-match-evidence-tags');
+    evidenceTags.append(
+      el('span', 'proctor-match-evidence-tag', round.state === 'completed' ? 'Fixed test result' : 'Partial run'),
+      el('span', 'proctor-match-evidence-tag', `Calibration: ${round.calibration_status || 'not recorded'}`),
+      el('span', 'proctor-match-evidence-tag', 'Physical acceptance: not included')
+    );
+    evidence.append(evidenceTags);
+    evidence.append(el('p', 'proctor-match-fineprint', round.state === 'completed'
+      ? 'This score describes this named test and model. It is not a calibrated IQ or school score, and it does not verify boot or hardware acceptance.'
+      : 'This run is incomplete and is shown for diagnosis only. It does not establish a score, calibration, or device acceptance.'));
+    parts.push(evidence);
+
     const partitions = Object.entries(round.partitions || {});
     if (partitions.length) {
       const split = el('div', 'proctor-match-partitions');

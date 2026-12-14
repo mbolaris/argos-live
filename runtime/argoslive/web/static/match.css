@@ -58,6 +58,11 @@ button.proctor-match-pip:disabled { cursor: default; }
 .proctor-match-reveal[data-state="failed"] .mission-label, .proctor-match-reveal[data-state="cancelled"] .mission-label { color: #f3b3a2; }
 .proctor-match-reveal .proctor-match-score-value { margin: 4px 0; font-size: 56px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .proctor-match-score-detail, .proctor-match-saved, .proctor-match-fineprint, .proctor-match-speed, .proctor-match-evidence { color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.proctor-match-evidence-level { grid-column: 1 / -1; display: grid; gap: 8px; border-color: #47627c !important; background: linear-gradient(115deg, #142b38, #101f29 72%); }
+.proctor-match-evidence-level h6 { margin: 0; color: var(--blue); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.proctor-match-evidence-tags { display: flex; flex-wrap: wrap; gap: 7px; }
+.proctor-match-evidence-tag { display: inline-flex; align-items: center; min-height: 28px; padding: 4px 9px; border: 1px solid #345265; border-radius: 999px; background: #0c1921; color: var(--text); font-size: 11px; font-weight: 700; line-height: 1.35; }
+.proctor-match-evidence-level p { margin: 0; }
 .proctor-match-run-link { color: var(--blue); font-variant-numeric: tabular-nums; }
 .proctor-match-partitions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .proctor-match-partition { display: grid; gap: 3px; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); }

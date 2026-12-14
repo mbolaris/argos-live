@@ -93,6 +93,8 @@ def round_view(run):
     return {
         'run_id': run['id'], 'created': run.get('created'), 'suite': run.get('suite'),
         'suite_version': run.get('suite_version'), 'model': run.get('model'),
+        'calibration_status': (run.get('calibration_status')
+                               if run.get('calibration_status') in ('calibrated', 'uncalibrated') else None),
         'state': run.get('state') if run.get('state') in ('completed', 'cancelled', 'failed') else 'unknown',
         'failure_code': failure[:80] if isinstance(failure, str) else None,
         'complete': coverage.get('complete') is True,
