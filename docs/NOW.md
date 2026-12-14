@@ -1,10 +1,32 @@
 # Now: what Argos Live is working on
 
-Written November 14, 2026. This page is the single source of current priority. Where it disagrees
+Written December 14, 2026. This page is the single source of current priority. Where it disagrees
 with the priority or "next" sections of [BACKLOG.md](BACKLOG.md), [PROJECT-GOALS.md](PROJECT-GOALS.md),
 [STATUS.md](STATUS.md) or a handoff file, this page wins. Ticket text still lives in
 [shakedown/BACKLOG.md](shakedown/BACKLOG.md); this page only says which tickets get worker time and
 in what order.
+
+## Status update, December 14 — score view and managed practice repeat
+
+The archived suite-score panel merged in PRs [#269](https://github.com/mbolaris/argos-live/pull/269)
+and [#270](https://github.com/mbolaris/argos-live/pull/270), then was installed on Toronado. The
+saved suite rows remain provisional where a human review is absent; missing suite or rubric versions
+are shown as “not recorded” and are excluded from comparisons.
+
+The exact ISO `1914ffcf6cbb146112c3b77aa8f0faa88cb22bc4268b423a52954a20493fab4f` had mixed
+outcomes in the managed KVM Proctor smoke: the build run
+failed when bundled `qwen3:0.6b` returned `INVALID_ANSWER_FORMAT`; a repeat of the same ISO completed
+the uncalibrated practice form 6/6. This is one pass and one failure, not a reliable success rate or
+a calibrated ability score. The repeat recorded no physical acceptance and did not attest that model
+weights were loaded. See the [failed build run](https://github.com/mbolaris/argos-live/actions/runs/49312467474)
+and [successful repeat](https://github.com/mbolaris/argos-live/actions/runs/49369426146). Keep these
+limits distinct in the dashboard and in future evaluation summaries.
+
+The current UI follow-up adds an evidence-level card to saved fixed-suite results. It names the
+calibration field only when the run records one, says when physical acceptance is absent from that
+record, and keeps the score tied to its named test. The card has been checked at desktop and phone
+widths; it does not change scores, qualification rules, or physical-release status.
+See the [implementation handoff](PROCTOR-EVIDENCE-HANDOFF.md) for paths, checks, and the next step.
 
 ## Status update, November 18
 

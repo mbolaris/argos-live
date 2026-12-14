@@ -94,10 +94,18 @@ class MatchCase(unittest.TestCase):
 
 
 class ProctorMatchTests(MatchCase):
+    def test_missing_calibration_is_not_inferred(self):
+        run = self.save()
+        view = proctor_match.round_view(self.store.load(run['id']))
+        self.assertIsNone(view['calibration_status'])
+
     def test_round_replay_shows_questions_answers_and_verdicts_without_private_fields(self):
         run = self.save(misses=self.items[:1])
-        view = proctor_match.round_view(self.store.load(run['id']))
+        saved = self.store.load(run['id'])
+        saved['calibration_status'] = 'uncalibrated'
+        view = proctor_match.round_view(saved)
         self.assertEqual((view['correct'], view['scored_total'], view['state']), (19, 20, 'completed'))
+        self.assertEqual(view['calibration_status'], 'uncalibrated')
         self.assertTrue(view['questions_available'])
         first = view['items'][0]
         self.assertEqual(first['question'], ability.load('quick')['items'][0]['prompt'])
@@ -213,6 +221,13 @@ class ProctorMatchTests(MatchCase):
             with closing(http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=5)) as connection:
                 connection.request('GET', name, headers={'X-Argos-Token': server.token})
                 self.assertEqual(connection.getresponse().status, 200)
+
+    def test_match_reveal_explains_calibration_and_device_acceptance_limits(self):
+        script = (ROOT / 'runtime/argoslive/web/static/match.js').read_text(encoding='utf-8')
+        self.assertIn('What this result establishes', script)
+        self.assertIn('Calibration: ${round.calibration_status || \'not recorded\'}', script)
+        self.assertIn('Physical acceptance: not included', script)
+        self.assertIn('not a calibrated IQ or school score', script)
 
 
 class WatchTests(MatchCase):
