@@ -23,8 +23,10 @@ Lead each handoff with four things the next operator or owner needs to know.
 | Owner decision | Name the specific action and why it needs fresh approval. If the next step is already covered, say so and proceed. |
 
 Use the standing orders for read-only checks, encrypted backups, qualifying
-runtime updates and evaluations within the approved envelope. The owner's later
-mission instructions require fresh approval for every merge and every reboot.
+runtime updates and evaluations within the approved envelope. The owner authorized
+routine merges on December 15, 2026. Merge runtime, test, testing script and documentation
+changes after all required checks pass. Image build, boot, SSH, permission and containment
+changes still require approval. Every reboot still requires approval.
 A one-time recovery approval applies only to its specified failure. Stop on
 quarantine or two consecutive failed evaluations, preserve the records and report
 the blocker. See the [mission-budget qualification and calibration criteria](MISSION-BUDGET.md#qualification-and-calibration)
