@@ -343,6 +343,23 @@ def changed_settings(journaled_raw, live_receipt):
             for key in sorted(set(before) | set(after)) if before.get(key) != after.get(key)][:CHANGED_SETTINGS_LIMIT]
 
 
+def _snapshot_receipt_matches(raw, expected):
+    """Replay immutable Ollama receipts across the removal of the disabled heartbeat.
+
+    Callers separately verify the raw snapshot hash. Never use this for current
+    settings, comparisons, or creating a new receipt.
+    """
+    projected = configuration_from(json.loads(raw))
+    if receipt_from(projected)['sha256'] == expected:
+        return True
+    defaults = projected['agents']['defaults']
+    if 'heartbeat' in defaults or not defaults['model']['primary'].startswith('ollama/'):
+        return False
+    # The historical projection always synthesized this exact field.
+    defaults['heartbeat'] = {'every': '0m'}
+    return receipt_from(projected)['sha256'] == expected
+
+
 def journaled_configuration(root, current, last_intent, last_directory):
     """Return (sha256, openclaw.json bytes, acknowledgement count) the journal currently vouches for.
 
@@ -370,7 +387,7 @@ def journaled_configuration(root, current, last_intent, last_directory):
                 value.get('index') != index or value.get('previous_sha256') != sha or
                 value.get('source') not in CONFIG_ACK_SOURCES or
                 digest(snapshot) != value.get('config_sha256') or
-                receipt_from(configuration_from(json.loads(snapshot)))['sha256'] != value.get('sha256') or
+                not _snapshot_receipt_matches(snapshot, value.get('sha256')) or
                 observed.tzinfo is None or observed < floor):
             raise ValueError('configuration-acknowledgement-mismatch')
         try:
@@ -975,8 +992,7 @@ def audit(home):
                         previous_sha is None or digest(before) != previous_sha or
                         digest(before) != intent['before_sha256'] or digest(after) != intent['after_sha256'] or
                         digest(config) != intent['config_sha256'] or
-                        receipt_from(configuration_from(json.loads(config)))['sha256'] !=
-                        intent['evaluation_config_sha256'] or
+                        not _snapshot_receipt_matches(config, intent['evaluation_config_sha256']) or
                         workspace_context_receipt(inputs(home)[0].parent) != intent['workspace_context_sha256']):
                     raise ValueError('external-adoption-snapshot-or-chain-mismatch')
                 text(intent['reason'], 1024)
@@ -1049,7 +1065,7 @@ def audit(home):
                     intent['sequence'] != index or intent['previous_id'] != previous or
                     digest(before) != intent['before_sha256'] or digest(after) != intent['after_sha256'] or
                     digest(config) != intent['config_sha256'] or digest(baseline) != intent['baseline_sha256'] or
-                    receipt_from(configuration_from(json.loads(config)))['sha256'] != intent['evaluation_config_sha256'] or
+                    not _snapshot_receipt_matches(config, intent['evaluation_config_sha256']) or
                     json.loads(baseline).get('prompt_fingerprint', {}).get('workspace_context_sha256') !=
                     intent['workspace_context_sha256'] or
                     applied['sha256'] != digest(after) or previous_sha is not None and digest(before) != previous_sha):

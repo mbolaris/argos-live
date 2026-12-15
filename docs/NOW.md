@@ -37,11 +37,14 @@ desktop returned 404 for /monitor, /tests and /practice. Verify each route on th
 installed build before pointing an owner to it. The separate phone mirror still needs
 its own check.
 
-PR #278 merged. The selective rollout was restored to its previous runtime after startup
-failed. A disposable desktop rehearsal verified all 32 candidate payloads. Home, startup
-and campaign endpoints returned HTTP 200. Reverting the copy removed 22 new files
-and restored the original file hashes. The idle controller skipped inference, browser
-and secondary monitor startup. File ownership, modes and live acceptance remain open. Treat a successful quick run as deployment evidence only.
+The 32-file deployment saved a 20/20 quick evaluation. Its instruction audit
+failed and the operator verified rollback. A read-only replay identified two
+compatibility differences. The installed runtime lacks keep policy 6 and omits
+a retired heartbeat field when computing configuration hashes. Replay with
+the historical field and versioned policies validated all 12 historical entries.
+The current fingerprint still requires a separate owner decision. Preserve the
+original records and verify the entire journal before retrying. Include the
+live monitor module and check the authenticated watch feed alongside its page.
 
 The frozen archive audit has 150 unique attempts. Of 50 per model, 9 for Qwen4,
 10 for Qwen3.8 and 12 for GPT-OSS lack a recorded source excerpt. These counts

@@ -186,3 +186,17 @@ Argos chooses its experiments. You decide:
 Anything that touches boot media, model downloads, SSH or permissions always asks first. For running the
 loop unattended on a dedicated machine, see [HANDS-OFF-STANDING-ORDERS.md](HANDS-OFF-STANDING-ORDERS.md)
 and [HANDS-OFF-RUNBOOK.md](HANDS-OFF-RUNBOOK.md).
+
+
+### Historical configuration receipts
+
+Older Ollama evaluations included a disabled heartbeat in the generated profile.
+For archived snapshots only, the instruction audit can reproduce that exact
+projection when the local runtime omits the field. The original snapshot hash
+and every recorded fingerprint must still verify. This replay never enables a
+heartbeat or changes the active model.
+
+A current configuration mismatch still stops the campaign. Check the saved
+and current projections independently before recording any intended change.
+An empty list of changed generation settings alone cannot establish equivalence.
+Never rewrite an old receipt or treat a configuration transition as a measured gain.
