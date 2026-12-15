@@ -1,10 +1,23 @@
 # Now: what Argos Live is working on
 
-Written December 14, 2026. This page is the single source of current priority. Where it disagrees
+Written December 15, 2026. This page is the single source of current priority. Where it disagrees
 with the priority or "next" sections of [BACKLOG.md](BACKLOG.md), [PROJECT-GOALS.md](PROJECT-GOALS.md),
 [STATUS.md](STATUS.md) or a handoff file, this page wins. Ticket text still lives in
 [shakedown/BACKLOG.md](shakedown/BACKLOG.md); this page only says which tickets get worker time and
 in what order.
+
+## Status update, December 15 — dashboard rollback and compatibility fix
+
+PR #271's dashboard patch passed CI and was selectively installed on Toronado under owner approval,
+but its required one-run `quick` health check failed before the model started (`controller_turns: 0`,
+no saved evaluations). The campaign log shows the controller launch gate rejected the Workshop policy:
+the installed OpenClaw 2026.12.5 had migrated the safe `autonomous.mode: off` setting to
+`plugins.entries.skill-workshop.config`, while Argos checked only the older `skills.workshop` path.
+This was a compatibility failure, not a model failure. The approved rollback restored the verified
+baseline; Toronado is ready and idle, and the PR #271 UI patch is not currently live. A version-aware
+policy/profile fix is under development on `codex/workshop-policy-compat-20261215`; review and merge
+it before requesting approval for another guarded device update. Full rollback evidence and the next
+step are in [the Proctor handoff](PROCTOR-EVIDENCE-HANDOFF.md).
 
 ## Status update, December 14 — score view and managed practice repeat
 

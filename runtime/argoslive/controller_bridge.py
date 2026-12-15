@@ -21,7 +21,7 @@ import threading
 import time
 import uuid
 
-from . import workload, instruction_changes, ssh_recovery
+from . import (addons, instruction_changes, ssh_recovery, workshop_policy, workload)
 from .pull_jobs import read_json, write_json
 from .results import Store, compare, comparison_rejection
 
@@ -1324,7 +1324,7 @@ class Bridge:
         if (plugins.get('enabled') is not True or 'argos-improve' not in plugins.get('allow', []) or
                 entry.get('enabled') is not True or entry.get('config', {}).get('hostAdmission') is not True or
                 entry.get('hooks', {}).get('allowConversationAccess') is not True or
-                config.get('skills', {}).get('workshop', {}).get('autonomous', {}).get('mode') != 'off'):
+                not workshop_policy.is_safe(config, addons.load()['host_version'])):
             raise ValueError('Controller launch requires the reviewed admission hook policy')
         if not isinstance(message, str) or not 0 < len(message.encode()) <= 32768:
             raise ValueError('Bounded owner controller message required')
