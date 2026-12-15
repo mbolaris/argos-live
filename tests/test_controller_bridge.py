@@ -34,6 +34,54 @@ class ControllerBridgeTests(unittest.TestCase):
         value = bridge.dispatch(request)
         return request, {'auth': bridge.secret, 'run_id': request['run_id'], 'turn_token': value['turn_token']}
 
+    def test_launch_gate_accepts_migrated_off_policy_for_installed_openclaw(self):
+        config_path = self.home / 'campaign.json'
+        config_path.write_text(json.dumps({
+            'plugins': {
+                'enabled': True,
+                'allow': ['argos-improve'],
+                'entries': {
+                    'argos-improve': {'enabled': True,
+                                      'config': {'hostAdmission': True},
+                                      'hooks': {'allowConversationAccess': True}},
+                    'skill-workshop': {'enabled': True,
+                                       'config': {'autonomous': {'mode': 'off'}}},
+                },
+            },
+        }))
+        bridge = controller_bridge.Bridge.__new__(controller_bridge.Bridge)
+        bridge.home = self.home
+        bridge.worker = None
+        bridge.active = None
+        bridge.closed = False
+        bridge.transport_env = None
+        bridge.lock = threading.RLock()
+        with patch.object(controller_bridge.addons, 'load',
+                          return_value={'host_version': '2026.12.5'}), \
+                self.assertRaisesRegex(workload.Busy, 'Previous workload needs recovery'):
+            # Reaching the workload guard proves admission accepted the modern policy;
+            # no worker is spawned because this fixture has no active transport.
+            bridge.launch(sys.executable, 'test', config_path=config_path)
+
+    def test_launch_gate_rejects_legacy_only_policy_after_openclaw_migration(self):
+        config_path = self.home / 'campaign.json'
+        config_path.write_text(json.dumps({
+            'plugins': {
+                'enabled': True,
+                'allow': ['argos-improve'],
+                'entries': {'argos-improve': {'enabled': True,
+                                              'config': {'hostAdmission': True},
+                                              'hooks': {'allowConversationAccess': True}}},
+            },
+            'skills': {'workshop': {'autonomous': {'mode': 'off'}}},
+        }))
+        bridge = controller_bridge.Bridge.__new__(controller_bridge.Bridge)
+        bridge.home = self.home
+        with patch.object(controller_bridge.addons, 'load',
+                          return_value={'host_version': '2026.12.5'}), \
+                self.assertRaisesRegex(ValueError, 'reviewed admission hook policy'):
+            bridge.launch(sys.executable, 'test', config_path=config_path)
+
     def test_incomplete_campaign_gate_accepts_only_completed_readonly_calls(self):
         bridge = SimpleNamespace(outcomes=[{'kind': 'inspect', 'call_id': 'inspect-one', 'status': 'inspected'}])
         active = {'host_tool_requests': 1, 'host_tool_successes': 1,

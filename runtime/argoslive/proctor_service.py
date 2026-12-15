@@ -18,7 +18,9 @@ import socket
 import sys
 import time
 
-from . import addons, auto_setup, budgeted, controller_bridge, instruction_changes, model_verify, owned_gateway, owned_ollama, proctor, session_mode, startup
+from . import (addons, auto_setup, budgeted, controller_bridge, instruction_changes,
+               model_verify, owned_gateway, owned_ollama, proctor, session_mode,
+               startup, workshop_policy)
 from .private_files import private_log
 from .proctor.engine import Caller
 from .proctor.engine import digest
@@ -282,8 +284,12 @@ def private_profile(home, model, *, plugin_root=None, owner_config_path=None, pu
     # the 2026.11.3 upgrade. Keying the profile by the pinned host version (which the owned
     # gateway requires the installed OpenClaw to match) gives each upgrade a fresh profile and
     # leaves the earlier one untouched for review.
+    host_version = addons.load()['host_version']
     identity = {'model': model, 'generation': generation, 'tools': allowed_tools,
-                'openclaw': addons.load()['host_version']}
+                'openclaw': host_version,
+                # Keep profiles made with the legacy Workshop policy intact when
+                # OpenClaw migrates its setting from skills.workshop to the plugin.
+                'workshop_policy': workshop_policy.schema_id(host_version)}
     if purpose == 'campaign':
         identity['campaign_response_tokens'] = CAMPAIGN_RESPONSE_TOKENS
     profile_identity = json.dumps(
@@ -337,8 +343,7 @@ def private_profile(home, model, *, plugin_root=None, owner_config_path=None, pu
     config['plugins']['entries']['argos-improve'] = {
         'enabled': True, 'config': {'hostAdmission': True},
         'hooks': {'allowConversationAccess': True}}
-    config['skills'] = {'allowBundled': [], 'load': {'watch': False},
-                        'workshop': {'autonomous': {'mode': 'off'}}}
+    workshop_policy.apply(config, host_version)
     raw = (json.dumps(config, sort_keys=True, indent=2) + '\n').encode()
     if config_path.exists():
         prior = config_path.read_bytes()

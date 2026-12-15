@@ -194,6 +194,8 @@ class ProctorServiceTests(unittest.TestCase):
         self.assertEqual(config['plugins']['allow'], ['argos-improve'])
         self.assertIs(config['plugins']['entries']['argos-improve']['config']['hostAdmission'], True)
         self.assertIs(config['plugins']['entries']['argos-improve']['hooks']['allowConversationAccess'], True)
+        self.assertEqual(config['skills']['workshop']['autonomous']['mode'], 'off')
+        self.assertNotIn('skill-workshop', config['plugins']['entries'])
         second = proctor_service.private_profile(self.home, 'qwen3.8:27b',
             plugin_root='/opt/argos/plugins', owner_config_path=self.owner_config)
         self.assertEqual(second[2], config_path)
@@ -266,6 +268,27 @@ class ProctorServiceTests(unittest.TestCase):
                 again = proctor_service.private_profile(self.home, 'qwen3.8:27b', plugin_root='/opt/argos/plugins',
                                                         owner_config_path=self.owner_config, purpose=purpose)
                 self.assertEqual(again[2], new[2])
+
+    def test_openclaw_2026_12_5_profile_uses_plugin_owned_workshop_policy(self):
+        (self.home / '.openclaw/workspace').mkdir(parents=True)
+        pinned = proctor_service.addons.load()
+        with patch.object(proctor_service.addons, 'load',
+                          return_value={**pinned, 'host_version': '2026.12.5'}):
+            profile = proctor_service.private_profile(
+                self.home, 'qwen3.8:27b', plugin_root='/opt/argos/plugins',
+                owner_config_path=self.owner_config, purpose='campaign')
+        config = json.loads(profile[2].read_text())
+        entry = config['plugins']['entries']['skill-workshop']
+        self.assertIs(entry['enabled'], False)
+        self.assertEqual(entry['config']['autonomous']['mode'], 'off')
+        self.assertNotIn('workshop', config['skills'])
+        with patch.object(proctor_service.addons, 'load',
+                          return_value={**pinned, 'host_version': '2026.12.5'}):
+            again = proctor_service.private_profile(
+                self.home, 'qwen3.8:27b', plugin_root='/opt/argos/plugins',
+                owner_config_path=self.owner_config, purpose='campaign')
+        self.assertEqual(again[2], profile[2])
+        self.assertEqual(again[3], profile[3])
 
     def test_changed_owner_generation_settings_get_a_new_profile_without_overwriting(self):
         owner = json.loads(self.owner_config.read_text())
