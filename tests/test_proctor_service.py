@@ -385,6 +385,16 @@ class ProctorServiceTests(unittest.TestCase):
         self.assertEqual(first[2].read_bytes(), prior)
         self.assertIn('fixture-capability', json.loads(second[2].read_text())['tools']['alsoAllow'])
 
+    def test_rewritten_campaign_profile_is_preserved_and_replaced_with_fresh_profile(self):
+        (self.home / '.openclaw/workspace').mkdir(parents=True)
+        options = dict(plugin_root='/opt/argos/plugins', owner_config_path=self.owner_config, purpose='campaign')
+        first = proctor_service.private_profile(self.home, 'qwen3.8:27b', **options)[2]
+        first.write_text('{"rewritten": true}')
+        second = proctor_service.private_profile(self.home, 'qwen3.8:27b', **options)[2]
+        self.assertNotEqual(first, second)
+        self.assertEqual(first.read_text(), '{"rewritten": true}')
+        self.assertEqual(json.loads(second.read_text())['plugins']['deny'], ['skill-workshop'])
+
     def test_improve_cli_injects_and_closes_the_ssh_status_controller(self):
         status_provider = Mock(return_value={'available': False})
         status_verifier = Mock(return_value=False)

@@ -50,6 +50,13 @@ class WorkshopPolicyTests(unittest.TestCase):
         config['plugins']['allow'].append('skill-workshop')
         self.assertFalse(workshop_policy.is_safe(config, '2026.12.5'))
 
+    def test_explicit_deny_survives_host_allowlist_rewrite(self):
+        config = {'plugins': {'enabled': True, 'allow': ['argos-improve', 'skill-workshop'],
+                              'deny': ['skill-workshop'], 'entries': {'argos-improve': {'enabled': True}}}}
+        self.assertTrue(workshop_policy.is_safe(config, '2026.12.5'))
+        config['plugins']['deny'] = []
+        self.assertFalse(workshop_policy.is_safe(config, '2026.12.5'))
+
     def test_unrecognized_version_fails_closed(self):
         with self.assertRaises(ValueError):
             workshop_policy.is_safe({}, '2026.12')
