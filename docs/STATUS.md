@@ -1,5 +1,7 @@
 # Acceptance record
 
+See the [current roadmap](NOW.md) for priorities and the latest Toronado checkpoint.
+
 Updated October 3, 2026. This is a tested development candidate, not a completed production release.
 
 ## Generic live distribution
