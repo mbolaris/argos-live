@@ -451,6 +451,33 @@ class InstructionChangeTests(unittest.TestCase):
         self.resolve(edited)
         return edited
 
+    def test_historical_heartbeat_replay_preserves_live_mismatch(self):
+        self.journaled_change()
+        original = changes.configuration_from
+
+        def current(raw):
+            projected = original(raw)
+            projected['agents']['defaults'].pop('heartbeat', None)
+            return projected
+
+        with patch.object(changes, 'configuration_from', current), patch.object(
+                changes, 'configuration_receipt', lambda home: changes.receipt_from(
+                    current(json.loads((home / '.openclaw/openclaw.json').read_bytes())))):
+            report = changes.audit(self.home)
+            self.assertEqual(report.get('error_code'), 'current-configuration-mismatch', report)
+            self.assertFalse(report['passed'])
+            self.assertEqual(len(report['changes']), 1)
+            self.set_think(True)
+            self.assertEqual(changes.audit(self.home)['error_code'], 'current-configuration-mismatch')
+
+    def test_replay_rejects_other_heartbeat_values_and_unknown_hashes(self):
+        raw = (self.home / '.openclaw/openclaw.json').read_bytes()
+        projected = changes.configuration_from(json.loads(raw))
+        projected['agents']['defaults']['heartbeat'] = {'every': '1m'}
+        other = changes.receipt_from(projected)['sha256']
+        self.assertFalse(changes._snapshot_receipt_matches(raw, other))
+        self.assertFalse(changes._snapshot_receipt_matches(raw, '0' * 64))
+
     def test_unmediated_settings_edit_fails_the_audit_with_the_changed_setting(self):
         self.journaled_change()
         audit = changes.audit(self.home)
