@@ -278,9 +278,8 @@ class ProctorServiceTests(unittest.TestCase):
                 self.home, 'qwen3.8:27b', plugin_root='/opt/argos/plugins',
                 owner_config_path=self.owner_config, purpose='campaign')
         config = json.loads(profile[2].read_text())
-        entry = config['plugins']['entries']['skill-workshop']
-        self.assertIs(entry['enabled'], False)
-        self.assertEqual(entry['config']['autonomous']['mode'], 'off')
+        self.assertNotIn('skill-workshop', config['plugins']['entries'])
+        self.assertTrue({'skill_workshop', 'skill_library'} <= set(config['tools']['deny']))
         self.assertNotIn('workshop', config['skills'])
         with patch.object(proctor_service.addons, 'load',
                           return_value={**pinned, 'host_version': '2026.12.5'}):
@@ -395,7 +394,7 @@ class ProctorServiceTests(unittest.TestCase):
             second = proctor_service.private_profile(self.home, 'qwen3.8:27b', **options)[2]
         self.assertNotEqual(first, second)
         self.assertEqual(first.read_text(), '{"rewritten": true}')
-        self.assertEqual(json.loads(second.read_text())['plugins']['deny'], ['skill-workshop'])
+        self.assertTrue({'skill_workshop', 'skill_library'} <= set(json.loads(second.read_text())['tools']['deny']))
 
     def test_improve_cli_injects_and_closes_the_ssh_status_controller(self):
         status_provider = Mock(return_value={'available': False})

@@ -20,19 +20,17 @@ def uses_plugin_policy(host_version):
 
 
 def schema_id(host_version):
-    return 'skill-workshop-plugin-v1' if uses_plugin_policy(host_version) else 'skills-workshop-v1'
+    return 'skill-library-tools-v1' if uses_plugin_policy(host_version) else 'skills-workshop-v1'
 
 
 def apply(config, host_version):
     """Set the supported, explicit non-autonomous policy in a fresh profile."""
     if uses_plugin_policy(host_version):
         config['skills'] = {'allowBundled': [], 'load': {'watch': False}}
-        plugins = config.setdefault('plugins', {})
-        plugins['deny'] = ['skill-workshop']
-        plugins.setdefault('entries', {})['skill-workshop'] = {
-            'enabled': False,
-            'config': {'autonomous': {'mode': 'off'}},
-        }
+        denied = config.setdefault('tools', {}).setdefault('deny', [])
+        for tool in ('skill_workshop', 'skill_library'):
+            if tool not in denied:
+                denied.append(tool)
     else:
         config['skills'] = {'allowBundled': [], 'load': {'watch': False},
                             'workshop': {'autonomous': {'mode': 'off'}}}
@@ -43,26 +41,10 @@ def is_safe(config, host_version):
     if not isinstance(config, dict):
         return False
     if uses_plugin_policy(host_version):
-        plugins = config.get('plugins')
-        entries = plugins.get('entries') if isinstance(plugins, dict) else None
-        entry = entries.get('skill-workshop') if isinstance(entries, dict) else None
-        if (isinstance(plugins, dict) and plugins.get('enabled') is True and
-                plugins.get('deny') == ['skill-workshop'] and isinstance(entries, dict) and
-                'skill-workshop' not in entries):
-            return True
-        # OpenClaw may remove a disabled plugin entry when it rewrites the
-        # profile. The reviewed campaign profile explicitly allows only Argos.
-        if entry is None:
-            return (isinstance(plugins, dict) and plugins.get('enabled') is True and
-                    plugins.get('allow') == ['argos-improve'] and isinstance(entries, dict) and
-                    'skill-workshop' not in entries and isinstance(config.get('skills'), dict) and
-                    'workshop' not in config['skills'])
-        if not isinstance(entry, dict):
-            return False
-        entry_config = entry.get('config')
-        autonomous = entry_config.get('autonomous') if isinstance(entry_config, dict) else None
-        mode = autonomous.get('mode') if isinstance(autonomous, dict) else None
-        return entry.get('enabled') is False or mode == 'off'
+        tools = config.get('tools')
+        denied = tools.get('deny') if isinstance(tools, dict) else None
+        return (isinstance(denied, list) and all(isinstance(item, str) for item in denied) and
+                {'skill_workshop', 'skill_library'} <= set(denied))
     skills = config.get('skills')
     workshop = skills.get('workshop') if isinstance(skills, dict) else None
     autonomous = workshop.get('autonomous') if isinstance(workshop, dict) else None

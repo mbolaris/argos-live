@@ -44,10 +44,9 @@ class ControllerBridgeTests(unittest.TestCase):
                     'argos-improve': {'enabled': True,
                                       'config': {'hostAdmission': True},
                                       'hooks': {'allowConversationAccess': True}},
-                    'skill-workshop': {'enabled': True,
-                                       'config': {'autonomous': {'mode': 'off'}}},
                 },
             },
+            'tools': {'deny': ['skill_workshop', 'skill_library']},
         }))
         bridge = controller_bridge.Bridge.__new__(controller_bridge.Bridge)
         bridge.home = self.home
