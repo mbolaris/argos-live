@@ -10,6 +10,7 @@ import time
 
 from . import storage_view, workload
 from .pack_export import private_directory
+from .private_files import private_log
 from .pull_jobs import write_json
 from .storage import safe_local
 
@@ -138,6 +139,32 @@ def safe_failure_code(error, stage):
     else:
         cause = 'internal-error'
     return f'{stage}-{cause}'
+
+
+def record_controller_failure(home, error, stage):
+    """Record code location without exception messages, arguments, or local variables."""
+    import traceback
+    frames = traceback.extract_tb(error.__traceback__) if error.__traceback__ else []
+    frame = next((item for item in reversed(frames) if Path(item.filename).parent.name == 'argoslive'), None)
+    # Only identify source files inside this package; external paths can contain private data.
+    location = None
+    if frame and Path(frame.filename).parent.name == 'argoslive':
+        name = Path(frame.filename).name
+        if re.fullmatch(r'[A-Za-z0-9_]+\.py', name) and re.fullmatch(r'[A-Za-z0-9_<>]+', frame.name):
+            location = {'file': name, 'function': frame.name, 'line': frame.lineno}
+    kind = type(error).__name__
+    if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,79}', kind):
+        kind = 'Exception'
+    entry = {'created_utc': datetime.now(timezone.utc).isoformat(),
+             'stage': stage if stage in {'pausing', 'practice', 'campaign', 'restarting'} else 'campaign',
+             'type': kind, 'location': location}
+    try:
+        root = Path(home) / '.local/state/argos-live'
+        if root.is_dir():
+            with private_log(root / 'campaign-controller-diagnostic.log') as log:
+                log.write((json.dumps(entry, sort_keys=True) + '\n').encode('utf-8'))
+    except (OSError, ValueError, TypeError):
+        pass  # Diagnostics must never prevent recovery.
 
 
 def _public_host_observation(value):
@@ -1015,14 +1042,16 @@ class Controller:
             with self.lock:
                 self.failure_stage = self.phase if self.phase in {'pausing', 'practice', 'campaign'} else 'campaign'
                 self.failure_code = safe_failure_code(error, self.failure_stage)
+            record_controller_failure(self.home, error, self.failure_stage)
         finally:
             with self.lock:
                 self.phase = 'restarting'
             try:
                 self._ensure_ready()
-            except Exception:
+            except Exception as error:
                 recovery_failed = True
                 self.failure_code = 'assistant-recovery-failed'
+                record_controller_failure(self.home, error, 'restarting')
             with self.startup.lock, self.lock:
                 if recovery_failed:
                     # Keep the shared reservation closed until the owner or a
