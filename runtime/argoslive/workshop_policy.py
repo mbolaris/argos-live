@@ -44,6 +44,13 @@ def is_safe(config, host_version):
         plugins = config.get('plugins')
         entries = plugins.get('entries') if isinstance(plugins, dict) else None
         entry = entries.get('skill-workshop') if isinstance(entries, dict) else None
+        # OpenClaw may remove a disabled plugin entry when it rewrites the
+        # profile. The reviewed campaign profile explicitly allows only Argos.
+        if entry is None:
+            return (isinstance(plugins, dict) and plugins.get('enabled') is True and
+                    plugins.get('allow') == ['argos-improve'] and isinstance(entries, dict) and
+                    'skill-workshop' not in entries and isinstance(config.get('skills'), dict) and
+                    'workshop' not in config['skills'])
         if not isinstance(entry, dict):
             return False
         entry_config = entry.get('config')

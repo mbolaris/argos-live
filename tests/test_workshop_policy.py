@@ -42,6 +42,14 @@ class WorkshopPolicyTests(unittest.TestCase):
         self.assertFalse(workshop_policy.is_safe(active, '2026.12.5'))
         self.assertTrue(workshop_policy.is_safe(disabled, '2026.12.5'))
 
+    def test_rewritten_profile_requires_restricted_allowlist(self):
+        config = {'plugins': {'enabled': True, 'allow': ['argos-improve'],
+                              'entries': {'argos-improve': {'enabled': True}}},
+                  'skills': {'allowBundled': [], 'load': {'watch': False}}}
+        self.assertTrue(workshop_policy.is_safe(config, '2026.12.5'))
+        config['plugins']['allow'].append('skill-workshop')
+        self.assertFalse(workshop_policy.is_safe(config, '2026.12.5'))
+
     def test_unrecognized_version_fails_closed(self):
         with self.assertRaises(ValueError):
             workshop_policy.is_safe({}, '2026.12')
