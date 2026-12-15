@@ -27,7 +27,9 @@ def apply(config, host_version):
     """Set the supported, explicit non-autonomous policy in a fresh profile."""
     if uses_plugin_policy(host_version):
         config['skills'] = {'allowBundled': [], 'load': {'watch': False}}
-        config.setdefault('plugins', {}).setdefault('entries', {})['skill-workshop'] = {
+        plugins = config.setdefault('plugins', {})
+        plugins['deny'] = ['skill-workshop']
+        plugins.setdefault('entries', {})['skill-workshop'] = {
             'enabled': False,
             'config': {'autonomous': {'mode': 'off'}},
         }
@@ -44,6 +46,10 @@ def is_safe(config, host_version):
         plugins = config.get('plugins')
         entries = plugins.get('entries') if isinstance(plugins, dict) else None
         entry = entries.get('skill-workshop') if isinstance(entries, dict) else None
+        if (isinstance(plugins, dict) and plugins.get('enabled') is True and
+                plugins.get('deny') == ['skill-workshop'] and isinstance(entries, dict) and
+                'skill-workshop' not in entries):
+            return True
         # OpenClaw may remove a disabled plugin entry when it rewrites the
         # profile. The reviewed campaign profile explicitly allows only Argos.
         if entry is None:

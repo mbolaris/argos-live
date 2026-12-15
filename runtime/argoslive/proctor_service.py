@@ -252,7 +252,7 @@ def _secret(path):
 
 
 def private_profile(home, model, *, plugin_root=None, owner_config_path=None, purpose='practice',
-                    campaign_tools=None):
+                    campaign_tools=None, _fresh_profile=None):
     """Build a fresh tool-restricted config in the service-owned private directory."""
     if purpose not in {'practice', 'campaign'}:
         raise ValueError('Unsupported Proctor service profile purpose')
@@ -292,6 +292,8 @@ def private_profile(home, model, *, plugin_root=None, owner_config_path=None, pu
                 'workshop_policy': workshop_policy.schema_id(host_version)}
     if purpose == 'campaign':
         identity['campaign_response_tokens'] = CAMPAIGN_RESPONSE_TOKENS
+    if _fresh_profile is not None:
+        identity['fresh_profile'] = _fresh_profile
     profile_identity = json.dumps(
         identity,
         sort_keys=True, separators=(',', ':'))
@@ -348,6 +350,12 @@ def private_profile(home, model, *, plugin_root=None, owner_config_path=None, pu
     if config_path.exists():
         prior = config_path.read_bytes()
         if prior != raw:
+            if purpose == 'campaign' and _fresh_profile is None:
+                # OpenClaw can rewrite its config. Preserve the old profile and
+                # provision a fresh one with the reviewed restrictions.
+                return private_profile(home, model, plugin_root=plugin_root,
+                    owner_config_path=owner_config_path, purpose=purpose, campaign_tools=campaign_tools,
+                    _fresh_profile=secrets.token_hex(16))
             raise ValueError('Existing Proctor profile differs; preserve it for owner review')
     else:
         fd = os.open(config_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
