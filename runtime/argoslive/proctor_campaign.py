@@ -232,6 +232,7 @@ class Controller:
         self.owner_task = None
         self.success_criteria = None
         self.measurement_suite = None
+        self.runtime_health = False
         self.evaluation_limit = 8
         self.stop_requested = threading.Event()
         self.recovery_target_phase = None
@@ -615,11 +616,14 @@ class Controller:
             raise Refused('Saved campaign watch not found.')
         return self._load_record(path)
 
-    def start(self, owner_task=None, success_criteria=None, measurement_suite=None, evaluation_limit=8):
+    def start(self, owner_task=None, success_criteria=None, measurement_suite=None, evaluation_limit=8, runtime_health=False):
         owner_task, success_criteria = validate_owner_task(owner_task, success_criteria)
         measurement_suite = validate_measurement_suite(measurement_suite)
         if type(evaluation_limit) is not int or not 1 <= evaluation_limit <= 8:
             raise Refused('Choose an evaluation limit from 1 to 8.')
+        if type(runtime_health) is not bool or (runtime_health and
+                (evaluation_limit != 1 or measurement_suite is None or measurement_suite == 'owner-recovery-decision')):
+            raise Refused('Runtime health requires one supported suite and one evaluation.')
         with self.startup.lock, self.lock:
             if self.closed:
                 raise Refused('The Proctor campaign controller is closed.')
@@ -637,6 +641,7 @@ class Controller:
             self.owner_task = owner_task
             self.success_criteria = success_criteria
             self.measurement_suite = measurement_suite
+            self.runtime_health = runtime_health
             self.evaluation_limit = evaluation_limit
             self.stop_requested.clear()
             self.result = None
@@ -1030,6 +1035,8 @@ class Controller:
                 options['ssh_status_verifier'] = self.ssh_recovery.verify_proctor_status
             if self.measurement_suite is not None:
                 options['measurement_suite'] = self.measurement_suite
+            if self.runtime_health:
+                options['runtime_health'] = True
             result = runner(self.home, **options)
             public_result = self._public_result(result)
             with self.lock:

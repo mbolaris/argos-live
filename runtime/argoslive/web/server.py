@@ -671,13 +671,13 @@ class Handler(BaseHTTPRequestHandler):
                         return
                     body = json.loads(self.rfile.read(int(lengths[0])), object_pairs_hook=object_pairs)
                     if (not isinstance(body, dict) or
-                            set(body) - {'owner_task', 'success_criteria', 'measurement_suite', 'evaluation_limit'} or
+                            set(body) - {'owner_task', 'success_criteria', 'measurement_suite', 'evaluation_limit', 'runtime_health'} or
                             not {'owner_task', 'success_criteria'} <= set(body)):
                         self.reply(400, {'error': 'Provide owner_task, success_criteria, and optional measurement_suite'})
                         return
                     response = self.server.proctor_campaign.start(
                         body['owner_task'], body['success_criteria'], body.get('measurement_suite'),
-                        body.get('evaluation_limit', 8))
+                        body.get('evaluation_limit', 8), body.get('runtime_health', False))
                 elif path.endswith('/recover'):
                     if self.headers.get('Transfer-Encoding') is not None:
                         self.reply(400, {'error': 'An empty request is required'})
