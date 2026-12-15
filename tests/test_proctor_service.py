@@ -388,9 +388,11 @@ class ProctorServiceTests(unittest.TestCase):
     def test_rewritten_campaign_profile_is_preserved_and_replaced_with_fresh_profile(self):
         (self.home / '.openclaw/workspace').mkdir(parents=True)
         options = dict(plugin_root='/opt/argos/plugins', owner_config_path=self.owner_config, purpose='campaign')
-        first = proctor_service.private_profile(self.home, 'qwen3.8:27b', **options)[2]
-        first.write_text('{"rewritten": true}')
-        second = proctor_service.private_profile(self.home, 'qwen3.8:27b', **options)[2]
+        pinned = proctor_service.addons.load()
+        with patch.object(proctor_service.addons, 'load', return_value={**pinned, 'host_version': '2026.12.5'}):
+            first = proctor_service.private_profile(self.home, 'qwen3.8:27b', **options)[2]
+            first.write_text('{"rewritten": true}')
+            second = proctor_service.private_profile(self.home, 'qwen3.8:27b', **options)[2]
         self.assertNotEqual(first, second)
         self.assertEqual(first.read_text(), '{"rewritten": true}')
         self.assertEqual(json.loads(second.read_text())['plugins']['deny'], ['skill-workshop'])
