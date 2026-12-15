@@ -49,7 +49,8 @@ def is_safe(config, host_version):
         if entry is None:
             return (isinstance(plugins, dict) and plugins.get('enabled') is True and
                     plugins.get('allow') == ['argos-improve'] and isinstance(entries, dict) and
-                    'skill-workshop' not in entries)
+                    'skill-workshop' not in entries and isinstance(config.get('skills'), dict) and
+                    'workshop' not in config['skills'])
         if not isinstance(entry, dict):
             return False
         entry_config = entry.get('config')
