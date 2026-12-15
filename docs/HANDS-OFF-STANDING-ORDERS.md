@@ -39,8 +39,9 @@ Measured from the work log between November 1 and 11:
    verified version: save the edit, restore the verified version, and queue the edit as a
    candidate to be tested under the keep policy like any other. This applies to the edit
    outstanding since November 8.
-6. **Merge my own pull requests** when their checks pass, if they change only runtime, tests,
-   scripts for testing, or documentation.
+6. **Merge my own pull requests** when all required checks pass, if they change only runtime, tests,
+   scripts for testing, or documentation. The owner confirmed this standing authorization on
+   December 15, 2026. Routine merges in this scope need no further approval.
 7. **Report, not ask.** One short summary when something is kept or rolled back, when a campaign
    ends, and when anything stops the loop. No "did you click" questions; I check state myself.
 
