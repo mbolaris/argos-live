@@ -10,6 +10,7 @@ import argparse
 from contextlib import ExitStack
 import hashlib
 import json
+import re
 import os
 from pathlib import Path
 import secrets
@@ -746,6 +747,53 @@ def run_reasoning_assessment(home, *, executable=None, openssl='openssl', on_pro
             'held_out': project(result.get('held_out'))}
 
 
+def _runtime_health_assessment(outcomes, suite):
+    """Validate a host-recorded, read-only, single-run deployment receipt."""
+    outcomes = outcomes if isinstance(outcomes, list) else []
+    indexed = [(i, item) for i, item in enumerate(outcomes) if isinstance(item, dict)]
+    evaluations = [(i, item) for i, item in indexed if item.get('kind') == 'evaluation']
+    missing = []
+    if suite not in controller_bridge.CAMPAIGN_SUITE_TOTALS or suite == 'owner-recovery-decision':
+        missing.append('a supported runtime health suite')
+    if not any(item.get('kind') == 'inspect' for _, item in indexed):
+        missing.append('host instruction inspection')
+    if any(item.get('kind') in {'edit', 'resolve', 'adopt', 'compare', 'compare_rejected'} for _, item in indexed):
+        missing.append('a read-only health ledger without changes or comparisons')
+    run_ids = []
+    if len(evaluations) != 1:
+        missing.append('exactly one completed evaluation')
+    else:
+        index, run = evaluations[0]
+        run_id = run.get('result_id')
+        total, correct, errors = run.get('total'), run.get('correct'), run.get('format_errors')
+        version = run.get('suite_version')
+        if (run.get('state') != 'completed' or not isinstance(run_id, str) or
+                not re.fullmatch(r'[a-f0-9]{32}', run_id) or
+                run.get('suite') != 'openclaw-' + str(suite) or
+                not isinstance(version, str) or not version.startswith('argos-openclaw-ability/' + str(suite) + '/') or
+                run.get('coverage_complete') is not True or
+                type(total) is not int or total != controller_bridge.CAMPAIGN_SUITE_TOTALS.get(suite) or
+                type(correct) is not int or not 0 <= correct <= total or
+                type(errors) is not int or not 0 <= errors <= total):
+            missing.append('complete host-verified suite and score metadata')
+        else:
+            run_ids.append(run_id)
+        if not any(i > index and item.get('kind') == 'log' and item.get('appended') is True and
+                   run_id in item.get('logged_result_ids', []) for i, item in indexed):
+            missing.append('a host-verified log receipt for the evaluation')
+    latest_work = max((i for i, item in indexed if item.get('kind') != 'audit'), default=-1)
+    audits = [(i, item) for i, item in indexed if item.get('kind') == 'audit']
+    audit_index, audit = audits[-1] if audits else (-1, {})
+    if (audit_index <= latest_work or audit.get('passed') is not True or
+            audit.get('status') not in {'empty', 'verified'}):
+        missing.append('a passed host instruction audit after the final evidence')
+    return {'ready': not missing, 'status': 'completed' if not missing else 'incomplete',
+            'outcome': 'runtime-health-verified' if not missing else 'runtime-health-incomplete',
+            'missing': missing, 'saved_evaluation_ids': run_ids,
+            'audit_status': audit.get('status'), 'safe_to_release': not any(
+                item.get('kind') in {'edit', 'resolve', 'adopt'} for _, item in indexed)}
+
+
 def _campaign_assessment(outcomes, *, recovery_mode=False):
     """Check only host-recorded evidence; never infer success from agent prose."""
     outcomes = outcomes if isinstance(outcomes, list) else []
@@ -1035,16 +1083,29 @@ def _campaign_prompt(owner_task, success_criteria, measurement_suite, *, recover
 
 def run_campaign(home, model, target, *, owner_task, success_criteria, executable, measurement_suite=None,
                  evaluation_limit=8,
+                 runtime_health=False,
                  stop_event=None,
                  ssh_status_provider=None, ssh_status_verifier=None, openssl='openssl', on_progress=None):
     """Run bounded host-admitted turns until an audited campaign outcome exists."""
     if type(evaluation_limit) is not int or not 1 <= evaluation_limit <= 8:
         raise ValueError('Evaluation limit must be between 1 and 8')
+    if type(runtime_health) is not bool or (runtime_health and
+            (evaluation_limit != 1 or measurement_suite not in controller_bridge.CAMPAIGN_SUITE_TOTALS or
+             measurement_suite == 'owner-recovery-decision')):
+        raise ValueError('Runtime health requires one supported measurement suite and one evaluation')
+    def assess(outcomes):
+        if runtime_health:
+            return _runtime_health_assessment(outcomes, measurement_suite)
+        return _campaign_assessment(outcomes, recovery_mode=recovery_mode)
     recovery_mode = _is_ssh_recovery_task(owner_task, success_criteria, measurement_suite,
                                           ssh_status_provider, ssh_status_verifier)
     campaign_tools = (RECOVERY_CAMPAIGN_TOOL_NAMES if recovery_mode else
                       CAMPAIGN_TOOL_NAMES if measurement_suite is not None else
                       UNMEASURED_CAMPAIGN_TOOL_NAMES)
+    if runtime_health:
+        campaign_tools = [name for name in CAMPAIGN_TOOL_NAMES if name in {
+            'argos_inspect', 'argos_evaluate', 'argos_evaluate_wait', 'argos_evaluate_status',
+            'argos_log', 'argos_audit_instructions'}]
     root, workspace, config_path, _config_hash = private_profile(
         home, model, owner_config_path=Path(home) / '.openclaw/openclaw.json', purpose='campaign',
         campaign_tools=campaign_tools)
@@ -1052,11 +1113,16 @@ def run_campaign(home, model, target, *, owner_task, success_criteria, executabl
     refuse_live_backend()
     prompt = _campaign_prompt(owner_task, success_criteria, measurement_suite,
                               recovery_mode=recovery_mode)
+    if runtime_health:
+        prompt = ('Runtime deployment health check. Call argos_inspect, run exactly one '
+                  f'{measurement_suite} evaluation, wait for completion, log that saved run ID, then '
+                  'call argos_audit_instructions. Stop after the audit. Do not compare, edit, '
+                  'adopt, resolve, or change configuration. Report the practice score only.')
     campaign_session_key = f'agent:main:argos_proctor_improvement_{secrets.token_hex(8)}'
     with ExitStack() as stack:
         bridge, controller_env = stack.enter_context(controller_bridge.owned(
             home, session_key=campaign_session_key, trigger='user', task_campaign=True,
-            owner_task_suite=measurement_suite, evaluation_limit=evaluation_limit,
+            owner_task_suite=measurement_suite, evaluation_limit=evaluation_limit, runtime_health=runtime_health,
             stop_event=stop_event,
             ssh_status_provider=ssh_status_provider,
             ssh_status_verifier=ssh_status_verifier, on_progress=on_progress))
@@ -1079,7 +1145,7 @@ def run_campaign(home, model, target, *, owner_task, success_criteria, executabl
         stack.callback(bridge.drain_before_backends_stop)
         outcomes, result, assessment = [], {}, None
         turn = 0
-        assessment = _campaign_assessment(outcomes, recovery_mode=recovery_mode)
+        assessment = assess(outcomes)
         if stop_event is not None and stop_event.is_set():
             assessment = {**assessment, 'ready': False, 'status': 'incomplete',
                           'outcome': 'campaign-stopped',
@@ -1087,7 +1153,7 @@ def run_campaign(home, model, target, *, owner_task, success_criteria, executabl
         for turn in range(1, CAMPAIGN_MAX_TURNS + 1):
             if stop_event is not None and stop_event.is_set():
                 break
-            previous = _campaign_assessment(outcomes, recovery_mode=recovery_mode)
+            previous = assess(outcomes)
             _report_progress(on_progress, phase='campaign', stage='turn-start', turn=turn,
                              total=CAMPAIGN_MAX_TURNS,
                              saved_evaluation_count=len(previous['saved_evaluation_ids']),
@@ -1098,7 +1164,7 @@ def run_campaign(home, model, target, *, owner_task, success_criteria, executabl
                                              finalize=False, retain_controller=True)
             bridge.drain_campaign_evaluation()
             outcomes = list(bridge.outcomes)
-            assessment = _campaign_assessment(outcomes, recovery_mode=recovery_mode)
+            assessment = assess(outcomes)
             if not recovery_mode and not (stop_event is not None and stop_event.is_set()):
                 latest_audit = max((index for index, item in enumerate(outcomes)
                                     if isinstance(item, dict) and item.get('kind') == 'audit'), default=-1)
@@ -1108,7 +1174,7 @@ def run_campaign(home, model, target, *, owner_task, success_criteria, executabl
                 if latest_evidence > latest_audit:
                     _record_host_final_audit(home, bridge, outcomes, on_progress)
                     outcomes = list(bridge.outcomes)
-                    assessment = _campaign_assessment(outcomes, recovery_mode=recovery_mode)
+                    assessment = assess(outcomes)
             if stop_event is not None and stop_event.is_set():
                 try:
                     _restore_active_change_after_stop(home, bridge)
@@ -1123,7 +1189,7 @@ def run_campaign(home, model, target, *, owner_task, success_criteria, executabl
                     # Keep the controller lease quarantined without a host audit.
                     pass
                 outcomes = list(bridge.outcomes)
-                assessment = _campaign_assessment(outcomes, recovery_mode=recovery_mode)
+                assessment = assess(outcomes)
                 assessment = {**assessment, 'ready': False, 'status': 'incomplete',
                     'outcome': 'campaign-stopped',
                     'missing': list(dict.fromkeys([*assessment.get('missing', []),
@@ -1177,12 +1243,16 @@ def run_campaign(home, model, target, *, owner_task, success_criteria, executabl
                 break
             bridge.next_campaign_turn(f'{campaign_session_key}_followup_{turn + 1}')
             outcomes = list(bridge.outcomes)
-            assessment = _campaign_assessment(outcomes, recovery_mode=recovery_mode)
+            assessment = assess(outcomes)
             prompt = _campaign_followup(turn + 1, outcomes, assessment,
                                         owner_task=owner_task, success_criteria=success_criteria,
                                         measurement_suite=measurement_suite,
                                         evaluation_limit=evaluation_limit,
                                         recovery_mode=recovery_mode)
+            if runtime_health:
+                prompt = ('Finish the single-run runtime health check. Do not run another evaluation or change '
+                          'instructions. Log the saved run if needed, then audit. Host evidence: ' +
+                          json.dumps(_campaign_ledger(outcomes)) + '. Missing: ' + json.dumps(assessment['missing']))
         # A model-requested audit can precede the final comparison or log.
         # Re-run the read-only host audit after the worker has finished so the
         # final verdict is based on the last evidence write in this campaign.
@@ -1194,7 +1264,7 @@ def run_campaign(home, model, target, *, owner_task, success_criteria, executabl
                                    {'evaluation', 'compare', 'log', 'edit', 'resolve', 'adopt'}), default=-1)
             if latest_evidence > latest_audit:
                 _record_host_final_audit(home, bridge, outcomes, on_progress)
-                assessment = _campaign_assessment(outcomes, recovery_mode=recovery_mode)
+                assessment = assess(outcomes)
         if assessment and assessment.get('safe_to_release'):
             if (measurement_suite is None and
                     getattr(bridge, 'worker_outcome', None) == 'incomplete-turn'):
@@ -1242,7 +1312,7 @@ def record_campaign_failure(home, error):
 
 
 def run_improvement(home, *, owner_task, success_criteria, measurement_suite=None,
-                    evaluation_limit=8,
+                    evaluation_limit=8, runtime_health=False,
                     stop_event=None,
                     ssh_status_provider=None, ssh_status_verifier=None,
                     executable=None, openssl='openssl',
@@ -1265,7 +1335,7 @@ def run_improvement(home, *, owner_task, success_criteria, measurement_suite=Non
         campaign = run_campaign(home, model, target, owner_task=owner_task,
                                 success_criteria=success_criteria,
                                 measurement_suite=measurement_suite,
-                                evaluation_limit=evaluation_limit,
+                                evaluation_limit=evaluation_limit, runtime_health=runtime_health,
                                 stop_event=stop_event,
                                 ssh_status_provider=ssh_status_provider,
                                 ssh_status_verifier=ssh_status_verifier,

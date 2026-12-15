@@ -257,7 +257,7 @@ def _ssh_status_observation(value):
 class Bridge:
     def __init__(self, home, parent, *, session_key, trigger='user', worker_timeout=DEFAULT_WORKER_TIMEOUT,
                  exam_session=None, task_campaign=False, owner_task_suite=None,
-                 evaluation_limit=8,
+                 evaluation_limit=8, runtime_health=False,
                  stop_event=None,
                  ssh_status_provider=None, ssh_status_verifier=None, on_progress=None):
         if not identity(session_key) or trigger not in {'user', 'heartbeat'}:
@@ -273,6 +273,11 @@ class Bridge:
         self.owner_task_suite = owner_task_suite
         if type(evaluation_limit) is not int or not 1 <= evaluation_limit <= 8:
             raise ValueError('Evaluation limit must be between 1 and 8')
+        if type(runtime_health) is not bool or (runtime_health and
+                (not task_campaign or evaluation_limit != 1 or owner_task_suite not in TASK_CAMPAIGN_SUITES
+                 or owner_task_suite == 'owner-recovery-decision')):
+            raise ValueError('Invalid single-run runtime health scope')
+        self.runtime_health = runtime_health
         self.evaluation_limit = evaluation_limit
         self.campaign_evaluations_admitted = 0
         self.stop_event = stop_event or threading.Event()
@@ -687,6 +692,9 @@ class Bridge:
                 # host refusal of the request itself; nothing has been recorded or run.
                 tool_stage = 'validation'
                 kind, params = request.get('kind'), request.get('params')
+                if self.runtime_health and kind not in {
+                        'inspect', 'evaluation', 'evaluation_wait', 'evaluation_status', 'log', 'audit'}:
+                    raise ValueError('Runtime health permits evaluation, logging and audit only')
                 if not isinstance(params, dict):
                     raise ValueError('Bounded tool parameters required')
                 # The owner-selected suite is authoritative in a managed
@@ -1973,7 +1981,7 @@ class Bridge:
 
 @contextmanager
 def owned(home, *, session_key, trigger='user', worker_timeout=DEFAULT_WORKER_TIMEOUT, exam_session=None,
-          task_campaign=False, owner_task_suite=None, evaluation_limit=8, ssh_status_provider=None,
+          task_campaign=False, owner_task_suite=None, evaluation_limit=8, runtime_health=False, ssh_status_provider=None,
           stop_event=None, ssh_status_verifier=None, on_progress=None):
     if sys.platform != 'linux':
         raise ValueError('Native controller bridge requires Linux')
@@ -1984,7 +1992,7 @@ def owned(home, *, session_key, trigger='user', worker_timeout=DEFAULT_WORKER_TI
         bridge = Bridge(home, parent, session_key=session_key, trigger=trigger,
                         worker_timeout=worker_timeout, exam_session=exam_session,
                         task_campaign=task_campaign, owner_task_suite=owner_task_suite,
-                        evaluation_limit=evaluation_limit,
+                        evaluation_limit=evaluation_limit, runtime_health=runtime_health,
                         stop_event=stop_event,
                         ssh_status_provider=ssh_status_provider,
                         ssh_status_verifier=ssh_status_verifier, on_progress=on_progress)
