@@ -1,5 +1,7 @@
 # Project goals
 
+See the [current roadmap](NOW.md) for priorities and the latest Toronado checkpoint.
+
 October 12 direction: **a lightweight OpenClaw improvement plugin** is the next
 product target. Boot Argos Live natively or in a VM with a configured OpenClaw
 assistant, benchmark tools, an improvement guide and operating instructions.

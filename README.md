@@ -1,5 +1,7 @@
 # Argos Live
 
+See the [current roadmap](docs/NOW.md) for priorities and the latest Toronado checkpoint.
+
 Boot a USB stick or SSD into a private, local AI assistant that measures itself and gets better at
 your work while you watch.
 
