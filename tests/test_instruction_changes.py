@@ -452,23 +452,24 @@ class InstructionChangeTests(unittest.TestCase):
         return edited
 
     def test_historical_heartbeat_replay_preserves_live_mismatch(self):
-        self.journaled_change()
         original = changes.configuration_from
 
-        def current(raw):
-            projected = original(raw)
-            projected['agents']['defaults'].pop('heartbeat', None)
+        def historical(raw, **options):
+            projected = original(raw, **options)
+            projected['agents']['defaults']['heartbeat'] = {'every': '0m'}
             return projected
 
-        with patch.object(changes, 'configuration_from', current), patch.object(
+        # Journals written before OpenClaw 2026.12 recorded the disabled heartbeat.
+        with patch.object(changes, 'configuration_from', historical), patch.object(
                 changes, 'configuration_receipt', lambda home: changes.receipt_from(
-                    current(json.loads((home / '.openclaw/openclaw.json').read_bytes())))):
-            report = changes.audit(self.home)
-            self.assertEqual(report.get('error_code'), 'current-configuration-mismatch', report)
-            self.assertFalse(report['passed'])
-            self.assertEqual(len(report['changes']), 1)
-            self.set_think(True)
-            self.assertEqual(changes.audit(self.home)['error_code'], 'current-configuration-mismatch')
+                    historical(json.loads((home / '.openclaw/openclaw.json').read_bytes())))):
+            self.journaled_change()
+        report = changes.audit(self.home)
+        self.assertEqual(report.get('error_code'), 'current-configuration-mismatch', report)
+        self.assertFalse(report['passed'])
+        self.assertEqual(len(report['changes']), 1)
+        self.set_think(True)
+        self.assertEqual(changes.audit(self.home)['error_code'], 'current-configuration-mismatch')
 
     def test_replay_rejects_other_heartbeat_values_and_unknown_hashes(self):
         raw = (self.home / '.openclaw/openclaw.json').read_bytes()

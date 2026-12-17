@@ -17,7 +17,7 @@ from .storage import safe_local
 from .pull_jobs import worker_lock
 from .private_files import private_log
 
-PIN = '0.40.12'
+PIN = '0.40.21'
 
 
 def supervisor_pid(process, *, deadline, cancel=None):
@@ -144,15 +144,6 @@ def _owned(target, *, executable=None, timeout=180, lease_store=None, port=0, co
         if selected is not None:
             executable = binary()
             expected_version = selected['release']['version']
-    if executable is None:
-        stock = shutil.which('ollama')
-        # The deployed host has a separately verified stock 0.40.21. Keep the
-        # image/onboarding pin unchanged and accept only that exact stock file.
-        if selected is None and stock:
-            from .backend_install import ORIGINAL_SHA256
-            from .backend_release import digest
-            if os.path.realpath(stock) == '/usr/bin/ollama' and digest(stock) == ORIGINAL_SHA256:
-                expected_version = '0.40.21'
     executable = executable or shutil.which('ollama')
     if not executable:
         raise ValueError('Pinned Ollama executable is unavailable')

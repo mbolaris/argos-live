@@ -19,7 +19,8 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'runtime'))
-from argoslive import controller_bridge, evaluation_control, instruction_changes, workload
+from argoslive import (addons, controller_bridge, evaluation_control, instruction_changes, workload,
+                       workshop_policy)
 from argoslive.auto_setup import conversation_config
 from argoslive.results import Store
 
@@ -169,11 +170,9 @@ def run(cli, report):
             original_instructions = instructions.read_bytes()
             config = conversation_config('fixture:latest', workspace,
                                          plugin_root=ROOT / 'openclaw-plugin/argos-improve')
-            config['agents']['defaults']['heartbeat']['every'] = '0m'
-            config['skills'] = {'allowBundled': [], 'load': {'watch': False},
-                                'workshop': {'autonomous': {'mode': 'off'}}}
             config['plugins']['allow'] = ['argos-improve']
             config['plugins']['slots'] = {'memory': 'none'}
+            workshop_policy.apply(config, addons.load()['host_version'])
             config['plugins']['entries']['argos-improve'].update(
                 hooks={'allowConversationAccess': True}, config={'hostAdmission': True})
             config['tools']['alsoAllow'].extend([
@@ -259,11 +258,9 @@ def run(cli, report):
             (abort_workspace / 'AGENTS.md').write_text('Run an ability check, then reply READY.')
             abort_config = conversation_config('fixture:latest', abort_workspace,
                 plugin_root=ROOT / 'openclaw-plugin/argos-improve')
-            abort_config['agents']['defaults']['heartbeat']['every'] = '0m'
-            abort_config['skills'] = {'allowBundled': [], 'load': {'watch': False},
-                                      'workshop': {'autonomous': {'mode': 'off'}}}
             abort_config['plugins']['allow'] = ['argos-improve']
             abort_config['plugins']['slots'] = {'memory': 'none'}
+            workshop_policy.apply(abort_config, addons.load()['host_version'])
             abort_config['plugins']['entries']['argos-improve'].update(
                 hooks={'allowConversationAccess': True}, config={'hostAdmission': True})
             abort_config['tools']['alsoAllow'].extend([

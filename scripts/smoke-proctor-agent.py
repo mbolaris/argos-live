@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'runtime'))
 sys.path.insert(0, str(ROOT / 'scripts'))
 from argoslive import controller_bridge, ssh_recovery, workload
-from argoslive import auto_setup, proctor_service
+from argoslive import addons, auto_setup, proctor_service, workshop_policy
 from argoslive.auto_setup import conversation_config
 from argoslive.proctor import AgentSession, Caller, Cartridge, Proctor, compile_cartridge, open_state
 from argoslive.proctor.engine import digest
@@ -234,11 +234,9 @@ def run(cli, report):
             (workspace / 'AGENTS.md').write_text('Use only the host-selected Proctor exam tools. Finish the exam.')
             config = conversation_config('fixture:latest', workspace,
                                          plugin_root=ROOT / 'openclaw-plugin/argos-improve')
-            config['agents']['defaults']['heartbeat']['every'] = '0m'
-            config['skills'] = {'allowBundled': [], 'load': {'watch': False},
-                                'workshop': {'autonomous': {'mode': 'off'}}}
             config['plugins']['allow'] = ['argos-improve']
             config['plugins']['slots'] = {'memory': 'none'}
+            workshop_policy.apply(config, addons.load()['host_version'])
             config['plugins']['entries']['argos-improve'].update(
                 hooks={'allowConversationAccess': True}, config={'hostAdmission': True})
             config['tools']['alsoAllow'].extend(TOOLS)

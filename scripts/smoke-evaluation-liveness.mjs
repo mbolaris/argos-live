@@ -6,8 +6,8 @@ import { pathToFileURL } from 'node:url';
 const packageRoot = path.resolve(process.argv[2] ?? '');
 if (!process.argv[2]) throw new Error('Usage: node smoke-evaluation-liveness.mjs OPENCLAW_PACKAGE_ROOT');
 const metadata = JSON.parse(await readFile(path.join(packageRoot, 'package.json'), 'utf8'));
-if (metadata.name !== 'openclaw' || !['2026.10.4', '2026.10.5', '2026.10.8', '2026.11.3'].includes(metadata.version))
-  throw new Error('Smoke test requires a reviewed OpenClaw 2026.10.4, 2026.10.5, 2026.10.8, or 2026.11.3 package.');
+if (metadata.name !== 'openclaw' || !['2026.10.4', '2026.10.5', '2026.10.8', '2026.11.3', '2026.12.5'].includes(metadata.version))
+  throw new Error('Smoke test requires a reviewed OpenClaw 2026.10.4, 2026.10.5, 2026.10.8, 2026.11.3, or 2026.12.5 package.');
 
 const dist = path.join(packageRoot, 'dist');
 const matches = (await readdir(dist)).filter((name) => /^diagnostic-run-activity-[A-Za-z0-9_-]+\.mjs$/.test(name));
@@ -18,8 +18,8 @@ assert.equal(eventFiles.length, 1, 'Expected one pinned diagnostic event module.
 // The pinned module exposes its activity snapshot API under VITEST. Exercise its
 // actual event bus and owner fencing instead of a mock implementation.
 process.env.VITEST = '1';
-const activity = await import(pathToFileURL(path.join(dist, matches[0])).href);
-const events = await import(pathToFileURL(path.join(dist, eventFiles[0])).href);
+const activity = await named(matches[0]);
+const events = await named(eventFiles[0]);
 const now = Date.now;
 let clock = now();
 Date.now = () => clock;
@@ -27,21 +27,21 @@ const params = {runId: 'argos-liveness-run', sessionId: 'argos-liveness-session'
   sessionKey: 'agent:main:argos-liveness'};
 let owner;
 try {
-  activity.m(); // Start the actual pinned diagnostic activity listener.
-  owner = activity.i(params);
-  activity.u({...params, owner});
+  activity.startDiagnosticRunActivityTracking(); // Start the actual pinned diagnostic activity listener.
+  owner = activity.createDiagnosticEmbeddedRunOwner(params);
+  activity.markDiagnosticEmbeddedRunStarted({...params, owner});
 
   // The prior failure occurred after 903 seconds without activity. Confirm that
   // the tool really ages past that threshold before injecting semantic progress.
   clock += 16 * 60 * 1000;
-  const stale = activity.o(params, clock);
+  const stale = activity.getDiagnosticSessionActivitySnapshot(params, clock);
   assert.ok(stale.lastProgressAgeMs >= 900_000, 'Fixture must begin beyond the stall threshold.');
 
-  const recordProgress = activity.t({...params, toolName: 'argos_evaluate'});
+  const recordProgress = activity.captureDiagnosticToolProgress({...params, toolName: 'argos_evaluate'});
   assert.equal(typeof recordProgress, 'function', 'Pinned owner must be captured for this run.');
   recordProgress('progress');
-  await events.x(); // run.progress is queued by the pinned event dispatcher.
-  const refreshed = activity.o(params, clock);
+  await events.waitForDiagnosticEventsDrained(); // run.progress is queued by the pinned event dispatcher.
+  const refreshed = activity.getDiagnosticSessionActivitySnapshot(params, clock);
   assert.equal(refreshed.lastProgressReason, 'tool:argos_evaluate:progress');
   assert.equal(refreshed.lastProgressAgeMs, 0,
     'Semantic evaluation progress must refresh the actual pinned liveness clock.');
@@ -51,8 +51,18 @@ try {
     refreshed_progress_age_ms: refreshed.lastProgressAgeMs,
     refreshed_reason: refreshed.lastProgressReason}));
 } finally {
-  if (owner) activity.r(owner);
-  activity.h();
-  await events.x();
+  if (owner) activity.closeDiagnosticEmbeddedRunOwner(owner);
+  activity.stopDiagnosticRunActivityTracking();
+  await events.waitForDiagnosticEventsDrained();
   Date.now = now;
+}
+
+// Bundled exports have one-letter aliases that change with every release. Look
+// functions up by their original names, which the export list still carries.
+async function named(file) {
+  const location = path.join(dist, file);
+  const module = await import(pathToFileURL(location).href);
+  const exported = (await readFile(location, 'utf8')).match(/export\s*\{([^}]*)\}/g)?.at(-1) ?? '';
+  return Object.fromEntries([...exported.matchAll(/([\w$]+)\s+as\s+([\w$]+)/g)]
+    .map(([, name, alias]) => [name, module[alias]]));
 }

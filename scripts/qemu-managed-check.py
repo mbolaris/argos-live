@@ -897,8 +897,8 @@ def managed_check_body(started, desktop_seconds, native_lab):
             raise ValueError('Model Lab command did not open its shipped Firefox view')
         time.sleep(.5)
     time.sleep(5)
-    if not firefox_model_lab_visible():
-        raise ValueError('Model Lab view did not remain open after assistant readiness')
+    if firefox_dashboard_window() is None:
+        raise ValueError('Model Lab dashboard window did not remain open after assistant readiness')
     managed_stage('model-lab-visible')
     time.sleep(5)
     managed_stage('managed-browser')

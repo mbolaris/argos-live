@@ -57,7 +57,7 @@ class EvaluationIsolationTests(unittest.TestCase):
             self.assertEqual(value['plugins']['allow'], ['ollama'])
             self.assertEqual(value['plugins']['entries'], {'ollama': {'enabled': True}})
             self.assertEqual(value['plugins']['slots']['memory'], 'none')
-            self.assertEqual(value['agents']['defaults']['heartbeat']['every'], '0m')
+            self.assertNotIn('heartbeat', value['agents']['defaults'])
             self.assertEqual(value['agents']['defaults']['models']['ollama/fixture']['agentRuntime']['id'], 'openclaw')
             raw = config.read_text()
             for secret in ('owner-secret', 'private-gateway-token', 'never-copy', 'external-harness'):

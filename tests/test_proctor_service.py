@@ -194,7 +194,9 @@ class ProctorServiceTests(unittest.TestCase):
         self.assertEqual(config['plugins']['allow'], ['argos-improve'])
         self.assertIs(config['plugins']['entries']['argos-improve']['config']['hostAdmission'], True)
         self.assertIs(config['plugins']['entries']['argos-improve']['hooks']['allowConversationAccess'], True)
-        self.assertEqual(config['skills']['workshop']['autonomous']['mode'], 'off')
+        self.assertTrue({'skill_workshop', 'skill_library'} <= set(config['tools']['deny']))
+        self.assertNotIn('workshop', config['skills'])
+        self.assertNotIn('heartbeat', config['agents']['defaults'])
         self.assertNotIn('skill-workshop', config['plugins']['entries'])
         second = proctor_service.private_profile(self.home, 'qwen3.8:27b',
             plugin_root='/opt/argos/plugins', owner_config_path=self.owner_config)
@@ -240,7 +242,7 @@ class ProctorServiceTests(unittest.TestCase):
                                  defaults['models']['ollama/qwen3.8:27b']['params'])
                 self.assertEqual(copied['thinkingDefault'], 'off')
                 self.assertEqual(copied['contextTokens'], 32768)
-                self.assertEqual(copied['heartbeat'], {'every': '0m'})
+                self.assertNotIn('heartbeat', copied)
                 self.assertEqual(receipt_from(configuration_from(json.loads(path.read_text())))['configured_generation'],
                                  receipt_from(configuration_from(owner))['configured_generation'])
 

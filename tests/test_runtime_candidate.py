@@ -22,6 +22,8 @@ class CandidateTests(unittest.TestCase):
         package = lock['packages']['node_modules/openclaw']
         self.assertEqual(package['version'], accepted['OPENCLAW_VERSION'])
         self.assertEqual(package['integrity'], accepted['OPENCLAW_INTEGRITY'])
+        self.assertEqual(package['dependencies']['ws'], '8.22.0')
+        self.assertEqual(lock['packages']['node_modules/ws']['version'], accepted['OPENCLAW_WS_OVERRIDE'])
         self.assertEqual(addon['host_version'], accepted['OPENCLAW_VERSION'])
         self.assertEqual(addon['host_integrity'], accepted['OPENCLAW_INTEGRITY'])
         backend = (ROOT / 'runtime/argoslive/owned_ollama.py').read_text()
