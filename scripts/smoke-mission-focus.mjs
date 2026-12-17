@@ -7,7 +7,7 @@ import {resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 import {mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-const require = createRequire(resolve(process.env.ARGOS_BROWSER_RUNTIME || 'work/compatibility-runtime/package.json'));
+const require = createRequire(resolve(process.env.ARGOS_BROWSER_RUNTIME || 'tests/browser-runtime/package.json'));
 const {chromium} = require('playwright-core');
 const server = spawn(process.env.ARGOS_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-u', 'scripts/serve-journey-fixture.py'], {stdio:['pipe','pipe','inherit'],
   env:{...process.env, ARGOS_FIXTURE_STREAM_DELAY:'0.05'}});

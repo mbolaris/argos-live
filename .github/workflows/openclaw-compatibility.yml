@@ -57,6 +57,7 @@ on:
       - versions.env
       - scripts/lock-runtime.sh
       - live/config/includes.chroot/usr/local/share/argos-live/package-lock.json
+      - tests/browser-runtime/**
   pull_request:
     paths:
       - runtime/argoslive/workload_recovery.py
@@ -109,6 +110,7 @@ on:
       - versions.env
       - scripts/lock-runtime.sh
       - live/config/includes.chroot/usr/local/share/argos-live/package-lock.json
+      - tests/browser-runtime/**
 permissions:
   contents: read
 jobs:
@@ -176,7 +178,8 @@ jobs:
       - name: Browser dashboard smoke (Chromium proxy for Firefox ESR)
         run: |
           python3 -m unittest discover -s tests -p test_proctor_exam_room.py -v
-          node work/compatibility-runtime/node_modules/playwright-core/cli.js install --with-deps chromium
+          npm ci --ignore-scripts --no-audit --no-fund --prefix tests/browser-runtime
+          node tests/browser-runtime/node_modules/playwright-core/cli.js install --with-deps chromium
           scripts/ci-annotate-failure.sh 'Dashboard browser smoke' node scripts/smoke-dashboard-browser.mjs
           scripts/ci-annotate-failure.sh 'Proctor match browser smoke' node scripts/smoke-proctor-match.mjs
           scripts/ci-annotate-failure.sh 'Exam room browser smoke' node scripts/smoke-exam-room-browser.mjs
