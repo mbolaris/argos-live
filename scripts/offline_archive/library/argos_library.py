@@ -7,7 +7,8 @@ Python 3.9 or newer. Two loopback servers keep book pages away from the app:
 * the app origin serves the interface, search and saved items;
 * the pages origin relays Kiwix books, which may contain their own scripts.
 
-Nothing here contacts the internet or writes to the archive.
+Nothing here contacts the internet or writes to the archive. The Models page, which
+shows and tries the language models on the drives, is in model_archive.py.
 """
 import argparse
 import datetime
@@ -18,6 +19,7 @@ import os
 import random
 import re
 import shutil
+import signal
 import sys
 import tempfile
 import threading
@@ -33,10 +35,18 @@ from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
 
 VERSION = '1.0.0'
 HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+from model_archive import ModelArchive, ModelError  # noqa: E402  (beside this file, wherever it is installed)
+
 STATIC = {
     '/': ('index.html', 'text/html; charset=utf-8'),
     '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
     '/style.css': ('style.css', 'text/css; charset=utf-8'),
+    '/models': ('models.html', 'text/html; charset=utf-8'),
+    '/models.js': ('models.js', 'text/javascript; charset=utf-8'),
+    '/portrait.js': ('portrait.js', 'text/javascript; charset=utf-8'),
+    '/models.css': ('models.css', 'text/css; charset=utf-8'),
     '/icon.svg': ('icon.svg', 'image/svg+xml'),
     '/icon.png': ('icon.png', 'image/png'),
     '/app.webmanifest': ('app.webmanifest', 'application/manifest+json'),
@@ -49,6 +59,7 @@ MAX_STATE = 2_000_000
 MAX_SAVED = 2000
 MAX_TRAIL = 400
 MAX_POST = 20_000
+MAX_CHAT_POST = 400_000
 HTML_SCAN = 600_000
 
 # A book joins the first shelf whose pattern matches its name.
@@ -826,6 +837,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, {'error': str(exc)})
         except Unavailable as exc:
             self.send(503, {'error': str(exc)})
+        except ModelError as exc:
+            self.send(exc.status, {'error': str(exc), **exc.extra})
         except ValueError as exc:
             self.send(400, {'error': str(exc)})
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
@@ -863,10 +876,17 @@ class AppHandler(Handler):
             '/api/guide': lambda: library.guide(query.get('path', '')),
             '/api/resolve': lambda: library.resolve(query.get('url')),
             '/api/state': library.state,
+            '/api/models': lambda: self.models().overview(),
+            '/api/models/status': lambda: self.models().runner.status(),
         }
         if parts.path not in routes:
             raise NotFound('Nothing here.')
         self.send(200, routes[parts.path]())
+
+    def models(self):
+        if self.server.models is None:
+            raise ModelError('The model drive is not set up here.')
+        return self.server.models
 
     def pages_origin(self):
         """Book pages use the second address of whichever route this visitor took."""
@@ -879,12 +899,48 @@ class AppHandler(Handler):
         length = self.headers.get('Content-Length') or ''
         # Book pages run on the other port, so their requests carry a different origin.
         if not self.allowed_host() or origin not in self.server.origins or kind != 'application/json':
-            self.close_connection = True
-            return self.send(403, {'error': 'Not allowed.'})
-        if not length.isdigit() or int(length) > MAX_POST or self.path != '/api/state':
-            self.close_connection = True
-            return self.send(400, {'error': 'Not a valid change.'})
-        self.guarded(lambda: self.send(200, self.server.library.update(json.loads(self.rfile.read(int(length))))))
+            return self.refuse(403, 'Not allowed.', length)
+        changes = {
+            '/api/state': lambda body: self.send(200, self.server.library.update(body)),
+            '/api/models/use': lambda body: self.send(200, self.models().runner.use(body.get('model'), body.get('force') is True)),
+            '/api/models/stop': lambda body: self.send(200, self.models().runner.stop()),
+            '/api/models/chat': lambda body: self.stream(self.models().runner.chat(body)),
+        }
+        limit = MAX_CHAT_POST if self.path == '/api/models/chat' else MAX_POST
+        if not length.isdigit() or int(length) > limit or self.path not in changes:
+            return self.refuse(400, 'Not a valid change.', length)
+
+        def work():
+            body = json.loads(self.rfile.read(int(length)))
+            if not isinstance(body, dict):
+                raise ValueError('Not a valid change.')
+            changes[self.path](body)
+        self.guarded(work)
+
+    def refuse(self, status, words, length):
+        # Hanging up on an unread request can reset the connection before the answer arrives.
+        self.close_connection = True
+        if length.isdigit():
+            try:
+                self.rfile.read(min(int(length), MAX_POST))
+            except OSError:
+                return
+        self.send(status, {'error': words})
+
+    def stream(self, pieces):
+        """One small JSON object per line, sent as soon as the model writes it."""
+        self.close_connection = True
+        self.send_response(200)
+        for name, value in (('Content-Type', 'application/x-ndjson; charset=utf-8'), ('Cache-Control', 'no-store'),
+                            ('X-Content-Type-Options', 'nosniff'), ('Connection', 'close')):
+            self.send_header(name, value)
+        self.end_headers()
+        try:
+            for piece in pieces:
+                self.wfile.write(json.dumps(piece, ensure_ascii=False).encode() + b'\n')
+                self.wfile.flush()
+        finally:
+            pieces.close()
 
 
 class PagesHandler(Handler):
@@ -995,7 +1051,7 @@ def read_remote(path):
     return pair
 
 
-def make_servers(library, app_port=8090, pages_port=8091, remote=None):
+def make_servers(library, app_port=8090, pages_port=8091, remote=None, models=None):
     app = Server(('127.0.0.1', app_port), AppHandler)
     try:
         pages = Server(('127.0.0.1', pages_port), PagesHandler)
@@ -1007,6 +1063,7 @@ def make_servers(library, app_port=8090, pages_port=8091, remote=None):
         server.origins = origins(server.server_address[1]) + ([remote[place]] if remote else [])
         server.hosts = {origin.split('://', 1)[1] for origin in server.origins}
     app.page_origins = pages.origins
+    app.models = models
     pages.ancestors = 'frame-ancestors ' + ' '.join(app.origins)
     return app, pages
 
@@ -1015,13 +1072,17 @@ def main():
     state = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'argos-live/library'
     parser = argparse.ArgumentParser(description='Browse the offline archive at http://127.0.0.1:8090')
     parser.add_argument('--root', action='append', help='archive drive; repeat for more drives')
+    parser.add_argument('--models', action='append', help='drive holding language models; repeat for more drives')
     parser.add_argument('--state', default=str(state), help='where saved pages are kept')
     parser.add_argument('--port', type=int, default=8090, help='app port; book pages use the next port')
     parser.add_argument('--kiwix-port', type=int, default=8080)
     options = parser.parse_args()
     roots = options.root or ['/mnt/argos-archive', '/mnt/argos-archive2']
     library = Library(roots, options.state, ('127.0.0.1', options.kiwix_port))
-    app, pages = make_servers(library, options.port, options.port + 1, read_remote(Path(options.state) / 'remote.json'))
+    models = ModelArchive(options.models or ['/mnt/argos-models', '/mnt/argos-archive'], options.state)
+    app, pages = make_servers(library, options.port, options.port + 1, read_remote(Path(options.state) / 'remote.json'), models)
+    # End like Ctrl+C when asked to stop, so a model server we started is not left running.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     threading.Thread(target=pages.serve_forever, daemon=True).start()
     print(f'Argos Library {VERSION}: http://127.0.0.1:{options.port}', flush=True)
     try:
@@ -1029,6 +1090,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        models.runner.stop()
         pages.shutdown()
 
 
