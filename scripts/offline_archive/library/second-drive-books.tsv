@@ -1,0 +1,96 @@
+# Books for the second archive drive. Approved by the owner on 2026-12-16 (603 GB).
+# From the public Kiwix catalog, read 2026-12-16. Sizes are in bytes.
+group	file	bytes	title	source
+Big reference	gutenberg_en_all_2025-11.zim	221251591168	Project Gutenberg Library	https://lb.download.kiwix.org/zim/gutenberg/gutenberg_en_all_2025-11.zim
+Big reference	khanacademy_en_all_2023-03.zim	180007048192	Khan Academy (English - US curriculum)	https://lb.download.kiwix.org/zim/other/khanacademy_en_all_2023-03.zim
+Big reference	maps_en_all_2026-06.zim	77731457024	World	https://lb.download.kiwix.org/zim/maps/maps_en_all_2026-06.zim
+Video	crashcourse_en_all_2026-11.zim	24749870080	CrashCourse	https://lb.download.kiwix.org/zim/other/crashcourse_en_all_2026-11.zim
+Video	ted_mul_ted-ed_2026-09.zim	6380956672	TED ted-ed	https://lb.download.kiwix.org/zim/ted/ted_mul_ted-ed_2026-09.zim
+Health	mdwiki_en_all_maxi_2025-11.zim	2302838784	MDWiki Medical Encyclopedia	https://lb.download.kiwix.org/zim/other/mdwiki_en_all_maxi_2025-11.zim
+Health	medlineplus.gov_en_all_2025-01.zim	1944841216	MedlinePlus	https://lb.download.kiwix.org/zim/zimit/medlineplus.gov_en_all_2025-01.zim
+Health	zimgit-medicine_en_2024-08.zim	70179840	Medical Library	https://lb.download.kiwix.org/zim/other/zimgit-medicine_en_2024-08.zim
+Health	irp.fas.org_en_military-medicine_2026-10.zim	64986112	Military Medicine	https://lb.download.kiwix.org/zim/zimit/irp.fas.org_en_military-medicine_2026-10.zim
+Health	nhs.uk_en_medicines_2026-09b.zim	15323136	NHS' Medicines A to Z	https://lb.download.kiwix.org/zim/zimit/nhs.uk_en_medicines_2026-09b.zim
+Textbooks	libretexts.org_en_human_2026-07.zim	4433683456	Humanities LibreTexts	https://lb.download.kiwix.org/zim/libretexts/libretexts.org_en_human_2026-07.zim
+Textbooks	wikispecies_en_all_maxi_2026-10.zim	3547224064	Wikispecies	https://lb.download.kiwix.org/zim/other/wikispecies_en_all_maxi_2026-10.zim
+Textbooks	open-textbook-library_en_all_2026-11c.zim	3356542976	Open Textbook Library	https://lb.download.kiwix.org/zim/other/open-textbook-library_en_all_2026-11c.zim
+Textbooks	libretexts.org_en_bio_2025-01.zim	2240947200	Biology LibreTexts	https://lb.download.kiwix.org/zim/libretexts/libretexts.org_en_bio_2025-01.zim
+Textbooks	libretexts.org_en_chem_2025-01.zim	2182917120	Chemistry LibreTexts	https://lb.download.kiwix.org/zim/libretexts/libretexts.org_en_chem_2025-01.zim
+Textbooks	libretexts.org_en_socialsci_2025-01.zim	2046179328	Social Sciences LibreTexts	https://lb.download.kiwix.org/zim/libretexts/libretexts.org_en_socialsci_2025-01.zim
+Textbooks	ncase.me_en_all_2026-11.zim	1885715456	Nicky Case	https://lb.download.kiwix.org/zim/zimit/ncase.me_en_all_2026-11.zim
+Textbooks	libretexts.org_en_med_2025-01.zim	1192567808	Medicine LibreTexts	https://lb.download.kiwix.org/zim/libretexts/libretexts.org_en_med_2025-01.zim
+Textbooks	libretexts.org_en_geo_2026-01.zim	1188117504	Geosciences LibreTexts	https://lb.download.kiwix.org/zim/libretexts/libretexts.org_en_geo_2026-01.zim
+Textbooks	libretexts.org_en_biz_2026-01.zim	839754752	Business LibreTexts	https://lb.download.kiwix.org/zim/libretexts/libretexts.org_en_biz_2026-01.zim
+Textbooks	libretexts.org_en_math_2026-01.zim	830646272	Mathematics LibreTexts	https://lb.download.kiwix.org/zim/libretexts/libretexts.org_en_math_2026-01.zim
+Textbooks	libretexts.org_en_eng_2025-01.zim	678394880	Engineering LibreTexts	https://lb.download.kiwix.org/zim/libretexts/libretexts.org_en_eng_2025-01.zim
+Textbooks	libretexts.org_en_phys_2026-01.zim	559554560	Physics LibreTexts	https://lb.download.kiwix.org/zim/libretexts/libretexts.org_en_phys_2026-01.zim
+Textbooks	libretexts.org_en_workforce_2026-01.zim	513664000	Workforce LibreTexts	https://lb.download.kiwix.org/zim/libretexts/libretexts.org_en_workforce_2026-01.zim
+Textbooks	libretexts.org_en_k12_2026-01.zim	369809408	K-12 Education LibreTexts	https://lb.download.kiwix.org/zim/libretexts/libretexts.org_en_k12_2026-01.zim
+Textbooks	libretexts.org_en_stats_2026-01.zim	215779328	Statistics LibreTexts	https://lb.download.kiwix.org/zim/libretexts/libretexts.org_en_stats_2026-01.zim
+Textbooks	internet-encyclopedia-philosophy_en_all_2026-11.zim	123599872	Encyclopedia of Philosophy	https://lb.download.kiwix.org/zim/zimit/internet-encyclopedia-philosophy_en_all_2026-11.zim
+Textbooks	phet_en_all_2026-11.zim	114909184	PhET Interactive Simulations	https://lb.download.kiwix.org/zim/phet/phet_en_all_2026-11.zim
+Experts	math.stackexchange.com_en_all_2026-08.zim	7417272320	Mathematics Q&A	https://lb.download.kiwix.org/zim/stack_exchange/math.stackexchange.com_en_all_2026-08.zim
+Experts	superuser.com_en_all_2026-10.zim	4014454784	Super User	https://lb.download.kiwix.org/zim/stack_exchange/superuser.com_en_all_2026-10.zim
+Experts	askubuntu.com_en_all_2026-10.zim	2767228928	Ask Ubuntu Q&A	https://lb.download.kiwix.org/zim/stack_exchange/askubuntu.com_en_all_2026-10.zim
+Experts	serverfault.com_en_all_2026-10.zim	1636338688	Server Fault	https://lb.download.kiwix.org/zim/stack_exchange/serverfault.com_en_all_2026-10.zim
+Experts	unix.stackexchange.com_en_all_2026-10.zim	1316253696	Unix & Linux Q&A	https://lb.download.kiwix.org/zim/stack_exchange/unix.stackexchange.com_en_all_2026-10.zim
+Experts	scifi.stackexchange.com_en_all_2026-10.zim	1296841728	Science Fiction & Fantasy Q&A	https://lb.download.kiwix.org/zim/stack_exchange/scifi.stackexchange.com_en_all_2026-10.zim
+Experts	english.stackexchange.com_en_all_2026-10.zim	774322176	English Language & Usage Q&A	https://lb.download.kiwix.org/zim/stack_exchange/english.stackexchange.com_en_all_2026-10.zim
+Experts	puzzling.stackexchange.com_en_all_2026-10.zim	591405056	Puzzling Q&A	https://lb.download.kiwix.org/zim/stack_exchange/puzzling.stackexchange.com_en_all_2026-10.zim
+Experts	aviation.stackexchange.com_en_all_2026-10.zim	510508032	Aviation Q&A	https://lb.download.kiwix.org/zim/stack_exchange/aviation.stackexchange.com_en_all_2026-10.zim
+Experts	bicycles.stackexchange.com_en_all_2026-10.zim	499255296	Bicycles Q&A	https://lb.download.kiwix.org/zim/stack_exchange/bicycles.stackexchange.com_en_all_2026-10.zim
+Experts	travel.stackexchange.com_en_all_2026-10.zim	462009344	Travel Q&A	https://lb.download.kiwix.org/zim/stack_exchange/travel.stackexchange.com_en_all_2026-10.zim
+Experts	security.stackexchange.com_en_all_2026-10.zim	439777280	Information Security Q&A	https://lb.download.kiwix.org/zim/stack_exchange/security.stackexchange.com_en_all_2026-10.zim
+Experts	biology.stackexchange.com_en_all_2026-10.zim	425074688	Biology Q&A	https://lb.download.kiwix.org/zim/stack_exchange/biology.stackexchange.com_en_all_2026-10.zim
+Experts	space.stackexchange.com_en_all_2026-10.zim	399649792	Space Exploration Q&A	https://lb.download.kiwix.org/zim/stack_exchange/space.stackexchange.com_en_all_2026-10.zim
+Experts	music.stackexchange.com_en_all_2026-10.zim	345164800	Music: Practice & Theory	https://lb.download.kiwix.org/zim/stack_exchange/music.stackexchange.com_en_all_2026-10.zim
+Experts	history.stackexchange.com_en_all_2026-10.zim	324035584	History Q&A	https://lb.download.kiwix.org/zim/stack_exchange/history.stackexchange.com_en_all_2026-10.zim
+Experts	raspberrypi.stackexchange.com_en_all_2026-10.zim	298503168	Raspberry Pi Q&A	https://lb.download.kiwix.org/zim/stack_exchange/raspberrypi.stackexchange.com_en_all_2026-10.zim
+Experts	arduino.stackexchange.com_en_all_2026-10.zim	259577856	Arduino Q&A	https://lb.download.kiwix.org/zim/stack_exchange/arduino.stackexchange.com_en_all_2026-10.zim
+Experts	engineering.stackexchange.com_en_all_2026-10.zim	258556928	Engineering Q&A	https://lb.download.kiwix.org/zim/stack_exchange/engineering.stackexchange.com_en_all_2026-10.zim
+Experts	money.stackexchange.com_en_all_2026-10.zim	254194688	Personal Finance & Money Q&A	https://lb.download.kiwix.org/zim/stack_exchange/money.stackexchange.com_en_all_2026-10.zim
+Experts	philosophy.stackexchange.com_en_all_2026-10.zim	219115520	Philosophy Q&A	https://lb.download.kiwix.org/zim/stack_exchange/philosophy.stackexchange.com_en_all_2026-10.zim
+Experts	astronomy.stackexchange.com_en_all_2026-10.zim	196609024	Astronomy Q&A	https://lb.download.kiwix.org/zim/stack_exchange/astronomy.stackexchange.com_en_all_2026-10.zim
+Experts	law.stackexchange.com_en_all_2026-10.zim	187222016	Law Q&A	https://lb.download.kiwix.org/zim/stack_exchange/law.stackexchange.com_en_all_2026-10.zim
+Experts	outdoors.stackexchange.com_en_all_2026-10.zim	141820928	The Great Outdoors Q&A	https://lb.download.kiwix.org/zim/stack_exchange/outdoors.stackexchange.com_en_all_2026-10.zim
+Experts	earthscience.stackexchange.com_en_all_2026-10.zim	132909056	Earth Science Q&A	https://lb.download.kiwix.org/zim/stack_exchange/earthscience.stackexchange.com_en_all_2026-10.zim
+Experts	3dprinting.stackexchange.com_en_all_2026-10.zim	120338432	3D Printing Q&A	https://lb.download.kiwix.org/zim/stack_exchange/3dprinting.stackexchange.com_en_all_2026-10.zim
+Experts	boardgames.stackexchange.com_en_all_2026-10.zim	107639808	Board & Card Games Q&A	https://lb.download.kiwix.org/zim/stack_exchange/boardgames.stackexchange.com_en_all_2026-10.zim
+Experts	woodworking.stackexchange.com_en_all_2026-10.zim	106657792	Woodworking Q&A	https://lb.download.kiwix.org/zim/stack_exchange/woodworking.stackexchange.com_en_all_2026-10.zim
+Experts	pets.stackexchange.com_en_all_2026-10.zim	86786048	Pets Q&A	https://lb.download.kiwix.org/zim/stack_exchange/pets.stackexchange.com_en_all_2026-10.zim
+Experts	chess.stackexchange.com_en_all_2026-10.zim	82199552	Chess Q&A	https://lb.download.kiwix.org/zim/stack_exchange/chess.stackexchange.com_en_all_2026-10.zim
+Experts	ham.stackexchange.com_en_all_2026-10.zim	77109248	Amateur Radio Q&A	https://lb.download.kiwix.org/zim/stack_exchange/ham.stackexchange.com_en_all_2026-10.zim
+Experts	literature.stackexchange.com_en_all_2026-10.zim	74143744	Literature Q&A	https://lb.download.kiwix.org/zim/stack_exchange/literature.stackexchange.com_en_all_2026-10.zim
+Experts	parenting.stackexchange.com_en_all_2026-10.zim	60081152	Parenting Q&A	https://lb.download.kiwix.org/zim/stack_exchange/parenting.stackexchange.com_en_all_2026-10.zim
+Experts	crafts.stackexchange.com_en_all_2026-10.zim	58532864	Arts & Crafts Q&A	https://lb.download.kiwix.org/zim/stack_exchange/crafts.stackexchange.com_en_all_2026-10.zim
+Experts	lifehacks.stackexchange.com_en_all_2026-10.zim	48986112	Lifehacks Q&A	https://lb.download.kiwix.org/zim/stack_exchange/lifehacks.stackexchange.com_en_all_2026-10.zim
+Experts	sustainability.stackexchange.com_en_all_2026-10.zim	27687936	Sustainable Living Q&A	https://lb.download.kiwix.org/zim/stack_exchange/sustainability.stackexchange.com_en_all_2026-10.zim
+Preparedness	armypubs_en_all_2024-12.zim	8232397824	Army Publishing Directorate	https://lb.download.kiwix.org/zim/zimit/armypubs_en_all_2024-12.zim
+Preparedness	lrnselfreliance_en_all_2026-09.zim	3974044672	Learning Self-Reliance	https://lb.download.kiwix.org/zim/videos/lrnselfreliance_en_all_2026-09.zim
+Preparedness	ready.gov_en_all_2026-10.zim	2063895552	Ready.gov	https://lb.download.kiwix.org/zim/zimit/ready.gov_en_all_2026-10.zim
+Preparedness	zimgit-post-disaster_en_2024-05.zim	644666368	Post Disaster Resource Library	https://lb.download.kiwix.org/zim/other/zimgit-post-disaster_en_2024-05.zim
+Preparedness	zimgit-food-preparation_en_2025-04.zim	97822720	Food for Preppers	https://lb.download.kiwix.org/zim/other/zimgit-food-preparation_en_2025-04.zim
+Preparedness	zimgit-knots_en_2024-08.zim	27945984	A Library of Knots	https://lb.download.kiwix.org/zim/other/zimgit-knots_en_2024-08.zim
+Preparedness	zimgit-water_en_2024-08.zim	20925440	Water Treatment Library	https://lb.download.kiwix.org/zim/other/zimgit-water_en_2024-08.zim
+Computing	docs.python.org_en_all_2026-11.zim	3834753024	Python Documentation	https://lb.download.kiwix.org/zim/zimit/docs.python.org_en_all_2026-11.zim
+Computing	devdocs_en_dom_2026-11.zim	11449344	Web APIs Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_dom_2026-11.zim
+Computing	devdocs_en_cpp_2026-10.zim	8048640	C++ Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_cpp_2026-10.zim
+Computing	devdocs_en_rust_2026-10.zim	6230016	Rust Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_rust_2026-10.zim
+Computing	devdocs_en_python_2026-10.zim	4775936	Python Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_python_2026-10.zim
+Computing	devdocs_en_sqlite_2026-10.zim	3487744	SQLite Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_sqlite_2026-10.zim
+Computing	devdocs_en_css_2026-10.zim	2733056	CSS Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_css_2026-10.zim
+Computing	devdocs_en_javascript_2026-10.zim	2641920	JavaScript Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_javascript_2026-10.zim
+Computing	devdocs_en_postgresql_2026-10.zim	2630656	PostgreSQL Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_postgresql_2026-10.zim
+Computing	devdocs_en_http_2026-10.zim	1949696	HTTP Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_http_2026-10.zim
+Computing	devdocs_en_docker_2026-10.zim	1782784	Docker Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_docker_2026-10.zim
+Computing	devdocs_en_html_2026-10.zim	1722368	HTML Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_html_2026-10.zim
+Computing	devdocs_en_go_2026-10.zim	1696768	Go Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_go_2026-10.zim
+Computing	devdocs_en_git_2026-10.zim	1589248	Git Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_git_2026-10.zim
+Computing	devdocs_en_node_2026-08.zim	1417216	Node.js Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_node_2026-08.zim
+Computing	devdocs_en_c_2026-10.zim	1357824	C Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_c_2026-10.zim
+Computing	devdocs_en_typescript_2026-10.zim	994304	TypeScript Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_typescript_2026-10.zim
+Computing	devdocs_en_nginx_2026-10.zim	839680	nginx Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_nginx_2026-10.zim
+Computing	devdocs_en_bash_2026-10.zim	572416	Bash Docs	https://lb.download.kiwix.org/zim/devdocs/devdocs_en_bash_2026-10.zim
+Fun	apod.nasa.gov_en_all_2026-08.zim	16678603776	Astronomy Picture of the Day	https://lb.download.kiwix.org/zim/zimit/apod.nasa.gov_en_all_2026-08.zim
+Fun	xkcd.com_en_all_2026-11.zim	454691840	xkcd	https://lb.download.kiwix.org/zim/zimit/xkcd.com_en_all_2026-11.zim
+Fun	explainxkcd_en_all_maxi_2026-10.zim	144819200	Explain XKCD	https://lb.download.kiwix.org/zim/other/explainxkcd_en_all_maxi_2026-10.zim

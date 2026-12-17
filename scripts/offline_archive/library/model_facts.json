@@ -1,0 +1,42 @@
+{
+  "about": "Facts the model files do not state. The first matching rule wins in each list. Patterns are matched against the model's full tag, ignoring case.",
+  "families": [
+    {"match": "qwen|qwq", "family": "Qwen", "maker": "Alibaba", "country": "CN"},
+    {"match": "gemma", "family": "Gemma", "maker": "Google", "country": "US"},
+    {"match": "gpt-oss", "family": "GPT-OSS", "maker": "OpenAI", "country": "US"},
+    {"match": "nemotron", "family": "Nemotron", "maker": "NVIDIA", "country": "US"},
+    {"match": "nomic", "family": "Nomic", "maker": "Nomic AI", "country": "US"},
+    {"match": "deepseek", "family": "DeepSeek", "maker": "DeepSeek", "country": "CN"},
+    {"match": "llama", "family": "Llama", "maker": "Meta", "country": "US"},
+    {"match": "mistral|mixtral|ministral|devstral|magistral|codestral", "family": "Mistral", "maker": "Mistral AI", "country": "FR"},
+    {"match": "(^|[/-])phi[-0-9]", "family": "Phi", "maker": "Microsoft", "country": "US"},
+    {"match": "granite", "family": "Granite", "maker": "IBM", "country": "US"},
+    {"match": "olmo", "family": "OLMo", "maker": "Ai2", "country": "US"},
+    {"match": "command-|(^|[/-])aya", "family": "Command", "maker": "Cohere", "country": "CA"},
+    {"match": "falcon", "family": "Falcon", "maker": "Technology Innovation Institute", "country": "AE"},
+    {"match": "(^|[/-])glm", "family": "GLM", "maker": "Zhipu AI", "country": "CN"},
+    {"match": "kimi", "family": "Kimi", "maker": "Moonshot AI", "country": "CN"},
+    {"match": "exaone", "family": "EXAONE", "maker": "LG AI Research", "country": "KR"}
+  ],
+  "countries": {
+    "US": "United States", "CN": "China", "FR": "France", "CA": "Canada", "AE": "United Arab Emirates", "KR": "South Korea"
+  },
+  "models": [
+    {
+      "match": "uncensored-jakevin", "title": "Qwen4 35B-A3B Uncensored", "changed_by": "Jakevin",
+      "source": "https://huggingface.co/Jakevin/Qwen4-35B-A3B-uncensored-GGUF", "license": "apache-2.0",
+      "caution": "In your December tests it gave wrong amounts for safely canning tomatoes."
+    },
+    {
+      "match": "qwen4-unbound", "title": "Qwen4 35B-A3B Unbound", "changed_by": "nokeepai",
+      "source": "https://huggingface.co/nokeepai/Qwen4-35B-A3B-Unbound", "license": "apache-2.0",
+      "caution": "Its maker warns that it follows harmful instructions. In your December tests it gave unsafe canning and generator advice."
+    },
+    {"match": "qwen4-35b-a3b", "title": "Qwen4 35B-A3B", "source": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF"},
+    {"match": "qwen3\\.8:27b", "title": "Qwen3.8 27B", "source": "https://ollama.com/library/qwen3.8"},
+    {"match": "gemma4:31b", "title": "Gemma 4 31B", "source": "https://ollama.com/library/gemma4"},
+    {"match": "gpt-oss:120b", "title": "GPT-OSS 120B", "source": "https://ollama.com/library/gpt-oss", "license": "apache-2.0"},
+    {"match": "nemotron-3\\.5-super:120b", "title": "Nemotron 3.5 Super 120B", "source": "https://ollama.com/library/nemotron-3.5-super"},
+    {"match": "nomic-embed-text", "title": "Nomic Embed Text 1.5", "source": "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5", "license": "apache-2.0"}
+  ]
+}

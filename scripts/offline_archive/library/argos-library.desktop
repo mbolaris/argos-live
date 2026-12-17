@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Argos Library
+Comment=Look anything up, without the internet
+Exec=/mnt/argos-archive/software/library/open-library.sh
+Icon=/mnt/argos-archive/software/library/static/icon.svg
+Terminal=false
+Categories=Education;

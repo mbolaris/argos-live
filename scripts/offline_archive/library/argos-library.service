@@ -1,0 +1,24 @@
+# Starts the book server and Argos Library when the computer turns on.
+# Installed in /etc/systemd/system. The desktop shortcut still works alongside it.
+[Unit]
+Description=Argos Library and its book server
+RequiresMountsFor=/mnt/argos-archive
+# The second drive only adds books, so start without it if it is missing.
+Wants=mnt-argos\x2darchive2.mount
+After=mnt-argos\x2darchive2.mount
+StartLimitIntervalSec=10min
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=argos
+ExecStart=/mnt/argos-archive/software/library/open-library.sh --no-open
+Restart=on-failure
+RestartSec=15
+TimeoutStartSec=120
+TimeoutStopSec=10
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

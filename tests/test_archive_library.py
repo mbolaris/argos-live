@@ -1,0 +1,401 @@
+"""Offline tests for the Argos Library. A small stand-in plays the part of Kiwix."""
+from http.client import HTTPConnection
+import contextlib
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import unittest
+from unittest import mock
+from urllib.parse import parse_qs, quote, unquote, urlsplit
+
+LIBRARY_DIR = Path(__file__).resolve().parents[1] / 'scripts/offline_archive/library'
+sys.dont_write_bytecode = True
+_SPEC = importlib.util.spec_from_file_location('argos_library', LIBRARY_DIR / 'argos_library.py')
+lib = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(lib)
+
+WIKI = 'wikipedia_en_all_maxi_2026-08'
+HOW = 'wikihow_en_maxi_2023-03'
+SPANISH = 'wiktionary_es_all_2026-10'
+TALKS = 'ted_mul_ted-ed_2026-09'
+BOOKS = [(WIKI, 'wikipedia_en_all', 'Wikipedia', 'eng', 900), (HOW, 'wikihow_en_maxi', 'wikiHow', 'eng', 100),
+         (SPANISH, 'wiktionary_es_all', 'Wikcionario', 'spa', 50), (TALKS, 'ted_mul_ted-ed', 'TED ted-ed', 'eng,spa', 40)]
+LONG = 'A pump moves water from a low place to a high place by pushing on it with a piston. ' * 3
+PAGES = {
+    f'{WIKI}/Hand_pump': f'<html><head lang="en"><title>Hand pump</title></head><body><img src="icon.png" width="20">'
+                         f'<img src="./img/pump.jpg" width="250"><p>Short.</p><p>{LONG}</p></body></html>',
+    f'{HOW}/Boil-Water': f'<head><title>4 Ways to Boil Water - wikiHow</title></head><p>{LONG}</p>',
+}
+
+
+class StandIn(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, body=b'', kind='text/html; charset=utf-8', **headers):
+        self.send_response(status)
+        for name, value in {'Content-Type': kind, 'Content-Length': str(len(body)), **headers}.items():
+            self.send_header(name.replace('_', '-'), value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        parts = urlsplit(self.path)
+        query = parse_qs(parts.query)
+        if parts.path == '/catalog/v2/entries':
+            entries = ''.join(
+                f'<entry><title>{title}</title><language>{lang}</language><name>{name}</name><tags>_ftindex:yes</tags>'
+                f'<articleCount>{count}</articleCount><link href="/content/{slug}"/></entry>'
+                for slug, name, title, lang, count in BOOKS)
+            return self.reply(200, f'<feed xmlns="http://www.w3.org/2005/Atom">{entries}</feed>'.encode(), 'application/xml')
+        if parts.path == '/search':
+            if TALKS in query['books.name']:  # Kiwix refuses to search a book in several languages.
+                return self.reply(400)
+            rows = [(WIKI, 'Hand_pump', 'Hand pump'), (WIKI, 'User:Someone', 'Someone')]
+            items = ''.join(f'<li><a href="/content/{b}/{quote(p)}">{t}</a><cite>about {t}</cite></li>'
+                            for b, p, t in rows if b in query['books.name'] and 'pump' in query['pattern'][0])
+            return self.reply(200, f'<div class="header">Results</div><div class="results"><ul>{items}</ul></div>'.encode())
+        if parts.path == '/suggest':
+            rows = [{'kind': 'path', 'path': 'Hand_pump', 'value': 'Hand pump &amp; well'}] if query['content'] == [WIKI] else []
+            if query['content'] == [TALKS]:
+                rows = [{'kind': 'path', 'path': f'talk-{n}', 'value': f'Pump talk {n}'} for n in range(int(query['count'][0]))]
+                rows.append({'kind': 'pattern', 'value': 'pump '})
+            return self.reply(200, json.dumps(rows).encode(), 'application/json')
+        if parts.path == '/random':
+            book = query['content'][0]
+            path = next(p for p in PAGES if p.startswith(book))
+            return self.reply(302, Location=f'/content/{path}')
+        if parts.path == f'/content/{WIKI}/Away':
+            return self.reply(302, Location='https://example.com/')
+        if parts.path == f'/content/{WIKI}/clip.webm':
+            return self.reply(206, b'45', 'video/webm', Content_Range='bytes 4-5/10', Seen_Range=self.headers.get('Range', ''))
+        page = PAGES.get(unquote(parts.path[len('/content/'):]))
+        if page is None:
+            return self.reply(404)
+        return self.reply(200, page.encode(), ETag='"kiwix"', Content_Security_Policy="default-src 'self'")
+
+
+class LibraryCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.root = Path(cls.temp.name) / 'argos-archive'
+        kitchen = 'core/food/kitchen/'
+        files = {'core/water/well.md': '# Well\nDraw water.', f'{kitchen}stew.md': '# Bean stew', f'{kitchen}toast.md': '# Toast',
+                 'core/source/WHO-care.pdf': '%PDF-1.4 care', 'core/source/readable/care.md': '# Care', 'secret.md': 'no',
+                 'core/private.txt': 'no'}
+        for name, text in files.items():
+            path = cls.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding='utf-8')
+        index = [{'path': 'core/water/well.md', 'title': 'Hand pump and well care', 'tags': ['water'], 'summary': 'Keep it clean.'},
+                 {'path': f'{kitchen}stew.md', 'title': 'Bean stew', 'tags': ['recipe', 'beans', 'onions', 'tomatoes'], 'summary': 'Stew.'},
+                 {'path': f'{kitchen}toast.md', 'title': 'Toast', 'tags': ['recipe', 'bread'], 'summary': 'Toast.'},
+                 {'path': 'core/source/WHO-care.pdf', 'title': 'Care'},
+                 {'path': 'core/source/readable/care.md', 'title': 'Care', 'tags': []},
+                 {'path': 'core/../secret.md', 'title': 'Bad', 'tags': []}]
+        (cls.root / 'core/INDEX.json').write_text(json.dumps(index), encoding='utf-8')
+        kiwix = ThreadingHTTPServer(('127.0.0.1', 0), StandIn)
+        cls.library = lib.Library([cls.root], Path(cls.temp.name) / 'state', kiwix.server_address)
+        cls.app, cls.pages = lib.make_servers(cls.library, 0, 0)
+        for server in (kiwix, cls.app, cls.pages):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            cls.addClassCleanup(server.server_close)
+            cls.addClassCleanup(server.shutdown)
+        cls.addClassCleanup(cls.library.pool.shutdown)
+
+    def setUp(self):
+        (self.library.state_dir / 'state.json').unlink(missing_ok=True)
+
+    def ask(self, server, method, path, body=None, **headers):
+        connection = HTTPConnection(*server.server_address, timeout=10)
+        self.addCleanup(connection.close)
+        connection.request(method, path, body, {k.replace('_', '-'): v for k, v in headers.items()})
+        response = connection.getresponse()
+        return response, response.read()
+
+    def api(self, path, status=200):
+        response, body = self.ask(self.app, 'GET', '/api/' + path)
+        self.assertEqual(response.status, status, body)
+        return json.loads(body)
+
+    def change(self, body, status=200, **headers):
+        headers = {'Content_Type': 'application/json', 'Origin': self.app.origins[0], **headers}
+        response, answer = self.ask(self.app, 'POST', '/api/state', json.dumps(body), **headers)
+        self.assertEqual(response.status, status, answer)
+        return json.loads(answer)
+
+
+class InterfaceTests(LibraryCase):
+    def test_overview_groups_every_book_and_guide(self):
+        value = self.api('library')
+        shelves = {s['id']: s for s in value['shelves']}
+        self.assertEqual(value['books'], 4)
+        self.assertEqual(shelves['guides']['pages'], 2)
+        self.assertEqual(shelves['kitchen']['pages'], 2)
+        self.assertEqual([b['slug'] for b in shelves['words']['books']], [SPANISH])
+        self.assertEqual(value['problems'], [])
+
+    def test_search_hides_account_pages_and_includes_guides(self):
+        self.assertEqual([r['path'] for r in self.api('search?q=hand+pump&shelf=encyclopedia')['results']], ['Hand_pump'])
+        self.assertEqual([g['path'] for g in self.api('search?q=hand+pump&shelf=guides')['guides']], ['core/water/well.md'])
+        self.assertEqual(self.api(f'search?q=pump&book={WIKI}')['results'][0]['book'], WIKI)
+        self.api('search?q=pump&shelf=nowhere', 400)
+        self.api('search?q=pump&book=nowhere', 404)
+
+    def test_books_kiwix_cannot_search_are_matched_by_title(self):
+        for where in (f'book={TALKS}', 'shelf=watch'):
+            rows = self.api(f'search?q=pump&limit=3&{where}')['results']
+            self.assertEqual([r['title'] for r in rows], ['Pump talk 0', 'Pump talk 1', 'Pump talk 2'])
+            self.assertEqual({r['book'] for r in rows}, {TALKS})
+
+    def test_suggestions_show_plain_titles(self):
+        rows = self.api('suggest?q=hand')
+        self.assertIn('Hand pump & well', [r['title'] for r in rows])
+
+    def test_card_takes_the_first_real_paragraph_and_picture(self):
+        card = self.api(f'card?book={WIKI}&path=Hand_pump')
+        self.assertTrue(card['text'].startswith('A pump moves water'))
+        self.assertEqual(card['image'], f'/content/{WIKI}/img/pump.jpg')
+
+    def test_pantry_ranks_by_ingredients_used(self):
+        value = self.api('pantry?items=' + quote('tomato, bean, bread'))
+        self.assertEqual([(r['title'], r['used']) for r in value['results']], [('Bean stew', ['tomato', 'bean']), ('Toast', ['bread'])])
+
+    def test_days_finds_stay_the_same_all_day(self):
+        first = self.api('today?date=2026-12-17')
+        self.assertIn('Boil Water', ' '.join(p['title'] for p in first['picks']))
+        self.assertNotIn('wikiHow', ' '.join(p['title'] for p in first['picks']))
+        self.assertEqual(first['on_this_day']['path'], 'December_17')
+        self.assertEqual(self.api('today?date=2026-12-17'), first)
+
+    def test_web_links_open_the_offline_copy(self):
+        found = self.api('resolve?url=' + quote('https://en.wikipedia.org/wiki/Hand_pump#Use', safe=''))
+        self.assertEqual((found['book'], found['path'], found['anchor']), (WIKI, 'Hand_pump', 'Use'))
+        for url in ('https://en.wikipedia.org/wiki/Nothing', 'https://example.com/x', 'https://evil.en.wikipedia.org.example.com/wiki/Hand_pump'):
+            self.assertFalse(self.api('resolve?url=' + quote(url, safe=''))['found'], url)
+        self.api('resolve?url=' + quote('file:///etc/passwd', safe=''), 400)
+
+    def test_a_stopped_book_server_is_reported_and_guides_still_open(self):
+        spare = lib.Library([self.root], self.library.state_dir, ('127.0.0.1', 9))
+        spare._agent = self.library.agent()
+        base, spare._agent.BASE = spare._agent.BASE, 'http://127.0.0.1:9'
+        self.addCleanup(setattr, spare._agent, 'BASE', base)
+        self.addCleanup(spare.pool.shutdown)
+        value = spare.overview()
+        self.assertEqual(value['problems'], ['The book server is not running.'])
+        self.assertEqual([s['id'] for s in value['shelves']], ['guides', 'kitchen'])
+        self.assertIn('Draw water.', spare.guide('core/water/well.md')['content'])
+
+
+class SavedTests(LibraryCase):
+    ITEM = {'book': WIKI, 'path': 'Hand_pump', 'title': 'Hand pump'}
+
+    def test_save_note_visit_and_remove(self):
+        self.change({'action': 'save', 'item': self.ITEM, 'note': 'For the well'})
+        self.assertEqual(self.change({'action': 'save', 'item': self.ITEM})['saved'][0]['note'], 'For the well')
+        for _ in range(2):
+            state = self.change({'action': 'visit', 'item': self.ITEM})
+        self.assertEqual((len(state['saved']), len(state['trail'])), (1, 1))
+        self.assertEqual(self.api('state'), state)
+        self.assertEqual(self.change({'action': 'unsave', 'item': self.ITEM})['saved'], [])
+
+    def test_unreadable_saved_file_is_never_overwritten(self):
+        path = self.library.state_dir / 'state.json'
+        path.parent.mkdir(exist_ok=True)
+        path.write_text('{"saved": [broken', encoding='utf-8')
+        self.change({'action': 'visit', 'item': self.ITEM}, 400)
+        self.assertEqual(path.read_text(encoding='utf-8'), '{"saved": [broken')
+
+    def test_changes_are_refused_from_book_pages_and_other_sites(self):
+        body = {'action': 'save', 'item': self.ITEM}
+        for headers in ({'Origin': self.pages.origins[0]}, {'Origin': 'https://example.com'}, {'Origin': 'null'},
+                        {'Content_Type': 'text/plain'}, {'Host': 'example.com'}):
+            with self.subTest(headers=headers):
+                self.change(body, 403, **headers)
+        self.assertEqual(self.api('state')['saved'], [])
+
+    def test_bad_changes_are_refused(self):
+        for body in ([], {}, {'action': 'save'}, {'action': 'race', 'clicks': True, 'seconds': 2}, {'action': 'save', 'item': {'title': 'x'}}):
+            with self.subTest(body=body):
+                self.change(body, 400)
+
+
+class PageTests(LibraryCase):
+    def test_book_pages_gain_the_reader_and_keep_their_policy(self):
+        response, body = self.ask(self.pages, 'GET', f'/content/{WIKI}/Hand_pump')
+        self.assertEqual(body.count(b'/__library/reader.js'), 1)
+        self.assertLess(body.index(b'<head lang="en">'), body.index(b'reader.js'))
+        self.assertEqual(int(response.getheader('Content-Length')), len(body))
+        self.assertIsNone(response.getheader('ETag'))
+        policies = response.headers.get_all('Content-Security-Policy')
+        self.assertEqual(policies, ["default-src 'self'", 'frame-ancestors ' + ' '.join(self.app.origins)])
+
+    def test_media_ranges_pass_through_unchanged(self):
+        response, body = self.ask(self.pages, 'GET', f'/content/{WIKI}/clip.webm', Range='bytes=4-5')
+        self.assertEqual((response.status, body, response.getheader('Content-Range')), (206, b'45', 'bytes 4-5/10'))
+
+    def test_pages_never_leave_the_library(self):
+        for path in (f'/content/{WIKI}/Away', '/search?pattern=x', '/skin/x', '//example.com/', '/files/core/private.txt',
+                     '/files/core/../secret.pdf', '/files/%2e%2e/x.pdf', '/files/C:/x.pdf'):
+            with self.subTest(path=path):
+                self.assertEqual(self.ask(self.pages, 'GET', path)[0].status, 404)
+        self.assertEqual(self.ask(self.pages, 'GET', f'/content/{WIKI}/Hand_pump', Host='example.com')[0].status, 403)
+
+    def test_pdf_pairs_with_its_readable_copy(self):
+        entry = next(g for g in self.api('guides') if g['path'].endswith('care.md'))
+        response, body = self.ask(self.pages, 'GET', '/files/' + entry['pdf'])
+        self.assertEqual((response.status, response.getheader('Content-Type'), body), (200, 'application/pdf', b'%PDF-1.4 care'))
+
+    def test_only_indexed_guides_open(self):
+        self.assertIn('Draw water.', self.api('guide?path=core/water/well.md')['content'])
+        for path in ('core/private.txt', 'secret.md', 'core/../secret.md', '/etc/passwd', ''):
+            self.api('guide?path=' + quote(path), 404)
+
+    @unittest.skipIf(os.name == 'nt', 'Windows needs a privilege to make links')
+    def test_links_out_of_the_archive_are_refused(self):
+        (self.root / 'core/out.pdf').symlink_to('/etc/hostname')
+        self.assertEqual(self.ask(self.pages, 'GET', '/files/core/out.pdf')[0].status, 404)
+
+    def test_interface_files_load_under_a_strict_policy(self):
+        for path in lib.STATIC:
+            response, body = self.ask(self.app, 'GET', path)
+            self.assertEqual(response.status, 200)
+            self.assertTrue(body)
+        policy = response.getheader('Content-Security-Policy')
+        self.assertIn("default-src 'none'", policy)
+        self.assertNotIn('unsafe', policy)
+        self.assertEqual(self.ask(self.app, 'GET', '/', Host='example.com')[0].status, 403)
+
+
+class PhoneTests(LibraryCase):
+    """The owner's phone arrives through a private https relay, never directly."""
+    REMOTE = ['https://argos.example.ts.net:8443', 'https://argos.example.ts.net:8444']
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.phone_app, cls.phone_pages = lib.make_servers(cls.library, 0, 0, cls.REMOTE)
+        for server in (cls.phone_app, cls.phone_pages):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            cls.addClassCleanup(server.server_close)
+            cls.addClassCleanup(server.shutdown)
+
+    def test_each_route_gets_its_own_page_address(self):
+        host = 'argos.example.ts.net:8443'
+        self.assertEqual(json.loads(self.ask(self.phone_app, 'GET', '/api/library', Host=host)[1])['pages_origin'], self.REMOTE[1])
+        local = json.loads(self.ask(self.phone_app, 'GET', '/api/library')[1])
+        self.assertIsInstance(local['pages'], int)  # the entry count on the home page
+        self.assertEqual(local['pages_origin'], self.phone_pages.origins[0])
+        policy = self.ask(self.phone_app, 'GET', '/', Host=host)[0].getheader('Content-Security-Policy')
+        self.assertIn(f'frame-src {" ".join(self.phone_pages.origins)}', policy)
+
+    def test_only_the_two_named_addresses_are_answered(self):
+        page = f'/content/{WIKI}/Hand_pump'
+        for server, path, host, status in (
+                (self.phone_app, '/', 'argos.example.ts.net:8443', 200), (self.phone_app, '/', 'argos.example.ts.net:8444', 403),
+                (self.phone_app, '/', 'argos.example.ts.net', 403), (self.phone_pages, page, 'argos.example.ts.net:8444', 200),
+                (self.phone_pages, page, 'argos.example.ts.net:8443', 403), (self.app, '/', 'argos.example.ts.net:8443', 403)):
+            with self.subTest(host=host, path=path):
+                self.assertEqual(self.ask(server, 'GET', path, Host=host)[0].status, status)
+
+    def test_phone_can_save_but_its_book_pages_cannot(self):
+        body = json.dumps({'action': 'save', 'item': SavedTests.ITEM})
+        for origin, status in zip(self.REMOTE, (200, 403)):
+            response, _ = self.ask(self.phone_app, 'POST', '/api/state', body, Host='argos.example.ts.net:8443', Origin=origin,
+                                   Content_Type='application/json')
+            self.assertEqual(response.status, status)
+
+    def test_servers_stay_on_loopback(self):
+        self.assertEqual({s.server_address[0] for s in (self.phone_app, self.phone_pages)}, {'127.0.0.1'})
+
+    def test_remote_settings_are_checked(self):
+        path = Path(self.temp.name) / 'remote.json'
+        self.assertIsNone(lib.read_remote(path))
+        path.write_text(json.dumps({'app': self.REMOTE[0], 'pages': self.REMOTE[1]}))
+        self.assertEqual(lib.read_remote(path), self.REMOTE)
+        for app, pages in ((self.REMOTE[0], self.REMOTE[0]), ('http://a.b:1', self.REMOTE[1]), (self.REMOTE[0], 'https://x; script-src *')):
+            path.write_text(json.dumps({'app': app, 'pages': pages}))
+            with self.assertRaises(ValueError):
+                lib.read_remote(path)
+
+
+class MirrorTests(unittest.TestCase):
+    URL = 'https://lb.download.kiwix.org/zim/other/book.zim'
+    MIRROR = 'https://mirror.example/kiwix/zim'
+
+    def setUp(self):
+        path = Path(lib.__file__).with_name('fetch-books.py')
+        spec = importlib.util.spec_from_file_location('fetch_books', path)
+        self.fetch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.fetch)
+
+    def test_mirror_is_tried_first_then_kiwix_for_a_while(self):
+        self.assertEqual(self.fetch.source(self.URL, self.MIRROR + '/', 1), [self.MIRROR + '/other/book.zim'])
+        self.assertEqual(self.fetch.source(self.URL, self.MIRROR, 2), ['--max-time', '600', self.URL])
+        self.assertEqual(self.fetch.source(self.URL, None, 2), [self.URL])
+
+    def fetch_book(self, chunks):
+        """Each download call appends one chunk; None means the connection fails with nothing."""
+        calls, waits, body = [], [], b''.join(chunk for chunk in chunks if chunk)
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'zim').mkdir()
+            part = Path(folder) / 'zim' / 'book.zim.part'
+
+            def run(command, **_):
+                chunk = chunks[len(calls)] if len(calls) < len(chunks) else None
+                calls.append(command[-1])
+                if chunk:
+                    with part.open('ab') as stream:
+                        stream.write(chunk)
+                if part.exists() and part.stat().st_size == len(body):
+                    return
+                raise self.fetch.subprocess.CalledProcessError(28, 'curl')
+
+            with mock.patch.object(self.fetch.subprocess, 'run', run), mock.patch.object(self.fetch.time, 'sleep', waits.append), \
+                    mock.patch.object(self.fetch, 'published_hash', lambda *_: hashlib.sha256(body).hexdigest()), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                fetcher = self.fetch.Fetcher(folder, [('book.zim', max(len(body), 1), self.URL)], 0, self.MIRROR)
+                fetcher.book(fetcher.rows[0])
+            return calls, waits, 'zim/book.zim' in fetcher.known
+
+    def test_many_stalls_with_progress_still_finish_on_the_mirror(self):
+        calls, waits, ready = self.fetch_book([b'x' * 2000] * 12)
+        self.assertTrue(ready)
+        self.assertEqual(calls[:3], [self.MIRROR + '/other/book.zim', self.URL, self.MIRROR + '/other/book.zim'])
+        self.assertEqual(waits, [15] * 11)
+
+    def test_dead_source_gives_up(self):
+        calls, waits, ready = self.fetch_book([])
+        self.assertFalse(ready)
+        self.assertEqual((len(calls), waits[-1]), (8, 600))
+
+
+class ShelfTests(unittest.TestCase):
+    def test_current_and_proposed_books_land_on_the_right_shelf(self):
+        expected = {
+            'wikipedia_en_all': 'encyclopedia', 'wikipedia_en_medicine': 'health', 'wikipedia_fr_all': 'words',
+            'wikihow_en_maxi': 'howto', 'ifixit_en_all': 'repair', 'diy.stackexchange.com_en_all': 'repair',
+            'cooking.stackexchange.com_en_all': 'kitchen', 'gutenberg_en_lcc-s': 'land', 'gutenberg_en_lcc-r': 'health',
+            'gutenberg_en_all': 'books', 'maps_en_united-states-of-america': 'places', 'stackoverflow.com_en_all': 'computing',
+            'khanacademy_en_all': 'watch', 'ted_mul_all': 'watch', 'mdwiki_en_all': 'health', 'libretexts.org_en_med': 'health',
+            'libretexts.org_en_phys': 'science', 'survivorlibrary.com_en_all': 'books', 'devdocs_en_python': 'computing',
+            'zimgit-water_en': 'howto', 'zimgit-medicine_en': 'health', 'something_new': 'more',
+        }
+        for name, shelf in expected.items():
+            with self.subTest(name=name):
+                self.assertEqual(next(k for k, _, _, p in lib.SHELVES if p is not None and lib.re.search(p, name)), shelf)
+
+
+if __name__ == '__main__':
+    unittest.main()
