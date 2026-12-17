@@ -1,0 +1,12 @@
+{
+  "id": "archive-paths",
+  "name": "Archive Paths",
+  "description": "Complete shortened archive guide paths before memory_get opens them.",
+  "activation": {"onStartup": true},
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["archiveRoot"],
+    "properties": {"archiveRoot": {"type": "string"}}
+  }
+}
