@@ -16,7 +16,7 @@ import tempfile
 
 from . import backend_release as release
 
-ORIGINAL_SHA256 = 'e38ef99ac4a7af0f7a7bec618ed38c77617fad8c412c025d69df49b4d7001786'
+ORIGINAL_SHA256 = '0b879e7ffffde8e814fd588c0699a3f0eca4bbc5d7dc86f8c80026c70e79997f'
 
 
 def mkdir(path):

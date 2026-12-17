@@ -17,12 +17,12 @@ STATE = 'var/lib/argos-live/backend-updates'
 PAYLOAD = 'usr/lib/ollama'
 RELEASE = {
     'schema': 'argos-inference-backend/1',
-    'version': '0.40.12-argos-tool-free1',
-    'binary_sha256': '9d0122ced692888392aad21a1ec5fdcd1208333a75401fd3b5e0750f06c88713',
-    'binary_bytes': 43421848,
-    'native_payload_sha256': 'aeec9ffaf1d48bcab760560c3612058b84f3ec7626f6504bf678e017ecfe6f49',
-    'patch_sha256': 'f73e1a2a609496308ba193e723606ece2079039a1929e93853e87f4f710099e1',
-    'source_commit': 'f067033f9126993b6172bdfffa71a74ad693fda4',
+    'version': '0.40.21-argos-tool-free1',
+    'binary_sha256': '413412ae9e338ea67b32d35e70c2b55793417fc6dc553bd189bd652fbf539e95',
+    'binary_bytes': 44972248,
+    'native_payload_sha256': 'cabbddbbeca9cd9a37cc4706b71880676b0803c695155f3fd189b022ffd48054',
+    'patch_sha256': '73a824bfcf4a3a899faffd7e4c905693a9140c68c785b1a14816c474622dbb1a',
+    'source_commit': 'e0e730131950d51c7a75b4381237212d9d1652e1',
 }
 
 
