@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'runtime'))
-from argoslive import bench_openclaw, instruction_changes as changes, workload
+from argoslive import bench_openclaw, evaluation_context, instruction_changes as changes, workload
 from test_bench_openclaw import FakeLongDocumentOpenClaw, FakeOpenClaw, configure_fake
 
 
@@ -461,8 +461,7 @@ class InstructionChangeTests(unittest.TestCase):
 
         # Journals written before OpenClaw 2026.12 recorded the disabled heartbeat.
         with patch.object(changes, 'configuration_from', historical), patch.object(
-                changes, 'configuration_receipt', lambda home: changes.receipt_from(
-                    historical(json.loads((home / '.openclaw/openclaw.json').read_bytes())))):
+                evaluation_context, 'configuration_from', historical):
             self.journaled_change()
         report = changes.audit(self.home)
         self.assertEqual(report.get('error_code'), 'current-configuration-mismatch', report)
