@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1820">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Library">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/app.webmanifest">
+<title>Argos Library</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main" id="skip">Skip to content</a>
+<header class="bar">
+  <a class="name" href="#/"><img src="/icon.svg" alt="" width="28" height="28"><span>Argos Library</span></a>
+  <form class="find" role="search" id="find">
+    <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search every book" aria-label="Search the library" role="combobox" aria-expanded="false" aria-controls="hints" aria-autocomplete="list">
+    <ul id="hints" role="listbox" aria-label="Suggestions" hidden></ul>
+  </form>
+  <nav aria-label="Library">
+    <a class="phone" href="#/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V5h4v15M9 20V8h4v12M14 8.500l3.500-1 3.200 12-3.500 1z"/></svg><span>Shelves</span></a>
+    <a href="#/cook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM8 7c0-2 1.500-1.500 1.500-3.500M13 7c0-2 1.500-1.500 1.500-3.500"/></svg><span>Cook</span></a>
+    <button id="surprise" type="button" title="Open something at random (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM9 9h.01M15 15h.01M15 9h.01M9 15h.01M12 12h.01"/></svg><span>Surprise<i> me</i></span></button>
+    <a href="#/race"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 5h13l-3 4 3 4H5"/></svg><span>Race</span></a>
+    <a href="#/saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4.500L6 20z"/></svg><span>Saved</span></a>
+    <a class="desktop" href="#/trail"><span>Trail</span></a>
+  </nav>
+</header>
+<p id="problem" class="problem" role="alert" hidden></p>
+<main id="main" tabindex="-1"></main>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

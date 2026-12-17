@@ -1,0 +1,11 @@
+/* Night reading for any book: invert the page, then turn pictures back. */
+html.argos-night { background: #fff; filter: invert(.91) hue-rotate(180deg); }
+html.argos-night :is(img, video, picture, canvas, iframe) { filter: invert(1) hue-rotate(180deg); }
+html.argos-night picture img { filter: none; }
+html.argos-night { scrollbar-color: #666 #1c1c1c; }
+
+/* Wikipedia's offline copy leaves out the rules that set grouped pictures beside the text. */
+.mw-parser-output :is(.floatright, .tright) { float: right; clear: right; margin: .4em 0 1.2em 1.4em; }
+.mw-parser-output :is(.floatleft, .tleft) { float: left; clear: left; margin: .4em 1.4em 1.2em 0; }
+.mw-parser-output .tmulti .thumbinner { border: 1px solid #c8ccd1; padding: 3px; box-sizing: content-box; font-size: .88em; }
+@media (max-width: 640px) { .mw-parser-output :is(.floatright, .tright, .floatleft, .tleft) { float: none; margin: 1em auto; } }
