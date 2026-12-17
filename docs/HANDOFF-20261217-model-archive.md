@@ -21,6 +21,7 @@ The owner asked for a good-looking way to browse the model archive on desktop an
 - Built-in browser at 1360x900 and 375x812 with Toronado's real model list and a stand-in Ollama: gallery, filters, details, loading, chat, busy question.
 - On Toronado, from a temporary folder on spare ports: Qwen3 0.6B loaded in 4 s, answered with and without thinking, and stopped. Graphics memory went from 177 MiB to 2,764 MiB and back to 177 MiB. The model folders were unchanged and the temporary folder was removed.
 - After installing, on Toronado: all 14 models listed, installed files match `SHA256SUMS`, book suggestions still work, and the Tailscale address serves the page. Qwen3.8 27B loaded in 37 s and answered at 52 tokens a second; Qwen4 35B-A3B Q4_K_M took 48 s and 114. Graphics memory returned to 297 MiB.
+- The 120B models also load and answer through the page: GPT-OSS in 129 s and Nemotron in 174 s. Graphics memory returned to 297 MiB.
 - Firefox on Toronado (headless): gallery, details, loading and chat with Qwen3 0.6B, no page errors, about 60 frames a second.
 
 ## Installation and rollback
@@ -32,7 +33,6 @@ The owner asked for a good-looking way to browse the model archive on desktop an
 ## Not checked
 
 - A real phone or Safari.
-- The two 120B models through this page. Their first-load times are estimates until they have been loaded once.
 - Speeds on the page come from short, structured test answers. Qwen3.8 27B logged 129 tokens a second there and 52 in ordinary prose.
 - Active parameter counts are computed from each file. GPT-OSS, Nemotron and Qwen4 match their published figures.
 
