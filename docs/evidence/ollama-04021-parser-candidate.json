@@ -1,0 +1,28 @@
+{
+  "schema": "argos-ollama-parser-review/1",
+  "upstream_commit": "e0e730131950d51c7a75b4381237212d9d1652e1",
+  "upstream_version": "0.40.21",
+  "archive_sha256": "2dd9cef6a05d12543742d06c616a4e115bb710a9ba33d8df82dfd6d123460469",
+  "patch_sha256": "73a824bfcf4a3a899faffd7e4c905693a9140c68c785b1a14816c474622dbb1a",
+  "go_version": "go version go1.26.11 linux/amd64",
+  "baseline_reproduced": true,
+  "passed_packages": [
+    "github.com/ollama/ollama/model/parsers",
+    "github.com/ollama/ollama/server"
+  ],
+  "passed_tests": 3576,
+  "production_access": false,
+  "models_downloaded": false,
+  "installed": false,
+  "binary": {
+    "file": "ollama-linux-amd64-tool-free1",
+    "sha256": "126a42af886eaba06e297e54a461bcfabc85bae03d5ec46e43bc29224ba7d0dc",
+    "bytes": 44920088,
+    "version": "0.40.21-argos-tool-free1"
+  },
+  "binary_smoke": {
+    "version_verified": true,
+    "empty_models_verified": true,
+    "inference_requested": false
+  }
+}

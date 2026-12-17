@@ -1,10 +1,10 @@
 name: Pinned Ollama tool-free parser
 on:
   pull_request:
-    paths: ['patches/ollama/**', 'scripts/check-ollama-tool-free.py', 'tests/fixtures/ollama-tool-free/**', '.github/workflows/ollama-parser-regression.yml']
+    paths: ['patches/ollama/**', 'scripts/check-ollama-tool-free.py', 'scripts/check-ollama-04021-tool-free.py', 'tests/fixtures/ollama-tool-free/**', '.github/workflows/ollama-parser-regression.yml']
   push:
     branches: [main]
-    paths: ['patches/ollama/**', 'scripts/check-ollama-tool-free.py', 'tests/fixtures/ollama-tool-free/**', '.github/workflows/ollama-parser-regression.yml']
+    paths: ['patches/ollama/**', 'scripts/check-ollama-tool-free.py', 'scripts/check-ollama-04021-tool-free.py', 'tests/fixtures/ollama-tool-free/**', '.github/workflows/ollama-parser-regression.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,3 +30,25 @@ jobs:
             work/ollama-parser-review/*.jsonl
             work/ollama-parser-review/receipt.json
             work/ollama-parser-review/ollama-linux-amd64-tool-free1
+
+  candidate-04021:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+          cache: false
+      - name: Test and build 0.40.21 candidate
+        run: python3 scripts/check-ollama-04021-tool-free.py --work-dir work/ollama-04021-review --server --build-linux
+      - name: Save candidate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ollama-04021-tool-free-review
+          path: |
+            work/ollama-04021-review/*.log
+            work/ollama-04021-review/*.jsonl
+            work/ollama-04021-review/receipt.json
+            work/ollama-04021-review/ollama-linux-amd64-tool-free1
