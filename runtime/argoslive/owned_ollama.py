@@ -17,7 +17,7 @@ from .storage import safe_local
 from .pull_jobs import worker_lock
 from .private_files import private_log
 
-PIN = '0.40.12'
+PIN = '0.40.21'
 
 
 def supervisor_pid(process, *, deadline, cancel=None):
