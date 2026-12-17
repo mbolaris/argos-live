@@ -1,0 +1,10 @@
+{
+  "name": "@argos-live/archive-paths",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "openclaw": {
+    "extensions": ["./index.js"]
+  }
+}
