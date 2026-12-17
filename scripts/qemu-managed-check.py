@@ -688,6 +688,15 @@ def real_proctor_practice(home, opener, origin, token, dashboard_json, model_tag
         if completed.returncode != 0:
             proctor_failure_diagnostics(home)
             failure_code = 'practice-command-nonzero'
+            if completed.returncode == 2:
+                # Exit 2 means the exam ended incomplete. Name its terminal state.
+                try:
+                    state = json.loads(completed.stdout)['result']['state']
+                except (ValueError, KeyError, TypeError):
+                    state = None
+                failure_code = ('practice-incomplete-' + state.lower()
+                                if state in {'ABANDONED', 'TIMED_OUT', 'INVALIDATED', 'COMPLETED'}
+                                else 'practice-incomplete')
             stderr = completed.stderr.lower()
             for marker, code in ((b'stop the existing ollama service', 'backend-still-running'),
                                  (b'stop the existing openclaw gateway', 'gateway-still-running'),

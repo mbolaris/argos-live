@@ -58,6 +58,21 @@ def child_environment(home):
     return env
 
 
+def backend_facts(log_path):
+    """Return fixed backend labels and counts from the owned Ollama log, never its text."""
+    try:
+        text = log_path.read_bytes()[-4 * 1024 * 1024:].decode('utf-8', 'replace')
+    except OSError:
+        return {'backend_log': 'unreadable'}
+    names = {'cpu', 'cuda', 'rocm', 'vulkan', 'metal', 'sycl', 'mlx'}
+    found = lambda pattern: sorted({value.lower() for value in re.findall(pattern, text, re.I)} & names)
+    layers = [(int(done), int(total)) for done, total in
+              re.findall(r'offload(?:ed|ing)\s+(\d{1,4})/(\d{1,4})\s+layers', text, re.I)]
+    return {'backend_log': 'readable', 'compute_libraries': found(r'\blibrary=([A-Za-z]+)'),
+            'loaded_backends': found(r'loaded\s+([A-Za-z]+)\s+backend'),
+            'gpu_offload_layers': layers[-1] if layers else None}
+
+
 def failure_diagnostics(env, stdout=b'', stderr=b'', *, validate_config=False):
     """Export only fixed-label counters from this disposable smoke fixture.
 
@@ -401,7 +416,8 @@ def run(cli, ollama, seed):
                 raise ValueError('Native chat CPU placement option was not established on every wire request')
             observed = placement(client.ps().get('models', []), starter.TAG)
             if observed['mode'] != 'CPU':
-                raise ValueError('Native chat CPU placement was not established: ' + json.dumps(observed))
+                raise ValueError('Native chat CPU placement was not established: ' + json.dumps(
+                    {**observed, **backend_facts(home / '.argos-daemon-lease/ollama.log')}))
             client.unload(starter.TAG)
         if starter.verify(seed) != identity:
             raise ValueError('Native chat changed the image starter identity')
