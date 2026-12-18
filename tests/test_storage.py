@@ -132,6 +132,73 @@ class SelectionTests(unittest.TestCase):
                     storage.select(mounts, blocks, GIB, configured=config,
                         probe=lambda path: {'total_bytes': 58 * GIB, 'free_bytes': 48 * GIB})
 
+    def configured_layout(self, root, layout):
+        home, persist, medium, mounts, blocks = self.live_encrypted_overlay(root)
+        if layout in ('separate-drive', 'toram-separate-drive'):
+            # Boot ISO on one disk, encrypted persistence on another (Toronado's USB SSD).
+            blocks['253:0']['ancestors'] = {'8:32', '8:33', '253:0'}
+        if layout.startswith('toram'):
+            # live-boot toram: the medium is a RAM copy and the findiso mount is gone.
+            medium_mount = next(m for m in mounts if m['target'] == str(medium))
+            medium_mount.update(fstype='tmpfs', source='tmpfs', device='0:55')
+        models = home / '.local/share/argos-live/models'
+        models.mkdir(parents=True)
+        (models / '.argos-storage-id').write_text('owner-id\n')
+        config = {'storage': str(models), 'storage_id': 'owner-id', 'storage_uuid': 'persist-uuid'}
+        return home, persist, medium, mounts, blocks, models, config
+
+    def test_configured_persistence_on_separate_drive_or_toram_is_verified_by_identity(self):
+        metrics = {'total_bytes': 58 * GIB, 'free_bytes': 48 * GIB}
+        for layout in ('separate-drive', 'toram', 'toram-separate-drive'):
+            with self.subTest(layout=layout), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                home, _, medium, mounts, blocks, models, config = self.configured_layout(root, layout)
+                with patch('argoslive.storage.Path.home', return_value=home), \
+                        patch.object(storage, 'LIVE_MEDIA', {str(medium)}), \
+                        patch.object(storage, 'PERSISTENCE_ROOTS', (str(root / 'run/live/persistence').rstrip('\\/') + os.sep,)):
+                    self.assertEqual(storage.validate_configured(config, mounts=mounts, blocks=blocks), models)
+                    selected = storage.select(mounts, blocks, GIB, configured=config, probe=lambda path: metrics)
+                    self.assertEqual(selected['kind'], 'persistence')
+                    self.assertEqual(selected['volume_uuid'], 'persist-uuid')
+                    self.assertIs(selected['encrypted'], True)
+
+    def test_configured_persistence_off_boot_disk_still_refuses_unverified_volumes(self):
+        metrics = {'total_bytes': 58 * GIB, 'free_bytes': 48 * GIB}
+        for change in ('uuid', 'unencrypted', 'missing-file', 'not-full-root', 'readonly'):
+            for layout in ('separate-drive', 'toram'):
+                with self.subTest(change=change, layout=layout), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    home, persist, medium, mounts, blocks, _, config = self.configured_layout(root, layout)
+                    if change == 'uuid':
+                        blocks['253:0']['uuid'] = 'replacement-volume'
+                    elif change == 'unencrypted':
+                        blocks['253:0']['encrypted_paths'] = [False]
+                    elif change == 'missing-file':
+                        (persist / 'persistence.conf').unlink()
+                    elif change == 'not-full-root':
+                        (persist / 'persistence.conf').write_text('/home union\n')
+                    elif change == 'readonly':
+                        next(m for m in mounts if m['target'] == str(persist))['super_options'] = ['ro']
+                    with patch('argoslive.storage.Path.home', return_value=home), \
+                            patch.object(storage, 'LIVE_MEDIA', {str(medium)}), \
+                            patch.object(storage, 'PERSISTENCE_ROOTS', (str(root / 'run/live/persistence').rstrip('\\/') + os.sep,)):
+                        with self.assertRaisesRegex(ValueError, 'UUID differs'):
+                            storage.validate_configured(config, mounts=mounts, blocks=blocks)
+                        with self.assertRaisesRegex(ValueError, 'UUID differs'):
+                            storage.select(mounts, blocks, GIB, configured=config, probe=lambda path: metrics)
+
+    def test_first_time_planning_still_prefers_boot_card_persistence(self):
+        for layout in ('separate-drive', 'toram'):
+            with self.subTest(layout=layout), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                home, _, medium, mounts, blocks, _, _ = self.configured_layout(root, layout)
+                with patch('argoslive.storage.Path.home', return_value=home), \
+                        patch.object(storage, 'LIVE_MEDIA', {str(medium)}), \
+                        patch.object(storage, 'PERSISTENCE_ROOTS', (str(root / 'run/live/persistence').rstrip('\\/') + os.sep,)):
+                    candidates = storage.eligible(mounts, blocks, GIB,
+                        probe=lambda path: {'total_bytes': 58 * GIB, 'free_bytes': 48 * GIB}, uid=1000)
+                    self.assertFalse([c for c in candidates if c['kind'] == 'persistence'])
+
     def test_readonly_and_insufficient_capacity_are_skipped(self):
         self.mounts[2]['super_options'] = ['ro']
         result = self.select()
