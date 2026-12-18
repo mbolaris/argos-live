@@ -134,17 +134,25 @@ const latestActivitySource = 'const events=[];const i={sessionId:`fixture-sessio
   'function captureDiagnosticToolProgress(e){const t=e.runId;return()=>{if(resolveCurrentDiagnosticOwner(i))' +
   'emitCoreSemanticRunProgressDiagnosticEvent({runId:t,sessionId:i.sessionId,sessionKey:i.sessionKey,reason:`tool:${e.toolName}:completed`},i)}}' +
   'export{captureDiagnosticToolProgress as t,events as n};';
-const latestWrapperSource = 'import{t as captureDiagnosticToolProgress,n as events}from"./diagnostic-run-activity-fixture.mjs";' +
-  'function makeProgress(x,p,m,g){const k={runId:`fixture-run`,toolName:x,toolCallId:`fixture-call`};' +
-  'const A=captureDiagnosticToolProgress(k);let j={};const a=[k,p,m&&g?e=>{if(j&&!p?.aborted)' +
-  'g.progressTool(k.toolCallId??k.toolName,[k.toolName]);m(e)}:m];return{update:a[2],complete:A}}export{events,makeProgress};';
+// Each minified release renames the wrapper's locals: event base, progress
+// recorder, liveness handle and abort signal.
+const latestWrapperSource = ({base: k, record: A, live: j, signal: p}) =>
+  'import{t as captureDiagnosticToolProgress,n as events}from"./diagnostic-run-activity-fixture.mjs";' +
+  `function makeProgress(x,${p},m,g){const ${k}={runId:\`fixture-run\`,toolName:x,toolCallId:\`fixture-call\`};` +
+  `const ${A}=captureDiagnosticToolProgress(${k});let ${j}={};const a=[${k},${p},m&&g?e=>{if(${j}&&!${p}?.aborted)` +
+  `g.progressTool(${k}.toolCallId??${k}.toolName,[${k}.toolName]);m(e)}:m];return{update:a[2],complete:${A}}}export{events,makeProgress};`;
+const minifiedLayouts = {
+  '2026.12.5': {base: 'k', record: 'A', live: 'j', signal: 'p'},
+  '2026.12.14': {base: 'A', record: 'j', live: 'M', signal: 'o'},
+};
 
-test('patch covers the reviewed 2026.12.5 layout with and without a watchdog', async (t) => {
-  const sample = await fixture(t, '2026.12.5');
+for (const [version, names] of Object.entries(minifiedLayouts))
+test(`patch covers the reviewed ${version} layout with and without a watchdog`, async (t) => {
+  const sample = await fixture(t, version);
   const wrapper = path.join(sample.directory, 'dist/agent-tools.before-tool-call.wrapper-fixture.mjs');
   await writeFile(sample.activity, latestActivitySource);
   await writeFile(sample.wrapper, 'import"./agent-tools.before-tool-call.wrapper-fixture.mjs";export{};');
-  await writeFile(wrapper, latestWrapperSource);
+  await writeFile(wrapper, latestWrapperSource(names));
   execFileSync(process.execPath, [patcher, sample.directory], {stdio:'pipe'});
   const once = await readFile(wrapper, 'utf8');
   execFileSync(process.execPath, [patcher, sample.directory], {stdio:'pipe'});

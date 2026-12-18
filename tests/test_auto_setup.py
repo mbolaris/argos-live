@@ -70,7 +70,7 @@ class AutoSetupTests(unittest.TestCase):
                 self.assertIn('argos_evaluate_wait', config['tools']['alsoAllow'])
                 self.assertIn('argos_evaluate_status', config['tools']['alsoAllow'])
                 self.assertEqual(config['tools']['exec'],
-                                 {'host': 'gateway', 'security': 'full', 'ask': 'off'})
+                                 {'host': 'gateway', 'mode': 'full'})
                 self.assertEqual(config['plugins']['entries']['argos-improve']['enabled'], True)
                 self.assertEqual(config['plugins']['load']['paths'], [auto_setup.PLUGIN_ROOT])
                 self.assertTrue((self.home / '.openclaw/workspace/AGENTS.md').is_file())

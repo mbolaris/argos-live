@@ -161,7 +161,9 @@ def conversation_config(model, workspace, *, plugin_root=PLUGIN_ROOT):
                                 'argos_evaluate_status', 'argos_compare', 'argos_log',
                                 *PROCTOR_READONLY_TOOLS],
                   'deny': ['gateway', 'browser'],
-                  'exec': {'host': 'gateway', 'security': 'full', 'ask': 'off'},
+                  # OpenClaw 2026.12.14 rewrites security=full/ask=off as mode=full
+                  # on startup; write that form so reviewed bytes stay unchanged.
+                  'exec': {'host': 'gateway', 'mode': 'full'},
                   'elevated': {'enabled': False},
                   # Local Ollama runs otherwise hide tool schemas behind tool search, and
                   # models then call argos_evaluate by name and get an empty turn.
