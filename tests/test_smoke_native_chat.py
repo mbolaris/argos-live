@@ -45,5 +45,35 @@ class NativeChatCaptureTests(unittest.TestCase):
         self.assertEqual(metrics['request_without_probe_count'], 0)
 
 
+class NativeChatCpuEvidenceTests(unittest.TestCase):
+    SPLIT = {'mode': 'split', 'size_bytes': 4406997154, 'vram_bytes': 434645237, 'offloaded_layers': None}
+
+    def facts(self, log):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'ollama.log'
+            path.write_text(log, encoding='utf-8')
+            return smoke.backend_facts(path)
+
+    def test_ps_cpu_placement_is_enough(self):
+        self.assertEqual(smoke.cpu_evidence({'mode': 'CPU'}, {'backend_log': 'unreadable'}), 'ps')
+
+    def test_cpu_only_backend_log_overrides_reported_vram(self):
+        facts = self.facts('inference compute id=cpu library=cpu\nload_backend: loaded CPU backend from x\n')
+        self.assertEqual(facts['loaded_backends'], ['cpu'])
+        self.assertEqual(smoke.cpu_evidence(self.SPLIT, facts), 'backend_log')
+        self.assertEqual(smoke.cpu_evidence(
+            self.SPLIT, {**facts, 'gpu_offload_layers': (0, 29)}), 'backend_log')
+
+    def test_any_gpu_sign_keeps_the_failure(self):
+        cpu = {'backend_log': 'readable', 'compute_libraries': ['cpu'],
+               'loaded_backends': ['cpu'], 'gpu_offload_layers': None}
+        for change in ({'compute_libraries': ['cpu', 'vulkan']}, {'loaded_backends': ['cpu', 'cuda']},
+                       {'loaded_backends': []}, {'gpu_offload_layers': (3, 29)},
+                       {'backend_log': 'unreadable'}):
+            with self.subTest(change=change):
+                self.assertIsNone(smoke.cpu_evidence(self.SPLIT, {**cpu, **change}))
+        self.assertIsNone(smoke.cpu_evidence(self.SPLIT, {'backend_log': 'unreadable'}))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -73,6 +73,23 @@ def backend_facts(log_path):
             'gpu_offload_layers': layers[-1] if layers else None}
 
 
+def cpu_evidence(observed, facts):
+    """Return how CPU-only placement was proved, or None when it was not.
+
+    Ollama 0.40.21 can report a few hundred MB of size_vram for a model that
+    ran entirely on its CPU backend. When ps disagrees, accept CPU placement
+    only if the owned Ollama log shows that no GPU library or backend loaded
+    and no layer was offloaded.
+    """
+    if observed.get('mode') == 'CPU':
+        return 'ps'
+    layers = facts.get('gpu_offload_layers')
+    if (facts.get('backend_log') == 'readable' and facts.get('compute_libraries') == ['cpu']
+            and facts.get('loaded_backends') == ['cpu'] and (layers is None or layers[0] == 0)):
+        return 'backend_log'
+    return None
+
+
 def failure_diagnostics(env, stdout=b'', stderr=b'', *, validate_config=False):
     """Export only fixed-label counters from this disposable smoke fixture.
 
@@ -415,9 +432,11 @@ def run(cli, ollama, seed):
             if (not requests or any(row.get('num_gpu') != 0 for row in requests)):
                 raise ValueError('Native chat CPU placement option was not established on every wire request')
             observed = placement(client.ps().get('models', []), starter.TAG)
-            if observed['mode'] != 'CPU':
+            facts = backend_facts(home / '.argos-daemon-lease/ollama.log')
+            evidence = cpu_evidence(observed, facts)
+            if evidence is None:
                 raise ValueError('Native chat CPU placement was not established: ' + json.dumps(
-                    {**observed, **backend_facts(home / '.argos-daemon-lease/ollama.log')}))
+                    {**observed, **facts}))
             client.unload(starter.TAG)
         if starter.verify(seed) != identity:
             raise ValueError('Native chat changed the image starter identity')
@@ -425,7 +444,8 @@ def run(cli, ollama, seed):
             raise ValueError('Native chat changed the installed improvement guide')
         return {'schema': 'argos-native-chat-smoke/1', **result, 'wire_request': request_metrics(env),
                 'host_version': pins['OPENCLAW_VERSION'],
-                'backend_version': PIN, 'backend': 'CPU', 'elapsed_seconds': time.monotonic() - started,
+                'backend_version': PIN, 'backend': 'CPU', 'cpu_evidence': evidence,
+                'reported_vram_bytes': observed['vram_bytes'], 'elapsed_seconds': time.monotonic() - started,
                 'seed_unchanged': True, 'guide_unchanged': True, 'weights_copied': False, 'generation_budget': 32,
                 'gateway_ui_verified': False, 'physical_acceptance': False}
 
