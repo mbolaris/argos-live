@@ -48,3 +48,23 @@ def allocation_diagnostics(path):
     layers = [{'offloaded': int(match[1]), 'total': int(match[2])}
               for match in re.finditer(r'offloaded (\d{1,4})/(\d{1,4}) layers to GPU', text)]
     return {'available': True, 'buffers': buffers[-32:], 'layers': layers[-4:]}
+
+
+CPU_BUFFER_BACKENDS = frozenset({'CPU', 'CPU_Mapped', 'CPU_REPACK', 'AMX', 'BLAS'})
+
+
+def cpu_only_allocations(allocations):
+    """True when Ollama's own allocation log shows the model entirely on CPU buffers.
+
+    AMX and CPU_REPACK are CPU weight layouts (Intel AMX tiles, repacked CPU
+    tensors), not devices. Ollama can count them in size_vram, so ps then
+    reports a CPU-only model as split.
+    """
+    if not isinstance(allocations, dict) or allocations.get('available') is not True:
+        return False
+    buffers = allocations.get('buffers') or []
+    if not any(item.get('kind') == 'model' for item in buffers):
+        return False
+    if any(item.get('backend') not in CPU_BUFFER_BACKENDS for item in buffers):
+        return False
+    return all(item.get('offloaded') == 0 for item in allocations.get('layers') or [])
