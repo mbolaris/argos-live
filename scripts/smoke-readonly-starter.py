@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'runtime'))
 from argoslive import starter
 from argoslive.bench_speed import placement
-from argoslive.private_files import allocation_diagnostics
+from argoslive.private_files import allocation_diagnostics, cpu_only_allocations
 from argoslive.storage import safe_local
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -53,15 +53,21 @@ with tempfile.TemporaryDirectory(prefix='argos-starter-diagnostics-', dir=scratc
         if not answer['text'].strip() or answer['final'].get('eval_count', 0) <= 0:
             raise SystemExit('Read-only starter did not produce a measured reply')
         observed = placement(client.ps()['models'], starter.TAG)
+        evidence = 'ps'
         if observed['mode'] != 'CPU':
-            details = {'observed': observed, 'allocations': allocation_diagnostics(log)}
-            raise SystemExit('CPU inference was not established: ' + json.dumps(details))
+            # On AMX-capable runners Ollama counts CPU AMX weight buffers in size_vram.
+            allocations = allocation_diagnostics(log)
+            if not cpu_only_allocations(allocations):
+                details = {'observed': observed, 'allocations': allocations}
+                raise SystemExit('CPU inference was not established: ' + json.dumps(details))
+            evidence = 'allocation_log'
         client.unload(starter.TAG)
 if snapshot() != before:
     raise SystemExit('Read-only seed file inventory or metadata changed')
 identity = starter.verify(seed)
 print(json.dumps({'schema': 'argos-readonly-starter-smoke/1', **identity,
                   'elapsed_seconds': time.monotonic() - started, 'backend': 'CPU',
+                  'cpu_evidence': evidence,
                   'seed_unchanged': True, 'weights_copied': False,
                   'requested_gpu_layers': 0,
                   'source_access': 'unwritable to unprivileged CI user',
