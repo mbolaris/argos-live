@@ -338,7 +338,7 @@ def private_profile(home, model, *, plugin_root=None, owner_config_path=None, pu
                        # tools. Keep the profile minimal and deny unsafe built-ins
                        # by name/group while the admission hook remains authoritative.
                        'deny': ['group:web', 'group:fs', 'exec', 'process', 'gateway', 'browser'],
-                       'exec': {'host': 'gateway', 'security': 'full', 'ask': 'off'},
+                       'exec': {'host': 'gateway', 'mode': 'full'},
                        'elevated': {'enabled': False}, 'toolSearch': False}
     config['plugins']['allow'] = ['argos-improve']
     config['plugins']['slots'] = {'memory': 'none'}

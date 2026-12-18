@@ -65,7 +65,7 @@ def source(home, *, include_model_identity=False):
     )
     improvement_policy = (tools.get('profile') == 'minimal' and denied == {'gateway', 'browser'} and
                           allowed in reviewed_improvement_policies and
-                          # OpenClaw doctor normalizes security=full/ask=off to the equivalent mode=full.
+                          # Older profiles use security=full/ask=off; OpenClaw normalizes it to mode=full.
                           tools.get('exec') in ({'host': 'gateway', 'security': 'full', 'ask': 'off'},
                                                 {'host': 'gateway', 'mode': 'full'}))
     if (not isinstance(provider, dict) or provider.get('baseUrl') != 'http://127.0.0.1:11434' or

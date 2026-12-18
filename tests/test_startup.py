@@ -282,10 +282,10 @@ class StartupTests(unittest.TestCase):
                 patch('argoslive.startup.model_verify.verify') as verify:
             startup.source(self.home)
         verify.assert_called_once()
-        # OpenClaw doctor's normalized equivalent of security=full / ask=off.
-        doctor_normalized = copy.deepcopy(config)
-        doctor_normalized['tools']['exec'] = {'host': 'gateway', 'mode': 'full'}
-        with patch('argoslive.startup.read_json', side_effect=[state, doctor_normalized]), \
+        # Profiles written before OpenClaw 2026.12.14 use the older equivalent form.
+        legacy_exec = copy.deepcopy(config)
+        legacy_exec['tools']['exec'] = {'host': 'gateway', 'security': 'full', 'ask': 'off'}
+        with patch('argoslive.startup.read_json', side_effect=[state, legacy_exec]), \
                 patch('argoslive.startup.storage.validate_configured', return_value=self.home / 'models'), \
                 patch('argoslive.startup.model_verify.verify') as verify:
             startup.source(self.home)
