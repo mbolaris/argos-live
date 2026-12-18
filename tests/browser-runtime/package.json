@@ -2,7 +2,7 @@
   "name": "argos-browser-smoke-runtime",
   "version": "0.1.0",
   "private": true,
-  "description": "Pinned Playwright for the browser smoke tests. OpenClaw 2026.12.5 no longer brings it in.",
+  "description": "Pinned Playwright for the browser smoke tests. OpenClaw 2026.12 no longer brings it in.",
   "dependencies": {
     "playwright-core": "1.63.0"
   }

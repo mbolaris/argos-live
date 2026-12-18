@@ -25,6 +25,12 @@ An implementing agent can also run `node scripts/check-upstream.mjs work/upstrea
 
 Updates should normally produce a new image plus a preservation-checked USB update. Do not perform unattended in-place npm/apt upgrades under the running personal profile. Configuration, credentials and conversations stay on encrypted persistence; model files can remain on the owner-selected DATA volume. Before media writes, reidentify the device, back it up, prove persistence preservation and obtain approval for any new erasure.
 
+## December 18, 2026 candidate
+
+The source candidate pins OpenClaw 2026.12.14 and Ollama 0.40.23, one step ahead of Toronado, which runs OpenClaw 2026.12.5 and Ollama 0.40.21. Node 26.15.1 and the Debian snapshots of 20261216T000000Z are unchanged from the December 17 candidate. Toronado's runtime updater refuses bundles whose host pin differs from the installed OpenClaw, so Toronado needs this image (or the same OpenClaw upgrade) before it accepts runtime bundles built from this candidate.
+
+OpenClaw 2026.12.14 asks for exactly `ws` 8.23.0, so `OPENCLAW_WS_OVERRIDE` now pins the same version and changes nothing; it can be dropped in a later candidate. The Argos liveness patch was ported to the renamed locals of the 2026.12.14 tool wrapper. The optional patched backend `0.40.21-argos-tool-free1` is bound to stock 0.40.21's native payload, so it cannot be selected on an image with stock 0.40.23; Toronado has it staged but not selected. The remaining findings are in [RUNTIME-AUDIT-20261218.md](RUNTIME-AUDIT-20261218.md). A clean image build, VM acceptance and physical acceptance are separate gates.
+
 ## December 17, 2026 candidate
 
 The source candidate pins OpenClaw 2026.12.5, Ollama 0.40.21, Node 26.15.1 and Debian snapshots of 20261216T000000Z. The OpenClaw and Ollama versions are the ones Toronado already runs. Newer releases existed at preparation time (OpenClaw 2026.12.14, Ollama 0.40.23); they had not been tried on Toronado, so they were left for a later candidate.

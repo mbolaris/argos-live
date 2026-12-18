@@ -8,9 +8,9 @@ in STATUS.md.
 |---|---|---|---|
 | Debian | trixie 13.8, signed snapshots 20261216T000000Z (development candidate) | Per-package licenses, image copyright archive | https://www.debian.org/releases/ |
 | live-build | Builder version recorded by dpkg; target packages snapshot-pinned | GPL-2+ | https://packages.debian.org/trixie/live-build |
-| OpenClaw | 2026.12.5 (candidate), npm sha512 integrity + transitive lock; scoped `ws` 8.23.0 security override | MIT; dependencies have separate licenses | https://github.com/openclaw/openclaw/tree/v2026.12.5 |
+| OpenClaw | 2026.12.14 (candidate), npm sha512 integrity + transitive lock; scoped `ws` 8.23.0 override (now the same as OpenClaw's own requirement) | MIT; dependencies have separate licenses | https://github.com/openclaw/openclaw/tree/v2026.12.14 |
 | Node | 26.15.1, upstream SHA256 | MIT with bundled third-party notices | https://nodejs.org/dist/v26.15.1/ |
-| Ollama | 0.40.21, GitHub release SHA256; adds Qwen4-35B-A3B support | MIT application; bundled CUDA libraries have NVIDIA terms | https://github.com/ollama/ollama/releases/tag/v0.40.21 |
+| Ollama | 0.40.23, GitHub release SHA256; supports Qwen4-35B-A3B | MIT application; bundled CUDA libraries have NVIDIA terms | https://github.com/ollama/ollama/releases/tag/v0.40.23 |
 | NVIDIA Debian driver | 550.163.01-2 | Proprietary NVIDIA components + separately licensed packaging/kernel code | https://packages.debian.org/trixie/nvidia-driver |
 | QEMU | Installed Ubuntu package recorded locally | GPL-2 with component exceptions | https://www.qemu.org/docs/master/system/invocation.html |
 | Tiny model | qwen3:0.6b, manifest SHA256 7df6b6e09427a769808717c0a93cadc4ae99ed4eb8bf5ca557c90846becea435 | Apache-2.0; registry license included | https://huggingface.co/Qwen/Qwen3-0.6B |
@@ -18,7 +18,7 @@ in STATUS.md.
 
 Debian current stable is 13.8. The fixed package snapshot is used instead of floating `stable` or a point-release promise. Package hashes are checked by APT signed metadata. Preserve the generated package manifest, upstream notices, Node LICENSE, OpenClaw LICENSE, and Ollama NVIDIA library notices with distributed images.
 
-OpenClaw 2026.12.5 requires Node >=24.16 <25 or >=26.1; selected Node 26.15.1 satisfies it. Use native Ollama `http://127.0.0.1:11434` and `api: ollama`, without `/v1`: https://docs.openclaw.ai/providers/ollama/configuration
+OpenClaw 2026.12.14 requires Node >=24.16 <25 or >=26.1; selected Node 26.15.1 satisfies it. Use native Ollama `http://127.0.0.1:11434` and `api: ollama`, without `/v1`: https://docs.openclaw.ai/providers/ollama/configuration
 
 Fresh profiles omit the retired `agents.defaults.heartbeat` setting. Existing owner profiles that still contain it are preserved and setup stops with instructions to back up the profile and run `openclaw doctor --fix` interactively; OpenClaw migrates heartbeat configuration to automation jobs. Proctor profiles also omit this retired setting. OpenClaw 2026.12 moved the Skill Workshop settings into its bundled plugin; Proctor profiles deny the `skill_workshop` and `skill_library` tools instead of using the old setting.
 

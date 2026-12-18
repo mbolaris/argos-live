@@ -36,7 +36,7 @@ The owner has narrowed the next milestone to personality and reviewed skill tran
 
 ## Stable update maintenance
 
-Daily read-only GitHub Actions discovery is configured for OpenClaw, Ollama and Node. The December 17, 2026 source candidate pins OpenClaw 2026.12.5, Ollama 0.40.21, Node 26.15.1 and the signed Debian snapshots of 20261216T000000Z. It is not a promoted image, and building it changes no installed media. Release gates and remaining audit findings are in [RELEASE-PROCESS.md](RELEASE-PROCESS.md) and [the December 17 audit](RUNTIME-AUDIT-20261217.md).
+Daily read-only GitHub Actions discovery is configured for OpenClaw, Ollama and Node. The December 18, 2026 source candidate pins OpenClaw 2026.12.14, Ollama 0.40.23, Node 26.15.1 and the signed Debian snapshots of 20261216T000000Z. Toronado still runs OpenClaw 2026.12.5 and Ollama 0.40.21. The candidate is not a promoted image, and building it changes no installed media. Release gates and remaining audit findings are in [RELEASE-PROCESS.md](RELEASE-PROCESS.md) and [the December 18 audit](RUNTIME-AUDIT-20261218.md).
 
 ## Release follow-ups
 

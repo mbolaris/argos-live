@@ -5,14 +5,21 @@ import path from 'node:path';
 const packageRoot = path.resolve(process.argv[2] ?? '');
 if (!process.argv[2]) throw new Error('Usage: node patch-openclaw-liveness.mjs OPENCLAW_PACKAGE_ROOT');
 const metadata = JSON.parse(await readFile(path.join(packageRoot, 'package.json'), 'utf8'));
-const reviewedVersions = new Set(['2026.10.4', '2026.10.5', '2026.10.8', '2026.11.3', '2026.12.5']);
+const reviewedVersions = new Set(['2026.10.4', '2026.10.5', '2026.10.8', '2026.11.3', '2026.12.5', '2026.12.14']);
 if (metadata.name !== 'openclaw' || !reviewedVersions.has(metadata.version))
   throw new Error('Unsupported OpenClaw package. Review the pinned source before extending this patch.');
 
 const dist = path.join(packageRoot, 'dist');
 const activityName = (await findOne(dist, /^diagnostic-run-activity-[A-Za-z0-9_-]+\.mjs$/));
 // 2026.12 ships minified bundles and moved the tool wrapper into its own file.
-const latestWrapper = metadata.version === '2026.12.5';
+// Each minified release renames locals, so every reviewed release names its own
+// wrapper site: event base, progress recorder, liveness handle and abort signal.
+const minifiedWrappers = {
+  '2026.12.5': { base: 'k', record: 'A', live: 'j', signal: 'p' },
+  '2026.12.14': { base: 'A', record: 'j', live: 'M', signal: 'o' },
+};
+const minified = minifiedWrappers[metadata.version];
+const latestWrapper = Boolean(minified);
 const wrapperName = await findOne(dist, latestWrapper
   ? /^agent-tools\.before-tool-call\.wrapper-[A-Za-z0-9_-]+\.mjs$/
   : /^agent-tools\.before-tool-call-[A-Za-z0-9_-]+\.mjs$/);
@@ -28,10 +35,12 @@ const activityNew = latestWrapper
   ? 'return(phase=`completed`)=>{if(resolveCurrentDiagnosticOwner(i))emitCoreSemanticRunProgressDiagnosticEvent({runId:t,sessionId:i.sessionId,sessionKey:i.sessionKey,reason:`tool:${e.toolName}:${phase}`},i)}'
   : 'return (phase = "completed") => {\n\t\tif (resolveCurrentDiagnosticOwner(owner)) emitCoreSemanticRunProgressDiagnosticEvent({\n\t\t\trunId,\n\t\t\tsessionId: owner.sessionId,\n\t\t\tsessionKey: owner.sessionKey,\n\t\t\treason: `tool:${event.toolName}:${phase}`\n\t\t}, owner);\n\t};';
 const wrapperOld = latestWrapper
-  ? 'm&&g?e=>{if(j&&!p?.aborted)g.progressTool(k.toolCallId??k.toolName,[k.toolName]);m(e)}:m'
+  ? (({ base: k, live: j, signal: p }) =>
+    `m&&g?e=>{if(${j}&&!${p}?.aborted)g.progressTool(${k}.toolCallId??${k}.toolName,[${k}.toolName]);m(e)}:m`)(minified)
   : '\t\t\tconst recordProgress = captureDiagnosticToolProgress(eventBase);\n\t\t\trecordToolExecutionStarted(toolCallId, ctx?.runId);';
 const wrapperNew = latestWrapper
-  ? 'm&&(g||k.toolName===`argos_evaluate`)?((lastArgosProgressAt=0)=>e=>{const now=Date.now();if(k.toolName===`argos_evaluate`&&!p?.aborted&&now-lastArgosProgressAt>=30000){lastArgosProgressAt=now;A?.(`progress`)}if(g&&j&&!p?.aborted)g.progressTool(k.toolCallId??k.toolName,[k.toolName]);return m(e)})():m'
+  ? (({ base: k, record: A, live: j, signal: p }) =>
+    `m&&(g||${k}.toolName===\`argos_evaluate\`)?((lastArgosProgressAt=0)=>e=>{const now=Date.now();if(${k}.toolName===\`argos_evaluate\`&&!${p}?.aborted&&now-lastArgosProgressAt>=30000){lastArgosProgressAt=now;${A}?.(\`progress\`)}if(g&&${j}&&!${p}?.aborted)g.progressTool(${k}.toolCallId??${k}.toolName,[${k}.toolName]);return m(e)})():m`)(minified)
   : '\t\t\tconst recordProgress = captureDiagnosticToolProgress(eventBase);\n\t\t\tlet lastArgosProgressAt = 0;\n\t\t\tconst progressUpdate = normalizedToolName === "argos_evaluate" && typeof onUpdate === "function" ? (update) => {\n\t\t\t\tconst now = Date.now();\n\t\t\t\tif (!signal?.aborted && now - lastArgosProgressAt >= 30000) {\n\t\t\t\t\tlastArgosProgressAt = now;\n\t\t\t\t\trecordProgress?.("progress");\n\t\t\t\t}\n\t\t\t\treturn onUpdate(update);\n\t\t\t} : onUpdate;\n\t\t\trecordToolExecutionStarted(toolCallId, ctx?.runId);';
 const argsOld = '\t\t\t\t\t\tonUpdate,\n\t\t\t\t\t\t...executionArgs';
 const argsNew = '\t\t\t\t\t\tprogressUpdate,\n\t\t\t\t\t\t...executionArgs';
