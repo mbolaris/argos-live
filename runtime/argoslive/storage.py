@@ -46,8 +46,7 @@ def validate_configured(configured, *, mounts=None, blocks=None):
         mount = covering(path, mounts)
         block = block_for(mount, blocks or {}) if mount else None
         if mount and mount['fstype'] == 'overlay':
-            boot = boot_devices(mounts, blocks or {})
-            persistent = persistent_overlay(mounts, blocks or {}, boot) if boot else None
+            persistent = configured_persistence(mounts, blocks or {})
             if persistent and persistent[0] is mount:
                 block = persistent[2]
         if not block or block['uuid'] != configured['storage_uuid']:
@@ -167,8 +166,7 @@ def select(mounts, blocks, required_bytes, *, configured=None, ram_available=Non
         block = block_for(mount, blocks) if mount else None
         kind = 'ram' if mount and mount['fstype'] == 'tmpfs' else 'configured'
         if mount and mount['fstype'] == 'overlay' and configured.get('storage_uuid'):
-            boot = boot_devices(mounts, blocks)
-            persistent = persistent_overlay(mounts, blocks, boot) if boot else None
+            persistent = configured_persistence(mounts, blocks)
             if persistent and persistent[0] is mount:
                 block = persistent[2]
                 kind = 'persistence'
@@ -212,8 +210,22 @@ def mount_option(mount, name):
     return None
 
 
-def persistent_overlay(mounts, blocks, boot):
-    """Return the verified encrypted live-persistence backing the root overlay."""
+def configured_persistence(mounts, blocks):
+    """Verify an already-selected persistence store by its own identity.
+
+    The caller still requires the configured filesystem UUID. The volume need not share a disk
+    with the boot medium: it may be a separate encrypted drive, and under live-boot's toram
+    the boot medium is tmpfs, so no boot device is known.
+    """
+    return persistent_overlay(mounts, blocks, set(), require_boot=False)
+
+
+def persistent_overlay(mounts, blocks, boot, *, require_boot=True):
+    """Return the verified encrypted live-persistence backing the root overlay.
+
+    With require_boot, the volume must share a device with the boot medium; first-time
+    planning uses this to prefer the boot card.
+    """
     for overlay in mounts:
         if overlay['fstype'] != 'overlay':
             continue
@@ -239,7 +251,7 @@ def persistent_overlay(mounts, blocks, boot):
             continue
         block = block_for(backing, blocks)
         if (not block or block.get('uuid') is None
-                or not boot.intersection(block['ancestors'])
+                or (require_boot and not boot.intersection(block['ancestors']))
                 or set(block['encrypted_paths']) != {True}):
             continue
         return overlay, backing, block
