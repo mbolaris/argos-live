@@ -885,6 +885,55 @@ Depends on: C5a.
 ### H3 Remaining physical checks — `todo`
 - Track the open items in PHYSICAL-BOOT-TODO.md (legacy boot, Secure Boot policy, reboot recall, offline chat, process cleanup). Physical hardware only.
 
+### H4 Run from RAM (`toram`) with verified model storage — `todo`
+Owner request, December 18, 2026. Toronado boots the ISO by loopback (`findiso`) from the NTFS
+`ARGOS-IMAGES` partition. With `toram`, live-boot copies the system to RAM and unmounts
+`/run/live/findiso`, which avoids the H5 shutdown hang and frees the partition for staging the next
+image without an extra restart. The main `ad23fd9` image booted this way on Toronado, but startup
+stopped at setup: `storage.validate_configured` reported "Configured filesystem UUID differs".
+`storage.boot_devices` finds the boot device from the `/run/live/medium` mount. Under `toram` that
+mount is `tmpfs`, so there is no boot device, and the encrypted persistence overlay holding
+`~/.local/share/argos-live/models` cannot be tied to it.
+The same check also failed on Toronado's "run from disk" entry. `storage.persistent_overlay` requires
+the persistence volume to share a device with the boot medium (`boot.intersection(block['ancestors'])`,
+added in PR #110 for the single-card design). Toronado boots the ISO from the SATA `ARGOS-IMAGES`
+disk and keeps encrypted persistence on a separate USB SSD. Its installed runtime lacked that line
+until the `ad23fd9` image's boot refresh replaced it on December 18.
+- For an already-configured selection, verify the persistence overlay by the configured filesystem
+  UUID, LUKS encryption and the `/ union` `persistence.conf`, without requiring it to share a disk
+  with the boot medium. Keep the boot-media preference for first-time storage planning.
+- Identify the boot device under `toram` without weakening the check. Candidates: record the
+  `findiso` device in the initramfs before live-boot unmounts it, or verify the persistence volume
+  by its own identity, such as the LUKS-backed `persistence.conf` with `/ union` and the configured
+  filesystem UUID. Any path or symlink that is not the original volume must still be refused.
+- Keep refusing a missing volume, a different volume or an unencrypted volume, as today.
+- Add fixtures for `toram` mountinfo and lsblk output: one where the medium is tmpfs and there is no
+  findiso mount, and one with the ordinary findiso layout.
+- Then make `toram` the default in the image's boot entries and keep a "run from disk" entry.
+- Accept: unit tests; a CI KVM boot with `toram` in which model storage verifies and the managed
+  Proctor smoke passes; physical Toronado boot with `toram` where the assistant reaches ready on the
+  encrypted persistence models.
+
+### H5 Clean restart when booted from an ISO on NTFS — `todo`
+Owner request, December 18, 2026. Restarting Toronado from r5 hung for more than 18 minutes and
+needed a forced power-off. During shutdown, systemd stopped the `mount.ntfs` (ntfs-3g FUSE) daemon
+behind `/run/live/findiso` while the live system still read from the ISO loop (`loop0`) and its
+squashfs (`loop1`). Every read then failed with I/O errors, `systemd-journald` segfaulted, one
+Python process could not exit, and `systemd-shutdown` kept retrying the still-busy root, loops and
+`dm-0`. The persistence volume had been synced, and the next boot reported ext4 journal
+"recovery complete".
+- Keep the FUSE daemon for the findiso volume alive until the final shutdown stage. Options:
+  live-boot's `ntfs-3g` handling, or a `systemd` exclusion so the shutdown sequence does not stop
+  that process. Or avoid FUSE for this mount, for example with the kernel `ntfs3` driver for the
+  read-only findiso mount, if it is safe on this kernel.
+- Make sure Argos services and user processes stop before the image disappears. Also make sure a
+  stuck process cannot hold `systemd-shutdown` indefinitely: bounded waits, then reboot.
+- H4 (`toram`) removes the dependency entirely for the default entry. This item still covers the
+  "run from disk" entry and any image booted without `toram`.
+- Accept: CI KVM boot from an ISO on an NTFS disk image, then a guest-initiated restart that
+  completes within a bounded time with no squashfs I/O errors; physical Toronado restart from the
+  "run from disk" entry with no hang and no ext4 recovery on the next boot.
+
 ## E9 OpenClaw capabilities and addons
 
 Capability contract: [OPENCLAW-ADDONS.md](OPENCLAW-ADDONS.md). These items cover functional dependencies beyond the model lab; the catalog and dashboard must expose their readiness.
