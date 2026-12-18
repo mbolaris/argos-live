@@ -13,7 +13,7 @@ import { resolve, join } from 'node:path';
 import { mkdir, copyFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 
-const require = createRequire(resolve(process.env.ARGOS_BROWSER_RUNTIME || 'work/compatibility-runtime/package.json'));
+const require = createRequire(resolve(process.env.ARGOS_BROWSER_RUNTIME || 'tests/browser-runtime/package.json'));
 const { chromium } = require('playwright-core');
 
 const defaultPython = process.platform === 'win32'

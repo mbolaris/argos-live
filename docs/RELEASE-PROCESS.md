@@ -25,6 +25,16 @@ An implementing agent can also run `node scripts/check-upstream.mjs work/upstrea
 
 Updates should normally produce a new image plus a preservation-checked USB update. Do not perform unattended in-place npm/apt upgrades under the running personal profile. Configuration, credentials and conversations stay on encrypted persistence; model files can remain on the owner-selected DATA volume. Before media writes, reidentify the device, back it up, prove persistence preservation and obtain approval for any new erasure.
 
+## December 17, 2026 candidate
+
+The source candidate pins OpenClaw 2026.12.5, Ollama 0.40.21, Node 26.15.1 and Debian snapshots of 20261216T000000Z. The OpenClaw and Ollama versions are the ones Toronado already runs. Newer releases existed at preparation time (OpenClaw 2026.12.14, Ollama 0.40.23); they had not been tried on Toronado, so they were left for a later candidate.
+
+Node 26.15.1 links `libatomic1`. The image receives it through its desktop packages; a minimal container needs it installed explicitly before `scripts/lock-runtime.sh`.
+
+Profiles that still contain the retired `agents.defaults.heartbeat` setting stop at setup with instructions to run `openclaw doctor --fix` after a backup. Rehearse that migration on a disposable copy.
+
+`OPENCLAW_WS_OVERRIDE` replaces OpenClaw's exact `ws` 8.22.0 dependency with the patched 8.23.0. Drop the override when a later OpenClaw pin already depends on a fixed version. The remaining findings are in [RUNTIME-AUDIT-20261217.md](RUNTIME-AUDIT-20261217.md). A clean image build, VM acceptance and physical acceptance are separate gates.
+
 ## October 11, 2026 OpenClaw candidate
 
 Addon acceptance is a release gate: inventory bundled and external OpenClaw plugins, pin compatible external package versions/integrity, retain Linux dependency/model-asset notices, and smoke-test every advertised capability against the candidate host. Include per-agent tool denial, offline behavior, missing-provider recovery and private rollback. See [OPENCLAW-ADDONS.md](OPENCLAW-ADDONS.md); an installed plugin or copied skill is not a passed feature test.

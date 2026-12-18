@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
-const require = createRequire(resolve(process.env.ARGOS_BROWSER_RUNTIME || 'work/compatibility-runtime/package.json'));
+const require = createRequire(resolve(process.env.ARGOS_BROWSER_RUNTIME || 'tests/browser-runtime/package.json'));
 const { chromium } = require('playwright-core');
 
 const defaultPython = process.platform === 'win32' 

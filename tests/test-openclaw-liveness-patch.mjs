@@ -128,3 +128,54 @@ test('patch accepts the reviewed Toronado 2026.11.3 source layout', async (t) =>
   assert.match(await readFile(path.join(sample.directory, 'argos-liveness-patch.json'), 'utf8'),
     /"upstream_version": "2026\.11\.3"/);
 });
+
+const latestActivitySource = 'const events=[];const i={sessionId:`fixture-session`,sessionKey:`fixture-key`,active:true};' +
+  'function resolveCurrentDiagnosticOwner(e){return e.active}function emitCoreSemanticRunProgressDiagnosticEvent(e){events.push(e)}' +
+  'function captureDiagnosticToolProgress(e){const t=e.runId;return()=>{if(resolveCurrentDiagnosticOwner(i))' +
+  'emitCoreSemanticRunProgressDiagnosticEvent({runId:t,sessionId:i.sessionId,sessionKey:i.sessionKey,reason:`tool:${e.toolName}:completed`},i)}}' +
+  'export{captureDiagnosticToolProgress as t,events as n};';
+const latestWrapperSource = 'import{t as captureDiagnosticToolProgress,n as events}from"./diagnostic-run-activity-fixture.mjs";' +
+  'function makeProgress(x,p,m,g){const k={runId:`fixture-run`,toolName:x,toolCallId:`fixture-call`};' +
+  'const A=captureDiagnosticToolProgress(k);let j={};const a=[k,p,m&&g?e=>{if(j&&!p?.aborted)' +
+  'g.progressTool(k.toolCallId??k.toolName,[k.toolName]);m(e)}:m];return{update:a[2],complete:A}}export{events,makeProgress};';
+
+test('patch covers the reviewed 2026.12.5 layout with and without a watchdog', async (t) => {
+  const sample = await fixture(t, '2026.12.5');
+  const wrapper = path.join(sample.directory, 'dist/agent-tools.before-tool-call.wrapper-fixture.mjs');
+  await writeFile(sample.activity, latestActivitySource);
+  await writeFile(sample.wrapper, 'import"./agent-tools.before-tool-call.wrapper-fixture.mjs";export{};');
+  await writeFile(wrapper, latestWrapperSource);
+  execFileSync(process.execPath, [patcher, sample.directory], {stdio:'pipe'});
+  const once = await readFile(wrapper, 'utf8');
+  execFileSync(process.execPath, [patcher, sample.directory], {stdio:'pipe'});
+  assert.equal(await readFile(wrapper, 'utf8'), once);
+
+  const runtime = await import(`file://${wrapper.replaceAll('\\', '/')}`);
+  const originalNow = Date.now;
+  let now = 30001;
+  Date.now = () => now;
+  const seen = [], watched = [];
+  const watchdog = {progressTool: (id) => watched.push(id)};
+  const send = (value) => { seen.push(value); return value; };
+  const progress = () => runtime.events.filter((event) => event.reason.endsWith(':progress')).length;
+  try {
+    for (const guard of [undefined, watchdog]) {
+      runtime.events.length = seen.length = watched.length = 0;
+      const call = runtime.makeProgress('argos_evaluate', {aborted:false}, send, guard);
+      for (const step of [0, 29999, 2]) { now += step; call.update(step); }
+      call.complete();
+      assert.equal(progress(), 2, 'Updates inside 30 seconds must not refresh the tracker again.');
+      assert.deepEqual(seen, [0, 29999, 2], 'Every update must still reach the caller.');
+      assert.equal(watched.length, guard ? 3 : 0);
+      assert.equal(runtime.events.at(-1).reason, 'tool:argos_evaluate:completed');
+      assert.equal(runtime.events[0].runId, 'fixture-run');
+    }
+    runtime.events.length = 0;
+    runtime.makeProgress('argos_evaluate', {aborted:true}, send, watchdog).update('aborted');
+    runtime.makeProgress('read', {aborted:false}, send, watchdog).update('other tool');
+    assert.equal(progress(), 0, 'Aborted calls and other tools must not report Argos progress.');
+    assert.equal(runtime.makeProgress('read', {aborted:false}, send).update, send);
+  } finally {
+    Date.now = originalNow;
+  }
+});

@@ -158,7 +158,7 @@ def configuration_from(original, *, model_tag=None, recipe=None):
     main_model_key = (active_ollama_primary if inherited_model_profile and primary not in main_models
                       else primary)
     copied = {key: copy.deepcopy(defaults[key]) for key in DEFAULT_SETTINGS if key in defaults}
-    copied.update(model={'primary': primary}, heartbeat={'every': '0m'}, skipBootstrap=True,
+    copied.update(model={'primary': primary}, skipBootstrap=True,
                   params=parameters(defaults.get('params')),
                   models={primary: {'agentRuntime': {'id': 'openclaw'},
                                     'params': parameters(default_models.get(default_model_key, {}).get('params'))}})

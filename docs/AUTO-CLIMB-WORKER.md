@@ -177,8 +177,8 @@ node scripts/smoke-journey-browser.mjs
 ```
 
 Set `ARGOS_PYTHON` to available Python. Browser scripts resolve Playwright through
-`work/compatibility-runtime/package.json` or `ARGOS_BROWSER_RUNTIME`. Use an installed
-runtime. Add production composition/real adapter-contract tests, not only fakes. Keep
+`tests/browser-runtime/package.json` (install it with `npm ci --prefix tests/browser-runtime`)
+or `ARGOS_BROWSER_RUNTIME`. Add production composition/real adapter-contract tests, not only fakes. Keep
 fixture screenshots labeled simulated. Diagnose/report Windows POSIX fixture failures
 and use Linux CI; don't weaken checks. Resource warnings should be cleaned up.
 
