@@ -914,7 +914,12 @@ until the `ad23fd9` image's boot refresh replaced it on December 18.
   Proctor smoke passes; physical Toronado boot with `toram` where the assistant reaches ready on the
   encrypted persistence models.
 
-### H5 Clean restart when booted from an ISO on NTFS — `todo`
+### H5 Clean restart when booted from an ISO on NTFS — `in progress`
+December 19, 2026: the image's initramfs now starts the findiso `ntfs-3g` daemon as a root storage
+daemon (`argv[0]` `@mount.ntfs`), which systemd-shutdown's killing spree spares
+(`etc/initramfs-tools/hooks/argos-ntfs-root-daemon`; the build refuses an initrd without it).
+Checked with a real read-only FUSE mount through `mount -t ntfs` in a Debian trixie container.
+The KVM restart test and a physical restart from the "run from disk" entry are still to do.
 Owner request, December 18, 2026. Restarting Toronado from r5 hung for more than 18 minutes and
 needed a forced power-off. During shutdown, systemd stopped the `mount.ntfs` (ntfs-3g FUSE) daemon
 behind `/run/live/findiso` while the live system still read from the ISO loop (`loop0`) and its

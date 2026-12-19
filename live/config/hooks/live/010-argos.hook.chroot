@@ -43,7 +43,20 @@ if [[ -f /var/lib/dkms/mok.pub ]]; then
   cp /var/lib/dkms/mok.pub /usr/local/share/argos-live/nvidia-build-mok.der
 fi
 rm -f /var/lib/dkms/mok.key
+# Run the ISO's NTFS daemon as a root storage daemon so a restart from disk cannot hang (H5).
+chmod 0755 /etc/initramfs-tools/hooks/argos-ntfs-root-daemon
 update-initramfs -u -k all
+for initrd in /boot/initrd.img-*; do
+  unpacked=$(mktemp -d)
+  unmkinitramfs "$initrd" "$unpacked"
+  main="$unpacked"; [[ -d "$unpacked/main" ]] && main="$unpacked/main"
+  for helper in mount.ntfs mount.ntfs-3g; do
+    [[ -f "$main/usr/sbin/$helper" && ! -L "$main/usr/sbin/$helper" ]] &&
+      grep -qF 'exec -a "@${0##*/}" /usr/bin/ntfs-3g "$@"' "$main/usr/sbin/$helper" || {
+        echo "$initrd: $helper is not the root-storage-daemon wrapper" >&2; exit 1; }
+  done
+  rm -rf "$unpacked"
+done
 # Build an independent RAM shutdown template from the pinned Debian binaries.
 # A new image must pass encrypted-VM offline filesystem checks before acceptance.
 bash /usr/local/share/argos-live/prepare-shutdown-root.sh --build
