@@ -1,0 +1,42 @@
+#!/bin/sh
+# Keep the NTFS program behind live-boot's findiso mount alive until the machine powers off.
+#
+# Toronado boots the ISO by loopback from an NTFS partition. live-boot mounts that partition in
+# the initramfs with mount.ntfs, which starts the ntfs-3g FUSE daemon. The live root is an overlay
+# on a squashfs, on a loop device, on the ISO, on that daemon. systemd-shutdown's final killing
+# spree used to stop the daemon, after which every read from the root failed and a restart hung
+# (BACKLOG H5). systemd spares processes whose argv[0] starts with '@' as root storage daemons:
+# https://systemd.io/ROOT_STORAGE_DAEMONS/. The partition is mounted read-only, so leaving the
+# daemon running to the end cannot leave the volume dirty.
+#
+# Runs after Debian's ntfs_3g hook, which installs both helpers as links to ntfs-3g.
+set -eu
+
+PREREQ="ntfs_3g"
+
+prereqs()
+{
+	echo "${PREREQ}"
+}
+
+case "${1:-}" in
+	prereqs)
+		prereqs
+		exit 0
+		;;
+esac
+
+# The wrapper needs a shell with exec -a. Debian's initramfs shell is busybox ash; dash and klibc
+# sh lack it. Without busybox, keep Debian's links: the image build then refuses the initrd.
+[ -x "${DESTDIR}/usr/bin/ntfs-3g" ] && [ -x "${DESTDIR}/usr/bin/busybox" ] || exit 0
+
+for helper in mount.ntfs mount.ntfs-3g; do
+	target="${DESTDIR}/usr/sbin/${helper}"
+	rm -f "${target}"
+	cat > "${target}" <<'WRAPPER'
+#!/usr/bin/busybox sh
+# Argos: run ntfs-3g as a root storage daemon so systemd-shutdown does not kill it.
+exec -a "@${0##*/}" /usr/bin/ntfs-3g "$@"
+WRAPPER
+	chmod 0755 "${target}"
+done
