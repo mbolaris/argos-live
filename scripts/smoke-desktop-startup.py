@@ -110,8 +110,18 @@ def run(cli, ollama, seed):
                     if report['phase'] == 'failed' or errors or time.monotonic() >= deadline:
                         raise ValueError('Managed desktop did not reach native readiness: ' + json.dumps(report.get('failure')))
                     time.sleep(.5)
-                if not report['model_reply_verified'] or report['metrics']['backend']['mode'] != 'CPU':
+                if not report['model_reply_verified']:
                     raise ValueError('Managed desktop model CPU reply was not established')
+                # Ollama can report a few hundred MB of size_vram for a model that ran entirely
+                # on its CPU backend (AMX runners). Accept CPU placement then only on the same
+                # owned-backend log proof the native chat smoke uses.
+                native_checks = runpy.run_path(str(ROOT / 'scripts/smoke-native-chat.py'))
+                backend_facts = native_checks['backend_facts'](root / '.argos-daemon-lease/ollama.log')
+                cpu_evidence = native_checks['cpu_evidence'](
+                    {'mode': report['metrics']['backend']['mode']}, backend_facts)
+                if cpu_evidence is None:
+                    raise ValueError('Managed desktop model CPU reply was not established: ' + json.dumps(
+                        {'mode': report['metrics']['backend']['mode'], **backend_facts}))
                 original = (home / '.openclaw/openclaw.json').read_bytes()
                 worker = controller.worker
                 for _ in range(3): request('/api/startup/start', 'POST')
@@ -283,7 +293,7 @@ def run(cli, ollama, seed):
         'native_verified_model_selection': True,
         'native_openclaw_gateway_reply_after_starter_reselection': True,
         'gateway_reply_deadline_seconds': 300,
-        'wire_request': wire_request,
+        'wire_request': wire_request, 'cpu_evidence': cpu_evidence,
         'configuration_unchanged': True, 'weights_copied': False, 'startup_metrics': report['metrics'],
         'browser_conversation_verified': False, 'physical_acceptance': False}
 
