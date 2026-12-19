@@ -264,8 +264,10 @@ class LinuxHost:
         from .startup import source
         from .owned_ollama import owned as backend
         from .owned_gateway import owned as gateway
-        target, _model = source(home)
-        with backend(target, port=11434, context_tokens=32768,
+        from .model_context import configured_context_tokens
+        target, model = source(home)
+        with backend(target, port=11434,
+                     context_tokens=configured_context_tokens(home / '.openclaw/openclaw.json', model),
                      lease_store=home / '.local/state/argos-live', timeout=60) as client:
             with gateway(home, timeout=60):
                 return bool(client.version())
