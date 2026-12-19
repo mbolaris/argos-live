@@ -5,7 +5,7 @@ import threading
 import time
 import traceback
 
-from . import auto_setup, catalog, model_verify, starter, storage
+from . import auto_setup, catalog, model_context, model_verify, starter, storage
 from .bench_speed import measurement
 from .owned_gateway import OwnedOrigin, owned as gateway_owned, private_log
 from .owned_ollama import owned as backend_owned
@@ -115,6 +115,7 @@ class Controller:
         self.started = None
         self.metrics = None
         self.model = None
+        self.context_tokens = model_context.DEFAULT_CONTEXT_TOKENS
         self.auto_open_chat = auto_open_chat
         self.chat_claimed = False
         self.origin = None
@@ -186,7 +187,7 @@ class Controller:
         def generate():
             try:
                 result['reply'] = client.generate(model, 'Say hello in one short sentence.',
-                    options={'num_ctx': 32768, 'num_predict': 16, 'temperature': 0, 'seed': 1},
+                    options={'num_ctx': self.context_tokens, 'num_predict': 16, 'temperature': 0, 'seed': 1},
                     think=False, keep_alive='5m', cancel=self.stop_event)
             except Exception as error:
                 result['error'] = error
@@ -210,10 +211,12 @@ class Controller:
             self.interrupted()
             with self.lock:
                 self.model = model
+            # Load the model at its configured context: OpenClaw caps its window at what Ollama reports.
+            self.context_tokens = model_context.configured_context_tokens(self.home / '.openclaw/openclaw.json', model)
             root = storage.safe_local(self.home / '.local/state/argos-live')
             root.mkdir(parents=True, mode=0o700, exist_ok=True)
             self.transition('model-service')
-            with self.backend(target, port=11434, context_tokens=32768, lease_store=root,
+            with self.backend(target, port=11434, context_tokens=self.context_tokens, lease_store=root,
                               cancel=self.stop_event.is_set) as client:
                 self.interrupted()
                 self.transition('first-reply')

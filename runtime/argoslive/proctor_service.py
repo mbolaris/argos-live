@@ -20,7 +20,7 @@ import sys
 import time
 
 from . import (addons, auto_setup, budgeted, controller_bridge, instruction_changes,
-               model_verify, owned_gateway, owned_ollama, proctor, session_mode,
+               model_context, model_verify, owned_gateway, owned_ollama, proctor, session_mode,
                startup, workshop_policy)
 from .private_files import private_log
 from .proctor.engine import Caller
@@ -648,7 +648,8 @@ def _run_hosted_form(home, cartridge_path, form_id, *, tier, executable=None, op
             bridge, controller_env = stack.enter_context(controller_bridge.owned(
             home, session_key=session_key, exam_session=exam,
             on_progress=on_progress))
-            stack.enter_context(owned_ollama.owned(target, port=11434, context_tokens=32768,
+            stack.enter_context(owned_ollama.owned(
+                target, port=11434, context_tokens=model_context.configured_context_tokens(config_path, model),
                 lease_store=home / '.local/state/argos-live'))
             stack.enter_context(owned_gateway.owned(home, executable=executable, config_path=config_path,
                 controller_environment=controller_env))
@@ -1136,7 +1137,8 @@ def run_campaign(home, model, target, *, owner_task, success_criteria, executabl
                     pass
             return False
         stack.push(attach_host_ledger)
-        stack.enter_context(owned_ollama.owned(target, port=11434, context_tokens=32768,
+        stack.enter_context(owned_ollama.owned(
+            target, port=11434, context_tokens=model_context.configured_context_tokens(config_path, model),
             lease_store=Path(home) / '.local/state/argos-live'))
         stack.enter_context(owned_gateway.owned(home, executable=executable, config_path=config_path,
             controller_environment=controller_env))
