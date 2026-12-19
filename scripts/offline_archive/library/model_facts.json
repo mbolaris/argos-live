@@ -8,6 +8,7 @@
     {"match": "nomic", "family": "Nomic", "maker": "Nomic AI", "country": "US"},
     {"match": "deepseek", "family": "DeepSeek", "maker": "DeepSeek", "country": "CN"},
     {"match": "llama", "family": "Llama", "maker": "Meta", "country": "US"},
+    {"match": "muse", "family": "Muse", "maker": "Meta", "country": "US"},
     {"match": "mistral|mixtral|ministral|devstral|magistral|codestral", "family": "Mistral", "maker": "Mistral AI", "country": "FR"},
     {"match": "(^|[/-])phi[-0-9]", "family": "Phi", "maker": "Microsoft", "country": "US"},
     {"match": "granite", "family": "Granite", "maker": "IBM", "country": "US"},
@@ -33,6 +34,16 @@
       "caution": "Its maker warns that it follows harmful instructions. In your December tests it gave unsafe canning and generator advice."
     },
     {"match": "qwen4-35b-a3b", "title": "Qwen4 35B-A3B", "source": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF"},
+    {
+      "match": "muse-glimmer-1\\.5:30b-text", "title": "Muse Glimmer 1.5 30B",
+      "source": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF", "license": "apache-2.0",
+      "caution": "Text only, made from the same download without the image file. It always reasons at full effort before answering, which Ollama cannot turn down."
+    },
+    {
+      "match": "muse-glimmer-1\\.5-30b-gguf", "title": "Muse Glimmer 1.5 30B with images",
+      "source": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF", "license": "apache-2.0",
+      "caution": "Does not start yet: Ollama 0.40.23 cannot read its image file. Use the text-only Muse Glimmer 1.5 30B until Ollama is updated."
+    },
     {"match": "qwen3\\.8:27b", "title": "Qwen3.8 27B", "source": "https://ollama.com/library/qwen3.8"},
     {"match": "gemma4:31b", "title": "Gemma 4 31B", "source": "https://ollama.com/library/gemma4"},
     {"match": "gpt-oss:120b", "title": "GPT-OSS 120B", "source": "https://ollama.com/library/gpt-oss", "license": "apache-2.0"},
