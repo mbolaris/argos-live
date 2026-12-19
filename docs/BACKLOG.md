@@ -919,7 +919,14 @@ December 19, 2026: the image's initramfs now starts the findiso `ntfs-3g` daemon
 daemon (`argv[0]` `@mount.ntfs`), which systemd-shutdown's killing spree spares
 (`etc/initramfs-tools/hooks/argos-ntfs-root-daemon`; the build refuses an initrd without it).
 Checked with a real read-only FUSE mount through `mount -t ntfs` in a Debian trixie container.
-The KVM restart test and a physical restart from the "run from disk" entry are still to do.
+**Physical test, December 19, 2026: still hangs.** An image of main `f7f1f61` booted on Toronado
+from its "run from disk" entry with the daemon running as `@mount.ntfs`, no failed units and the
+assistant ready. The restart still looped in `systemd-shutdown`: two `/run/shutdown/mounts/*`
+busy, `loop1` busy, `dm-0` busy, and `loop0` apparently detached on every pass while one loop device
+stayed. Passes were about 1 ms apart. Keeping the daemon alive is therefore not enough. Unconfirmed
+lead: the loop counts the `loop0` detach as progress, so it never gives up. Next: read the shutdown
+loop in the image's systemd version and reproduce it in KVM before changing the image again. The
+KVM restart test is still to do.
 Owner request, December 18, 2026. Restarting Toronado from r5 hung for more than 18 minutes and
 needed a forced power-off. During shutdown, systemd stopped the `mount.ntfs` (ntfs-3g FUSE) daemon
 behind `/run/live/findiso` while the live system still read from the ISO loop (`loop0`) and its
