@@ -26,13 +26,15 @@ case "${1:-}" in
 		;;
 esac
 
-[ -x "${DESTDIR}/usr/bin/ntfs-3g" ] || exit 0
+# The wrapper needs a shell with exec -a. Debian's initramfs shell is busybox ash; dash and klibc
+# sh lack it. Without busybox, keep Debian's links: the image build then refuses the initrd.
+[ -x "${DESTDIR}/usr/bin/ntfs-3g" ] && [ -x "${DESTDIR}/usr/bin/busybox" ] || exit 0
 
 for helper in mount.ntfs mount.ntfs-3g; do
 	target="${DESTDIR}/usr/sbin/${helper}"
 	rm -f "${target}"
 	cat > "${target}" <<'WRAPPER'
-#!/bin/sh
+#!/usr/bin/busybox sh
 # Argos: run ntfs-3g as a root storage daemon so systemd-shutdown does not kill it.
 exec -a "@${0##*/}" /usr/bin/ntfs-3g "$@"
 WRAPPER
