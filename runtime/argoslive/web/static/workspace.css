@@ -1,0 +1,169 @@
+:root {
+  --argos-rail-bg: #081c2b;
+  --argos-rail-line: rgba(133, 208, 209, .16);
+  --argos-rail-text: #d9e8eb;
+  --argos-rail-muted: #8ea8b1;
+  --argos-rail-accent: #65d3c5;
+  /* Shared offline surfaces & semantic palette (Mission Control + Arena) */
+  --argos-bg: #070d15;
+  --argos-panel: #0e1824;
+  --argos-panel-2: #122030;
+  --argos-panel-inset: #09121c;
+  --argos-line: rgba(148, 184, 212, .14);
+  --argos-line-strong: rgba(148, 184, 212, .26);
+  --argos-text: #edf4fa;
+  --argos-text-2: #b5c6d6;
+  --argos-muted: #7f97aa;
+  --argos-accent: #65d3c5;
+  --argos-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --argos-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  /* Stable model identity colors across every view */
+  --model-muse: #b996ff;
+  --model-q4: #58e1cc;
+  --model-q38: #f5b86e;
+  --model-gptoss: #7fa8d4;
+  --model-nemotron: #8ad49c;
+  --model-gemma: #f09bb4;
+  --model-unbound: #d49a73;
+  /* Semantic status tones */
+  --status-live: #65d3c5;
+  --status-ok: #7fe8b8;
+  --status-human: #63e09f;
+  --status-provisional: #8cbaf5;
+  --status-stale: #f0ba73;
+  --status-ungraded: #a8bacb;
+  --status-danger: #ff8b80;
+  --status-retry: #7ccbf2;
+  --status-superseded: #a8a4c6;
+}
+
+.workspace-activity {
+  display: block;
+  margin: 12px 0;
+  padding: 14px 18px;
+  background: #0c2734;
+  border-left: 3px solid #65d3c5;
+  color: #b4f6ec;
+  font: 600 14px/1.55 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.argos-workspace-nav,
+.argos-workspace-nav * { box-sizing: border-box; }
+
+.argos-workspace-nav {
+  position: fixed;
+  z-index: 1000;
+  inset: 0 auto 0 0;
+  width: 224px;
+  padding: 25px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  color: var(--argos-rail-text);
+  background: linear-gradient(180deg, #0b2434 0%, var(--argos-rail-bg) 100%);
+  border-right: 1px solid var(--argos-rail-line);
+  font: 500 14px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.argos-workspace-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 38px;
+  padding: 0 14px 24px;
+  color: #f2fbfc;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .18em;
+}
+
+.argos-workspace-brand > span:first-child { color: var(--argos-rail-accent); font-size: 21px; }
+.argos-workspace-links, .argos-workspace-secondary-links { display: grid; gap: 5px; }
+.argos-workspace-secondary { margin-top: 17px; padding-top: 12px; border-top: 1px solid var(--argos-rail-line); }
+.argos-workspace-secondary > summary { display: none; }
+.argos-workspace-secondary:not([open]) .argos-workspace-secondary-links { display: none; }
+
+.argos-workspace-link {
+  min-height: 46px;
+  padding: 0 13px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  color: var(--argos-rail-muted);
+  text-decoration: none;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease;
+}
+
+.argos-workspace-link:hover,
+.argos-workspace-link:focus-visible {
+  color: #f2fbfc;
+  background: rgba(122, 208, 201, .09);
+  outline: none;
+}
+
+.argos-workspace-link:focus-visible { box-shadow: 0 0 0 2px var(--argos-rail-accent); }
+.argos-workspace-link.is-active { color: #f5ffff; background: rgba(75, 186, 174, .15); border-color: rgba(101, 211, 197, .25); }
+.argos-workspace-icon { width: 20px; text-align: center; color: var(--argos-rail-accent); font-size: 18px; }
+.argos-workspace-label { white-space: nowrap; }
+
+.argos-workspace-mode {
+  margin-top: auto;
+  padding: 14px 13px 3px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--argos-rail-muted);
+  font-size: 11px;
+  letter-spacing: .04em;
+}
+
+.argos-workspace-indicator { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--argos-rail-accent); box-shadow: 0 0 10px rgba(101, 211, 197, .5); }
+
+@media (min-width: 701px) {
+  body { padding-left: 224px !important; }
+}
+
+@media (max-width: 700px) {
+  .argos-workspace-nav {
+    inset: auto 0 0;
+    width: auto;
+    padding: 6px max(7px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom));
+    border: 0;
+    border-top: 1px solid var(--argos-rail-line);
+    background: rgba(8, 28, 43, .97);
+    backdrop-filter: blur(14px);
+  }
+  .argos-workspace-brand, .argos-workspace-mode { display: none; }
+  .argos-workspace-nav { display: block; }
+  .argos-workspace-links { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-right: 53px; gap: 1px; }
+  .argos-workspace-link {
+    min-width: 0;
+    min-height: 53px;
+    padding: 4px 1px 3px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    border-radius: 8px;
+  }
+  .argos-workspace-icon { width: auto; font-size: 18px; line-height: 1; }
+  .argos-workspace-label { max-width: 100%; overflow: hidden; font-size: 9px; letter-spacing: -.01em; text-overflow: ellipsis; }
+  .argos-workspace-secondary { position: absolute; right: 7px; bottom: calc(6px + env(safe-area-inset-bottom)); margin: 0; padding: 0; border: 0; }
+  .argos-workspace-secondary > summary {
+    min-width: 49px; min-height: 52px; padding: 4px 5px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 3px; list-style: none; cursor: pointer;
+    border: 1px solid var(--argos-rail-line); border-radius: 8px; color: var(--argos-rail-text); background: var(--argos-rail-bg);
+    font-size: 9px;
+  }
+  .argos-workspace-secondary > summary::-webkit-details-marker { display: none; }
+  .argos-workspace-secondary > summary::before { content: '•••'; color: var(--argos-rail-accent); font-size: 17px; letter-spacing: 2px; line-height: 1; }
+  .argos-workspace-secondary-links { display: none; position: absolute; right: 0; bottom: calc(100% + 5px); width: 138px; padding: 5px; border: 1px solid var(--argos-rail-line); border-radius: 10px; background: var(--argos-rail-bg); box-shadow: 0 8px 28px rgba(0,0,0,.28); }
+  .argos-workspace-secondary[open] .argos-workspace-secondary-links { display: grid; }
+  body { padding-bottom: calc(67px + env(safe-area-inset-bottom)) !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .argos-workspace-link { transition: none; }
+}

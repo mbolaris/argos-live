@@ -1,0 +1,79 @@
+import {readFileSync} from 'node:fs';
+import {strict as assert} from 'node:assert';
+import {runInNewContext} from 'node:vm';
+import test from 'node:test';
+
+const source = readFileSync(new URL('../runtime/argoslive/web/static/home.js', import.meta.url), 'utf8');
+const group = runInNewContext(source.slice(source.indexOf('function groupReviews'), source.indexOf('const suiteName')) + '\ngroupReviews');
+const base = {model:'test', suite:'outage', rubric_version:'1', suite_version:'1', stages:4,
+  pass:2, recorded:'2026-01-01T00:00:00Z', run_id:'first', offline:false, review_kind:'human'};
+const latest = {...base, pass:3, recorded:'2026-01-03T00:00:00Z', run_id:'third'};
+
+test('prior best and previous use only strictly earlier compatible reviews', () => {
+  const results = group({runs:[latest,base,{...base,run_id:'second',recorded:'2026-01-02T00:00:00Z',pass:1}]});
+  assert.equal(results[0].rows.get('test').last,1);
+  assert.equal(results[0].rows.get('test').best,2);
+  for (const change of [{model:'different'},{rubric_version:'2'},{suite_version:'2'},{offline:true},
+      {review_kind:'other'},{stages:5},{harness:'other'},{recorded:latest.recorded}]) {
+    const rows = group({runs:[latest,{...base,...change}]});
+    assert.equal(rows.find(r=>r.run==='third').rows.get('test').last,undefined);
+  }
+});
+
+test('candidate queues keep suites separate and preserve failed attempt denominators', () => {
+  const row = {...base,stages:undefined,attempts:6,timeout_or_run_failure:2};
+  const results = group({suites:{rows:[row,{...row,model:'second'},{...row,suite:'math'}]}});
+  assert.equal(results.length,2);
+  assert.equal(results.find(r=>r.suite==='outage').rows.size,2);
+  assert.equal(results[0].rows.get('test').total,6);
+});
+
+test('drawJourney refreshes live counts for the same event ID without losing selection or scroll', () => {
+  const makeEl = (tag) => ({
+    tag, className: '', textContent: '', children: [], get childNodes() { return this.children; }, scrollLeft: 0, clientWidth: 300,
+    offsetLeft: 200, offsetWidth: 100, disabled: false, attrs: {}, style: {setProperty() {}},
+    setAttribute(k, v) { this.attrs[k] = v; },
+    append(...nodes) { this.children.push(...nodes); },
+    replaceChildren(...nodes) { this.children = [...nodes]; },
+    contains() { return false; },
+    focus() {},
+  });
+  const els = {
+    'journey-track': makeEl('div'),
+    'journey-detail': makeEl('div'),
+    'journey-back': makeEl('button'),
+    'journey-next': makeEl('button'),
+    'journey-position': makeEl('span'),
+  };
+  const slice = source.slice(source.indexOf('  function drawJourney()'), source.indexOf('  function stopReplay()'));
+  const ctx = {
+    $: (id) => els[id],
+    events: [
+      {id: 'ev-1', time: Date.parse('2026-12-20T10:00:00Z'), title: 'Practice · Pass 1', status: 'Live',
+        tone: 'retry', source: 'Arena', lines: [{model: 'q4', label: 'Qwen4', value: '2/32 recorded'}], note: 'Running'},
+      {id: 'ev-2', time: Date.parse('2026-12-20T11:00:00Z'), title: 'Practice · Pass 2', status: 'Reviewed',
+        tone: 'up', source: 'Arena', lines: [], note: 'Done'},
+    ],
+    focusId: 'ev-1', activeFilter: 'all', previousTrack: '', previousTrackSelection: '',
+    filteredEvents() { return ctx.events; },
+    stopReplay() {},
+    make: (tag, cls, value) => { const e = makeEl(tag); e.className = cls || ''; if (value !== undefined) e.textContent = String(value); return e; },
+    exactTime: () => 'Dec 20', kindLabel: () => 'Evaluation', modelColor: () => '#58e1cc',
+    document: { activeElement: null, createTextNode: (t) => ({textContent: String(t)}) },
+    window: {},
+  };
+  const draw = runInNewContext(`${slice}\ndrawJourney`, ctx);
+  draw.call(ctx);
+  // First render selects ev-1 and shows 2/32.
+  const firstText = JSON.stringify(els['journey-detail']);
+  assert.ok(firstText.includes('2/32 recorded'));
+  // Simulate user scrolling track manually before background poll refreshes the SAME event ID.
+  els['journey-track'].scrollLeft = 42;
+  ctx.events[0] = {...ctx.events[0], lines: [{model: 'q4', label: 'Qwen4', value: '3/32 recorded'}]};
+  draw.call(ctx);
+  const secondText = JSON.stringify(els['journey-detail']);
+  assert.ok(secondText.includes('3/32 recorded'), 'detail must update from 2/32 to 3/32 for same event ID');
+  assert.equal(ctx.focusId, 'ev-1');
+  assert.equal(els['journey-track'].scrollLeft, 42, 'scrollLeft must be preserved on same-selection refresh');
+  assert.equal(els['journey-track'].children[0].attrs['aria-pressed'], 'true');
+});
