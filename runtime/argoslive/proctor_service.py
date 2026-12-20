@@ -19,9 +19,9 @@ import socket
 import sys
 import time
 
-from . import (addons, auto_setup, budgeted, controller_bridge, instruction_changes,
-               model_context, model_verify, owned_gateway, owned_ollama, proctor, session_mode,
-               startup, workshop_policy)
+from . import (addons, auto_setup, budgeted, controller_bridge, evolution_recorder,
+               instruction_changes, model_context, model_verify, owned_gateway, owned_ollama,
+               proctor, session_mode, startup, workshop_policy)
 from .private_files import private_log
 from .proctor.engine import Caller
 from .proctor.engine import digest
@@ -1190,6 +1190,7 @@ def run_campaign(home, model, target, *, owner_task, success_criteria, executabl
                     # Keep the controller lease quarantined without a host audit.
                     pass
                 outcomes = list(bridge.outcomes)
+                evolution_recorder.observe_campaign_stop(home, outcomes)
                 assessment = assess(outcomes)
                 assessment = {**assessment, 'ready': False, 'status': 'incomplete',
                     'outcome': 'campaign-stopped',
