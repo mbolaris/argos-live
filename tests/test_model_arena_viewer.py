@@ -2,6 +2,7 @@
 from http.client import HTTPConnection
 import importlib.util
 import json
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -68,8 +69,21 @@ class ModelArenaViewerTests(unittest.TestCase):
                     self.assertEqual(res.status, 200)
                     self.assertIn('text/html', res.getheader('Content-Type'))
                     self.assertEqual(res.getheader('Cache-Control'), 'no-store')
-                    self.assertIn(b"fetch('api/snapshot'", body)
+                    self.assertIn(b"fetch(SNAPSHOT,", body)
                     self.assertNotIn(b"fetch('/api/snapshot'", body)
+                    self.assertNotIn(b"fetch('api/snapshot'", body)
+
+            # The page builds its data address from its own path, because the relay strips
+            # /model-arena and a page opened without the final slash would otherwise miss it.
+            js = re.search(rb"const SNAPSHOT=location\.pathname\.replace\(/(.+?)/,''\)\+'/api/snapshot';", body)
+            self.assertIsNotNone(js)
+            pattern = re.compile(js.group(1).decode().replace('\\/', '/'))
+            for page, expected in (('/model-arena', '/model-arena/api/snapshot'),
+                                   ('/model-arena/', '/model-arena/api/snapshot'),
+                                   ('/model-arena/index.html', '/model-arena/api/snapshot'),
+                                   ('/', '/api/snapshot'), ('/index.html', '/api/snapshot')):
+                with self.subTest(page=page):
+                    self.assertEqual(pattern.sub('', page, count=1) + '/api/snapshot', expected)
 
             for path in ('/api/snapshot', '/model-arena/api/snapshot'):
                 with self.subTest(path=path):
