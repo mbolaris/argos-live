@@ -1,5 +1,7 @@
 # How Argos improves itself
 
+See [Project Evolution](PROJECT-EVOLUTION.md) for the plan to follow a live experiment, replay the decision and explore the history of competing configurations on desktop and phone.
+
 Argos can change its own instructions to get better at your work, and you can watch it happen. This page
 explains how that works, what each verdict means and what you decide. It describes the system as of
 November 2026. The design and acceptance details are in [AUTO-CLIMB-SPEC.md](AUTO-CLIMB-SPEC.md),

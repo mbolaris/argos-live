@@ -7,6 +7,11 @@ Home is complete in PR #256. The separate campaign-watch and phone-monitor items
 WATCH1, whose source implementation merged in PR #257. Deployment and device validation status are
 tracked in [NOW.md](NOW.md); machine readings stay behind a disclosure.
 
+## Project Evolution
+
+- **EVO0 · done** — [Implementation brief and acceptance criteria](PROJECT-EVOLUTION.md) for P3 visibility and the P2 experiment.
+- **EVO1 · todo** — Follow one reversible Argos experiment from proposal through verified decision and replay. Start with the offline rehearsal. Track live acceptance separately.
+
 ## Newer candidate checkpoint — October 20, 2026
 
 PR #116 now adds verified OpenClaw progress tracking, bounded process-group
