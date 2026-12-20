@@ -71,7 +71,7 @@ class EvaluationJobTests(unittest.TestCase):
 
         def evaluate(**options):
             progress = options['progress']
-            progress({'phase': 'asking', 'completed': 0, 'total': 20,
+            progress({'phase': 'asking', 'completed': 0, 'total': 20, 'model': 'test:7b',
                       'item_id': 'quick-01', 'category': 'numeric'})
             progress({'phase': 'scored', 'completed': 1, 'total': 20,
                       'item_id': 'quick-01', 'category': 'numeric',
@@ -90,6 +90,8 @@ class EvaluationJobTests(unittest.TestCase):
         started = self.jobs.start('quick')
         self.assertTrue(progress_ready.wait(5))
         status = self.jobs.status(started['job_id'])
+        self.assertEqual(status['model'], 'test:7b')
+        self.assertEqual(status['scored_ids'], ['quick-01', 'quick-02'])
         self.assertEqual((status['correct'], status['scored_total']), (1, 2))
         self.assertEqual((status['pass_streak'], status['miss_streak']), (0, 1))
         self.assertEqual((status['current_item_id'], status['current_category'], status['current_state']),

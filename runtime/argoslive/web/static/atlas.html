@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Archive map | Argos Live</title>
+<link rel="stylesheet" href="/atlas.css?token=__SESSION_TOKEN__">
+<link rel="stylesheet" href="/navigation.css?token=__SESSION_TOKEN__">
+<script defer src="/navigation.js?token=__SESSION_TOKEN__"></script>
+<script defer src="/atlas.js?token=__SESSION_TOKEN__"></script>
+</head>
+<body>
+<main>
+<header><div><small>ARGOS &nbsp; / &nbsp; OFFLINE LIBRARY</small><h1>Archive map</h1></div>
+<button id="refresh">Refresh</button></header>
+<p id="status" role="status">Reading the archive SSD...</p>
+<div id="inventory" hidden>
+<section class="map">
+<div class="plot">
+<div class="switch" role="group" aria-label="Map scale">
+<button id="storage" aria-pressed="true">Storage</button>
+<button id="titles" aria-pressed="false">Titles</button>
+</div>
+<svg id="orbit" viewBox="-200 -200 400 400" role="img" aria-label="Kiwix storage by collection. Use the adjacent buttons for details.">
+<circle r="184" stroke="#416181" stroke-width="5" pathLength="240" stroke-dasharray="1 3"/>
+<circle r="168" stroke="#25435d"/>
+<circle r="102" stroke="#37546d"/>
+<circle r="92" stroke="#284458" stroke-dasharray="2 4"/>
+<g id="arcs"></g>
+<text id="unit" y="-41">KIWIX</text>
+<text id="size" y="7"></text>
+<text id="measure" y="31">GB</text>
+<text id="count" y="59"></text>
+</svg>
+</div>
+<div class="legend">
+<div class="line"><h2>Collections</h2><button id="all">All topics</button></div>
+<div id="groups"></div>
+<p class="hint" id="hint">Outer arcs show each topic's share of Kiwix storage. Inner arcs show individual books.</p>
+</div>
+</section>
+<section class="drive">
+<div class="line"><h2>Archive SSD</h2><strong id="free"></strong></div>
+<svg id="capacity" viewBox="0 0 1000 14" preserveAspectRatio="none" role="img">
+<rect width="1000" height="14" fill="#224055"/><rect id="used" height="14" fill="#7c99bd"/>
+<rect id="books" height="14" fill="#62e7d8"/></svg>
+<div id="labels"></div>
+</section>
+<section class="catalog">
+<div class="line"><h2 id="selection">All topics</h2><input type="search" id="filter" aria-label="Filter library titles" placeholder="Find a title or topic"></div>
+<p id="matches" role="status"></p>
+<div id="shelves"></div>
+</section>
+</div>
+</main>
+</body></html>

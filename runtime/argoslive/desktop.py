@@ -173,6 +173,7 @@ def serve(home, root, *, port=0, browser=open_browser, no_browser=False, control
                         raise ValueError('Queue active')
                     lap_controller.start(size, None)
 
+            remote_monitor.exam_room = server.exam_room
             remote_monitor.controls = Controls(controller, start_phone_lap,
                                                 lambda: any(_activity_snapshot(remote_monitor)))
         worker = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .1}, daemon=True)

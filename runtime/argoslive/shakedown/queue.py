@@ -200,12 +200,14 @@ class QueueController:
                     break
                 row = self.record['entries'][index]
                 row['state'] = 'running'
-                self.record.update(position=index + 1, active_entry=index)
+                self.record.update(position=index + 1, active_entry=index, active_progress={'model': item['model_tag']})
                 self._persist()
 
             def progress(event, index=index):
                 with self.lock:
                     self.record['active_progress'] = {
+                        'model': event.get('job', {}).get('model') or item['model_tag'],
+                        **{k: event.get('job', {}).get(k) for k in ('suite_version', 'run_id', 'scored_ids')},
                         'stage': event.get('step', {}).get('kind'),
                         'suite': event.get('step', {}).get('suite'),
                         'completed': event.get('job', {}).get('completed'),

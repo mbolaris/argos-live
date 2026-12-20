@@ -13,17 +13,46 @@
 </head>
 <body>
   <main>
-    <header><a href="/?token=__SESSION_TOKEN__" class="brand">Argos Live</a><span class="live"><i></i> Private · read only</span></header>
-    <h1>Live feed</h1>
-    <p class="subhead">One watch for campaigns, laps, Auto Climb and queued evaluations. Refreshes every 5 seconds.</p>
-    <p id="updated" class="muted" role="status">Connecting…</p>
-
+    <header>
+      <h1><svg class="signal" viewBox="0 0 40 40" aria-hidden="true">
+        <path d="M20 2 36 11V29L20 38 4 29V11Z" fill="#103445" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M0 21H12L16 14 21 27 25 18 28 21H40" stroke="currentColor" stroke-width="2.5" fill="none"/>
+      </svg>Live feed</h1><span id="updated" class="muted" role="status">Connecting...</span></header>
+    <nav class="jump" aria-label="Feed sections">
+      <a href="#skills-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V13H7V20Z M10 20V8H14V20Z M17 20V3H21V20Z"/></svg>Skills</a><a href="#recent-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4V20H20V4H16 M9 3H15V7H9Z M8 13L11 16 16 11"/></svg>Results</a>
+      <a href="#bests-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4H18V9A6 6 0 0 1 6 9Z M6 6H2Q2 13 8 13 M18 6H22Q22 13 16 13 M12 15V20 M7 21H17"/></svg>Records</a><a href="#machine" id="machine-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5H19V19H5Z M9 9H15V15H9Z M9 2V5 M15 2V5 M9 19V22 M15 19V22 M2 9H5 M2 15H5 M19 9H22 M19 15H22"/></svg>Machine</a>
+    </nav>
     <section aria-labelledby="activity-title-heading" class="watch-section">
       <div class="section-heading"><h2 id="activity-title-heading">On the bench</h2><span id="watch-state" class="pill">Loading</span></div>
       <article class="card hero" aria-live="polite">
+        <div class="duel" id="duel" hidden>
+          <div class="overview">
+            <svg id="coverage-ring" viewBox="0 0 120 120" role="img" hidden>
+              <circle cx="60" cy="60" r="57" class="ticks" pathLength="240" stroke-dasharray="1 3"/>
+              <circle cx="60" cy="60" r="57" class="cardinals" pathLength="240" stroke-dasharray="3 57"/>
+              <circle cx="60" cy="60" r="41" class="dial"/>
+              <circle cx="60" cy="60" r="49" class="track"/>
+              <circle cx="60" cy="60" r="49" pathLength="100" transform="rotate(-90 60 60)" id="coverage-arc"/>
+              <text x="60" y="59" id="ring-value"></text>
+              <text x="60" y="77" id="ring-label"></text>
+            </svg>
+            <div><small id="model-role"></small><strong id="tested-model"></strong>
+              <span id="form-label"></span>
+            </div>
+          </div>
+          <div id="round-summary" hidden></div>
+          <div id="benchmark" hidden>
+            <p id="benchmark-name"></p>
+            <div><span id="own-count"></span><progress id="own-bar"></progress></div>
+            <div><span id="best-count"></span><progress id="best-bar"></progress></div>
+            <p id="margin"></p>
+          </div>
+          <p id="unmatched"></p>
+        </div>
         <div id="activity-title" class="run-name">Checking for live work…</div>
         <div id="activity-stage" class="muted">Waiting for the host snapshot.</div>
         <div id="concurrent-alert" class="alert" hidden></div>
+        <div id="running-details" hidden>
         <div class="progress-row"><progress id="run-progress" max="1" value="0"></progress><strong id="run-count">—</strong></div>
         <div class="facts">
           <div><span>Current item</span><strong id="live-item">—</strong></div>
@@ -32,12 +61,26 @@
           <div><span>Phase</span><strong id="live-phase">—</strong></div>
         </div>
         <div class="streaks"><span>Pass streak <strong id="pass-streak">—</strong></span><span>Miss streak <strong id="miss-streak">—</strong></span></div>
+        </div>
         <p id="watch-note" class="note">Only host-reported progress is shown. Prompts and answers stay on the host.</p>
       </article>
     </section>
 
+    <section aria-labelledby="skills-title">
+      <div class="section-heading"><h2 id="skills-title">Skills in everyday terms</h2><span class="muted">Last saved lap or round</span></div>
+      <article class="card skills">
+        <strong id="skill-model"></strong><p id="coverage-note"></p>
+        <div id="prior-rounds" hidden></div>
+        <div id="skill-rows"></div>
+        <p class="muted">Grades describe the topic of these examples. A few questions cannot establish a grade level for a model.</p>
+        <details><summary>Reasoning and SAT-style results</summary>
+          <div id="exam-counts"></div>
+          <p class="muted">Original Argos forms. No human IQ estimate, percentile or official SAT score is available. Exam records are separate from the model above.</p>
+        </details>
+      </article>
+    </section>
     <section aria-labelledby="recent-title">
-      <div class="section-heading"><h2 id="recent-title">Last five results</h2><span class="muted">Saved ability runs</span></div>
+      <div class="section-heading"><h2 id="recent-title">Last five results</h2><span class="muted">Select a run to explore</span></div>
       <ul id="recent-results" class="result-list card"><li>Loading saved results…</li></ul>
     </section>
 
@@ -47,7 +90,7 @@
       <p class="footnote">A best applies only to its recorded form and slice. Scores from different forms are not combined.</p>
     </section>
 
-    <details class="machine-details">
+    <details class="machine-details" id="machine">
       <summary>Machine details</summary>
       <section aria-labelledby="speed-title">
         <div class="section-heading"><h2 id="speed-title">Model performance</h2><span class="muted">Last startup reply</span></div>
@@ -86,6 +129,22 @@
       </section>
     </details>
     <footer><span>Argos Live · authenticated read-only mirror</span><span id="connection">Connecting</span></footer>
+    <dialog id="run-sheet" aria-labelledby="sheet-title">
+      <div class="sheet-head">
+        <small id="sheet-position"></small>
+        <form method="dialog"><button autofocus>Close</button></form>
+      </div>
+      <h2 id="sheet-title"></h2>
+      <strong id="sheet-model"></strong>
+      <p id="sheet-meta"></p>
+      <div id="sheet-chart"></div>
+      <p id="sheet-takeaway" aria-live="polite"></p>
+      <p id="sheet-context"></p>
+      <div class="sheet-actions">
+        <button id="sheet-newer">Newer</button>
+        <button id="sheet-older">Older</button>
+      </div>
+    </dialog>
   </main>
 </body>
 </html>

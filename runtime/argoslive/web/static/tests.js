@@ -42,7 +42,29 @@ function label(parent,x,y,text,size,fill='#e5f2ff',anchor='middle'){
   return svgEl(parent,'text',{x,y,'font-size':size,fill,'text-anchor':anchor,'font-weight':600},text);
 }
 let highlight=-1, frame=0, lastRows;
+function spotlight() {
+  const panel = byId('spotlight');
+  panel.replaceChildren();
+  const reports = data.rows.flatMap((row,i)=>row.map((r,j)=>r && {i,j,...r})).filter(Boolean)
+    .sort((a,b)=>b.updated-a.updated);
+  const partial = reports.filter(r=>r.cells.length<data.sizes[r.j] && data.now-r.updated<300);
+  const target = highlight>=0 ? reports.find(r=>r.i===highlight) : partial[0] || reports[0];
+  if (!target) {panel.hidden=true;return;}
+  panel.hidden=false;
+  const {i,j}=target;
+  add(panel,'small',highlight>=0?'SELECTED MODEL':partial.length?'RECENT PROGRESS':'LATEST REPORT');
+  add(panel,'strong','Qwen4 35B-A3B · '+(data.tags?.[i] || data.names[i]));
+  add(panel,'p',suites[j]+' · '+target.cells.length+'/'+data.sizes[j]+' recorded · '+new Date(target.updated*1000).toLocaleString());
+  const general=data.rows[i][0], best=general?.prior_best;
+  if (!general) return;
+  const points=count(general.cells,'pass');
+  const delta=best ? points-best.correct : 0;
+  const gap=delta ? Math.abs(delta)+' '+(delta>0?'ahead of':'behind') : 'tied with';
+  add(panel,'p','General ability · '+points+'/'+general.cells.length+' correct'+
+    (best?' · '+gap+' previous best '+best.correct+'/'+data.sizes[0]+' ('+best.models.join(', ')+')':' · No matched prior baseline'));
+}
 function orbit() {
+  spotlight();
   cancelAnimationFrame(frame);
   frame=0;
   const svg=byId('rings'), tracks=byId('tracks'), replay=byId('replay');
@@ -69,7 +91,7 @@ function orbit() {
   const subtitle=label(svg,255,263,'',14,'#a6c6d8');
   const totalLabel=label(svg,255,286,'',12,'#67dec8');
 
-  const choose=i=>{highlight=highlight===i?-1:i; orbit();};
+  const choose=i=>{highlight=highlight===i?-1:i; selected=''; inspect(); orbit();};
   rows.forEach((row,i)=>{
     const radius=120+i*17;
     const g=svgEl(svg,'g',{opacity:highlight<0||highlight===i?1:.18});
@@ -83,6 +105,7 @@ function orbit() {
       const block=svgEl(g,'g',{cursor:'pointer'});
       block.onclick=()=>{
         byId('filter').value=String(j);
+        highlight=i;
         selected='block-'+i+'-'+j;
         render();
         byId(selected).focus();
@@ -207,7 +230,7 @@ function render() {
       b.id = 'block-'+i+'-'+j;
       b.title = b.ariaLabel = names[i]+' · '+suites[j]+' · '+cells.length+'/'+sizes[j]+' recorded · '+
         count(cells,'error')+' issues'+(j===0?' · '+count(cells,'miss')+' missed':'');
-      b.onclick = ()=>{ selected = selected===b.id ? '' : b.id; inspect(); };
+      b.onclick = ()=>{ selected = selected===b.id ? '' : b.id; highlight=selected?i:-1; orbit(); inspect(); };
       for (let k=0;k<sizes[j];k++) {
         const cell = cells[k];
         const tile = add(b,'i','',cell?.[1] || (k===cells.length?'next':''));
