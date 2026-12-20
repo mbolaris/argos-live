@@ -10,7 +10,7 @@ tracked in [NOW.md](NOW.md); machine readings stay behind a disclosure.
 ## Project Evolution
 
 - **EVO0 · done** — [Implementation brief and acceptance criteria](PROJECT-EVOLUTION.md) for P3 visibility and the P2 experiment.
-- **EVO1 · todo** — Follow one reversible Argos experiment from proposal through verified decision and replay. Start with the offline rehearsal. Track live acceptance separately.
+- **EVO1 · in progress (`feat/evo1-observable-experiment`)** — Offline rehearsal path, append-only event store, paired comparison, replay, desktop/phone Evolution UI, auth/privacy checks and Mission Control port complete ([handoff](HANDOFF-EVO1-20261220.md)). Live Argos-authored trial acceptance remains open until protocol gates in [NOW.md](NOW.md) permit it.
 
 ## Newer candidate checkpoint — October 20, 2026
 

@@ -1,0 +1,156 @@
+(function () {
+  'use strict';
+
+  const suppliedMeta = document.querySelector('meta[name="argos-token"]');
+  const queryToken = new URLSearchParams(window.location.search).get('token') || '';
+  const metaToken = suppliedMeta && suppliedMeta.content !== '__SESSION_TOKEN__'
+    ? suppliedMeta.content : '';
+  const token = (metaToken || queryToken || '').trim();
+  const desktopMode = Boolean(token);
+  const routes = {
+    home: { desktop: '/home', phone: '/', label: 'Home', icon: '⌂' },
+    watch: { desktop: '/#watch', phone: '/watch', label: 'Watch', icon: '◉' },
+    arena: { desktop: '/arena', phone: '/arena', label: 'Arena', icon: '▥' },
+    evolution: { desktop: '/evolution', phone: '/evolution', label: 'Evolution', icon: '⟐' },
+    lab: { desktop: '/tests', phone: '/tests', label: 'Lab', icon: '⌁' },
+    library: { desktop: '/archive', phone: '/atlas', label: 'Library', icon: '▤' },
+    chat: { desktop: '/#chat', phone: '/controls#message', label: 'Chat', icon: '◌' },
+    practice: { desktop: '/practice', phone: '/practice', label: 'Practice', icon: '◇' },
+    settings: { desktop: '/#models-title', phone: '/controls', label: 'Settings', icon: '⚙' },
+    mission: { desktop: '/#mission', phone: '/controls#size', label: 'Mission', icon: '✦' }
+  };
+  const primaryKeys = ['home', 'watch', 'arena', 'library', 'chat'];
+  const secondaryKeys = ['evolution', 'lab', 'practice', 'settings'];
+
+  function withToken(path) {
+    if (!desktopMode) return path;
+    const hashIndex = path.indexOf('#');
+    const pathname = hashIndex < 0 ? path : path.slice(0, hashIndex);
+    const hash = hashIndex < 0 ? '' : path.slice(hashIndex);
+    const separator = pathname.includes('?') ? '&' : '?';
+    return pathname + separator + 'token=' + encodeURIComponent(token) + hash;
+  }
+
+  function href(key) {
+    const route = routes[key];
+    return route ? withToken(desktopMode ? route.desktop : route.phone) : withToken('/');
+  }
+
+  function activeKey() {
+    const path = window.location.pathname;
+    const hash = window.location.hash;
+    if (path === '/arena') return 'arena';
+    if (path === '/evolution') return 'evolution';
+    if (path === '/tests') return 'lab';
+    if (path === '/archive' || path === '/archive.html' || path === '/atlas') return 'library';
+    if (path === '/practice') return 'practice';
+    if (hash === '#message') return 'chat';
+    if (hash === '#models-title' || path === '/controls') return 'settings';
+    if (hash === '#chat') return 'chat';
+    if (hash === '#watch') return 'watch';
+    if (hash === '#mission') return 'home';
+    if (path === '/' || path === '/home' || path === '') return 'home';
+    if (path === '/watch') return 'watch';
+    return '';
+  }
+
+  function makeLink(key, active) {
+    const item = routes[key];
+    const link = document.createElement('a');
+    link.className = 'argos-workspace-link' + (active === key ? ' is-active' : '') + (secondaryKeys.includes(key) ? ' is-secondary' : '');
+    link.href = href(key);
+    link.dataset.workspaceKey = key;
+    if (active === key) link.setAttribute('aria-current', 'page');
+    link.innerHTML = '<span class="argos-workspace-icon" aria-hidden="true">' + item.icon + '</span><span class="argos-workspace-label"></span>';
+    link.querySelector('.argos-workspace-label').textContent = item.label;
+    return link;
+  }
+
+  function renderNav() {
+    if (!document.body) return;
+    const existing = document.getElementById('argos-workspace-nav');
+    if (existing) existing.remove();
+    const active = activeKey();
+    const nav = document.createElement('nav');
+    nav.id = 'argos-workspace-nav';
+    nav.className = 'argos-workspace-nav';
+    nav.setAttribute('aria-label', 'Workspace navigation');
+    nav.innerHTML = '<div class="argos-workspace-brand"><span aria-hidden="true">◈</span><span>ARGOS</span></div>';
+    const list = document.createElement('div');
+    list.className = 'argos-workspace-links';
+    primaryKeys.forEach((key) => list.appendChild(makeLink(key, active)));
+    const secondary = document.createElement('details');
+    secondary.className = 'argos-workspace-secondary';
+    secondary.open = window.matchMedia('(min-width: 701px)').matches;
+    const summary = document.createElement('summary');
+    summary.textContent = 'More';
+    secondary.appendChild(summary);
+    const secondaryLinks = document.createElement('div');
+    secondaryLinks.className = 'argos-workspace-secondary-links';
+    secondaryKeys.forEach((key) => secondaryLinks.appendChild(makeLink(key, active)));
+    secondary.appendChild(secondaryLinks);
+    nav.append(list, secondary);
+    const mode = document.createElement('div');
+    mode.className = 'argos-workspace-mode';
+    mode.innerHTML = '<span class="argos-workspace-indicator" aria-hidden="true"></span><span></span>';
+    mode.lastElementChild.textContent = desktopMode ? 'Private session' : 'Phone access';
+    nav.appendChild(mode);
+    document.body.insertBefore(nav, document.body.firstChild);
+  }
+
+  function followSectionHash() {
+    const targetId = { '#watch': 'arena', '#mission': 'cc-title' }[window.location.hash];
+    if (targetId) {
+      let target = document.getElementById(targetId);
+      if (target?.hidden) target = document.getElementById('cc-title');
+      if (target) target.scrollIntoView({ block: 'start' });
+    } else if (window.location.hash === '#chat' || window.location.hash === '#models-title') {
+      const target = document.getElementById(window.location.hash.slice(1));
+      if (target) {
+        target.closest('details')?.setAttribute('open', '');
+        target.scrollIntoView({ block: 'center' });
+      }
+    }
+  }
+
+  window.argosWorkspace = window.argosWorkspace || {};
+  window.argosWorkspace.href = href;
+  window.argosWorkspace.refresh = renderNav;
+  // The older monitor and orbit report cover only their own suites.
+  if (['/watch', '/tests'].includes(location.pathname) || (desktopMode && location.pathname === '/')) {
+    const main = document.querySelector('main');
+    const banner = document.createElement('a');
+    banner.className = 'workspace-activity';
+    banner.href = href('practice');
+    if (main) main.prepend(banner);
+    async function refreshActivity() {
+      try {
+        const response = await fetch('/api/activity', {cache: 'no-store', headers: token ? {'X-Argos-Token': token} : {}});
+        if (!response.ok) throw Error();
+        const row = (await response.json()).runs[0];
+        banner.textContent = row
+          ? [row.status.toUpperCase(), row.title, row.model, row.total ? row.completed + ' / ' + row.total : '', 'Practice details ↗'].filter(Boolean).join(' · ')
+          : 'No recorded runs · View practice history ↗';
+      } catch {
+        banner.textContent = 'Activity unavailable · View practice history ↗';
+      }
+    }
+    refreshActivity();
+    window.setInterval(refreshActivity, 30000);
+  }
+  if (!document.querySelector('link[href^="/workspace.css"]')) {
+    const style = document.createElement('link');
+    style.rel = 'stylesheet';
+    style.dataset.argosWorkspaceStyle = 'true';
+    style.href = withToken('/workspace.css');
+    document.head.appendChild(style);
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { renderNav(); followSectionHash(); }, { once: true });
+  } else {
+    renderNav();
+    followSectionHash();
+  }
+  window.matchMedia('(min-width: 701px)').addEventListener('change', renderNav);
+  window.addEventListener('hashchange', function () { renderNav(); followSectionHash(); });
+})();

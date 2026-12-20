@@ -9,11 +9,11 @@ import sqlite3
 import threading
 from urllib.parse import parse_qs, quote, urlsplit
 
-from argoslive import addons
+from argoslive import addons, evolution
 from argoslive.ability import object_pairs
 from argoslive.web import status as live_status
 from argoslive.web import telemetry as live_telemetry
-from argoslive.web import improve, models, suite_scores, test_view
+from argoslive.web import arena_view, improve, models, practice_view, suite_scores, test_view, workspace
 from argoslive.web.archive import ArchiveView
 from argoslive.web.benchmarks import View as BenchmarkView
 from argoslive.shakedown.scorecard import View as ShakedownView
@@ -24,7 +24,7 @@ from argoslive.shakedown import packs as benchmark_packs
 from argoslive.proctor.exam_room import View as ProctorExamRoomView
 
 ASSETS = Path(__file__).with_name('static')
-FILES = {'/': ('index.html', 'text/html; charset=utf-8'),
+FILES = {**workspace.ASSETS, '/': ('index.html', 'text/html; charset=utf-8'),
          '/navigation.js': ('navigation.js', 'text/javascript; charset=utf-8'),
          '/navigation.css': ('navigation.css', 'text/css; charset=utf-8'),
          '/tests': ('tests.html', 'text/html; charset=utf-8'),
@@ -162,6 +162,58 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         path = urlsplit(self.path).path
+        if path == '/api/arena':
+            try:
+                self.reply(200, arena_view.snapshot(), head=head)
+            except (OSError, ValueError, TypeError, KeyError):
+                self.reply(503, {'error': 'Arena data unavailable'}, head=head)
+            return
+        if path == '/api/activity':
+            try:
+                self.reply(200, workspace.snapshot(self.server), head=head)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                self.reply(503, {'error': 'Activity unavailable'}, head=head)
+            return
+        if path == '/api/practice':
+            try:
+                self.reply(200, practice_view.snapshot(), head=head)
+            except (OSError, ValueError, TypeError, KeyError):
+                self.reply(503, {'error': 'Practice ledger unavailable'}, head=head)
+            return
+        if path == '/api/practice/live':
+            try:
+                self.reply(200, practice_view.live(), head=head)
+            except (OSError, ValueError, TypeError, KeyError):
+                self.reply(503, {'error': 'Live practice status unavailable'}, head=head)
+            return
+        if path == '/api/evolution' or path.startswith('/api/evolution/'):
+            try:
+                query = parse_qs(urlsplit(self.path).query, max_num_fields=4)
+                if set(query) - {'token', 'at_seq'}:
+                    self.reply(400, {'error': 'Unknown evolution parameter'}, head=head)
+                    return
+                if path == '/api/evolution':
+                    self.reply(200, evolution.snapshot(self.server.owner_home, include_rehearsals=True), head=head)
+                else:
+                    exp_id = path.removeprefix('/api/evolution/')
+                    raw_seq = query.get('at_seq', [None])[0]
+                    at_seq = None
+                    if raw_seq is not None:
+                        if not raw_seq.isdigit() or int(raw_seq) < 1:
+                            self.reply(400, {'error': 'Invalid at_seq parameter'}, head=head)
+                            return
+                        at_seq = int(raw_seq)
+                    view = evolution.experiment_view(exp_id, home=self.server.owner_home,
+                                                     include_rehearsals=True, at_seq=at_seq)
+                    if view is None:
+                        self.reply(404, {'error': 'Experiment not found'}, head=head)
+                    else:
+                        self.reply(200, view, head=head)
+            except evolution.EvolutionError as exc:
+                self.reply(400, {'error': str(exc)}, head=head)
+            except (OSError, ValueError, TypeError, KeyError):
+                self.reply(503, {'error': 'Evolution history unavailable'}, head=head)
+            return
         if path == '/api/tests':
             try:
                 self.reply(200, test_view.snapshot(), head=head)
@@ -511,7 +563,7 @@ class Handler(BaseHTTPRequestHandler):
             filename, mime = FILES[path]
             try:
                 body = (ASSETS / filename).read_bytes()
-                if path in ('/', '/tests', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
+                if path in ('/', '/home', '/arena', '/evolution', '/tests', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
                     body = body.replace(b'__SESSION_TOKEN__', quote(self.server.token).encode('ascii'))
             except OSError:
                 self.reply(503, {'error': 'Dashboard asset unavailable'}, head=head)
