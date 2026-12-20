@@ -81,7 +81,14 @@ class MonitorProjectionTests(unittest.TestCase):
         with patch('argoslive.proctor_match.recent', return_value=rounds), \
              patch('argoslive.shakedown.personal_best.best_run_ids', return_value={'b' * 32}):
             payload = watch_payload(server)
+        self.assertFalse(payload['recovery_required'])
+        server.proctor_campaign = None
+        server.lap_controller = self.controller({'state': 'failed', 'recovery_required': True})
+        recovered = watch_payload(server)
+        self.assertTrue(recovered['recovery_required'])
+        self.assertIsNone(recovered['activity'])
         self.assertEqual(payload['activity']['kind'], 'campaign')
+        self.assertEqual(payload['activity']['model'], 'fixture-model')
         self.assertEqual(payload['activity']['current'], {
             'item_id': 'challenge-04', 'category': 'numeric', 'state': 'thinking'})
         self.assertEqual((payload['activity']['correct'], payload['activity']['scored_total']), (2, 3))
@@ -92,6 +99,74 @@ class MonitorProjectionTests(unittest.TestCase):
         for private in ('private live question', 'private answer', 'private best prompt',
                         'private best answer', 'must stay private'):
             self.assertNotIn(private, serialized)
+
+    def test_history_filters_build_order_and_partial_runs_in_one_listing(self):
+        from argoslive.web.remote_monitor import _history, _prior_scores
+        def run(n):
+            return dict(id=str(n), model='model', created=f'{n:02}', manifest_digest='private',
+                        suite_version='v1', coverage=dict(complete=True, completed=2, total=2),
+                        items=[dict(item_id='a', score=1), dict(item_id='b', score=n % 2)])
+        records = [run(n) for n in range(19)]
+        records[12]['manifest_digest'] = 'different'
+        records[13]['items'].reverse()
+        records[14]['coverage']['complete'] = False
+        records[15]['model'] = 'other'
+        records[16]['items'][0]['score'] = None
+        last = records[17]
+        last['items'].pop()
+        last['coverage'].update(complete=False, completed=1)
+
+        class Store:
+            calls = 0
+
+            def list(self):
+                self.calls += 1
+                return {'runs': [dict(id=r['id'], kind='ability', state='completed', suite_version='v1')
+                                 for r in reversed(records)]}
+
+            def load(self, ident):
+                return records[int(ident)]
+
+        store = Store()
+        history = _history(store, {'v1', 'v2'})
+        self.assertEqual(store.calls, 1)
+        self.assertEqual(history['v2'], [])
+        self.assertEqual(_prior_scores(last, history['v1']), [1, 2] * 5)
+        self.assertEqual(_prior_scores(dict(last, manifest_digest=None), history['v1']), [])
+
+    def test_skill_examples_keep_partial_coverage_and_exclude_other_laps(self):
+        from argoslive.web.remote_monitor import skill_profile, exam_summary
+        runs = {'a': dict(id='a', model='local', lap_id='lap', coverage=dict(completed=1,total=40),
+                          suite_version='argos-openclaw-ability/challenge/1.3.1',
+                          items=[dict(item_id='calc-01',score=1,output='private')]),
+                'b': dict(id='b', model='local', lap_id='other',
+                          suite_version='argos-openclaw-ability/standard/1.0.0',
+                          items=[dict(item_id='math-01',score=1)])}
+        store = type('Store', (), {'load': staticmethod(runs.get)})()
+        profile = skill_profile(store, [dict(run_id='a',complete=False), dict(run_id='b',complete=True)])
+        self.assertEqual(len(profile['skills']), 1)
+        skill = profile['skills'][0]
+        self.assertEqual((skill['correct'],skill['answered'],skill['total'],skill['partial']), (1,1,5,True))
+        self.assertNotIn('private', json.dumps(profile))
+        server = type('Server', (), {})()
+        server.exam_room = self.controller({'practice': [], 'sealed': [
+            dict(state='COMPLETED',form='Reasoning',disclaimer='Raw only',answer='private',
+                 sections=[dict(name='Patterns',correct=4,total=7,question='private')])]})
+        result = exam_summary(server)
+        self.assertEqual(result[0]['sections'][0]['correct'], 4)
+        self.assertNotIn('private', json.dumps(result))
+
+    def test_best_completed_round_uses_matching_prefix_and_excludes_current(self):
+        from argoslive.web.remote_monitor import _benchmark
+        history = [('old','01','first',['a','b','c'],[1,0,0],None),
+                   ('winner','02','best',['a','b','c'],[0,1,1],None),
+                   ('different','03','other',['b','a','c'],[1,1,1],None),
+                   ('current','04','live',['a','b','c'],[1,1,1],None)]
+        self.assertEqual(_benchmark(history, 'current', ['a'], 3),
+                         dict(model='best', correct=2, total=3, matched=0, count=1, runs=2))
+        self.assertEqual(_benchmark(history, 'current', ['a'], 3, model='best')['other']['model'], 'first')
+        self.assertIsNone(_benchmark(history, 'current', ['a'], 2))
+        self.assertIsNone(_benchmark(history, 'current', ['a','c'], 3))
 
     def test_watch_projection_supports_auto_climb_lap_and_queue(self):
         idle = {'state': 'idle'}
@@ -205,16 +280,24 @@ class MonitorProjectionTests(unittest.TestCase):
         self.assertEqual(denied.exception.code, 403)
         denied.exception.close()
         headers = {'Tailscale-User-Login': 'owner@example.test', 'X-Forwarded-Proto': 'https'}
-        for path in ('/', '/tests', '/tests.js', '/tests.css', '/navigation.css', '/navigation.js', '/api/tests'):
+        for path in ('/', '/atlas', '/atlas.js', '/atlas.css', '/tests', '/tests.js', '/tests.css', '/navigation.css', '/navigation.js', '/api/tests'):
             with self.assertRaises(HTTPError) as rejected:
                 urlopen(base + path, timeout=3)
             self.assertEqual(rejected.exception.code, 403)
             rejected.exception.close()
             with urlopen(Request(base + path, headers=headers), timeout=3) as response:
                 body = response.read()
-                if path in ('/', '/tests'):
+                if path in ('/', '/tests', '/atlas'):
                     self.assertIn(b'data-watch-only', body)
                     self.assertNotIn(b'__SESSION_TOKEN__', body)
+        with patch('argoslive.web.atlas.inventory', return_value={'mounted': False}) as load:
+            with self.assertRaises(HTTPError) as denied:
+                urlopen(base + '/api/atlas', timeout=3)
+            self.assertEqual(denied.exception.code, 403)
+            denied.exception.close()
+            load.assert_not_called()
+            with urlopen(Request(base + '/api/atlas', headers=headers), timeout=3) as response:
+                self.assertEqual(json.load(response), {'mounted': False})
         for path in ('/api/assistant/chat','/api/shakedown/lap/start','/archive'):
             with self.assertRaises(HTTPError) as rejected:
                 urlopen(Request(base + path, headers=headers), timeout=3)

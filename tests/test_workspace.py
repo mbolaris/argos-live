@@ -18,7 +18,7 @@ class WorkspaceTests(unittest.TestCase):
             thread = threading.Thread(target=app.serve_forever, daemon=True)
             thread.start()
             try:
-                for path in ['/home', '/home.js', '/arena', '/arena.js', '/workspace.js', '/workspace.css', '/api/activity', '/api/arena']:
+                for path in ['/home', '/home.js', '/arena', '/arena.js', '/atlas', '/atlas.js', '/atlas.css', '/workspace.js', '/workspace.css', '/api/activity', '/api/arena']:
                     for allowed in (False, True):
                         conn = HTTPConnection('127.0.0.1', app.server_port, timeout=5)
                         conn.request('GET', path, headers={'X-Argos-Token': app.token} if allowed else {})
@@ -26,7 +26,7 @@ class WorkspaceTests(unittest.TestCase):
                         raw = response.read()
                         conn.close()
                         self.assertEqual(response.status, 200 if allowed else 403, path)
-                        if allowed and path in ('/home', '/arena'):
+                        if allowed and path in ('/home', '/arena', '/atlas'):
                             self.assertIn(app.token.encode(), raw)
                             self.assertNotIn(b'__SESSION_TOKEN__', raw)
                         if allowed and path == '/api/activity':
@@ -39,6 +39,22 @@ class WorkspaceTests(unittest.TestCase):
                             self.assertIn('runs', body)
                             self.assertIn('summary', body)
                             self.assertNotIn('plan', body)
+                with patch('argoslive.web.atlas.inventory', return_value={'mounted': False}) as load:
+                    conn = HTTPConnection('127.0.0.1', app.server_port, timeout=5)
+                    conn.request('GET', '/api/atlas')
+                    response = conn.getresponse()
+                    response.read()
+                    conn.close()
+                    self.assertEqual(response.status, 403)
+                    load.assert_not_called()
+                    conn = HTTPConnection('127.0.0.1', app.server_port, timeout=5)
+                    conn.request('GET', '/api/atlas', headers={'X-Argos-Token': app.token})
+                    response = conn.getresponse()
+                    raw = response.read()
+                    conn.close()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(raw), {'mounted': False})
+                    load.assert_called_once_with(app.archive.root)
             finally:
                 app.shutdown()
                 thread.join()
@@ -73,6 +89,60 @@ class WorkspaceTests(unittest.TestCase):
             finally:
                 app.shutdown()
                 thread.join()
+
+    def test_every_phone_menu_link_opens(self):
+        """Every phone menu link and its scripts/styles open under phone_workspace and require Tailscale login."""
+        from argoslive.web import phone_workspace, remote_monitor
+        script = (server.ASSETS / 'workspace.js').read_text(encoding='utf-8')
+        links = set(re.findall(r"phone: '([^'#]+)", script))
+        self.assertTrue({'/', '/watch', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/controls'} <= links)
+        store = SimpleNamespace(list=lambda: {'runs': []})
+        monitor = remote_monitor.RemoteMonitorServer(
+            proctor_campaign=None, store=store, port=0, allowed_login='owner@example.test')
+        phone_workspace.install(monitor)
+        thread = threading.Thread(target=monitor.serve_forever, daemon=True)
+        thread.start()
+        try:
+            headers = {'Tailscale-User-Login': 'owner@example.test', 'X-Forwarded-Proto': 'https'}
+            missing_login = {'X-Forwarded-Proto': 'https'}
+
+            def get(path, req_headers):
+                conn = HTTPConnection('127.0.0.1', monitor.server_port, timeout=5)
+                conn.request('GET', path, headers=req_headers)
+                response = conn.getresponse()
+                raw = response.read()
+                conn.close()
+                return response.status, raw
+
+            pages = set(links)
+            for page in sorted(links):
+                self.assertEqual(get(page, {})[0], 403, page)
+                self.assertEqual(get(page, missing_login)[0], 403, page)
+                status, raw = get(page, headers)
+                self.assertEqual(status, 200, page)
+                self.assertIn(b'data-watch-only', raw, page)
+                self.assertNotIn(b'__SESSION_TOKEN__', raw, page)
+                # Each page's own scripts and styles must be served too.
+                pages |= set(re.findall(r'(?:src|href)="(/[\w./-]+\.(?:js|css))', raw.decode()))
+            assets = pages - links
+            self.assertTrue({'/atlas.js', '/atlas.css', '/workspace.js', '/workspace.css',
+                             '/practice.js', '/practice.css', '/evolution.js', '/evolution.css',
+                             '/monitor.js', '/monitor.css', '/tests.js', '/tests.css',
+                             '/controls.js', '/controls.css'} <= assets)
+            for asset in sorted(assets):
+                self.assertEqual(get(asset, missing_login)[0], 403, asset)
+                self.assertEqual(get(asset, headers)[0], 200, asset)
+            with patch('argoslive.web.atlas.inventory', return_value={'mounted': False}) as load:
+                self.assertEqual(get('/api/atlas', missing_login)[0], 403)
+                load.assert_not_called()
+                status, raw = get('/api/atlas', headers)
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(raw), {'mounted': False})
+                load.assert_called_once_with()
+        finally:
+            monitor.shutdown()
+            thread.join(timeout=3)
+            monitor.server_close()
 
     def test_review_identity_and_separate_assistant(self):
         row = dict(id='x', model='test', status='complete', updated='2026-01-01')

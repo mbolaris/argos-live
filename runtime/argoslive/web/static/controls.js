@@ -2,6 +2,28 @@
   const get=id=>document.getElementById(id);
   const storage='argos.phone.key';
   let key=sessionStorage.getItem(storage), timer, history=[];
+  let blocked=false, pending=false;
+  function updateLapState() {
+    blocked=document.body.dataset.lapBlocked==='true';
+    get('run').disabled=blocked || pending;
+    get('run').textContent=blocked?'Recover lap on desktop':'Start lap';
+  }
+  window.addEventListener('argos-lap-state',updateLapState);
+  updateLapState();
+  async function pollLapState() {
+    if (!document.hidden) {
+      try {
+        const response=await fetch('/api/monitor/watch',{cache:'no-store'});
+        if (response.ok) {
+          const data=await response.json();
+          document.body.dataset.lapBlocked=String(!!data.recovery_required);
+          updateLapState();
+        }
+      } catch {}
+    }
+    setTimeout(pollLapState,10000);
+  }
+  if (!document.getElementById('argos-nav')) pollLapState();
   async function post(action, body={}) {
     const response=await fetch('/api/phone/'+action,{
       method:'POST',cache:'no-store',redirect:'error',
@@ -58,11 +80,11 @@
   };
   async function action(task) {
     const current=key;
-    get('run').disabled=get('send').disabled=true;
+    pending=get('run').disabled=get('send').disabled=true;
     get('notice').textContent='Working…';
     try {const message=await task(current); if(current===key)get('notice').textContent=message;}
     catch(e){get('notice').textContent=e.message;}
-    finally {get('run').disabled=get('send').disabled=false;}
+    finally {pending=get('send').disabled=false;get('run').disabled=blocked;}
   }
   get('run').onclick=()=>action(async()=>{
     await post('lap',{size:get('size').value});

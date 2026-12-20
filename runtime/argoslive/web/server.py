@@ -44,6 +44,9 @@ FILES = {**workspace.ASSETS, '/': ('index.html', 'text/html; charset=utf-8'),
          '/match.js': ('match.js', 'text/javascript; charset=utf-8'),
          '/match.css': ('match.css', 'text/css; charset=utf-8'),
          '/monitor': ('monitor.html', 'text/html; charset=utf-8'),
+         '/atlas': ('atlas.html', 'text/html; charset=utf-8'),
+         '/atlas.js': ('atlas.js', 'text/javascript; charset=utf-8'),
+         '/atlas.css': ('atlas.css', 'text/css; charset=utf-8'),
          '/monitor.js': ('monitor.js', 'text/javascript; charset=utf-8'),
          '/monitor.css': ('monitor.css', 'text/css; charset=utf-8'),
          '/shakedown': ('shakedown.html', 'text/html; charset=utf-8'),
@@ -165,6 +168,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         path = urlsplit(self.path).path
+        if path == '/api/atlas':
+            from .atlas import inventory
+            try:
+                self.reply(200, inventory(self.server.archive.root), head=head)
+            except (OSError, ValueError, AttributeError):
+                self.reply(503, {'error': 'Inventory unavailable'}, head=head)
+            return
         if path == '/api/arena':
             try:
                 self.reply(200, arena_view.snapshot(), head=head)
@@ -566,7 +576,7 @@ class Handler(BaseHTTPRequestHandler):
             filename, mime = FILES[path]
             try:
                 body = (ASSETS / filename).read_bytes()
-                if path in ('/', '/home', '/arena', '/evolution', '/tests', '/practice', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
+                if path in ('/', '/home', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
                     body = body.replace(b'__SESSION_TOKEN__', quote(self.server.token).encode('ascii'))
             except OSError:
                 self.reply(503, {'error': 'Dashboard asset unavailable'}, head=head)

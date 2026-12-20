@@ -4,6 +4,7 @@ import json
 import math
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import threading
 import time
@@ -70,7 +71,7 @@ def _label(value, limit=120):
     return value[:limit] if isinstance(value, str) else ''
 
 
-def _activity_snapshot(server):
+def _activity_snapshot(server, match=None):
     """Return a secret-free projection of the one currently active workload."""
     activities = []
     campaign = server.proctor_campaign.snapshot() if server.proctor_campaign else {}
@@ -82,10 +83,14 @@ def _activity_snapshot(server):
         items = run.get('items') if isinstance(run.get('items'), list) else []
         scores = [item.get('score') for item in items
                   if isinstance(item, dict) and type(item.get('score')) is int and item['score'] in (0, 1)]
+        if match is not None:
+            match.update(run_id=run.get('run_id'), suite_version=run.get('suite_version'),
+                         scored_ids=[item.get('item_id') for item in items if isinstance(item, dict)
+                                     and type(item.get('score')) is int])
         activities.append({
+            'model': _label(run.get('model') or campaign.get('model'), 256),
             'kind': 'campaign', 'label': 'Campaign',
-            'title': ' · '.join(value for value in (_label(campaign.get('measurement_suite')),
-                                                    _label(campaign.get('model'))) if value) or 'Campaign',
+            'title': _label(campaign.get('measurement_suite')) or 'Campaign',
             'state': _label(campaign.get('phase')) or 'running',
             'stage': _label(progress.get('stage')),
             'elapsed_seconds': _count(campaign.get('elapsed_seconds')),
@@ -121,7 +126,7 @@ def _activity_snapshot(server):
             current_projection['state'] = 'scored' if latest.get('id') == current.get('id') else 'thinking'
         activities.append({
             'kind': 'auto-climb', 'label': 'Auto Climb',
-            'title': ' · '.join(value for value in (label, _label(active_model.get('model'))) if value),
+            'title': label, 'model': _label(active_model.get('model'), 256),
             'state': _label(auto_climb.get('phase')) or 'running',
             'stage': _label(auto_climb.get('phase')),
             'elapsed_seconds': _elapsed_from_stamp(auto_climb.get('session_started_at')),
@@ -138,7 +143,12 @@ def _activity_snapshot(server):
         progress = lap.get('progress') if isinstance(lap.get('progress'), dict) else {}
         stage = _label(lap.get('stage'))
         scoring = not stage.startswith('speed:')
+        if match is not None and scoring:
+            match.update(progress)
+        if match is not None and not progress.get('model'):
+            match['lap_steps'] = lap.get('steps', [])
         activities.append({
+            'model': _label(progress.get('model'), 256),
             'kind': 'lap', 'label': 'Shakedown lap',
             'title': stage.replace(':', ' · ') or 'Shakedown lap',
             'state': _label(lap.get('state')),
@@ -167,7 +177,10 @@ def _activity_snapshot(server):
         queue_title = (f'Lap {position} of {len(entries)}' if position else 'Preparing queue')
         if current_queue_step:
             queue_title += ' · ' + current_queue_step
+        if match is not None and scoring:
+            match.update(progress)
         activities.append({
+            'model': _label(progress.get('model'), 256),
             'kind': 'queue', 'label': 'Shakedown queue',
             'title': queue_title,
             'state': 'running', 'stage': _label(progress.get('stage')),
@@ -183,6 +196,8 @@ def _activity_snapshot(server):
                          ('state', 'current_state', 32))
                         if isinstance(progress.get(source), str)},
         })
+    if match is not None:
+        match['lap_recovery'] = lap.get('recovery_required') is True
     if len(activities) == 1:
         return activities[0], []
     if len(activities) > 1:
@@ -202,14 +217,151 @@ def _streaks(scores):
     return passed, missed
 
 
+def _history(store, versions):
+    """Keep only identifiers and scores for matching complete ability runs."""
+    rows = {version: [] for version in versions}
+    if not any(versions) or not hasattr(store, 'list'):
+        return rows
+    try:
+        entries = store.list()['runs']
+    except (OSError, ValueError, KeyError, TypeError):
+        return rows
+    for entry in entries:
+        version = entry.get('suite_version')
+        if (entry.get('kind') != 'ability' or entry.get('state') != 'completed'
+                or not version or version not in versions):
+            continue
+        try:
+            run = store.load(entry['id'])
+            items = run['items']
+            if (not items or not run['coverage']['complete'] or len(items) != run['coverage']['total']
+                    or not run.get('model') or any(type(x['score']) is not int or x['score'] not in (0, 1)
+                                                  for x in items)):
+                continue
+            ids = [x['item_id'] for x in items]
+            if (run.get('suite_version') != version or not isinstance(run.get('created'), str)
+                    or not all(isinstance(i, str) and i for i in ids) or len(set(ids)) != len(ids)):
+                continue
+            rows[version].append((entry['id'], run['created'], _label(run['model'], 256),
+                                  ids, [x['score'] for x in items], run.get('manifest_digest')))
+        except (ValueError, OSError, KeyError, TypeError, AttributeError):
+            continue
+    return rows
+
+
+def _benchmark(history, run_id, ids, total, before=None, model=None):
+    if not ids or not all(isinstance(i, str) and i for i in ids) or len(set(ids)) != len(ids):
+        return None
+    eligible = [(sum(scores), date, name, scores) for ident, date, name, questions, scores, _ in history
+                if ident != run_id and (not before or date < before)
+                and len(questions) == total and questions[:len(ids)] == ids]
+    if not eligible:
+        return None
+    best, _, name, scores = max(eligible)
+    result = {'model': name, 'correct': best, 'total': total, 'matched': sum(scores[:len(ids)]),
+              'count': len(ids), 'runs': len(eligible)}
+    other = [r for r in eligible if r[2] and r[2] != model]
+    if model and model == name and other:
+        points, _, rival, values = max(other)
+        result['other'] = dict(model=rival, correct=points, matched=sum(values[:len(ids)]))
+    return result
+
+
+# These anchors describe item content only. Never infer a person's grade or IQ.
+SKILLS = {
+    'argos-openclaw-ability/standard/1.0.0': [
+        ('Grade 4 · Factors and primes', ['choice-01', 'choice-13']),
+        ('Multiply, then subtract', [f'math-{n:02}' for n in range(1, 15)])],
+    'argos-openclaw-ability/challenge/1.3.1': [
+        ('Grade 7 · Multistep percentages', [f'calc-{n:02}' for n in range(1, 6)]),
+        ('Apply a logical rule', [f'logic-{n:02}' for n in range(1, 9)])],
+}
+
+
+def _prior_scores(run, history):
+    # A partial form only establishes a prefix. Never add its score to the series.
+    digest = run.get('manifest_digest')
+    created = run.get('created')
+    ids = [item.get('item_id') for item in run['items']]
+    total = run['coverage']['total']
+    if not digest or not created or not ids or len(ids) != run['coverage']['completed']:
+        return []
+    prior = [(date, ident, sum(scores)) for ident, date, model, questions, scores, fingerprint in history
+             if ident != run['id'] and date < created and model == run['model'] and fingerprint == digest
+             and len(questions) == total and questions[:len(ids)] == ids]
+    return [score for _, _, score in sorted(prior)[-10:]]
+
+
+def skill_profile(store, recent, by_version=None):
+    if not recent:
+        return None
+    try:
+        last = store.load(recent[0]['run_id'])
+        model = last.get('model')
+        if not model:
+            return None
+        skills = []
+        seen = set()
+        for row in recent:
+            run = store.load(row['run_id'])
+            if run.get('model') != model or run.get('manifest_digest') != last.get('manifest_digest'):
+                continue
+            if run.get('id') != last.get('id') and (not last.get('lap_id') or run.get('lap_id') != last['lap_id']):
+                continue
+            version = run.get('suite_version')
+            if version in seen or version not in SKILLS:
+                continue
+            seen.add(version)
+            scores = {x['item_id']: x['score'] for x in run['items']
+                      if type(x.get('score')) is int and x['score'] in (0, 1)}
+            for label, ids in SKILLS[version]:
+                values = [scores[k] for k in ids if k in scores]
+                if values:
+                    skills.append(dict(label=label, correct=sum(values), answered=len(values),
+                                       total=len(ids), form=version.split('/')[1],
+                                       partial=not row.get('complete')))
+        coverage = last.get('coverage', {})
+        prior = _prior_scores(last, by_version.get(last.get('suite_version'), [])) if by_version else []
+        return dict(model=_label(model, 256), skills=skills, prior_scores=prior,
+                    completed=_count(coverage.get('completed')),
+                    total=_count(coverage.get('total')), failure=_label(last.get('failure_code'), 64),
+                    form=_label(last.get('suite_version')), complete=bool(recent[0].get('complete')))
+    except (KeyError, TypeError, AttributeError, ValueError, OSError):
+        return None
+
+
+def exam_summary(server):
+    room = getattr(server, 'exam_room', None)
+    if room is None:
+        return []
+    try:
+        state = room.snapshot()
+        result = []
+        for partition in ('practice', 'sealed'):
+            seen = set()
+            for row in state.get(partition, []):
+                if row['form'] in seen or row['state'] != 'COMPLETED':
+                    continue
+                seen.add(row['form'])
+                result.append(dict(form=_label(row['form']), partition=partition,
+                                   disclaimer=_label(row['disclaimer'], 500),
+                                   sections=[dict(name=_label(x['name']), correct=_count(x['correct']),
+                                                  total=_count(x['total'])) for x in row['sections']]))
+        return result
+    except (sqlite3.Error, KeyError, TypeError, AttributeError, ValueError, OSError):
+        return []
+
+
 def watch_payload(server):
-    activity, concurrent = _activity_snapshot(server)
+    match = {}
+    activity, concurrent = _activity_snapshot(server, match)
     store = getattr(server, 'store', None)
     if store is None:
         store = server.benchmarks.store
     with server.watch_cache_lock:
         cached = server.watch_cache
-        if cached is not None and time.monotonic() - cached['at'] < 10:
+        version = match.get('suite_version') if activity else None
+        if cached is not None and cached.get('version') == version and time.monotonic() - cached['at'] < 10:
             recent, bests = cached['recent'], cached['bests']
         else:
             from argoslive import proctor_match
@@ -227,7 +379,7 @@ def watch_payload(server):
                 try:
                     run = store.load(run_id)
                     summary = run.get('summary') if isinstance(run.get('summary'), dict) else {}
-                    bests.append({'suite_version': _label(run.get('suite_version'), 160),
+                    bests.append({'model': _label(run.get('model'), 256), 'suite_version': _label(run.get('suite_version'), 160),
                                   'slice_name': _label(run.get('slice_name'), 32),
                                   'correct': _count(summary.get('correct')),
                                   'total': _count(summary.get('total')),
@@ -236,8 +388,40 @@ def watch_payload(server):
                     continue
             bests.sort(key=lambda row: row['created'], reverse=True)
             recent, bests = recent[:5], bests[:5]
-            server.watch_cache = {'at': time.monotonic(), 'recent': recent, 'bests': bests}
-    return {'schema': 'argos-monitor-watch/1', 'activity': activity,
+            versions = {version} | {row.get('suite_version') for row in recent}
+            by_version = _history(store, versions)
+            history = by_version[version]
+            for latest in recent:
+                latest_version = latest.get('suite_version')
+                if not latest_version or not latest.get('complete'):
+                    continue
+                previous = by_version[latest_version]
+                for ident, date, _, ids, scores, _ in previous:
+                    if ident == latest.get('run_id'):
+                        latest['prior_best'] = _benchmark(previous, ident, ids, len(scores), date, latest.get("model"))
+                        break
+            server.watch_cache = {'at': time.monotonic(), 'recent': recent, 'bests': bests,
+                                  'history': history, 'version': version,
+                                  'profile': skill_profile(store, recent, by_version), 'exams': exam_summary(server)}
+        if activity and not activity['model'] and isinstance(match.get('lap_steps'), list):
+            for step in reversed(match['lap_steps']):
+                if not isinstance(step, dict) or not step.get('run_id'):
+                    continue
+                try:
+                    last = store.load(step['run_id'])
+                    activity['last_step_model'] = _label(last.get('model'), 256)
+                    break
+                except (OSError, ValueError, KeyError, TypeError):
+                    continue
+        ids = match.get('scored_ids')
+        if (activity and version and isinstance(ids, list) and len(ids) == activity.get('scored_total')
+                and match.get('run_id')):
+            activity['prior_best'] = _benchmark(server.watch_cache['history'], match['run_id'],
+                                                ids, activity['total'], model=activity['model'])
+        profile = server.watch_cache['profile']
+        exams = server.watch_cache['exams']
+    return {'recovery_required': match.get('lap_recovery') is True,
+            'schema': 'argos-monitor-watch/1', 'activity': activity, 'profile': profile, 'exams': exams,
             'concurrent': concurrent, 'recent_results': recent, 'personal_bests': bests}
 
 
@@ -312,6 +496,9 @@ class RemoteMonitorHandler(BaseHTTPRequestHandler):
         '/tests.css': ('tests.css', 'text/css; charset=utf-8'),
         '/tests.js': ('tests.js', 'text/javascript; charset=utf-8'),
         '/': ('monitor.html', 'text/html; charset=utf-8'),
+        '/atlas': ('atlas.html', 'text/html; charset=utf-8'),
+        '/atlas.js': ('atlas.js', 'text/javascript; charset=utf-8'),
+        '/atlas.css': ('atlas.css', 'text/css; charset=utf-8'),
         '/monitor.js': ('monitor.js', 'text/javascript; charset=utf-8'),
         '/monitor.css': ('monitor.css', 'text/css; charset=utf-8'),
         '/favicon.svg': ('favicon.svg', 'image/svg+xml'),
@@ -365,12 +552,19 @@ class RemoteMonitorHandler(BaseHTTPRequestHandler):
             except OSError:
                 self.reply(503, {'error': 'Monitor page unavailable'})
                 return
-            if path in ('/', '/tests'):
+            if path in ('/', '/tests', '/atlas'):
                 body = body.replace(b'__SESSION_TOKEN__', b'').replace(b'<body>', b'<body data-watch-only>')
             self.reply(200, body, mime)
             return
         if parsed.query:
             self.reply(400, {'error': 'Unexpected monitor query'})
+            return
+        if path == '/api/atlas':
+            from .atlas import inventory
+            try:
+                self.reply(200, inventory())
+            except (OSError, ValueError, AttributeError):
+                self.reply(503, {'error': 'Inventory unavailable'})
             return
         if path == '/api/tests':
             try:

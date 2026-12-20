@@ -189,3 +189,6 @@ api(`/api/archive/status?token=${encodeURIComponent(token)}`).then(showStatus).c
   $('archive-state-title').textContent = 'Archive status unavailable';
   $('archive-state-note').textContent = 'Refresh this page after checking the local archive service.';
 });
+
+const selectedGuide = new URLSearchParams(location.search).get('guide');
+if (selectedGuide) openArticle(selectedGuide);

@@ -7,7 +7,7 @@
   const nav = document.createElement('nav');
   nav.setAttribute('aria-label', 'Argos workspace');
   const watch = watchOnly ? '/' : '/monitor';
-  const pages = watchOnly ? [['Live feed', '/'], ['Test lab', '/tests'], ['Recent', '/#recent-title'], ['Controls', '/controls']] :
+  const pages = watchOnly ? [['Live feed', '/'], ['Test lab', '/tests'], ['Archive', '/atlas'], ['Controls', '/controls']] :
     [['Home', '/'], ['Evaluate', '/shakedown'], ['Live feed', watch], ['Test lab', '/tests'],
       ['Chat', '/#assistant-status'], ['Archive', '/archive'], ['Models', '/#models-title']];
   const url = path => {
@@ -29,6 +29,7 @@
   function locate() {
     const section = location.pathname.replace('.html','') + location.hash;
     let index = pages.findIndex(([,path]) => path === section);
+    if (!watchOnly && location.pathname === '/atlas') index = pages.findIndex(([,path]) => path === '/archive');
     if (index < 0) index = pages.findIndex(([,path]) => path === location.pathname.replace('.html',''));
     Array.from(nav.children).forEach((a,i) => {
       if (i === index) a.setAttribute('aria-current','page');
@@ -48,10 +49,12 @@
         cache:'no-store', headers:watchOnly ? {} : {'X-Argos-Token':token}
       });
       if (!res.ok) throw Error();
-      const {activity:run, concurrent} = await res.json();
+      const {activity:run, concurrent, recovery_required} = await res.json();
+      document.body.dataset.lapBlocked=String(!!recovery_required);
+      window.dispatchEvent(new Event('argos-lap-state'));
       const progress = run?.total ? ' · '+(run.completed ?? 0)+' / '+run.total : '';
-      state.textContent = run ? run.label+' · '+run.title+progress :
-        concurrent?.length ? concurrent.map(r=>r.label).join(' + ') : 'No active monitored evaluations';
+      state.textContent = run ? (run.model || (run.last_step_model ? 'Last step: '+run.last_step_model : 'Model pending'))+' · '+run.label+progress+(run.prior_best?' · '+run.correct+' vs '+run.prior_best.matched+' correct':'') :
+        concurrent?.length ? concurrent.map(r=>r.label).join(' + ') : recovery_required ? 'Lap needs recovery on desktop' : 'No active monitored evaluations';
     } catch {
       state.textContent = 'Evaluation status unavailable';
     }

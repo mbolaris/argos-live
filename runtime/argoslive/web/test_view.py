@@ -11,6 +11,7 @@ NAMES = ['Q4', 'Q5', 'Q6', 'Q8', 'Q8 edited']
 
 
 def snapshot(root=ROOT):
+    history = []
     rows = [[None] * 4 for _ in TAGS]
     def put(tag, column, path, cells):
         if tag not in TAGS or not cells:
@@ -36,7 +37,14 @@ def snapshot(root=ROOT):
             data = load(path)
             if not data.get('model','').startswith(PREFIX):
                 continue
-            put(data['model'][len(PREFIX):], 0, path, [
+            tag = data['model'][len(PREFIX):]
+            if (tag in TAGS and data.get('state') == 'completed' and data.get('suite_sha256')
+                    and len(data['items']) == SIZES[0] and data.get('created')
+                    and all(x.get('score') in (0, 1) for x in data['items'])):
+                history.append((data['created'], data['suite_sha256'], tag,
+                                [x['item_id'] for x in data['items']], sum(x['score'] for x in data['items']),
+                                path.relative_to(root).as_posix()))
+            put(tag, 0, path, [
                 [item['item_id'], 'pass' if item['score'] else 'miss', 'Correct' if item['score'] else 'Incorrect']
                 for item in data['items']])
         for path in folder.glob('*.jsonl'):
@@ -78,4 +86,13 @@ def snapshot(root=ROOT):
                 groups.setdefault(model[len(PREFIX):],[]).append([x.get('case_id') or x['id'],state,note])
             for tag, cells in groups.items():
                 put(tag,col,path,cells)
-    return dict(names=NAMES, sizes=SIZES, rows=rows, now=time.time(), available=root.is_dir())
+    for date, digest, tag, ids, score, filename in history:
+        report = rows[TAGS.index(tag)][0]
+        if report['file'] != filename:
+            continue
+        earlier = [(points, model) for stamp, suite, model, questions, points, _ in history
+                   if stamp < date and suite == digest and ids == questions]
+        if earlier:
+            best = max(points for points, _ in earlier)
+            report['prior_best'] = dict(correct=best, models=sorted({m for n, m in earlier if n == best}))
+    return dict(names=NAMES, tags=TAGS, sizes=SIZES, rows=rows, now=time.time(), available=root.is_dir())

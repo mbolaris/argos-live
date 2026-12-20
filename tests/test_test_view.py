@@ -36,3 +36,21 @@ class TestViewTests(unittest.TestCase):
             model = test_view.PREFIX + test_view.TAGS[0]
             (folder / '0.json').write_text(json.dumps(dict(model=model, items=[dict(item,score=1)])))
             self.assertEqual(test_view.snapshot(Path(tmp))['rows'][0][0]['cells'][0][1], 'pass')
+
+
+    def test_previous_best_requires_earlier_matching_suite_and_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / 'standard-test'
+            folder.mkdir()
+            for i, correct in enumerate((60, 70, 69, 62)):
+                ids = list(range(70))
+                if i == 2:
+                    ids.reverse()
+                data = dict(model=test_view.PREFIX + test_view.TAGS[i], state='completed',
+                            created=str(i), suite_sha256='different' if i == 1 else 'same',
+                            items=[dict(item_id=str(n), score=int(n < correct)) for n in ids])
+                (folder / f'{i}.json').write_text(json.dumps(data))
+            rows = test_view.snapshot(root)['rows']
+            self.assertNotIn('prior_best', rows[0][0])
+            self.assertEqual(rows[3][0]['prior_best'], dict(correct=60, models=[test_view.TAGS[0]]))

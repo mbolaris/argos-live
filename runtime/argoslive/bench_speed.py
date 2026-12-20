@@ -95,7 +95,7 @@ def run(client, model, *, hardware=hw.snapshot, clock=time.monotonic, cancel=Non
 
     def report(phase, name, sample=None):
         if progress:
-            progress({'phase': phase, 'size': name, 'sample': sample,
+            progress({'phase': phase, 'model': model, 'size': name, 'sample': sample,
                       'completed': completed_requests, 'total': total_requests})
     try:
         # Deliberately unload before the first request; filesystem caches are not cleared.

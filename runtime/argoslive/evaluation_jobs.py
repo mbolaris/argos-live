@@ -157,6 +157,9 @@ class Jobs:
                                 record['inference_dispatched'] = True
                             record.update(completed=event.get('completed', record['completed']),
                                           total=event.get('total', record['total']))
+                            for field in ('model', 'suite_version', 'run_id'):
+                                if isinstance(event.get(field), str):
+                                    record[field] = event[field][:256]
                             item_id = event.get('item_id')
                             category = event.get('category')
                             if isinstance(item_id, str):
@@ -169,6 +172,8 @@ class Jobs:
                             receipt = event.get('receipt')
                             score = receipt.get('score') if isinstance(receipt, dict) else None
                             if type(score) is int and score in (0, 1):
+                                if isinstance(item_id, str) and record['scored_total'] < 500:
+                                    record.setdefault('scored_ids', []).append(item_id[:128])
                                 record['scored_total'] += 1
                                 record['correct'] += score
                                 if score:
@@ -241,6 +246,7 @@ class Jobs:
         if record['state'] == 'running' or not record.get('settled'):
             return {'status': 'running', 'job_id': job_id,
                     'completed': record['completed'], 'total': record['total'],
+                    **{k: record[k] for k in ('model', 'suite_version', 'run_id', 'scored_ids') if k in record},
                     'correct': record.get('correct', 0),
                     'scored_total': record.get('scored_total', 0),
                     'pass_streak': record.get('pass_streak', 0),
@@ -266,7 +272,7 @@ class Jobs:
             if aborted is not None and aborted.is_set():
                 raise WaitAborted('Client wait ended; evaluation remains host-owned')
             value = self.status(job_id)
-            progress = (value.get('completed'), value.get('total'))
+            progress = (value.get('completed'), value.get('total'), value.get('model'))
             if on_update and value['status'] == 'running' and progress != previous:
                 on_update(value)
                 previous = progress
