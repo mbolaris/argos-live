@@ -44,6 +44,9 @@ function render(){
  $('updated').textContent=data.checked?'Checked '+new Date(data.checked).toLocaleTimeString():'Waiting for Toronado';
 }
 document.querySelectorAll('button[data-suite]').forEach(b=>b.addEventListener('click',()=>{suite=b.dataset.suite;document.querySelectorAll('button[data-suite]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render()}));
-async function refresh(){try{const r=await fetch('api/snapshot',{cache:'no-store'});if(!r.ok)throw Error();data=await r.json();}catch{data.error=true;}render()}
+// Tailscale Serve strips its mount path, so /model-arena and /model-arena/ reach the same page;
+// build the data address from the page's own path so both forms find it.
+const SNAPSHOT=location.pathname.replace(/\/(index\.html)?$/,'')+'/api/snapshot';
+async function refresh(){try{const r=await fetch(SNAPSHOT,{cache:'no-store'});if(!r.ok)throw Error();data=await r.json();}catch{data.error=true;}render()}
 refresh();setInterval(refresh,15000);
 </script></body></html>
