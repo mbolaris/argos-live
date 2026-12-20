@@ -8,6 +8,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import threading
@@ -327,6 +328,153 @@ class PhoneTests(LibraryCase):
         for app, pages in ((self.REMOTE[0], self.REMOTE[0]), ('http://a.b:1', self.REMOTE[1]), (self.REMOTE[0], 'https://x; script-src *')):
             path.write_text(json.dumps({'app': app, 'pages': pages}))
             with self.assertRaises(ValueError):
+                lib.read_remote(path)
+
+
+class OneAddressTests(LibraryCase):
+    """The phone reaches the Library at https://<name>/library/ beside Argos, and book pages stay on :8444."""
+    REMOTE = ['https://argos.example.ts.net/library', 'https://argos.example.ts.net:8444']
+    HOST = 'argos.example.ts.net'
+    ORIGIN = 'https://argos.example.ts.net'
+    TEXT = [path for path, (_, kind) in lib.STATIC.items() if not kind.startswith('image/')]
+    # String pieces in the scripts that start with a slash but are not addresses.
+    NOT_ADDRESSES = {'/', '/kitchen/', '/use', '/stop', '/status'}
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.one_app, cls.one_pages = lib.make_servers(cls.library, 0, 0, cls.REMOTE)
+        for server in (cls.one_app, cls.one_pages):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            cls.addClassCleanup(server.server_close)
+            cls.addClassCleanup(server.shutdown)
+
+    def get(self, path, server=None, **headers):
+        return self.ask(server or self.one_app, 'GET', path, **{'Host': self.HOST, **headers})
+
+    def post(self, path, origin=None, **headers):
+        body = json.dumps({'action': 'save', 'item': SavedTests.ITEM})
+        headers = {'Host': self.HOST, 'Origin': origin or self.ORIGIN, 'Content_Type': 'application/json', **headers}
+        return self.ask(self.one_app, 'POST', path, body, **headers)[0].status
+
+    def addresses(self, path, body):
+        """Every same-site address a served file names, in the form the browser will request."""
+        text = body.decode()
+        if path == '/app.webmanifest':
+            manifest = json.loads(text)
+            return [manifest['start_url'], manifest['scope']] + [icon['src'] for icon in manifest['icons']]
+        if path.endswith('.js'):
+            # A quoted piece starting with a slash, ending at its quote or at a ${...} part.
+            return [a for a in re.findall(r'[`\'"](/[^`\'"$\s]*)(?=[`\'"]|\$\{)', text) if a not in self.NOT_ADDRESSES]
+        if path.endswith('.css'):
+            return re.findall(r'url\(\s*[\'"]?(/[^\'")]*)', text)
+        return [a for a in re.findall(r'(?:src|href)="([^"#][^"]*)"', text) if not a.startswith('#')]
+
+    def test_every_file_and_api_works_with_or_without_the_mount_path(self):
+        # Tailscale Serve may pass /library/x on unchanged or strip it to /x; both must work.
+        for prefix in ('/library', ''):
+            for path in lib.STATIC:
+                with self.subTest(prefix=prefix, path=path):
+                    response, body = self.get(prefix + path)
+                    self.assertEqual(response.status, 200)
+                    self.assertTrue(body)
+                    self.assertIn(f'frame-src {" ".join(self.one_pages.origins)};', response.getheader('Content-Security-Policy'))
+            with self.subTest(prefix=prefix, path='/api/library'):
+                response, body = self.get(prefix + '/api/library')
+                self.assertEqual(response.status, 200, body)
+                self.assertEqual(json.loads(body)['pages_origin'], self.REMOTE[1])
+            # The route is reached; this test library has no model drive, so it answers as on main.
+            response, body = self.get(prefix + '/api/models')
+            self.assertEqual((response.status, json.loads(body)['error']), (503, 'The model drive is not set up here.'))
+            self.assertEqual(self.get(prefix + '/api/nowhere')[0].status, 404)
+            self.assertEqual(self.post(prefix + '/api/state'), 200)
+        self.assertEqual(self.api('state')['saved'][0]['path'], 'Hand_pump')
+
+    def test_every_served_address_carries_the_mount_path(self):
+        for prefix in ('/library', ''):
+            for path in self.TEXT:
+                with self.subTest(prefix=prefix, path=path):
+                    response, body = self.get(prefix + path)
+                    self.assertEqual(response.status, 200)
+                    self.assertNotIn(b'__BASE__', body)
+                    self.assertNotIn(b'<!--argos-->', body)
+                    found = self.addresses(path, body)
+                    if path in ('/', '/models'):
+                        # The one way back to Argos, which answers at / on the same address.
+                        self.assertEqual(body.count(lib.ARGOS_LINK), 1)
+                        found.remove('/')
+                    self.assertEqual([a for a in found if not a.startswith('/library/')], [])
+        self.assertIn(b'fetch(`/library/api/${path}', self.get('/library/app.js')[1])
+        self.assertIn(b"fetch('/library/api/models/chat'", self.get('/library/models.js')[1])
+        self.assertIn(b'href="/library/models"', self.get('/library/')[1])
+        self.assertIn(b'href="/library/"', self.get('/library/models')[1])
+
+    def test_the_bare_mount_path_gains_its_slash(self):
+        for path, where in (('/library', '/library/'), ('/library?x=1', '/library/?x=1')):
+            response, _ = self.get(path)
+            self.assertEqual((response.status, response.getheader('Location')), (308, where))
+
+    def test_loopback_keeps_the_plain_addresses(self):
+        for server in (self.app, self.one_app):
+            with self.subTest(server=server.origins[-1]):
+                for path in self.TEXT:
+                    response, body = self.ask(server, 'GET', path)
+                    self.assertEqual(response.status, 200)
+                    self.assertNotIn(b'/library', body)
+                    self.assertNotIn(b'__BASE__', body)
+                    self.assertNotIn(b'class="argos"', body)
+                    self.assertEqual([a for a in self.addresses(path, body) if a.startswith('/library')], [])
+                self.assertIn(b'<script src="/app.js" defer>', self.ask(server, 'GET', '/')[1])
+                self.assertIn(b'fetch(`/api/${path}', self.ask(server, 'GET', '/app.js')[1])
+        manifest = json.loads(self.ask(self.app, 'GET', '/app.webmanifest')[1])
+        self.assertEqual((manifest['start_url'], manifest['scope'], manifest['icons'][0]['src']), ('/', '/', '/icon.png'))
+        self.assertEqual(self.app.base, '')
+        self.assertEqual(self.app.bases, {})
+        self.assertEqual(self.ask(self.app, 'GET', '/library/')[0].status, 404)  # no mount path set up, as on main
+
+    def test_the_port_less_address_is_answered_and_nothing_else(self):
+        for host, status in ((self.HOST, 200), ('argos.example.ts.net:8443', 403), ('argos.example.ts.net:8444', 403),
+                             ('example.com', 403), ('argos.example.ts.net.example.com', 403)):
+            with self.subTest(host=host):
+                self.assertEqual(self.get('/library/', Host=host)[0].status, status)
+        for origin, status in ((self.ORIGIN, 200), (self.REMOTE[1], 403), ('https://argos.example.ts.net:8443', 403),
+                               ('https://argos.example.ts.net:443', 403), ('http://argos.example.ts.net', 403),
+                               ('https://example.com', 403), ('null', 403)):
+            with self.subTest(origin=origin):
+                self.assertEqual(self.post('/library/api/state', origin), status)
+        self.assertEqual(self.post('/library/api/state', Host='example.com'), 403)
+        self.assertEqual(self.post('/library/api/state', Content_Type='text/plain'), 403)
+
+    def test_book_pages_keep_their_own_origin(self):
+        page = f'/content/{WIKI}/Hand_pump'
+        response, body = self.get(page, self.one_pages, Host='argos.example.ts.net:8444')
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.headers.get_all('Content-Security-Policy')[-1],
+                         'frame-ancestors ' + ' '.join(self.one_app.origins))
+        self.assertEqual(self.one_app.origins[-1], self.ORIGIN)
+        self.assertNotIn(self.REMOTE[1], self.one_app.origins)
+        # Book scripts must never run on the Argos and Library address.
+        for host in (self.HOST, 'argos.example.ts.net:8443'):
+            self.assertEqual(self.get(page, self.one_pages, Host=host)[0].status, 403)
+        self.assertEqual(self.get(page)[0].status, 404)
+        self.assertEqual(self.get('/library' + page)[0].status, 404)
+
+    def test_remote_settings_may_give_the_app_a_path(self):
+        path = Path(self.temp.name) / 'remote-path.json'
+        for app in ('https://argos.example.ts.net/library', 'https://argos.example.ts.net/library/',
+                    'https://argos.example.ts.net:443/library'):
+            path.write_text(json.dumps({'app': app, 'pages': self.REMOTE[1]}))
+            with self.subTest(app=app):
+                self.assertEqual(lib.read_remote(path), [app, self.REMOTE[1]])
+                self.assertEqual(lib.split_address(app), (self.ORIGIN, '/library'))
+        self.assertEqual(lib.split_address('https://argos.example.ts.net:8443'), ('https://argos.example.ts.net:8443', ''))
+        for app, pages in ((self.REMOTE[0], self.ORIGIN), (self.REMOTE[0], 'https://argos.example.ts.net:443'),
+                           (self.REMOTE[0], self.REMOTE[1] + '/books'), ('https://argos.example.ts.net/api', self.REMOTE[1]),
+                           ('https://argos.example.ts.net/models', self.REMOTE[1]), ('https://argos.example.ts.net/../x', self.REMOTE[1]),
+                           ('https://argos.example.ts.net/library?x=1', self.REMOTE[1]), ('http://argos.example.ts.net/library', self.REMOTE[1]),
+                           ('https://argos.example.ts.net/a b', self.REMOTE[1])):
+            path.write_text(json.dumps({'app': app, 'pages': pages}))
+            with self.subTest(app=app, pages=pages), self.assertRaises(ValueError):
                 lib.read_remote(path)
 
 

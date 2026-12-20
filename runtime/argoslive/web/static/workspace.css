@@ -138,7 +138,7 @@
   }
   .argos-workspace-brand, .argos-workspace-mode { display: none; }
   .argos-workspace-nav { display: block; }
-  .argos-workspace-links { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-right: 53px; gap: 1px; }
+  .argos-workspace-links { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-right: 53px; gap: 1px; }
   .argos-workspace-link {
     min-width: 0;
     min-height: 53px;

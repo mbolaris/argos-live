@@ -20,7 +20,7 @@ function h(tag, props = {}, ...kids) {
 async function api(path, body) {
   const options = body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {};
   let response;
-  try { response = await fetch(`/api/models${path}`, options); }
+  try { response = await fetch(`__BASE__/api/models${path}`, options); }
   catch { throw new Error('Cannot reach Toronado. Check that it is on, then reload this page.'); }
   const value = await response.json();
   if (!response.ok) throw Object.assign(new Error(value.error || 'Something went wrong.'), {busy: value.busy});
@@ -276,7 +276,7 @@ function chatPage() {
       let room = 40000;
       const recent = messages.slice().reverse().filter((m, i) => (room -= m.content.length) > 0 || i === 0).slice(0, 61).reverse();
       while (recent[0].role !== 'user') recent.shift();
-      const response = await fetch('/api/models/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, signal: stop.signal,
+      const response = await fetch('__BASE__/api/models/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, signal: stop.signal,
         body: JSON.stringify({model: model.name, messages: recent, think: think.checked})});
       if (!response.ok) throw new Error((await response.json()).error);
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
