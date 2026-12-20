@@ -55,6 +55,12 @@ PAGE_STATIC = {
     '/__library/reader.js': ('reader.js', 'text/javascript; charset=utf-8'),
     '/__library/reader.css': ('reader.css', 'text/css; charset=utf-8'),
 }
+# The interface files name their own addresses as __BASE__/app.js and so on. The server fills in
+# the path the visitor's browser sees: nothing on loopback, /library behind the phone relay.
+BASE_MARK = b'__BASE__'
+# Behind the relay Argos itself answers at / on the same address, so the header links back to it.
+ARGOS_MARK = b'<!--argos-->'
+ARGOS_LINK = b'<a class="argos" href="/" title="Back to Argos">Argos</a>'
 MAX_STATE = 2_000_000
 MAX_SAVED = 2000
 MAX_TRAIL = 400
@@ -826,9 +832,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != 'HEAD':
             self.wfile.write(body)
 
-    def static(self, entry, extra=()):
+    def static(self, entry, extra=(), base=None):
         name, kind = entry
-        self.send(200, (HERE / 'static' / name).read_bytes(), kind, extra)
+        body = (HERE / 'static' / name).read_bytes()
+        if base is not None and not kind.startswith('image/'):
+            body = body.replace(BASE_MARK, base.encode()).replace(ARGOS_MARK, ARGOS_LINK if base else b'')
+        self.send(200, body, kind, extra)
 
     def guarded(self, work):
         try:
@@ -854,15 +863,32 @@ class AppHandler(Handler):
             return self.send(403, {'error': 'Open the library from this computer.'})
         self.guarded(self.route)
 
+    def base(self):
+        """The path prefix this visitor's browser sees: /library through the relay, none on loopback."""
+        return self.server.bases.get(self.headers.get('Host') or '', '')
+
+    def local(self, path):
+        """Tailscale Serve may or may not strip its mount path, so /library/x and /x mean the same."""
+        base = self.server.base
+        if base and (path == base or path.startswith(base + '/')):
+            return path[len(base):] or '/'
+        return path or '/'
+
     def route(self):
         library, parts = self.server.library, urlsplit(self.path)
         query = {k: v[0] for k, v in parse_qs(parts.query).items()}
-        if parts.path in STATIC:
+        base = self.base()
+        if base and parts.path == base:
+            # Without the slash the browser would treat /library as a file in the Argos folder.
+            return self.send(308, b'', 'text/plain; charset=utf-8',
+                             [('Location', base + '/' + (f'?{parts.query}' if parts.query else ''))])
+        path = self.local(parts.path)
+        if path in STATIC:
             pages = ' '.join(self.server.page_origins)
             policy = (f"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; manifest-src 'self'; "
                       f"img-src 'self' data: {pages}; frame-src {pages}; base-uri 'none'; form-action 'none'; "
                       f"frame-ancestors 'none'")
-            return self.static(STATIC[parts.path], [('Content-Security-Policy', policy)])
+            return self.static(STATIC[path], [('Content-Security-Policy', policy)], base)
         routes = {
             '/api/library': lambda: library.overview() | {'pages_origin': self.pages_origin()},
             '/api/search': lambda: library.search(query.get('q'), query.get('shelf'), query.get('book'), query.get('limit', 6)),
@@ -879,9 +905,9 @@ class AppHandler(Handler):
             '/api/models': lambda: self.models().overview(),
             '/api/models/status': lambda: self.models().runner.status(),
         }
-        if parts.path not in routes:
+        if path not in routes:
             raise NotFound('Nothing here.')
-        self.send(200, routes[parts.path]())
+        self.send(200, routes[path]())
 
     def models(self):
         if self.server.models is None:
@@ -900,21 +926,22 @@ class AppHandler(Handler):
         # Book pages run on the other port, so their requests carry a different origin.
         if not self.allowed_host() or origin not in self.server.origins or kind != 'application/json':
             return self.refuse(403, 'Not allowed.', length)
+        path = self.local(self.path)
         changes = {
             '/api/state': lambda body: self.send(200, self.server.library.update(body)),
             '/api/models/use': lambda body: self.send(200, self.models().runner.use(body.get('model'), body.get('force') is True)),
             '/api/models/stop': lambda body: self.send(200, self.models().runner.stop()),
             '/api/models/chat': lambda body: self.stream(self.models().runner.chat(body)),
         }
-        limit = MAX_CHAT_POST if self.path == '/api/models/chat' else MAX_POST
-        if not length.isdigit() or int(length) > limit or self.path not in changes:
+        limit = MAX_CHAT_POST if path == '/api/models/chat' else MAX_POST
+        if not length.isdigit() or int(length) > limit or path not in changes:
             return self.refuse(400, 'Not a valid change.', length)
 
         def work():
             body = json.loads(self.rfile.read(int(length)))
             if not isinstance(body, dict):
                 raise ValueError('Not a valid change.')
-            changes[self.path](body)
+            changes[path](body)
         self.guarded(work)
 
     def refuse(self, status, words, length):
@@ -1035,19 +1062,40 @@ def origins(port):
     return [f'http://127.0.0.1:{port}', f'http://localhost:{port}']
 
 
+APP_ADDRESS = r'https://[a-z0-9.-]+(?::\d{1,5})?(?:/[A-Za-z0-9][A-Za-z0-9._~-]*)*/?'
+PAGES_ADDRESS = r'https://[a-z0-9.-]+(?::\d{1,5})?'
+
+
+def split_address(address):
+    """https://name:8443 gives ('https://name:8443', ''); https://name/library gives ('https://name', '/library').
+
+    Browsers leave out port 443 in Host and Origin, so it is left out here too.
+    """
+    parts = urlsplit(address)
+    origin = f'https://{parts.hostname}' + (f':{parts.port}' if parts.port not in (None, 443) else '')
+    return origin, parts.path.rstrip('/')
+
+
 def read_remote(path):
     """Private addresses that reach this app from the owner's phone, if set up.
 
     The servers stay on loopback. A local relay such as Tailscale Serve forwards the
     two https addresses to them, and only requests for these names are answered.
+    The app address may end in a path, such as https://name/library, when the relay
+    mounts the app under that path beside Argos. Book pages always keep their own origin.
     """
     try:
         value = json.loads(Path(path).read_text(encoding='utf-8'))
     except FileNotFoundError:
         return None
     pair = [str(value[key]) for key in ('app', 'pages')]
-    if pair[0] == pair[1] or not all(re.fullmatch(r'https://[a-z0-9.-]+(?::\d{1,5})?', origin) for origin in pair):
+    if not re.fullmatch(APP_ADDRESS, pair[0]) or not re.fullmatch(PAGES_ADDRESS, pair[1]):
         raise ValueError(f'{path} must give two different https addresses, app and pages.')
+    (app, base), (pages, _) = split_address(pair[0]), split_address(pair[1])
+    if app == pages:
+        raise ValueError(f'{path} must give two different https addresses, app and pages.')
+    if base and (base.split('/')[1] == 'api' or base in STATIC):
+        raise ValueError(f'{path}: the app path {base} would hide one of its own pages.')
     return pair
 
 
@@ -1058,10 +1106,14 @@ def make_servers(library, app_port=8090, pages_port=8091, remote=None, models=No
     except OSError:
         app.server_close()
         raise
+    addresses = [split_address(address) for address in remote] if remote else []
     for place, server in enumerate((app, pages)):
         server.library = library
-        server.origins = origins(server.server_address[1]) + ([remote[place]] if remote else [])
+        server.origins = origins(server.server_address[1]) + ([addresses[place][0]] if remote else [])
         server.hosts = {origin.split('://', 1)[1] for origin in server.origins}
+    # Only the relay's address carries the path; loopback visitors keep the plain addresses.
+    app.base = addresses[0][1] if remote else ''
+    app.bases = {app.origins[-1].split('://', 1)[1]: app.base} if remote else {}
     app.page_origins = pages.origins
     app.models = models
     pages.ancestors = 'frame-ancestors ' + ' '.join(app.origins)
@@ -1084,7 +1136,8 @@ def main():
     # End like Ctrl+C when asked to stop, so a model server we started is not left running.
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     threading.Thread(target=pages.serve_forever, daemon=True).start()
-    print(f'Argos Library {VERSION}: http://127.0.0.1:{options.port}', flush=True)
+    print(f'Argos Library {VERSION}: http://127.0.0.1:{options.port}' + (f', and {app.base}/ through the relay' if app.base else ''),
+          flush=True)
     try:
         app.serve_forever()
     except KeyboardInterrupt:

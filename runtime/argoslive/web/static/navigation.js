@@ -7,7 +7,8 @@
   const nav = document.createElement('nav');
   nav.setAttribute('aria-label', 'Argos workspace');
   const watch = watchOnly ? '/' : '/monitor';
-  const pages = watchOnly ? [['Live feed', '/'], ['Test lab', '/tests'], ['Archive', '/atlas'], ['Controls', '/controls']] :
+  // Library and Model Arena are mounted beside Argos on the phone's address by Tailscale Serve.
+  const pages = watchOnly ? [['Live feed', '/'], ['Test lab', '/tests'], ['Archive', '/atlas'], ['Library', '/library/'], ['Model Arena', '/model-arena/'], ['Controls', '/controls']] :
     [['Home', '/'], ['Evaluate', '/shakedown'], ['Live feed', watch], ['Test lab', '/tests'],
       ['Chat', '/#assistant-status'], ['Archive', '/archive'], ['Models', '/#models-title']];
   const url = path => {

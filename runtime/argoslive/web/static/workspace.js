@@ -13,14 +13,19 @@
     arena: { desktop: '/arena', phone: '/arena', label: 'Arena', icon: '▥' },
     evolution: { desktop: '/evolution', phone: '/evolution', label: 'Evolution', icon: '⟐' },
     lab: { desktop: '/tests', phone: '/tests', label: 'Lab', icon: '⌁' },
-    library: { desktop: '/archive', phone: '/atlas', label: 'Library', icon: '▤' },
+    library: { desktop: '/archive', phone: '/atlas', label: 'Archive', icon: '▤' },
+    // Argos Library, mounted at /library/ beside Argos on the phone's address. The desktop
+    // dashboard does not serve it, so the desktop menu leaves it out.
+    books: { desktop: null, phone: '/library/', label: 'Library', icon: '▦' },
+    // Read-only Model Arena viewer, mounted at /model-arena/ beside Argos on the phone's address.
+    modelArena: { desktop: null, phone: '/model-arena/', label: 'Model Arena', icon: '◈' },
     chat: { desktop: '/#chat', phone: '/controls#message', label: 'Chat', icon: '◌' },
     practice: { desktop: '/practice', phone: '/practice', label: 'Practice', icon: '◇' },
     settings: { desktop: '/#models-title', phone: '/controls', label: 'Settings', icon: '⚙' },
     mission: { desktop: '/#mission', phone: '/controls#size', label: 'Mission', icon: '✦' }
   };
-  const primaryKeys = ['home', 'watch', 'arena', 'library', 'chat'];
-  const secondaryKeys = ['evolution', 'lab', 'practice', 'settings'];
+  const primaryKeys = ['home', 'watch', 'arena', 'library', 'books', 'chat'];
+  const secondaryKeys = ['evolution', 'lab', 'practice', 'modelArena', 'settings'];
 
   function withToken(path) {
     if (!desktopMode) return path;
@@ -34,6 +39,11 @@
   function href(key) {
     const route = routes[key];
     return route ? withToken(desktopMode ? route.desktop : route.phone) : withToken('/');
+  }
+
+  function shown(key) {
+    const route = routes[key];
+    return Boolean(route && (desktopMode ? route.desktop : route.phone));
   }
 
   function activeKey() {
@@ -78,7 +88,7 @@
     nav.innerHTML = '<div class="argos-workspace-brand"><span aria-hidden="true">◈</span><span>ARGOS</span></div>';
     const list = document.createElement('div');
     list.className = 'argos-workspace-links';
-    primaryKeys.forEach((key) => list.appendChild(makeLink(key, active)));
+    primaryKeys.filter(shown).forEach((key) => list.appendChild(makeLink(key, active)));
     const secondary = document.createElement('details');
     secondary.className = 'argos-workspace-secondary';
     secondary.open = window.matchMedia('(min-width: 701px)').matches;
@@ -87,7 +97,7 @@
     secondary.appendChild(summary);
     const secondaryLinks = document.createElement('div');
     secondaryLinks.className = 'argos-workspace-secondary-links';
-    secondaryKeys.forEach((key) => secondaryLinks.appendChild(makeLink(key, active)));
+    secondaryKeys.filter(shown).forEach((key) => secondaryLinks.appendChild(makeLink(key, active)));
     secondary.appendChild(secondaryLinks);
     nav.append(list, secondary);
     const mode = document.createElement('div');

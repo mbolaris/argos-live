@@ -7,17 +7,18 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Library">
-<link rel="apple-touch-icon" href="/icon.png">
-<link rel="manifest" href="/app.webmanifest">
+<link rel="apple-touch-icon" href="__BASE__/icon.png">
+<link rel="manifest" href="__BASE__/app.webmanifest">
 <title>Argos Library</title>
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css">
-<script src="/app.js" defer></script>
+<link rel="icon" href="__BASE__/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="__BASE__/style.css">
+<script src="__BASE__/app.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main" id="skip">Skip to content</a>
 <header class="bar">
-  <a class="name" href="#/"><img src="/icon.svg" alt="" width="28" height="28"><span>Argos Library</span></a>
+  <a class="name" href="#/"><img src="__BASE__/icon.svg" alt="" width="28" height="28"><span>Argos Library</span></a>
+  <!--argos-->
   <form class="find" role="search" id="find">
     <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search every book" aria-label="Search the library" role="combobox" aria-expanded="false" aria-controls="hints" aria-autocomplete="list">
     <ul id="hints" role="listbox" aria-label="Suggestions" hidden></ul>
@@ -28,7 +29,7 @@
     <button id="surprise" type="button" title="Open something at random (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM9 9h.01M15 15h.01M15 9h.01M9 15h.01M12 12h.01"/></svg><span>Surprise<i> me</i></span></button>
     <a href="#/race"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 5h13l-3 4 3 4H5"/></svg><span>Race</span></a>
     <a href="#/saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4.500L6 20z"/></svg><span>Saved</span></a>
-    <a href="/models"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12h.01M12 5.500h.01M17.600 8.800h.01M17.600 15.200h.01M12 18.500h.01M6.400 15.200h.01M6.400 8.800h.01M12 2a10 10 0 0 1 10 10M12 22A10 10 0 0 1 2 12"/></svg><span>Models</span></a>
+    <a href="__BASE__/models"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12h.01M12 5.500h.01M17.600 8.800h.01M17.600 15.200h.01M12 18.500h.01M6.400 15.200h.01M6.400 8.800h.01M12 2a10 10 0 0 1 10 10M12 22A10 10 0 0 1 2 12"/></svg><span>Models</span></a>
     <a class="desktop" href="#/trail"><span>Trail</span></a>
   </nav>
 </header>

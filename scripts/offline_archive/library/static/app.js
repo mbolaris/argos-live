@@ -23,7 +23,7 @@ async function api(path, params = {}, body = null) {
   const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null)).toString();
   const options = body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {};
   let response;
-  try { response = await fetch(`/api/${path}${query ? '?' + query : ''}`, options); }
+  try { response = await fetch(`__BASE__/api/${path}${query ? '?' + query : ''}`, options); }
   catch { throw new Error('Cannot reach the library. Check that Toronado is on and Argos Library is running, then reload this page.'); }
   const value = await response.json();
   if (!response.ok) throw new Error(value.error || 'Something went wrong.');
