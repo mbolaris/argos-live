@@ -96,8 +96,9 @@ class WorkspaceTests(unittest.TestCase):
         script = (server.ASSETS / 'workspace.js').read_text(encoding='utf-8')
         links = set(re.findall(r"phone: '([^'#]+)", script))
         self.assertTrue({'/', '/watch', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/controls'} <= links)
-        # Argos Library answers /library/ through its own Tailscale Serve mount, not this server.
+        # Argos Library and Model Arena answer under their own Tailscale Serve mounts, not this server.
         links.discard('/library/')
+        links.discard('/model-arena/')
         store = SimpleNamespace(list=lambda: {'runs': []})
         monitor = remote_monitor.RemoteMonitorServer(
             proctor_campaign=None, store=store, port=0, allowed_login='owner@example.test')
@@ -146,14 +147,18 @@ class WorkspaceTests(unittest.TestCase):
             thread.join(timeout=3)
             monitor.server_close()
 
-    def test_phone_menu_opens_the_library_by_a_relative_path(self):
-        """The phone reaches Argos Library at /library/ on the same address, so the link names no host."""
+    def test_phone_menu_opens_the_library_and_model_arena_by_relative_paths(self):
+        """The phone reaches Argos Library and Model Arena on the same address, so the links name no host."""
         script = (server.ASSETS / 'workspace.js').read_text(encoding='utf-8')
-        route = re.search(r"books: \{ desktop: (\w+), phone: '([^']*)', label: '([^']*)'", script)
-        self.assertIsNotNone(route)
-        self.assertEqual(route.groups(), ('null', '/library/', 'Library'))
+        books = re.search(r"books: \{ desktop: (\w+), phone: '([^']*)', label: '([^']*)'", script)
+        self.assertIsNotNone(books)
+        self.assertEqual(books.groups(), ('null', '/library/', 'Library'))
         self.assertIn("'books'", re.search(r'const primaryKeys = \[([^\]]*)\]', script)[1])
-        # The desktop dashboard has no /library/, so the menu leaves out keys without a route.
+        model_arena = re.search(r"modelArena: \{ desktop: (\w+), phone: '([^']*)', label: '([^']*)'", script)
+        self.assertIsNotNone(model_arena)
+        self.assertEqual(model_arena.groups(), ('null', '/model-arena/', 'Model Arena'))
+        self.assertIn("'modelArena'", re.search(r'const secondaryKeys = \[([^\]]*)\]', script)[1])
+        # The desktop dashboard has neither mount, so the menu leaves out keys without a route.
         self.assertIn('primaryKeys.filter(shown)', script)
         self.assertIn('secondaryKeys.filter(shown)', script)
         # Only one menu entry is called Library; the Argos archive page is Archive, as on the desktop menu.
@@ -161,9 +166,11 @@ class WorkspaceTests(unittest.TestCase):
         nav = (server.ASSETS / 'navigation.js').read_text(encoding='utf-8')
         phone_pages = re.search(r'const pages = watchOnly \? (\[.*?\]\]) :', nav)[1]
         self.assertIn("['Library', '/library/']", phone_pages)
+        self.assertIn("['Model Arena', '/model-arena/']", phone_pages)
         desktop_pages = nav[nav.index(phone_pages) + len(phone_pages):nav.index('const url')]
         self.assertNotIn('/library/', desktop_pages)
-        for link in ('/library/', route[2]):
+        self.assertNotIn('/model-arena/', desktop_pages)
+        for link in ('/library/', books[2], '/model-arena/', model_arena[2]):
             self.assertTrue(link.startswith('/') and not link.startswith('//'))
             self.assertNotIn(':', link)
 

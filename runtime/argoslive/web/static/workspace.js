@@ -17,13 +17,15 @@
     // Argos Library, mounted at /library/ beside Argos on the phone's address. The desktop
     // dashboard does not serve it, so the desktop menu leaves it out.
     books: { desktop: null, phone: '/library/', label: 'Library', icon: '▦' },
+    // Read-only Model Arena viewer, mounted at /model-arena/ beside Argos on the phone's address.
+    modelArena: { desktop: null, phone: '/model-arena/', label: 'Model Arena', icon: '◈' },
     chat: { desktop: '/#chat', phone: '/controls#message', label: 'Chat', icon: '◌' },
     practice: { desktop: '/practice', phone: '/practice', label: 'Practice', icon: '◇' },
     settings: { desktop: '/#models-title', phone: '/controls', label: 'Settings', icon: '⚙' },
     mission: { desktop: '/#mission', phone: '/controls#size', label: 'Mission', icon: '✦' }
   };
   const primaryKeys = ['home', 'watch', 'arena', 'library', 'books', 'chat'];
-  const secondaryKeys = ['evolution', 'lab', 'practice', 'settings'];
+  const secondaryKeys = ['evolution', 'lab', 'practice', 'modelArena', 'settings'];
 
   function withToken(path) {
     if (!desktopMode) return path;

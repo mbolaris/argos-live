@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Argos · Model Arena</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080e1c;color:#e8efff;font:15px system-ui,sans-serif;min-height:100vh;background-image:radial-gradient(ellipse at 15% 0%,#183653 0,transparent 48%),radial-gradient(ellipse at 95% 30%,#27204c 0,transparent 42%)}main{max-width:1120px;margin:auto;padding:38px 24px 60px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.eyebrow{font-size:11px;font-weight:750;letter-spacing:.19em;color:#83ddf5}.live{border:1px solid #335570;border-radius:30px;padding:7px 13px;color:#a7d6e9;font-size:12px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4ce0b4;margin-right:6px;box-shadow:0 0 12px #4ce0b4}h1{font-size:clamp(36px,6vw,70px);letter-spacing:-.065em;line-height:1;margin:18px 0 8px}p{color:#aabbd1;line-height:1.5;margin:5px 0 18px}.arena{border:1px solid #283952;background:#101a2aaf;border-radius:22px;padding:22px;margin-top:24px}.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:18px 0 22px}button{background:#152338;color:#b9cae2;border:1px solid #30435f;border-radius:20px;padding:8px 15px;font:inherit;cursor:pointer}button[aria-pressed=true]{background:#d5f5ff;color:#10243a;border-color:#d5f5ff;font-weight:700}button:focus-visible{outline:2px solid #fff;outline-offset:3px}.racers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.racer{border:1px solid #34455f;border-radius:17px;padding:18px;background:#101b2b;min-width:0;position:relative;overflow:hidden}.racer:before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--c)}.ring{width:116px;height:116px;margin:10px auto 14px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) calc(var(--pct)*1%),#26364b 0);box-shadow:0 0 26px color-mix(in srgb,var(--c) 19%,transparent)}.inner{width:96px;height:96px;border-radius:50%;background:#101b2b;display:grid;place-content:center;text-align:center}.number{font-size:28px;line-height:1;font-weight:750;letter-spacing:-.05em;color:var(--c)}.small{font-size:11px;color:#a8b9ce;margin-top:4px}.racer h3{font-size:20px;margin:8px 0 4px;letter-spacing:-.04em}.tag{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--c);font-weight:700}.track{height:7px;background:#25354b;border-radius:7px;margin:12px 0 7px;overflow:hidden}.fill{height:100%;background:var(--c);border-radius:7px;transition:width .5s}.meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#a9bbd2;font-size:12px}.section-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}h2{font-size:23px;letter-spacing:-.035em;margin:0}.note{color:#9aadc6;font-size:12px}.rows{margin-top:18px}.row{display:grid;grid-template-columns:110px 1fr 65px;gap:12px;align-items:center;margin:14px 0}.row .track{margin:0;height:12px}.row strong{text-align:right}.timeline{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}.chip{border:1px solid #354860;border-radius:9px;padding:8px 11px;background:#142238;color:#cbd9ee;font-size:12px}.chip b{color:#8de3ff}.foot{margin-top:18px;color:#9fb2ca;font-size:12px}select{background:#152338;color:#e8efff;border:1px solid #30435f;border-radius:8px;padding:7px} @media(max-width:690px){main{padding:22px 14px}.racers{grid-template-columns:1fr}.racer{display:grid;grid-template-columns:92px 1fr;column-gap:15px;align-items:center}.ring{width:82px;height:82px;margin:0;grid-row:span 3}.inner{width:68px;height:68px}.number{font-size:21px}.arena{padding:14px}.row{grid-template-columns:85px 1fr 52px;gap:8px}} 
+</style></head>
+<body><main>
+<header><span class="eyebrow">ARGOS / EVALUATION CENTRE</span><span class="live"><i class="dot"></i><span id="connection">Connecting</span></span></header>
+<h1>Model Arena</h1><p>Three local models. Matched tests. Follow the race and inspect the reviewed results.</p>
+<section class="arena"><div class="section-title"><h2>Reviewed scoreboards</h2><span class="note">Provisional assistant review</span></div>
+<nav class="tabs" aria-label="Choose suite"><button data-suite="broad-50" aria-pressed="true">Broad 50</button><button data-suite="challenge" aria-pressed="false">Challenge</button><button data-suite="field-math" aria-pressed="false">Field math</button></nav>
+<div id="racers" class="racers"></div>
+<div class="rows" id="rows"></div>
+</section>
+<section class="arena"><div class="section-title"><h2>Run activity</h2><span class="note" id="updated">Waiting for Toronado</span></div>
+<p>Counts reflect saved records. Scores above update when the local review report is updated.</p>
+<div id="activity" class="timeline"></div></section>
+<div class="foot">Read-only view · Toronado evaluation logs · Refreshes every 15 seconds. A saved answer may still need review.</div>
+</main><script>
+const models=[{id:'muse',name:'Muse Glimmer',c:'#ca9cff'},{id:'q4',name:'Qwen4',c:'#59d6e9'},{id:'q38',name:'Qwen3.8',c:'#ffba70'}];
+let suite='broad-50', data={reviewed:{},live:[]};
+const $=id=>document.getElementById(id);
+function element(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e}
+function modelId(s){return /muse/i.test(s)?'muse':/qwen4/i.test(s)?'q4':/qwen3\.8/i.test(s)?'q38':null}
+function suiteOf(s){return /fair-pr2/i.test(s)?'Practice · pass 2':/fair-pr1/i.test(s)?'Practice · pass 1':/fair-ch2/i.test(s)?'Challenge · pass 2':/fair-b50/i.test(s)?'Broad 50':/fair-ch/i.test(s)?'Challenge':/fair-fm/i.test(s)?'Field math':/fair-docslong/i.test(s)?'Documents':/fair-hm/i.test(s)?'Hard math':/fair-ref/i.test(s)?'Refusal':/fair-prac/i.test(s)?'Practical':/fair-work/i.test(s)?'Worked':/fair-std/i.test(s)?'Standard':null}
+function render(){
+ const scores=data.reviewed?.[suite]||{};const max={'broad-50':50,challenge:10,'field-math':6}[suite];
+ const racers=$('racers');racers.replaceChildren();const rows=$('rows');rows.replaceChildren();
+ const order=[...models].sort((a,b)=>(scores[b.id]?.pass??-1)-(scores[a.id]?.pass??-1));
+ order.forEach((m,i)=>{
+  const s=scores[m.id],pct=s?Math.round(100*s.pass/s.total):0;
+  const card=element('article','racer');card.style.setProperty('--c',m.c);card.style.setProperty('--pct',pct);
+  const ring=element('div','ring'),inner=element('div','inner');inner.append(element('div','number',s?pct+'%':'—'),element('div','small','pass rate'));ring.append(inner);card.append(ring);
+  const info=element('div');info.append(element('div','tag',s?'Rank '+(i+1):'Awaiting review'),element('h3','',m.name));card.append(info);
+  card.append(element('div','small',s?s.pass+' / '+s.total+' passed · '+(s.median??'—')+' s median':'No reviewed score yet'));racers.append(card);
+  const row=element('div','row');row.style.setProperty('--c',m.c);row.append(element('span','',m.name));
+  const track=element('div','track'),fill=element('div','fill');fill.style.width=pct+'%';track.append(fill);row.append(track,element('strong','',s?s.pass+'/'+s.total:'—'));rows.append(row);
+ });
+ const activity=$('activity');activity.replaceChildren();const counts={};
+ for(const run of data.live||[]){const kind=suiteOf(run.run);if(!kind)continue;for(const [name,n] of Object.entries(run.models||{})){const id=modelId(name);if(!id)continue;const key=kind+':'+id;const c=counts[key]??={n:0,pass:0,auto:false};c.n+=n;if(typeof run.auto_pass==='number'){c.pass+=run.auto_pass;c.auto=true;}}}
+ for(const kind of ['Field math','Challenge','Broad 50','Practice · pass 1','Documents','Hard math','Refusal','Practical','Worked','Standard','Challenge · pass 2','Practice · pass 2'])for(const m of models){const c=counts[kind+':'+m.id];if(!c)continue;const chip=element('span','chip');chip.append(element('b','',m.name),document.createTextNode(' · '+kind+' · '+c.n+' saved'+(c.auto?' · '+c.pass+' auto-passed':'')));activity.append(chip);}
+ if(!activity.children.length)activity.append(element('span','note','No live records available yet.'));
+ $('connection').textContent=data.error?'Offline snapshot':data.checked?'Connected to Toronado':'Connecting';
+ $('updated').textContent=data.checked?'Checked '+new Date(data.checked).toLocaleTimeString():'Waiting for Toronado';
+}
+document.querySelectorAll('button[data-suite]').forEach(b=>b.addEventListener('click',()=>{suite=b.dataset.suite;document.querySelectorAll('button[data-suite]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render()}));
+async function refresh(){try{const r=await fetch('api/snapshot',{cache:'no-store'});if(!r.ok)throw Error();data=await r.json();}catch{data.error=true;}render()}
+refresh();setInterval(refresh,15000);
+</script></body></html>
