@@ -225,10 +225,11 @@ class EventStore:
                 corrupt += 1
         return events, corrupt
 
-    def append(self, raw_event):
+    def append(self, raw_event, *, known_new=False):
+        """Append one event. A caller that has already checked for duplicates may skip the re-read."""
         event = validate_event(raw_event)
         with _write_lock:
-            existing, _ = self.read_all()
+            existing = [] if known_new else self.read_all()[0]
             ev_hash = _canonical_hash(event)
             for old in existing:
                 if (old['experiment_id'] == event['experiment_id']

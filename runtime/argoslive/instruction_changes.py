@@ -22,7 +22,7 @@ import statistics
 import copy
 import sys
 
-from . import storage, workload
+from . import evolution_recorder, storage, workload
 from .assistant_trial import agents_path
 from .bench_ability import summaries
 from .evaluation_context import (configuration_receipt, configuration_from, receipt_from,
@@ -622,6 +622,7 @@ def adopt(home, root, params, slot):
         'qualification_limitation': 'External edits are recorded for continuity, not verified as host-managed keeps.'})
     current.update(active=None, last_id=change_id)
     write_json(root / 'state.json', current)
+    evolution_recorder.observe_instruction_change(home, change_id, event='adopt')
     return {'status': 'adopted', 'change_id': change_id, 'sha256': digest(after),
             'qualified_experiment': False, 'independent_gain_verified': False,
             'baseline_ids': ids['baseline_ids'], 'candidate_ids': ids['candidate_ids'],
@@ -688,6 +689,7 @@ def edit(home, root, params, slot):
     current['active'] = {'id': change_id, 'phase': 'applied', 'before_sha256': digest(before),
                          'after_sha256': digest(after), 'baseline_id': baseline['id']}
     write_json(root / 'state.json', current)
+    evolution_recorder.observe_instruction_change(home, change_id, event='edit')
     return {'status': 'changed', 'change_id': change_id, 'before_sha256': digest(before),
             'after_sha256': digest(after), 'observed': intent['observed'], 'snapshot_saved': True}
 
@@ -868,6 +870,11 @@ def resolve(home, root, params):
     if digest(before) != intent['before_sha256'] or digest(after) != intent['after_sha256']:
         raise workload.Busy(recovery=True)
     if digest(raw) != params['expected_sha256'] or raw != after:
+        if params['action'] == 'restore':
+            evolution_recorder.observe_instruction_change(
+                home, intent['id'], event='restore_failed',
+                restore_info={'status': 'failed', 'expected_hash': intent['before_sha256'],
+                              'actual_hash': digest(raw), 'reason': 'owner-edit-preserved'})
         raise Refused('candidate-instructions-were-edited-preserving-owner-bytes')
     if params['action'] == 'keep' and receipt['sha256'] != intent['evaluation_config_sha256']:
         raise Refused('configuration-changed-during-instruction-experiment')
@@ -902,12 +909,19 @@ def resolve(home, root, params):
         replace_raw(path, before)
     expected = before if action == 'restore' else after
     if path.read_bytes() != expected:
+        if action == 'restore':
+            evolution_recorder.observe_instruction_change(
+                home, intent['id'], event='restore_failed',
+                restore_info={'status': 'failed', 'expected_hash': intent['before_sha256'],
+                              'actual_hash': digest(path.read_bytes()) if path.exists() else None,
+                              'reason': 'restore-byte-mismatch'})
         raise workload.Busy(recovery=True)
     observed = stamp()
     immutable(directory / 'resolved.json', {'observed': observed, 'action': action,
               'result_sha256': digest(expected), **measured})
     current.update(active=None, last_id=intent['id'])
     write_json(root / 'state.json', current)
+    evolution_recorder.observe_instruction_change(home, intent['id'], event='resolve')
     return {'status': 'restored' if action == 'restore' else 'kept', 'change_id': intent['id'],
             'sha256': digest(expected), 'observed': observed, 'configuration_preserved': True, **measured}
 

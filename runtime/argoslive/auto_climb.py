@@ -26,7 +26,7 @@ import time
 import traceback
 import uuid
 
-from . import assistant_trial, catalog, hw, model_selection, model_verify, starter, storage
+from . import assistant_trial, catalog, evolution_recorder, hw, model_selection, model_verify, starter, storage
 from .assistant_trial import (
     agents_path,
     changed_trial_files,
@@ -440,6 +440,7 @@ class Controller:
         self.current_progress = None
         self.current_receipts = []
         self.latest_suite_run_id = None
+        self._last_restore_info = None
 
     def _load_inventory(self):
         if not self.inventory_path.exists():
@@ -597,6 +598,11 @@ class Controller:
                         self.startup.lab_active = True
                         # Preserve the mutation record so recovery remains reviewable.
                         write_json(self.session_path, data)
+                        evolution_recorder.observe_auto_climb(
+                            self.home, data, event='recovered',
+                            restore_info={'status': 'failed', 'expected_hash': None,
+                                          'actual_hash': None, 'reason': 'model-restore-failed'},
+                            now=self.time_fn)
                         return data
                     data['active_model'] = dict(data.get('active_model') or {})
                     data.pop('mutation', None)
@@ -608,8 +614,14 @@ class Controller:
                     data['message'] = 'Interrupted change type is unknown; automatic recovery is blocked.'
                     self.startup.lab_active = True
                     write_json(self.session_path, data)
+                    evolution_recorder.observe_auto_climb(
+                        self.home, data, event='recovered',
+                        restore_info={'status': 'failed', 'expected_hash': None,
+                                      'actual_hash': None, 'reason': 'unknown-mutation-kind'},
+                        now=self.time_fn)
                     return data
 
+                rec_restore_info = None
                 if not mutation or mutation.get('kind') == 'instruction':
                     agents = agents_path(self.home)
                     raw_before = mutation.get('raw_before') if mutation else data.get('raw_before')
@@ -620,20 +632,41 @@ class Controller:
                         clean_current = current.replace('\r\n', '\n') if isinstance(current, str) else ''
                         clean_expected = expected_after.replace('\r\n', '\n') if isinstance(expected_after, str) else None
                         clean_raw = raw_before.replace('\r\n', '\n') if isinstance(raw_before, str) else ''
+                        expected_h = (hashlib.sha256(raw_before.encode('utf-8')).hexdigest()
+                                      if isinstance(raw_before, str) else None)
 
                         if clean_expected is not None and clean_current == clean_expected:
                             # Staged change is present without owner edits: restore safely
                             write_text(agents, raw_before)
+                            restored = read_text(agents)
+                            actual_h = (hashlib.sha256(restored.encode('utf-8')).hexdigest()
+                                        if isinstance(restored, str) else None)
+                            rec_restore_info = {
+                                'status': 'verified' if (expected_h and actual_h and expected_h == actual_h) else 'failed',
+                                'expected_hash': expected_h, 'actual_hash': actual_h,
+                            }
                             data['phase'] = 'paused'
                             data['message'] = 'Recovered from restart. Pending mutation restored; session paused.'
                             data.pop('mutation', None)
                         elif clean_current == clean_raw:
                             # Already at baseline
+                            actual_h = (hashlib.sha256(current.encode('utf-8')).hexdigest()
+                                        if isinstance(current, str) else None)
+                            rec_restore_info = {
+                                'status': 'verified' if (expected_h and actual_h and expected_h == actual_h) else 'unverified',
+                                'expected_hash': expected_h, 'actual_hash': actual_h,
+                            }
                             data['phase'] = 'paused'
                             data['message'] = 'Recovered from restart. Workspace matches baseline; session paused.'
                             data.pop('mutation', None)
                         else:
                             # Owner modified AGENTS.md while offline: DO NOT overwrite!
+                            actual_h = (hashlib.sha256(current.encode('utf-8')).hexdigest()
+                                        if isinstance(current, str) else None)
+                            rec_restore_info = {
+                                'status': 'failed', 'expected_hash': expected_h,
+                                'actual_hash': actual_h, 'reason': 'owner-edit-conflict',
+                            }
                             data['phase'] = 'blocked'
                             data['failure_code'] = 'owner-edit-conflict'
                             data['message'] = 'Owner edit detected in AGENTS.md; preserved without overwriting. Session blocked.'
@@ -644,10 +677,13 @@ class Controller:
                     data['phase'] = 'paused'
                     data['message'] = 'Recovered from restart. The interrupted evaluation run is marked incomplete; the session is paused.'
                 write_json(self.session_path, data)
+                evolution_recorder.observe_auto_climb(
+                    self.home, data, event='recovered', restore_info=rec_restore_info, now=self.time_fn)
             elif interrupted_runs:
                 data['phase'] = 'paused'
                 data['message'] = 'An incomplete evaluation run was found and marked interrupted; the session is paused.'
                 write_json(self.session_path, data)
+                evolution_recorder.observe_auto_climb(self.home, data, event='recovered', now=self.time_fn)
             return data
         except (OSError, ValueError):
             return None
@@ -679,6 +715,7 @@ class Controller:
             record['record_sha256'] = _suite_run_digest(record)
             runs[record['run_id']] = record
             self._save_session()
+            evolution_recorder.observe_auto_climb(self.home, self.session, event='suite_run', now=self.time_fn)
 
     def _suite_run_refs_valid(self, refs):
         """Check that each referenced completed suite record exists and matches its checksum."""
@@ -983,6 +1020,8 @@ class Controller:
             self.session['phase'] = 'paused'
             self.session['message'] = 'Auto Climb paused. Resume whenever you are ready.'
             self._save_session()
+            evolution_recorder.observe_auto_climb(
+                self.home, self.session, owner_action='pause', now=self.time_fn)
             return self.snapshot()
 
     def resume(self):
@@ -1013,6 +1052,8 @@ class Controller:
             self.session['phase'] = 'assess'
             self.session['message'] = 'Resuming Auto Climb…'
             self._save_session()
+            evolution_recorder.observe_auto_climb(
+                self.home, self.session, owner_action='resume', now=self.time_fn)
 
             self.startup.lab_active = True
             self.worker = threading.Thread(target=self._run_session, daemon=True, name='auto-climb-coordinator')
@@ -1042,6 +1083,7 @@ class Controller:
 
             # If mutation in flight, safely restore and propagate failure
             mutation = self.session.get('mutation')
+            self._last_restore_info = None
             if mutation:
                 try:
                     if mutation.get('kind') == 'model':
@@ -1053,6 +1095,10 @@ class Controller:
                     self.session['failure_code'] = 'restore-failed'
                     self.session['message'] = f'Restoration failed during stop: {exc}'
                     self._save_session()
+                    evolution_recorder.observe_auto_climb(
+                        self.home, self.session, owner_action='stop',
+                        restore_info=self._last_restore_info or {'status': 'failed', 'reason': 'restore-failed'},
+                        now=self.time_fn)
                     return self.snapshot()
 
             self.session['phase'] = 'stopped'
@@ -1060,6 +1106,10 @@ class Controller:
             self.session['message'] = 'Auto Climb stopped.'
             self.startup.lab_active = False
             self._save_session()
+            evolution_recorder.observe_auto_climb(
+                self.home, self.session, owner_action='stop',
+                restore_info=self._last_restore_info if mutation else None,
+                now=self.time_fn)
             return self.snapshot()
 
     def undo(self):
@@ -1116,12 +1166,23 @@ class Controller:
             })
             self._save_session()
 
+        undo_restore_info = None
         try:
             if instruction_changed:
+                expected_h = (hashlib.sha256(initial_raw.encode('utf-8')).hexdigest()
+                              if isinstance(initial_raw, str) else None)
                 write_text(agents, initial_raw)
                 restored = read_text(agents)
+                actual_h = (hashlib.sha256(restored.encode('utf-8')).hexdigest()
+                            if isinstance(restored, str) else None)
                 if (restored.replace('\r\n', '\n') if isinstance(restored, str) else '') != clean_initial:
+                    undo_restore_info = {'status': 'failed', 'expected_hash': expected_h,
+                                         'actual_hash': actual_h, 'reason': 'undo-byte-mismatch'}
                     raise ValueError('Undo could not be verified byte-for-byte')
+                undo_restore_info = {
+                    'status': 'verified' if (expected_h and actual_h and expected_h == actual_h) else 'unverified',
+                    'expected_hash': expected_h, 'actual_hash': actual_h,
+                }
                 with self.lock:
                     self.session['current_kept_raw'] = initial_raw
                     self._save_session()
@@ -1130,6 +1191,9 @@ class Controller:
 
             if model_changed:
                 self._restore_kept_model(initial_tag)
+                if not instruction_changed:
+                    undo_restore_info = {'status': 'unverified', 'expected_hash': None,
+                                         'actual_hash': None, 'reason': 'model-undo-no-file-hash'}
 
             with self.startup.lock, self.lock:
                 if model_changed:
@@ -1140,6 +1204,9 @@ class Controller:
                 self.session['message'] = self.session['stopping_reason']
                 self.startup.lab_active = False
                 self._save_session()
+                evolution_recorder.observe_auto_climb(
+                    self.home, self.session, owner_action='undo',
+                    restore_info=undo_restore_info, now=self.time_fn)
                 return self.snapshot()
         except Exception as exc:
             with self.lock:
@@ -1147,6 +1214,10 @@ class Controller:
                 self.session['failure_code'] = 'restore-failed'
                 self.session['message'] = f'Undo could not be verified; recovery is blocked: {exc}'
                 self._save_session()
+                evolution_recorder.observe_auto_climb(
+                    self.home, self.session, owner_action='undo',
+                    restore_info=undo_restore_info or {'status': 'failed', 'reason': 'undo-failed'},
+                    now=self.time_fn)
             raise Refused('Undo could not be verified; recovery is blocked.') from exc
 
     def close(self):
@@ -1284,6 +1355,8 @@ class Controller:
                     self.session['proposal'] = candidate
                     self.session['message'] = f'Suggested next improvement: {candidate["title"]}'
                     self._save_session()
+                    evolution_recorder.observe_auto_climb(
+                        self.home, self.session, event='proposal', now=self.time_fn)
 
                 countdown_result = self._await_countdown(action_id)
 
@@ -1293,13 +1366,17 @@ class Controller:
                     break
                 if countdown_result == 'skipped':
                     self.session.setdefault('completed_candidates', []).append(candidate['id'])
-                    self.session['history'].append({
+                    skipped_entry = {
                         'candidate': candidate,
                         'verdict': 'skipped',
                         'reason': 'Skipped by owner during 30-second preview.',
                         'timestamp': datetime.now(timezone.utc).isoformat(),
-                    })
+                    }
+                    self.session['history'].append(skipped_entry)
                     self._save_session()
+                    evolution_recorder.observe_auto_climb(
+                        self.home, self.session, event='history',
+                        history_item=skipped_entry, now=self.time_fn)
                     continue
 
                 # 4. Countdown passed or Try Now clicked -> Reserve experiment slot durably!
@@ -1336,6 +1413,7 @@ class Controller:
                 if self.session.get('failure_code') in ('restore-failed', 'owner-edit-conflict', 'corrupt-inventory'):
                     return
                 mutation = self.session.get('mutation')
+                self._last_restore_info = None
                 if mutation:
                     try:
                         if mutation.get('kind') == 'model':
@@ -1347,19 +1425,31 @@ class Controller:
                         self.session['failure_code'] = 'restore-failed'
                         self.session['message'] = f'Restoration failed after error: {cleanup_err}'
                         self._save_session()
+                        evolution_recorder.observe_auto_climb(
+                            self.home, self.session, event='restore_failed',
+                            restore_info=self._last_restore_info or {'status': 'failed', 'reason': 'restore-failed'},
+                            now=self.time_fn)
                         return
                 self.session['phase'] = 'blocked'
                 self.session['failure_code'] = error.code if isinstance(error, TrialTurnError) else 'coordinator-error'
                 self.session['message'] = ('The assistant could not finish a test answer. No gain was accepted. '
                                            'The previous kept build was restored.' if mutation else
                                            'The climb could not finish its checks. No gain was accepted.')
+                failed_entry = None
                 if self.session.get('proposal'):
-                    self.session.setdefault('history', []).append({
+                    failed_entry = {
                         'candidate': self.session['proposal'], 'verdict': 'failed',
                         'reason': self.session['message'],
                         'timestamp': datetime.now(timezone.utc).isoformat(),
-                    })
+                    }
+                    self.session.setdefault('history', []).append(failed_entry)
                 self._save_session()
+                if failed_entry is not None:
+                    evolution_recorder.observe_auto_climb(
+                        self.home, self.session, event='history',
+                        history_item=failed_entry,
+                        restore_info=self._last_restore_info if mutation else None,
+                        now=self.time_fn)
         finally:
             with self.lock:
                 # Accumulate elapsed slice duration
@@ -1501,6 +1591,7 @@ class Controller:
 
     def _execute_experiment(self, candidate, slice_start_time):
         """Reversibly stage candidate, retest, validate on fresh partitions, and Keep or Restore."""
+        self._last_restore_info = None
         kind = candidate.get('kind', 'instruction')
         raw_before = read_text(agents_path(self.home)) or ''
         prev_model = self.session.get('active_model', {}).get('model', starter.TAG)
@@ -1509,14 +1600,17 @@ class Controller:
         if kind == 'model' and candidate.get('needs_download'):
             if candidate.get('storage_needed'):
                 self.session.setdefault('completed_candidates', []).append(candidate['id'])
-                self.session.setdefault('history', []).append({
+                entry = {
                     'experiment_index': self.session.get('budgets_used', {}).get('completed_experiments', 0),
                     'candidate': candidate,
                     'verdict': 'skipped',
                     'reason': 'Choose model storage before downloading a model.',
                     'timestamp': datetime.now(timezone.utc).isoformat(),
-                })
+                }
+                self.session.setdefault('history', []).append(entry)
                 self._save_session()
+                evolution_recorder.observe_auto_climb(
+                    self.home, self.session, event='history', history_item=entry, now=self.time_fn)
                 return
 
             self.session['phase'] = 'acquire'
@@ -1526,14 +1620,17 @@ class Controller:
             dl_ok = self._run_model_download(candidate)
             if not dl_ok:
                 self.session.setdefault('completed_candidates', []).append(candidate['id'])
-                self.session.setdefault('history', []).append({
+                entry = {
                     'experiment_index': self.session.get('budgets_used', {}).get('completed_experiments', 0),
                     'candidate': candidate,
                     'verdict': 'failed',
                     'reason': f'Download failed for {candidate["tag"]}. ' + self.session.get('download_failure', 'No model change was made.'),
                     'timestamp': datetime.now(timezone.utc).isoformat(),
-                })
+                }
+                self.session.setdefault('history', []).append(entry)
                 self._save_session()
+                evolution_recorder.observe_auto_climb(
+                    self.home, self.session, event='history', history_item=entry, now=self.time_fn)
                 return
 
         fp_before = fingerprint(self.home)
@@ -1598,6 +1695,13 @@ class Controller:
             'staged_at': datetime.now(timezone.utc).isoformat(),
         }
         self._save_session()
+        evolution_recorder.observe_auto_climb(
+            self.home, self.session, event='setup',
+            before_hash=(hashlib.sha256(raw_before.encode('utf-8')).hexdigest()
+                         if kind == 'instruction' and isinstance(raw_before, str) else None),
+            after_hash=(hashlib.sha256(raw_after.encode('utf-8')).hexdigest()
+                        if kind == 'instruction' and isinstance(raw_after, str) else None),
+            now=self.time_fn)
 
         if kind == 'instruction':
             write_text(agents_path(self.home), raw_after)
@@ -1607,16 +1711,20 @@ class Controller:
             if not switch_ok:
                 self._run_model_restore()
                 self.session.setdefault('completed_candidates', []).append(candidate['id'])
-                self.session.setdefault('history', []).append({
+                entry = {
                     'experiment_index': self.session.get('budgets_used', {}).get('completed_experiments', 0),
                     'candidate': candidate,
                     'verdict': 'failed',
                     'reason': f'Assistant model switch to {candidate["tag"]} failed; restored previous model {prev_model}.',
                     'evidence_run_ids': run_refs,
                     'timestamp': datetime.now(timezone.utc).isoformat(),
-                })
+                }
+                self.session.setdefault('history', []).append(entry)
                 self.session.pop('active_experiment', None)
                 self._save_session()
+                evolution_recorder.observe_auto_climb(
+                    self.home, self.session, event='history',
+                    history_item=entry, restore_info=self._last_restore_info, now=self.time_fn)
                 return
 
         # 2. Retest practice challenges
@@ -1640,6 +1748,10 @@ class Controller:
                 self.session['failure_code'] = 'restore-failed'
                 self.session['message'] = f'Restoration failed: {exc}'
                 self._save_session()
+                evolution_recorder.observe_auto_climb(
+                    self.home, self.session, event='restore_failed',
+                    restore_info=self._last_restore_info or {'status': 'failed', 'reason': 'restore-failed'},
+                    now=self.time_fn)
                 raise
             return
 
@@ -1673,6 +1785,10 @@ class Controller:
                     self.session['failure_code'] = 'restore-failed'
                     self.session['message'] = f'Restoration failed: {exc}'
                     self._save_session()
+                    evolution_recorder.observe_auto_climb(
+                        self.home, self.session, event='restore_failed',
+                        restore_info=self._last_restore_info or {'status': 'failed', 'reason': 'restore-failed'},
+                        now=self.time_fn)
                     raise
                 return
 
@@ -1701,6 +1817,10 @@ class Controller:
                         self.session['failure_code'] = 'restore-failed'
                         self.session['message'] = f'Restoration failed: {exc}'
                         self._save_session()
+                        evolution_recorder.observe_auto_climb(
+                            self.home, self.session, event='restore_failed',
+                            restore_info=self._last_restore_info or {'status': 'failed', 'reason': 'restore-failed'},
+                            now=self.time_fn)
                         raise
                     return
 
@@ -1750,6 +1870,10 @@ class Controller:
             self.session['failure_code'] = 'restore-failed'
             self.session['message'] = f'Restoration failed: {exc}'
             self._save_session()
+            evolution_recorder.observe_auto_climb(
+                self.home, self.session, event='restore_failed',
+                restore_info=self._last_restore_info or {'status': 'failed', 'reason': 'restore-failed'},
+                now=self.time_fn)
             raise
         if verdict != 'practice-only':
             self.session['experiments_since_last_gain'] = self.session.get('experiments_since_last_gain', 0) + 1
@@ -1757,7 +1881,7 @@ class Controller:
         # Record experiment record in session history
         budgets = self.session.setdefault('budgets_used', {})
         self.session.setdefault('completed_candidates', []).append(candidate['id'])
-        self.session.setdefault('history', []).append({
+        history_entry = {
             'experiment_index': budgets.get('completed_experiments', 0),
             'candidate': candidate,
             'verdict': verdict,
@@ -1774,14 +1898,23 @@ class Controller:
             } if validation_comp else None,
             'evidence_run_ids': run_refs,
             'timestamp': datetime.now(timezone.utc).isoformat(),
-        })
+        }
+        self.session.setdefault('history', []).append(history_entry)
         self.session.pop('active_experiment', None)
         self._save_session()
+        evolution_recorder.observe_auto_climb(
+            self.home, self.session, event='history',
+            history_item=history_entry, restore_info=self._last_restore_info, now=self.time_fn)
 
     def _restore_instruction(self, raw_before, raw_after):
         """Guarded restoration checking for owner edits."""
+        self._last_restore_info = None
         agents = agents_path(self.home)
+        expected_h = (hashlib.sha256(raw_before.encode('utf-8')).hexdigest()
+                      if isinstance(raw_before, str) else None)
         if not agents.exists():
+            self._last_restore_info = {'status': 'unverified', 'expected_hash': expected_h,
+                                       'actual_hash': None, 'reason': 'agents-file-missing'}
             return
         current = read_text(agents)
         clean_current = current.replace('\r\n', '\n') if isinstance(current, str) else ''
@@ -1791,18 +1924,39 @@ class Controller:
         if clean_current == clean_after:
             write_text(agents, raw_before)
             restored = read_text(agents)
+            actual_h = (hashlib.sha256(restored.encode('utf-8')).hexdigest()
+                        if isinstance(restored, str) else None)
             if (restored.replace('\r\n', '\n') if isinstance(restored, str) else '') != clean_before:
+                self._last_restore_info = {'status': 'failed', 'expected_hash': expected_h,
+                                           'actual_hash': actual_h, 'reason': 'byte-verification-mismatch'}
                 raise ValueError('Restoration could not be verified byte-for-byte')
+            self._last_restore_info = {
+                'status': 'verified' if (expected_h and actual_h and expected_h == actual_h) else 'unverified',
+                'expected_hash': expected_h, 'actual_hash': actual_h,
+            }
             self.session.pop('mutation', None)
             self._restart_assistant()
         elif clean_current == clean_before:
+            actual_h = (hashlib.sha256(current.encode('utf-8')).hexdigest()
+                        if isinstance(current, str) else None)
+            self._last_restore_info = {
+                'status': 'verified' if (expected_h and actual_h and expected_h == actual_h) else 'unverified',
+                'expected_hash': expected_h, 'actual_hash': actual_h,
+            }
             self.session.pop('mutation', None)
         else:
             # Owner edit detected! DO NOT overwrite!
+            actual_h = (hashlib.sha256(current.encode('utf-8')).hexdigest()
+                        if isinstance(current, str) else None)
+            self._last_restore_info = {'status': 'failed', 'expected_hash': expected_h,
+                                       'actual_hash': actual_h, 'reason': 'owner-edit-conflict'}
             self.session['phase'] = 'blocked'
             self.session['failure_code'] = 'owner-edit-conflict'
             self.session['message'] = 'Owner edit detected during experiment; preserved without overwriting. Session blocked.'
             self._save_session()
+            evolution_recorder.observe_auto_climb(
+                self.home, self.session, event='restore_failed',
+                restore_info=self._last_restore_info, now=self.time_fn)
             raise Refused('Owner edit detected during experiment; preserved without overwriting.')
 
     def _settle_child(self, worker, cancel_fn=None, timeout=300.0):
@@ -1935,6 +2089,8 @@ class Controller:
 
     def _run_model_restore(self):
         """Restore previous model; propagate errors and never swallow exceptions."""
+        self._last_restore_info = {'status': 'unverified', 'expected_hash': None,
+                                   'actual_hash': None, 'reason': 'model-restore-no-file-hash'}
         prev_model = self.session.get('active_model', {}).get('model', 'starter')
         if self.model_restorer:
             if self.model_restorer() is False:
