@@ -98,6 +98,12 @@ Driven via local loopback `DashboardServer` and Node CDP against Chrome headless
 - **Lessons / research memory:** Neither runtime emits structured `lesson` or `open_question` records for completed experiments (`memory` remains empty).
 - **Proctor `campaign_steps` link to `change_id`:** `proctor-watch/<id>.json` omits `change_id`; owner `stop` is forwarded in-process from `proctor_service.py`'s `outcomes` list rather than read from `proctor-watch`.
 
+## Review follow-up (Claude)
+
+- A restored file followed by a failed assistant restart now also records `session_blocked`.
+- A restore the host accepts with different line endings records `restore_unverified`, not a hard stop.
+- The emitter checks duplicates once per call, through `EventStore.append(..., known_new=True)`, instead of re-reading the store for every event.
+
 ## 6. Remaining uncertainty & next ready step
 
 - **Linux CI / physical devices not checked here:** Verification ran on Windows (Python 3.14, headless Chrome emulation). Linux container / hosted CI and real phone/desktop checks remain open.

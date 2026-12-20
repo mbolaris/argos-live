@@ -593,6 +593,60 @@ class EvolutionRecorderAutoClimbTests(unittest.TestCase):
         self.assertEqual(proj['recovery']['baseline_hash_expected'], _sha256(self.original.encode('utf-8')))
         self.assertEqual(proj['recovery']['baseline_hash_actual'], _sha256(owner_text.encode('utf-8')))
 
+    def _stop_during_change(self, original, current=None, restart=None):
+        cand = auto_climb.INSTRUCTION_CANDIDATES[1]
+        ctrl = auto_climb.Controller(
+            self.startup, home=self.home, runner=FakeRunner(mode='baseline'),
+            clock=self.clock.monotonic, sleep_fn=lambda _: None, candidates=[cand],
+        )
+        raw_after = assistant_trial.staged(original, cand['change_id'])
+        self.agents.write_bytes((current or raw_after).encode('utf-8'))
+        ctrl.session = {
+            'schema': auto_climb.SCHEMA, 'session_id': 'sess-stop', 'created_at': '2026-12-20T10:00:00Z',
+            'approved_envelope': dict(auto_climb.DEFAULT_ENVELOPE),
+            'budgets_used': {'duration_seconds': 0, 'completed_experiments': 1,
+                             'model_downloads': 0, 'download_bytes': 0},
+            'active_model': {'model': 'test-model'}, 'curriculum_version': auto_climb.FIRST_CURRICULUM,
+            'phase': 'running', 'history': [], 'suite_runs': {}, 'proposal': dict(cand),
+            'mutation': {'kind': 'instruction', 'raw_before': original,
+                         'expected_after': raw_after, 'candidate_id': cand['id']},
+        }
+        if restart:
+            ctrl._restart_assistant = restart
+        try:
+            ctrl.stop()
+            phase = ctrl.session['phase']
+        finally:
+            ctrl.close()
+        events, _ = evolution.EventStore(self.store_path).read_all()
+        return phase, evolution.project(events), [e['kind'] for e in events]
+
+    def test_restored_file_with_failed_restart_still_shows_argos_is_blocked(self):
+        def fail():
+            raise TimeoutError('assistant did not restart')
+        phase, view, kinds = self._stop_during_change(self.original, restart=fail)
+        self.assertEqual(phase, 'blocked')
+        self.assertEqual(kinds[-2:], ['restore_verified', 'session_blocked'])
+        self.assertIn('needs the owner', json.dumps(view))
+
+    def test_accepted_restore_with_other_line_endings_is_not_a_hard_stop(self):
+        crlf = self.original.replace('\n', '\r\n')
+        phase, view, kinds = self._stop_during_change(crlf, current=self.original)
+        self.assertEqual(phase, 'stopped')
+        self.assertIn('restore_unverified', kinds)
+        self.assertIsNone(view['recovery']['restore_verified'])
+        self.assertFalse(view['recovery']['halted'])
+
+    def test_recording_does_not_reread_the_store_for_every_event(self):
+        with patch.object(evolution.EventStore, 'read_all', autospec=True,
+                          side_effect=evolution.EventStore.read_all) as reads:
+            emitter = evolution_recorder._Emitter(self.home, 'exp-cost')
+            for number in range(20):
+                emitter.emit(f'event-{number}', 'running', 'running', 'note',
+                             {'role': 'host', 'label': 'Host'}, {'summary': str(number)})
+        self.assertEqual(emitter.appended, 20)
+        self.assertEqual(reads.call_count, 1)
+
     def test_actor_attribution_never_credits_argos_for_engineer_or_owner(self):
         for label, expected_role in (
             ('coding agent', 'engineer'),

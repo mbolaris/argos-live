@@ -271,7 +271,8 @@ class _Emitter:
         if not self._fits_store(validated):
             self.skipped += 1
             return 'store_full'
-        res = self.store.append(validated)
+        # This emitter loaded the store and compared IDs above, so do not re-read it per event.
+        res = self.store.append(validated, known_new=True)
         if res.get('status') == 'appended':
             self.appended += 1
             self.by_id[event_id] = validated
@@ -434,8 +435,20 @@ def _emit_restore(emitter, event_id_prefix, restore_info, *, time=None, phase='r
             evidence_refs=[{'kind': 'hash', 'id': actual.lower()[:16], 'label': 'Verified baseline hash'}],
             allow_revision=allow_revision,
         )
-    if status == 'failed' or (_valid_sha256(expected) and _valid_sha256(actual)
-                              and expected.lower() != actual.lower()):
+    mismatched = (_valid_sha256(expected) and _valid_sha256(actual)
+                  and expected.lower() != actual.lower())
+    if status == 'unverified' and mismatched:
+        # The host accepted this restore (it ignores line endings). Neither claim an
+        # exact match nor announce a halt that did not happen.
+        return emitter.emit(
+            _stable_id(event_id_prefix, 'restore-unverified'),
+            phase, verified_state, 'restore_unverified',
+            {'role': 'host', 'label': 'Host verifier'},
+            {'summary': 'Argos accepted the restore, but the file is not byte-identical. Restore not verified.'},
+            time=time,
+            allow_revision=allow_revision,
+        )
+    if status == 'failed' or mismatched:
         facts = {
             'verified_outcome': (
                 f'Restore failed ({reason}); further experiments halted.'
@@ -460,6 +473,20 @@ def _emit_restore(emitter, event_id_prefix, restore_info, *, time=None, phase='r
         )
     # No hash pair recorded (e.g. model restore or missing snapshot): never claim verified restore.
     return None
+
+
+def _emit_blocked(emitter, exp_id):
+    """A later recovery step failed, so a restored file alone must not read as recovered."""
+    text = 'Recovery did not finish: Argos is blocked and needs the owner.'
+    last = emitter.last_event()
+    if last and last['kind'] == 'session_blocked':
+        return None
+    return emitter.emit(
+        _stable_id(exp_id, 'blocked', str(emitter.max_seq + 1)),
+        'recovery', 'interrupted', 'session_blocked',
+        {'role': 'host', 'label': 'Auto Climb host'},
+        {'reason': text, 'summary': text},
+    )
 
 
 def record_auto_climb(home, session, *, event=None, history_item=None, restore_info=None,
@@ -759,7 +786,7 @@ def record_auto_climb(home, session, *, event=None, history_item=None, restore_i
             elif raw_verdict == 'skipped':
                 verified_outcome = 'Skipped before staging; no file or model changed.'
             else:
-                verified_outcome = 'Restore reported; SHA-256 hash pair was not recorded.'
+                verified_outcome = 'Restore reported; no matching SHA-256 hash pair was recorded.'
             rec_map = {
                 'kept': 'Keep candidate (subject to owner authorization).',
                 'restored': 'Reject candidate and restore baseline.',
@@ -805,9 +832,13 @@ def record_auto_climb(home, session, *, event=None, history_item=None, restore_i
                 {'action': 'undo', 'reason': 'Owner requested Undo to initial session baseline.'},
             )
             _emit_restore(emitter, f'{exp_id}:recovery-undo-{undo_idx}', restore_info, phase='recovery')
+            if phase_now == 'blocked' and restore_info.get('status') != 'failed':
+                _emit_blocked(emitter, exp_id)
         else:
             vstate = 'interrupted' if (owner_action == 'stop' or phase_now == 'stopped') else 'complete'
             _emit_restore(emitter, f'{exp_id}:recovery', restore_info, phase='recovery', verified_state=vstate)
+            if phase_now == 'blocked' and restore_info.get('status') != 'failed':
+                _emit_blocked(emitter, exp_id)
 
     return emitter.summary()
 
@@ -1113,7 +1144,7 @@ def record_instruction_change(home, change_id, *, event=None, restore_info=None,
             elif _valid_sha256(before_sha) and _valid_sha256(result_sha):
                 verified_outcome = 'Restore reported, but SHA-256 hashes do not match.'
             else:
-                verified_outcome = 'Restore reported; SHA-256 hash pair was not recorded.'
+                verified_outcome = 'Restore reported; no matching SHA-256 hash pair was recorded.'
             recommendation = 'Reject candidate and restore baseline.' if rejected_code else 'Restore baseline.'
         elif action == 'adopted-external':
             verdict = 'inconclusive'
