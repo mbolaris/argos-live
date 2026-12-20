@@ -30,6 +30,9 @@ FILES = {**workspace.ASSETS, '/': ('index.html', 'text/html; charset=utf-8'),
          '/tests': ('tests.html', 'text/html; charset=utf-8'),
          '/tests.js': ('tests.js', 'text/javascript; charset=utf-8'),
          '/tests.css': ('tests.css', 'text/css; charset=utf-8'),
+         '/practice': ('practice.html', 'text/html; charset=utf-8'),
+         '/practice.js': ('practice.js', 'text/javascript; charset=utf-8'),
+         '/practice.css': ('practice.css', 'text/css; charset=utf-8'),
          '/suite-scores.js': ('suite-scores.js', 'text/javascript; charset=utf-8'),
          '/archive.css': ('archive.css', 'text/css; charset=utf-8'),
          '/archive.js': ('archive.js', 'text/javascript; charset=utf-8'),
@@ -563,7 +566,7 @@ class Handler(BaseHTTPRequestHandler):
             filename, mime = FILES[path]
             try:
                 body = (ASSETS / filename).read_bytes()
-                if path in ('/', '/home', '/arena', '/evolution', '/tests', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
+                if path in ('/', '/home', '/arena', '/evolution', '/tests', '/practice', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
                     body = body.replace(b'__SESSION_TOKEN__', quote(self.server.token).encode('ascii'))
             except OSError:
                 self.reply(503, {'error': 'Dashboard asset unavailable'}, head=head)
