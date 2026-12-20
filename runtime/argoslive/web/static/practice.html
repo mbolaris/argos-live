@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice evaluations · Argos Live</title>
+<link rel="stylesheet" href="/tests.css?token=__SESSION_TOKEN__"><link rel="stylesheet" href="/practice.css?token=__SESSION_TOKEN__">
+<script defer src="/practice.js?token=__SESSION_TOKEN__"></script><script defer src="/workspace.js?token=__SESSION_TOKEN__"></script></head>
+<body><main><header><a href="/?token=__SESSION_TOKEN__">◈ &nbsp; Argos Live</a><nav><a class="minor" href="/tests?token=__SESSION_TOKEN__">Test lab</a></nav><span id="status" role="status">Loading…</span></header>
+<div class="top"><div><small>OFFLINE PREPAREDNESS</small><h1>Practice evaluations</h1></div>
+<label>Review <select id="kind" aria-label="Filter by review kind"><option value="">All reviews</option><option value="human">Human only</option><option value="provisional-assistant">Provisional assistant</option><option value="handoff-transcription">From handoffs</option></select></label></div>
+<p id="legend"><i class="pass"></i>Pass <i class="partial"></i>Partial <i class="error"></i>Fail <i class="critical"></i>Critical failure</p>
+<article id="live-panel" hidden><h2>Live evaluations</h2><p>Candidate suite queues on the model-SSD lab gateway. The archive gateway must stay idle; any model seen there is a routing violation. Refreshes every 5 s.</p><div id="live"></div></article>
+<section id="models" aria-label="Totals by model"></section>
+<article id="suites-panel" hidden><h2>Suites by model</h2><p>Non-practice suites (refusal, challenge, math, archive). Each harness is listed apart: lab runs on 11436 are not comparable with archive-gateway runs. Timeouts and run failures stay in the attempts.</p><div id="suites" role="table"></div></article>
+<article><h2>Failure categories</h2><p>Stages tagged with each category, all included runs. A stage can carry several categories.</p><div id="categories" role="table"></div></article>
+<article><h2>Measured dimensions</h2><p>Each dimension is rated on its own: a retrieval miss does not change arithmetic, and a citation does not offset unsafe advice.</p><div id="dimensions"></div></article>
+<article><h2>Run history</h2><div id="history" role="table"></div></article>
+<footer id="caveat">Counts only; prompts, answers and rubrics are not shown. Missing attempts count as failures. Provisional assistant reviews are not independent human grades. Runs marked LAN used the local offline profile with the network still connected; none is a physical offline test.</footer>
+</main></body></html>

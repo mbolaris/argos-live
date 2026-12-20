@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 import threading
 import unittest
@@ -38,6 +39,37 @@ class WorkspaceTests(unittest.TestCase):
                             self.assertIn('runs', body)
                             self.assertIn('summary', body)
                             self.assertNotIn('plan', body)
+            finally:
+                app.shutdown()
+                thread.join()
+
+    def test_every_desktop_menu_link_opens(self):
+        """The menu shipped once with a Practice link that had no page behind it."""
+        script = (server.ASSETS / 'workspace.js').read_text(encoding='utf-8')
+        links = set(re.findall(r"desktop: '([^'#]+)", script))
+        self.assertIn('/practice', links)
+        with server.DashboardServer(port=0) as app:
+            thread = threading.Thread(target=app.serve_forever, daemon=True)
+            thread.start()
+            try:
+                def get(path, headers):
+                    conn = HTTPConnection('127.0.0.1', app.server_port, timeout=5)
+                    conn.request('GET', path, headers=headers)
+                    response = conn.getresponse()
+                    raw = response.read()
+                    conn.close()
+                    return response.status, raw
+
+                pages = set(links)
+                for page in sorted(links):
+                    self.assertEqual(get(page, {})[0], 403, page)
+                    status, raw = get(page, {'X-Argos-Token': app.token})
+                    self.assertEqual(status, 200, page)
+                    self.assertNotIn(b'__SESSION_TOKEN__', raw)
+                    # Each page's own scripts and styles must be served too.
+                    pages |= set(re.findall(r'(?:src|href)="(/[\w./-]+\.(?:js|css))', raw.decode()))
+                for asset in sorted(pages - links):
+                    self.assertEqual(get(asset, {'X-Argos-Token': app.token})[0], 200, asset)
             finally:
                 app.shutdown()
                 thread.join()
