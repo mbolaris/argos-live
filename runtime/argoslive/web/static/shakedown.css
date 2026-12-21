@@ -1,15 +1,11 @@
 :root {
-  color-scheme: light dark;
-  --canvas: #0b1117; --surface: #141e27; --line: #344654; --ink: #edf3f6;
-  --muted: #aebdc6; --accent: #80dfc7; --warn: #e6c17e; --focus: #f3cc77;
-  font: 15px/1.5 Inter, ui-sans-serif, system-ui, sans-serif;
-}
-@media (prefers-color-scheme: light) {
-  :root { --canvas: #f4f7f8; --surface: #fff; --line: #ccd7dc; --ink: #1d2a30;
-    --muted: #52666f; --accent: #166c5c; --warn: #805d10; --focus: #815f14; }
+  color-scheme: dark;
+  --canvas: var(--argos-bg, #070d15); --surface: var(--argos-panel, #0e1824); --line: var(--argos-line-strong, rgba(148, 184, 212, .24)); --ink: var(--argos-text, #edf4fa);
+  --muted: var(--argos-text-2, #b5c6d6); --accent: var(--argos-accent, #65d3c5); --warn: var(--status-stale, #f0ba73); --focus: var(--argos-accent, #65d3c5);
+  font: 15px/1.5 var(--argos-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--canvas); color: var(--ink); }
+body { margin: 0; background: radial-gradient(ellipse at 72% 0%, rgba(28, 56, 92, .24), transparent 48%), var(--canvas); color: var(--ink); min-height: 100vh; }
 main { max-width: 1240px; margin: 0 auto; padding: 24px clamp(16px, 4vw, 48px) 64px; }
 header { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
 a { color:var(--accent); }
@@ -59,7 +55,9 @@ a { color:var(--accent); }
 .next-move p { margin:0 0 8px; }
 .next-move button { background:var(--accent); color:var(--canvas); font-weight:750; }
 button:disabled { cursor:wait; opacity:.7; }
-button,select { font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:9px; padding:9px 13px; }
+button,select { font:inherit; color:var(--ink); background:var(--argos-panel-2, #122030); border:1px solid var(--line); border-radius:9px; padding:10px 14px; min-height:44px; }
+summary { min-height:44px; display:list-item; align-content:center; }
+.back { font-size:14px; display:inline-flex; align-items:center; min-height:44px; }
 button { cursor:pointer; }
 button:hover { border-color:var(--accent); }
 :focus-visible { outline:3px solid var(--focus); outline-offset:2px; }

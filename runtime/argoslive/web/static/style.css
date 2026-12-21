@@ -6,9 +6,10 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: radial-gradient(ellipse at 85% 0%, #142d3b66, transparent 45%); }
+body { margin: 0; background: radial-gradient(ellipse at 85% 0%, rgba(28, 56, 92, .24), transparent 45%), var(--argos-bg, #070d15); overflow-x: clip; }
 main { max-width: 1160px; margin: auto; padding: 32px 32px 80px; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+@media (max-width: 640px) { main { padding: 20px 16px 64px; } }
 .header-actions { display: flex; align-items: center; gap: 14px; }
 .monitor-link { color: var(--accent); font-size: 13px; font-weight: 650; text-decoration: none; }
 .brand { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 750; letter-spacing: -.025em; }

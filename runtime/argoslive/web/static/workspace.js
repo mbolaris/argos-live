@@ -9,10 +9,11 @@
   const desktopMode = Boolean(token);
   const routes = {
     home: { desktop: '/home', phone: '/', label: 'Home', icon: '⌂' },
-    watch: { desktop: '/#watch', phone: '/watch', label: 'Watch', icon: '◉' },
+    watch: { desktop: '/monitor', phone: '/watch', label: 'Watch', icon: '◉' },
+    evaluate: { desktop: '/shakedown', phone: null, label: 'Evaluate', icon: '▣' },
     arena: { desktop: '/arena', phone: '/arena', label: 'Arena', icon: '▥' },
     evolution: { desktop: '/evolution', phone: '/evolution', label: 'Evolution', icon: '⟐' },
-    lab: { desktop: '/tests', phone: '/tests', label: 'Lab', icon: '⌁' },
+    lab: { desktop: '/tests', phone: '/tests', label: 'Test lab', icon: '⌁' },
     library: { desktop: '/archive', phone: '/atlas', label: 'Archive', icon: '▤' },
     // Argos Library, mounted at /library/ beside Argos on the phone's address. The desktop
     // dashboard does not serve it, so the desktop menu leaves it out.
@@ -21,10 +22,10 @@
     modelArena: { desktop: null, phone: '/model-arena/', label: 'Model Arena', icon: '◈' },
     chat: { desktop: '/#chat', phone: '/controls#message', label: 'Chat', icon: '◌' },
     practice: { desktop: '/practice', phone: '/practice', label: 'Practice', icon: '◇' },
-    settings: { desktop: '/#models-title', phone: '/controls', label: 'Settings', icon: '⚙' },
+    settings: { desktop: '/#models-title', phone: '/controls', label: desktopMode ? 'Settings' : 'Controls', icon: '⚙' },
     mission: { desktop: '/#mission', phone: '/controls#size', label: 'Mission', icon: '✦' }
   };
-  const primaryKeys = ['home', 'watch', 'arena', 'library', 'books', 'chat'];
+  const primaryKeys = ['home', 'watch', 'evaluate', 'arena', 'library', 'books', 'chat'];
   const secondaryKeys = ['evolution', 'lab', 'practice', 'modelArena', 'settings'];
 
   function withToken(path) {
@@ -49,18 +50,19 @@
   function activeKey() {
     const path = window.location.pathname;
     const hash = window.location.hash;
+    if (path === '/shakedown') return 'evaluate';
     if (path === '/arena') return 'arena';
     if (path === '/evolution') return 'evolution';
     if (path === '/tests') return 'lab';
     if (path === '/archive' || path === '/archive.html' || path === '/atlas') return 'library';
     if (path === '/practice') return 'practice';
+    if (path === '/watch' || path === '/monitor') return 'watch';
     if (hash === '#message') return 'chat';
     if (hash === '#models-title' || path === '/controls') return 'settings';
-    if (hash === '#chat') return 'chat';
+    if (hash === '#chat' || hash === '#assistant-status') return 'chat';
     if (hash === '#watch') return 'watch';
     if (hash === '#mission') return 'home';
     if (path === '/' || path === '/home' || path === '') return 'home';
-    if (path === '/watch') return 'watch';
     return '';
   }
 
@@ -114,8 +116,11 @@
       let target = document.getElementById(targetId);
       if (target?.hidden) target = document.getElementById('cc-title');
       if (target) target.scrollIntoView({ block: 'start' });
-    } else if (window.location.hash === '#chat' || window.location.hash === '#models-title') {
-      const target = document.getElementById(window.location.hash.slice(1));
+    } else if (window.location.hash === '#chat' || window.location.hash === '#assistant-status' || window.location.hash === '#models-title') {
+      const workbench = document.getElementById('workbench');
+      if (workbench) workbench.open = true;
+      const target = document.getElementById(window.location.hash.slice(1)) ||
+        (window.location.hash === '#chat' ? document.getElementById('assistant-status') : null);
       if (target) {
         target.closest('details')?.setAttribute('open', '');
         target.scrollIntoView({ block: 'center' });
@@ -163,4 +168,17 @@
   }
   window.matchMedia('(min-width: 701px)').addEventListener('change', renderNav);
   window.addEventListener('hashchange', function () { renderNav(); followSectionHash(); });
+  document.addEventListener('click', function (ev) {
+    if (window.matchMedia('(min-width: 701px)').matches) return;
+    const sec = document.querySelector('.argos-workspace-secondary[open]');
+    if (sec && !sec.contains(ev.target)) sec.open = false;
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape' || window.matchMedia('(min-width: 701px)').matches) return;
+    const sec = document.querySelector('.argos-workspace-secondary[open]');
+    if (sec) {
+      sec.open = false;
+      sec.querySelector('summary')?.focus();
+    }
+  });
 })();

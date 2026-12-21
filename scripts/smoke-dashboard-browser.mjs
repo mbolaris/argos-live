@@ -599,12 +599,17 @@ try {
   const phone = await browser.newPage({viewport: {width: 360, height: 780}, hasTouch: true});
   phone.on('pageerror', error => errors.push(error.message));
   await phone.goto(url);
-  for (const name of ['Evaluate', 'Live feed', 'Test lab', 'Chat', 'Models', 'Archive', 'Home']) {
-    await phone.locator('#argos-nav nav').getByRole('link', {name, exact: true}).tap();
-    await phone.locator('#argos-nav [aria-current="page"]').filter({hasText:name}).waitFor();
+  for (const name of ['Evaluate', 'Watch', 'Test lab', 'Chat', 'Settings', 'Archive', 'Home']) {
+    const nav = phone.locator('#argos-workspace-nav');
+    const link = nav.getByRole('link', {name, exact: true});
+    if (!(await link.isVisible())) {
+      await nav.locator('.argos-workspace-secondary > summary').tap();
+    }
+    await link.tap();
+    await nav.locator('a[aria-current="page"]').filter({hasText: name}).waitFor({state: 'attached'});
     if (await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth))
       throw new Error(name + ' overflows the phone viewport');
-    if (['Chat','Models'].includes(name) && !await phone.locator('#workbench').evaluate(node => node.open))
+    if (['Chat', 'Settings'].includes(name) && !await phone.locator('#workbench').evaluate(node => node.open))
       throw new Error(name + ' landed in a collapsed panel');
   }
   await phone.close();
