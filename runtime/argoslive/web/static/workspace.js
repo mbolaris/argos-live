@@ -59,7 +59,7 @@
     if (path === '/watch' || path === '/monitor') return 'watch';
     if (hash === '#message') return 'chat';
     if (hash === '#models-title' || path === '/controls') return 'settings';
-    if (hash === '#chat') return 'chat';
+    if (hash === '#chat' || hash === '#assistant-status') return 'chat';
     if (hash === '#watch') return 'watch';
     if (hash === '#mission') return 'home';
     if (path === '/' || path === '/home' || path === '') return 'home';
@@ -116,8 +116,11 @@
       let target = document.getElementById(targetId);
       if (target?.hidden) target = document.getElementById('cc-title');
       if (target) target.scrollIntoView({ block: 'start' });
-    } else if (window.location.hash === '#chat' || window.location.hash === '#models-title') {
-      const target = document.getElementById(window.location.hash.slice(1));
+    } else if (window.location.hash === '#chat' || window.location.hash === '#assistant-status' || window.location.hash === '#models-title') {
+      const workbench = document.getElementById('workbench');
+      if (workbench) workbench.open = true;
+      const target = document.getElementById(window.location.hash.slice(1)) ||
+        (window.location.hash === '#chat' ? document.getElementById('assistant-status') : null);
       if (target) {
         target.closest('details')?.setAttribute('open', '');
         target.scrollIntoView({ block: 'center' });

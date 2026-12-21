@@ -60,7 +60,6 @@
   padding: 25px 14px 18px;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
   color: var(--argos-rail-text);
   background: linear-gradient(180deg, #0b2434 0%, var(--argos-rail-bg) 100%);
   border-right: 1px solid var(--argos-rail-line);
@@ -124,6 +123,7 @@
 .argos-workspace-indicator { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--argos-rail-accent); box-shadow: 0 0 10px rgba(101, 211, 197, .5); }
 
 @media (min-width: 701px) {
+  .argos-workspace-nav { overflow-y: auto; }
   body { padding-left: 224px !important; }
 }
 

@@ -111,3 +111,33 @@ Saved outside the repo checkout under `work/ui-review-shots/before/` and `work/u
 ## Remaining Uncertainty
 - Screenshots were captured against synthetic local fixtures (no live archive SSD, model drive, or active run logs attached), so populated states for Practice failure matrices, Library Models cards, and live running campaigns were verified via CSS/layout inspection rather than live production data.
 - iOS Safari safe-area insets (`env(safe-area-inset-bottom)`) were verified in CSS and headless Chrome 390×844 emulation, not on a physical iPhone over Tailscale.
+
+---
+
+## Follow-up After CI (PR 304): Browser Smoke Fixes
+
+CI job `schema-and-recovery` (`Browser dashboard smoke (Chromium proxy for Firefox ESR)` in `.github/workflows/openclaw-compatibility.yml`) failed at `scripts/smoke-dashboard-browser.mjs:603` waiting for `#argos-nav`. Running the full smoke suite locally against Playwright Chromium surfaced two real workspace-menu bugs in addition to the stale locator:
+
+### Fixes Made
+1. **Mobile `More` popover clipped by `overflow-y: auto` (`runtime/argoslive/web/static/workspace.css`):**
+   - `overflow-y: auto` on `.argos-workspace-nav` was inherited by the fixed bottom bar at `<= 700px`, clipping `.argos-workspace-secondary-links` so taps on secondary items (`Test lab`, `Settings`) intercepted `<main>` underneath.
+   - Moved `overflow-y: auto` strictly inside `@media (min-width: 701px)` so the desktop rail scrolls while the mobile bottom bar keeps `overflow: visible`.
+2. **Hash navigation `#workbench` disclosure guarantee (`runtime/argoslive/web/static/workspace.js`):**
+   - Updated `followSectionHash()` so navigating to `#chat`, `#assistant-status`, or `#models-title` always opens `#workbench` when present (preserving the guarantee that `Chat` and `Settings` never land in a collapsed panel), and added `#assistant-status` to `activeKey()`.
+3. **Updated smoke locators (`scripts/smoke-dashboard-browser.mjs`):**
+   - Updated the `360x780` touch navigation loop to target `#argos-workspace-nav` (`Evaluate`, `Watch`, `Test lab`, `Chat`, `Settings`, `Archive`, `Home`), opening `.argos-workspace-secondary > summary` (`More`) when a link is in the secondary drawer, and preserving all assertions (`a[aria-current="page"]`, zero horizontal overflow, and `#workbench` open for `Chat` and `Settings`).
+
+### Full CI Browser Smoke Results (Local Playwright Chromium)
+Every command from the workflow's `Browser dashboard smoke` step was executed locally:
+
+| Step / Script | Result |
+|---|---|
+| `unittest discover -s tests -p test_proctor_exam_room.py -v` | **PASS** — Ran 3 tests, OK |
+| `node scripts/smoke-dashboard-browser.mjs` | **PASS** — `EXIT=0` |
+| `node scripts/smoke-proctor-match.mjs` | **PASS** — 52 checks, `EXIT=0` |
+| `node scripts/smoke-exam-room-browser.mjs` | **PASS** — 19 checks, `EXIT=0` |
+| `node scripts/smoke-journey-browser.mjs` | **PASS** — `EXIT=0` |
+| `node scripts/smoke-mission-first.mjs` | **PASS** — all checks passed, `EXIT=0` |
+| `node scripts/smoke-mission-focus.mjs` | **PASS** — `EXIT=0` |
+| `node scripts/smoke-assistant-trial.mjs` | **PASS** — `EXIT=0` |
+
