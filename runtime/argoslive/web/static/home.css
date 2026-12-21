@@ -52,8 +52,8 @@ body {
 .pulse.online { background: var(--mint); box-shadow: 0 0 10px rgba(127, 232, 184, .65); }
 .divider { height: 15px; width: 1px; background: var(--line); margin: 0 6px; }
 .local-tag, .eyebrow, .card-label, .foot-label, .brief-footer, .page-footer, .footer-lock {
-  font: 700 10px/1.3 var(--mono);
-  letter-spacing: .11em;
+  font: 700 11.5px/1.3 var(--mono);
+  letter-spacing: .09em;
 }
 .local-tag { color: var(--cyan); }
 
@@ -76,7 +76,7 @@ h2 { margin: 5px 0 0; font-size: clamp(19px, 2.2vw, 23px); letter-spacing: -.03e
 .lede { max-width: 600px; color: var(--text-2); line-height: 1.62; margin: 0; font-size: 14px; }
 .hero-actions { display: flex; align-items: center; gap: 14px 22px; margin-top: 18px; flex-wrap: wrap; }
 .button {
-  min-height: 42px;
+  min-height: 44px;
   padding: 0 18px;
   border-radius: 9px;
   display: inline-flex;
@@ -93,7 +93,7 @@ h2 { margin: 5px 0 0; font-size: clamp(19px, 2.2vw, 23px); letter-spacing: -.03e
   transition: transform .16s ease, box-shadow .16s ease;
 }
 .button-primary:hover { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(79, 214, 202, .22); }
-.text-link { color: var(--text-2); text-decoration: none; font-size: 13px; font-weight: 600; }
+.text-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-2); text-decoration: none; font-size: 13px; font-weight: 600; }
 .text-link span { color: var(--cyan); margin-left: 4px; }
 .text-link:hover { color: #fff; }
 #access-note { margin: 10px 0 0; }

@@ -578,6 +578,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = (ASSETS / filename).read_bytes()
                 if path in ('/', '/home', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
                     body = body.replace(b'__SESSION_TOKEN__', quote(self.server.token).encode('ascii'))
+                    body = body.replace(b'/navigation.js', b'/workspace.js').replace(b'/navigation.css', b'/workspace.css')
             except OSError:
                 self.reply(503, {'error': 'Dashboard asset unavailable'}, head=head)
             else:

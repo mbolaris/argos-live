@@ -1,8 +1,8 @@
 nav{margin-left:auto}
-a.minor{font-size:14px}
+a.minor{font-size:14px;display:inline-flex;align-items:center;min-height:44px}
 .top{flex-wrap:wrap}
 label{color:var(--muted);font-size:13px;display:flex;gap:8px;align-items:center;max-width:100%}
-label select{min-width:0;max-width:100%}
+label select{min-width:0;max-width:100%;min-height:44px}
 .partial{background:#a7baff}.critical{background:#ff647d;box-shadow:0 0 0 2px #ffd0d7 inset}
 #models{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin:18px 0 24px}
 .model{background:#111d2beb;border:1px solid var(--line);border-radius:18px;padding:18px}
@@ -13,8 +13,8 @@ label select{min-width:0;max-width:100%}
 .stack span{display:block;height:100%}
 .stack .p{background:var(--mint)}.stack .a{background:#a7baff}.stack .f{background:#ff647d}
 .grid{display:grid;gap:4px;align-items:center;overflow-x:auto}
-.grid div{padding:6px 8px;border-radius:6px;font-size:13px;text-align:center;background:#0a1420}
-.grid .head{background:none;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.grid div{padding:6px 8px;border-radius:6px;font-size:13px;text-align:center;background:#0a1420;min-width:86px}
+.grid .head{background:none;color:var(--muted);font-size:12px;overflow-wrap:normal;word-break:normal}
 .grid .name{text-align:left;background:none;font-weight:600}
 .dim{display:grid;grid-template-columns:150px repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:center;margin:6px 0}
 .dim strong{font-size:13px;color:var(--muted)}
