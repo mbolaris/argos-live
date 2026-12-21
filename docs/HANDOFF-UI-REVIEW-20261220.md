@@ -141,3 +141,77 @@ Every command from the workflow's `Browser dashboard smoke` step was executed lo
 | `node scripts/smoke-mission-focus.mjs` | **PASS** — `EXIT=0` |
 | `node scripts/smoke-assistant-trial.mjs` | **PASS** — `EXIT=0` |
 
+---
+
+## Follow-up: Interactive Flight Deck Redesign (`home.html` / `home.css` / `home.js`)
+
+In response to feedback wanting a cooler, high-level view of what is going on that is easy to explore, Mission Control (`/home` on desktop, `/` on phone) was redesigned from a long stack of repetitive empty/status boxes into an interactive **Argos Flight Deck**:
+
+### What Changed
+1. **Interactive System Map & Station Readout (`#sys-map` + `#inspector`):**
+   - Replaced the decorative static orbit graphic with a live constellation map around the **ARGOS** core hub connecting all 6 real subsystems: **Assistant**, **Watch · Live**, **Model Arena**, **Evolution**, **Practice**, and **Archive**.
+   - On desktop, SVG telemetry spokes glow/animate (respecting `prefers-reduced-motion`) when live or selected; on phones (`<= 760px`), the map collapses into a clean 2-column tappable station grid (`>= 44px` tap targets) with the `Change → Evaluate → Grade → Decide → Archive` loop caption on one row.
+   - Selecting any station (or clicking the center core hub) immediately updates the **Station Readout** panel with verified metrics, progress meter (when a run is active), plain-English status, and direct jump links.
+   - Only shows `Check service` (amber) on Assistant when a model is actually reported offline; otherwise shows honest `Unconfirmed` (slate). Humanizes Evolution verdicts (e.g., `awaiting_review` → `Awaiting review`).
+   - Added a non-blocking `/api/atlas` fetch so the Archive node shows real SSD mount state, ZIM book count, curated guide count, and free space.
+2. **Compact Clickable Go / No-Go Strip (`#snapshot-grid`):**
+   - Condensed the verbose 6-cell snapshot + 3-card status row into a single 6-cell horizontal strip above the fold where every cell clicks through to its station readout or log tab.
+3. **Tabbed Exploration Deck (`.explore-deck`):**
+   - Organized lower content into keyboard-accessible tabs (`Overview`, `Timeline & replay`, `Models & compare`, `Mission log`) with live item counts, eliminating endless vertical scrolling while preserving every existing DOM ID and hook (`#journey-track`, `#journey-detail`, `#comparisons`, `#review-picker`, `#skills-grid`, `#timeline`).
+   - Added an **Explore Workspace** launchpad inside `Overview` showing one-line descriptions and direct links to every Argos tool (desktop- and phone-aware via `window.argosWorkspace.href`).
+4. **Refined Flight-Control Styling (`home.css`):**
+   - Subtle CSS blueprint grid background (zero external assets), tighter above-the-fold spacing, crisp typography (`>= 11px` labels), and smooth progress meter spacing.
+
+### Screenshots (outside checkout)
+Saved under `work/ui-review-shots/flight-deck/`:
+- `desktop-home-idle_1440x900.png` & `phone-home-idle_390x844.png`
+- `desktop-home-live_1440x900.png` & `phone-home-live_390x844.png`
+- `desktop-home-timeline_1440x900.png`
+
+### Verification
+- `node --test tests/test-home-reviews.mjs tests/test-arena-answer-preview.mjs tests/test-auto-climb-watch.mjs tests/test-model-download-status.mjs tests/test-selection-outcomes.mjs` → **33/33 passed**
+- `py -3 -m unittest tests.test_workspace tests.test_dashboard tests.test_remote_monitor tests.test_phone_controls tests.test_archive_library tests.test_model_arena_viewer` → **77 tests — OK (skipped=1)**
+- `node scripts/smoke-dashboard-browser.mjs` → **PASS** (`EXIT=0`)
+
+---
+
+## Follow-up: Live Hardware Telemetry, Model Standings, Arena Spotlight & Rail Polish
+
+Extended the Flight Deck experience and unified the surrounding stations so the whole Argos app feels like one cohesive flight-control console:
+
+### What Changed
+1. **Flight Deck Live Hardware Strip, Model Standings & Quick-Filter (`home.html` / `home.css` / `home.js`):**
+   - Added a clickable **Live Hardware Telemetry Strip** (`#hw-strip`) pulling `/api/telemetry` (GPU temp/utilization/VRAM bar, assistant tok/s & TTFT, available RAM bar, CPU load/uptime/root disk free), jumping straight to `Watch#machine`.
+   - Added a manual `↻` refresh button (`#deck-refresh`) in the topbar.
+   - Added a visual **Model Standings** bar chart (`#overview-standings`) directly on the `Overview` tab whenever graded Arena scores are present; clicking any model opens `Models & compare`.
+   - Added real-time station filtering (`#launchpad-filter`, press `/` anywhere to focus, `Enter` to open top match, `Esc` to clear) in the **Explore Workspace** launchpad.
+2. **Model Arena Interactive Spotlight & Quick Jump Bar (`arena.html` / `arena.css` / `arena.js`):**
+   - Converted `#model-legend` items into interactive **Model Spotlight** toggle buttons — selecting a model highlights it and dims other models across live cards, matrix columns, and deep-dive scorecards.
+   - Added a 44px **Arena quick-jump bar** (`Live`, `Suite matrix`, `Deep dive`, `Flight Deck →`), fixed phone home link (`/` instead of `/home`), and aligned the blueprint grid background and 44px control heights.
+3. **Shared Workspace Rail & Mobile Active State (`workspace.js` / `workspace.css`):**
+   - Organized the desktop rail with crisp `OPERATIONS` and `LAB & HISTORY` section labels and a glowing left accent indicator on the active route.
+   - Added a top active indicator bar on mobile tabs and highlighted the mobile `More` button (`.has-active`) whenever a secondary page (`Evolution`, `Test lab`, `Practice`, `Controls`, `Model Arena`) is open.
+4. **Workbench Bridge & Station Cohesion (`index.html`, `style.css`, `practice.html`, `practice.css`, `monitor.css`):**
+   - Added a `Flight Deck ↗` pill in the desktop Workbench (`/`) header without disturbing any existing workbench controls or smoke tests.
+   - Wrapped `practice.html` legend items in `.legend-item` so swatches never orphan on mobile, and aligned the subtle blueprint grid across `monitor.css` and `practice.css`.
+
+### Screenshots (outside checkout)
+Updated under `work/ui-review-shots/flight-deck/`:
+- `desktop-home-live_1440x900.png`, `desktop-home-explore_1440x900.png`, `desktop-home-idle_1440x900.png`
+- `desktop-arena-live_1440x900.png`, `desktop-index_1440x900.png`
+- `phone-home-live_390x844.png`, `phone-home-idle_390x844.png`, `phone-evolution-more-active_390x844.png`
+
+### Verification (Full Suite)
+- **Node JS tests:** `33/33 passed`
+- **Python unit tests:** `py -3 -m unittest tests.test_workspace tests.test_dashboard tests.test_remote_monitor tests.test_phone_controls tests.test_archive_library tests.test_model_arena_viewer tests.test_archive_page tests.test_test_view tests.test_proctor_exam_room` → **Ran 87 tests — OK (skipped=1)**
+- **All 7 CI Playwright browser smoke scripts:**
+  - `scripts/smoke-dashboard-browser.mjs` → **PASS** (`EXIT=0`)
+  - `scripts/smoke-proctor-match.mjs` → **PASS** (52 checks, `EXIT=0`)
+  - `scripts/smoke-exam-room-browser.mjs` → **PASS** (19 checks, `EXIT=0`)
+  - `scripts/smoke-journey-browser.mjs` → **PASS** (`EXIT=0`)
+  - `scripts/smoke-mission-first.mjs` → **PASS** (`EXIT=0`)
+  - `scripts/smoke-mission-focus.mjs` → **PASS** (`EXIT=0`)
+  - `scripts/smoke-assistant-trial.mjs` → **PASS** (`EXIT=0`)
+
+
+

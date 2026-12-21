@@ -76,6 +76,10 @@
   } catch (_) { /* storage may be disabled */ }
 
   let arenaData = null;
+  let atlasData = null;
+  let telemetryData = null;
+  let lastActivity = null;
+  let lastRuns = [];
   let reviewed = [];
   let pinned = '';
   let events = [];
@@ -85,7 +89,566 @@
   let previousTrackSelection = '';
   let replayTimer = null;
   let replaySpeed = 1;
+  let selectedStation = '';
+  let userPickedStation = false;
+  let activeTab = 'overview';
+  let launchQuery = '';
   const expanded = new Set();
+
+  function navHref(key, fallback) {
+    return window.argosWorkspace?.href ? window.argosWorkspace.href(key) : fallback;
+  }
+
+  function formatDuration(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return '—';
+    const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+    if (d > 0) return `${d}d ${h}h`;
+    if (h > 0) return `${h}h ${m}m`;
+    return `${m}m`;
+  }
+
+  function formatBytes(n) {
+    if (!Number.isFinite(n) || n <= 0) return '—';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let v = n, u = 0;
+    while (v >= 1024 && u < units.length - 1) { v /= 1024; u += 1; }
+    return (v >= 100 ? Math.round(v) : v.toFixed(1)) + ' ' + units[u];
+  }
+
+  function activateTab(tabName, scroll = false) {
+    const valid = ['overview', 'timeline', 'models', 'log'];
+    if (!valid.includes(tabName)) return;
+    activeTab = tabName;
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      const on = btn.dataset.tab === tabName;
+      btn.setAttribute('aria-selected', String(on));
+      btn.tabIndex = on ? 0 : -1;
+    });
+    document.querySelectorAll('.tab-panel').forEach(panel => {
+      panel.hidden = panel.id !== 'panel-' + tabName;
+    });
+    if (scroll) {
+      const bar = document.querySelector('.tab-bar');
+      if (bar) bar.scrollIntoView({block: 'start', behavior: 'smooth'});
+    }
+  }
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+    btn.addEventListener('keydown', ev => {
+      const tabs = [...document.querySelectorAll('.tab-btn')];
+      const idx = tabs.indexOf(btn);
+      let next = -1;
+      if (ev.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+      else if (ev.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+      else if (ev.key === 'Home') next = 0;
+      else if (ev.key === 'End') next = tabs.length - 1;
+      if (next >= 0) {
+        ev.preventDefault();
+        tabs[next].focus();
+        activateTab(tabs[next].dataset.tab);
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-jump-tab]').forEach(el => {
+    el.addEventListener('click', () => activateTab(el.dataset.jumpTab, true));
+  });
+
+  function renderHardware() {
+    const strip = $('hw-strip');
+    if (strip) strip.href = navHref('watch', '/watch') + '#machine';
+    const t = telemetryData;
+    if (!t) return;
+    const gpu = Array.isArray(t.gpu) ? t.gpu[0] : null;
+    if (gpu && (Number.isFinite(gpu.temperature_c) || Number.isFinite(gpu.utilization_percent))) {
+      const parts = [];
+      if (Number.isFinite(gpu.temperature_c)) parts.push(`${gpu.temperature_c}°C`);
+      if (Number.isFinite(gpu.utilization_percent)) parts.push(`${gpu.utilization_percent}%`);
+      $('hw-gpu').textContent = parts.join(' · ') || 'Active';
+      const vram = Number.isFinite(gpu.vram_used_mib) && Number.isFinite(gpu.vram_total_mib)
+        ? `${(gpu.vram_used_mib / 1024).toFixed(1)} / ${(gpu.vram_total_mib / 1024).toFixed(1)} GiB`
+        : (gpu.name || 'GPU online');
+      $('hw-gpu-sub').textContent = vram;
+      const pct = Number.isFinite(gpu.vram_used_mib) && Number.isFinite(gpu.vram_total_mib) && gpu.vram_total_mib > 0
+        ? Math.min(100, Math.round(gpu.vram_used_mib / gpu.vram_total_mib * 100))
+        : (Number.isFinite(gpu.utilization_percent) ? Math.min(100, gpu.utilization_percent) : 0);
+      const bar = $('hw-gpu-bar');
+      bar.style.width = pct + '%';
+      bar.classList.toggle('is-warm', (gpu.temperature_c || 0) >= 80 || pct >= 90);
+    } else {
+      $('hw-gpu').textContent = '—';
+      $('hw-gpu-sub').textContent = 'No GPU sensor reported';
+      $('hw-gpu-bar').style.width = '0%';
+    }
+
+    const asst = t.assistant || {};
+    if (Number.isFinite(asst.generation_tokens_per_second)) {
+      $('hw-speed').textContent = `${asst.generation_tokens_per_second.toFixed(1)} tok/s`;
+      $('hw-speed-sub').textContent = Number.isFinite(asst.time_to_first_token_seconds)
+        ? `TTFT ${asst.time_to_first_token_seconds.toFixed(1)}s`
+        : 'Last startup reply';
+    } else {
+      $('hw-speed').textContent = '—';
+      $('hw-speed-sub').textContent = 'Awaiting reply sample';
+    }
+
+    const mem = t.memory || {};
+    if (Number.isFinite(mem.available_bytes) && Number.isFinite(mem.total_bytes) && mem.total_bytes > 0) {
+      $('hw-ram').textContent = `${formatBytes(mem.available_bytes)} free`;
+      $('hw-ram-sub').textContent = `of ${formatBytes(mem.total_bytes)} RAM`;
+      const usedPct = Math.min(100, Math.max(0, Math.round((1 - mem.available_bytes / mem.total_bytes) * 100)));
+      const bar = $('hw-ram-bar');
+      bar.style.width = usedPct + '%';
+      bar.classList.toggle('is-warm', usedPct >= 88);
+    } else {
+      $('hw-ram').textContent = '—';
+      $('hw-ram-sub').textContent = 'Memory unavailable';
+      $('hw-ram-bar').style.width = '0%';
+    }
+
+    const loadVal = Number.isFinite(t.cpu_load_1m) ? `Load ${t.cpu_load_1m.toFixed(2)}` : '—';
+    const upVal = Number.isFinite(t.uptime_seconds) ? `Up ${formatDuration(t.uptime_seconds)}` : '';
+    const diskVal = Number.isFinite(t.root_disk?.free_bytes) ? `${formatBytes(t.root_disk.free_bytes)} root free` : '';
+    $('hw-host').textContent = loadVal;
+    $('hw-host-sub').textContent = [upVal, diskVal].filter(Boolean).join(' · ') || 'Host sensors unavailable';
+  }
+
+  function renderStandings() {
+    const sec = $('overview-standings');
+    const host = $('standings-bars');
+    if (!sec || !host) return;
+    const runs = (arenaData?.runs || []).filter(r => !r.superseded && !r.active_retry);
+    const agg = new Map();
+    for (const r of runs) {
+      const mk = r.model;
+      if (!mk) continue;
+      const cur = agg.get(mk) || {key: mk, name: arenaData?.models?.[mk] || modelLabel(mk), pass: 0, total: 0, meds: []};
+      if (r.review && !r.review.ungraded && r.review.passed !== null && r.review.total > 0) {
+        cur.pass += r.review.passed;
+        cur.total += r.review.total;
+      } else if (!r.review && r.auto_pass !== null && r.completed > 0) {
+        cur.pass += r.auto_pass;
+        cur.total += r.completed;
+      }
+      if (r.median_s != null) cur.meds.push(r.median_s);
+      agg.set(mk, cur);
+    }
+    const ranked = [...agg.values()].filter(m => m.total > 0)
+      .sort((a, b) => (b.pass / b.total) - (a.pass / a.total) || b.total - a.total);
+    sec.hidden = !ranked.length;
+    host.replaceChildren();
+    for (const m of ranked) {
+      const pct = Math.round(m.pass / m.total * 100);
+      const row = make('button', 'standing-row');
+      row.type = 'button';
+      row.style.setProperty('--mc', modelColor(m.key));
+      const nm = make('span', 'standing-name');
+      const sw = make('span', 'swatch');
+      sw.style.setProperty('--mc', modelColor(m.key));
+      nm.append(sw, make('span', '', m.name));
+      const track = make('div', 'standing-track');
+      const fill = make('div', 'standing-fill');
+      fill.style.width = pct + '%';
+      track.append(fill);
+      const stat = make('span', 'standing-stat', `${pct}%`);
+      const sub = make('small', '', `${m.pass}/${m.total}` + (m.meds.length ? ` · ${m.meds[Math.floor(m.meds.length / 2)]}s` : ''));
+      stat.append(sub);
+      row.append(nm, track, stat);
+      row.onclick = () => activateTab('models', true);
+      host.append(row);
+    }
+  }
+
+  function renderLaunchpad() {
+    const host = $('launchpad-grid');
+    if (!host) return;
+    const isDesktop = Boolean(token && token !== '__SESSION_TOKEN__');
+    const items = [
+      {key: 'watch', icon: '◉', title: 'Watch · Live feed', desc: 'Follow running evaluations, GPU sensors, speed, and scores.', tags: 'live monitor gpu vram telemetry speed machine'},
+      ...(isDesktop ? [{key: 'evaluate', icon: '▣', title: 'Evaluate (Shakedown)', desc: 'Start a benchmark lap, queue builds, and inspect scorecards.', tags: 'shakedown benchmark lap exam room packs'}] : []),
+      {key: 'arena', icon: '▥', title: 'Model Arena', desc: 'Compare matched local models side by side across suites.', tags: 'models matrix compare leaderboard scores'},
+      {key: 'evolution', icon: '⟐', title: 'Evolution', desc: 'Replay experiments, paired cases, and keep/restore verdicts.', tags: 'experiment proposal replay diff verdict'},
+      {key: 'practice', icon: '◇', title: 'Practice ledger', desc: 'Reviewed preparedness scenarios, dimensions, and failure tags.', tags: 'reviews ledger preparedness failures'},
+      {key: 'lab', icon: '⌁', title: 'Test lab', desc: 'Run orbit coverage rings and per-case drill-down.', tags: 'orbit rings cases coverage'},
+      {key: 'library', icon: '▤', title: isDesktop ? 'Archive' : 'Archive map', desc: 'Offline reference SSD inventory, guides, and search.', tags: 'atlas ssd storage kiwix guides offline'},
+      ...(!isDesktop ? [
+        {key: 'books', icon: '▦', title: 'Argos Library', desc: 'Browse offline books, field guides, and kitchen recipes.', tags: 'books wiki recipes cook search read'},
+        {key: 'modelArena', icon: '◈', title: 'Arena viewer', desc: 'Read-only scoreboard across saved evaluation logs.', tags: 'scoreboard race logs'},
+        {key: 'settings', icon: '⚙', title: 'Phone controls', desc: 'Pair with desktop for local chat and Shakedown laps.', tags: 'pair chat controls settings'},
+      ] : [
+        {key: 'chat', icon: '◌', title: 'Chat & setup', desc: 'Open assistant chat, downloads, and model controls.', tags: 'assistant setup models downloads storage'},
+      ]),
+    ];
+    const q = launchQuery.trim().toLowerCase();
+    const filtered = q ? items.filter(it => `${it.title} ${it.desc} ${it.tags}`.toLowerCase().includes(q)) : items;
+    host.replaceChildren();
+    if (!filtered.length) {
+      host.append(make('p', 'launch-empty', `No stations match “${launchQuery.trim()}”.`));
+      return;
+    }
+    for (const item of filtered) {
+      const a = make('a', 'launch-card');
+      a.href = navHref(item.key, '/' + item.key);
+      const head = make('div', 'launch-head');
+      const t = make('span', 'launch-title');
+      t.append(make('span', 'launch-icon', item.icon), document.createTextNode(item.title));
+      head.append(t, make('span', 'launch-arrow', '→'));
+      a.append(head, make('span', 'launch-desc', item.desc));
+      host.append(a);
+    }
+  }
+
+  const filterInput = $('launchpad-filter');
+  if (filterInput) {
+    filterInput.addEventListener('input', () => { launchQuery = filterInput.value; renderLaunchpad(); });
+    filterInput.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        const first = $('launchpad-grid')?.querySelector('a.launch-card');
+        if (first) window.location.assign(first.href);
+      } else if (ev.key === 'Escape') {
+        filterInput.value = '';
+        launchQuery = '';
+        renderLaunchpad();
+        filterInput.blur();
+      }
+    });
+  }
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    ev.preventDefault();
+    activateTab('overview');
+    if (filterInput) {
+      filterInput.scrollIntoView({block: 'center', behavior: 'smooth'});
+      filterInput.focus();
+    }
+  });
+  $('deck-refresh')?.addEventListener('click', () => {
+    const btn = $('deck-refresh');
+    btn.classList.add('is-spinning');
+    load().finally(() => window.setTimeout(() => btn.classList.remove('is-spinning'), 350));
+  });
+
+  function buildStations(data, runs) {
+    const running = runs.filter(r => r.status === 'running');
+    const latest = runs[0] || null;
+    const stale = !running.length && latest?.status === 'stale';
+    const assistantName = modelLabel(data.assistant);
+    const ready = data.assistantReady === true;
+
+    const aSum = arenaData?.summary || data.arena?.summary || null;
+    const arenaRuns = (arenaData?.runs || []).filter(r => !r.superseded && !r.active_retry);
+    const arenaModels = Object.keys(arenaData?.models || {}).filter(k => arenaRuns.some(r => r.model === k));
+
+    const evo = data.evolution || null;
+    const activeExp = data.activeExperiment || null;
+    const exps = Array.isArray(data.experiments) ? data.experiments : [];
+    const latestExp = evo?.latest || exps.at(-1) || null;
+
+    const reviewedCount = reviewed.length;
+    const latestReview = reviewed[0] || null;
+
+    const archMounted = atlasData?.mounted === true;
+    const bookCount = Array.isArray(atlasData?.books) ? atlasData.books.length : 0;
+    const guideCount = Array.isArray(atlasData?.guides) ? atlasData.guides.length : 0;
+
+    // Assistant station — only warn "Check service" when a model is actually reported offline
+    const assistantKnown = Boolean(assistantName);
+    const assistantTone = ready ? 'ok' : (assistantKnown && data.assistantReady === false) ? 'warn' : 'idle';
+    const assistantVal = ready ? 'Online' : (assistantKnown && data.assistantReady === false) ? 'Check service' : 'Unconfirmed';
+    const assistantSub = assistantName || 'No active model reported';
+
+    // Watch station
+    const watchTone = running.length ? 'live' : stale ? 'warn' : latest ? 'ok' : 'idle';
+    const watchVal = running.length ? 'In flight' : stale ? 'Stale' : latest ? 'Idle' : 'Standby';
+    const watchSub = running.length
+      ? `${running[0].completed || 0}${running[0].total ? ' / ' + running[0].total : ''} · ${running[0].title}`
+      : latest ? `${runs.length} recent · ${latest.title}` : '0 active runs';
+
+    // Arena station
+    const arenaTone = aSum?.state === 'live' ? 'live' : aSum?.state === 'stale' ? 'warn' : arenaRuns.length ? 'info' : 'idle';
+    const arenaVal = aSum?.state === 'live' ? `${aSum.live_runs} live` : arenaRuns.length ? `${arenaRuns.length} suites` : 'No logs';
+    const arenaSub = arenaModels.length
+      ? `${arenaModels.length} model${arenaModels.length > 1 ? 's' : ''} matched`
+      : 'Mount log drive for runs';
+
+    // Evolution station
+    const evoCount = evo?.count ?? exps.length;
+    const evoTone = activeExp?.has_proposal ? 'live' : evo?.has_live_experiments ? 'ok' : evoCount ? 'warn' : 'idle';
+    const evoVal = activeExp?.has_proposal ? 'Active proposal' : evo?.has_live_experiments ? `${evoCount} recorded` : evoCount ? `${evoCount} rehearsal${evoCount === 1 ? '' : 's'}` : 'Awaiting';
+    const evoSub = activeExp?.title || latestExp?.title || 'No experiment logged';
+
+    // Practice station
+    const pracTone = reviewedCount ? 'ok' : 'idle';
+    const pracVal = reviewedCount ? `${reviewedCount} review${reviewedCount === 1 ? '' : 's'}` : 'No reviews';
+    const pracSub = latestReview ? suiteName(latestReview.suite) : 'Ledger not loaded';
+
+    // Archive station
+    const archTone = atlasData === null ? 'idle' : archMounted ? 'ok' : 'warn';
+    const archVal = atlasData === null ? 'Checking…' : archMounted ? 'Mounted' : 'Unmounted';
+    const archSub = archMounted
+      ? `${bookCount} ZIM${bookCount === 1 ? '' : 's'} · ${guideCount} guide${guideCount === 1 ? '' : 's'}`
+      : 'Reconnect SSD to search';
+
+    const stations = {
+      assistant: {
+        kicker: 'STATION · ASSISTANT',
+        title: assistantName || 'Local assistant',
+        tone: assistantTone,
+        pill: ready ? 'ONLINE' : (assistantKnown && data.assistantReady === false) ? 'CHECK' : 'UNCONFIRMED',
+        pillCls: ready ? 'status-ok' : (assistantKnown && data.assistantReady === false) ? 'status-warn' : 'status-ungraded',
+        nodeVal: assistantVal,
+        nodeSub: assistantSub,
+        copy: ready
+          ? `${assistantName} is online and ready for local chat. Keep changes separate from active evaluations.`
+          : 'Chat readiness is not confirmed from this view. Open Chat & setup on desktop or Phone controls to check the assistant.',
+        metrics: [
+          ['Model', assistantName || 'Not reported'],
+          ['Status', ready ? 'Gateway ready' : 'Unconfirmed'],
+          ['Access', token && token !== '__SESSION_TOKEN__' ? 'Desktop session' : 'Phone read-only'],
+          ['Host', data.host || 'Local host'],
+        ],
+        actions: [
+          {label: token && token !== '__SESSION_TOKEN__' ? 'Open Chat & setup →' : 'Open Phone controls →', href: navHref(token && token !== '__SESSION_TOKEN__' ? 'chat' : 'settings', '/controls'), primary: true},
+        ],
+      },
+      watch: {
+        kicker: 'STATION · WATCH & QUEUE',
+        title: running.length ? running[0].title : stale ? 'Runner needs attention' : 'Evaluation queue idle',
+        tone: watchTone,
+        pill: running.length ? 'LIVE' : stale ? 'STALE' : 'IDLE',
+        pillCls: running.length ? 'status-live' : stale ? 'status-stale' : 'status-ungraded',
+        nodeVal: watchVal,
+        nodeSub: watchSub,
+        copy: running.length
+          ? `${modelLabel(running[0].model) || 'Model pending'} is executing now. Progress updates automatically while scores arrive after grading.`
+          : stale
+          ? 'The runner stopped reporting updates. Inspect Watch before restarting an evaluation.'
+          : latest
+          ? `Latest recorded run finished (${statusLabel(latest.status).toLowerCase()}). Start a new lap or inspect logs below.`
+          : 'No active or queued evaluations right now. Ready for the next benchmark lap.',
+        meter: running[0]?.total ? {value: safeCount(running[0].completed), max: safeCount(running[0].total)} : null,
+        metrics: [
+          ['Active runs', String(running.length)],
+          ['Recent records', String(runs.length)],
+          ['Latest model', latest ? (modelLabel(latest.model) || 'Not recorded') : '—'],
+          ['Last update', latest ? relative(dateValue(latest.updated)) : '—'],
+        ],
+        actions: [
+          {label: 'Open Watch →', href: navHref('watch', '/watch'), primary: true},
+          ...(token && token !== '__SESSION_TOKEN__' ? [{label: 'Start Evaluation', href: navHref('evaluate', '/shakedown')}] : []),
+          {label: 'Mission log tab', tab: 'log'},
+        ],
+      },
+      arena: {
+        kicker: 'STATION · MODEL ARENA',
+        title: arenaRuns.length ? 'Matched local evaluations' : 'No arena records loaded',
+        tone: arenaTone,
+        pill: aSum?.state === 'live' ? 'LIVE' : aSum?.state === 'stale' ? 'STALE' : arenaRuns.length ? 'LOADED' : 'EMPTY',
+        pillCls: aSum?.state === 'live' ? 'status-live' : aSum?.state === 'stale' ? 'status-stale' : arenaRuns.length ? 'status-provisional' : 'status-ungraded',
+        nodeVal: arenaVal,
+        nodeSub: arenaSub,
+        copy: arenaRuns.length
+          ? `${aSum?.total_completed || 0} matched items across ${arenaRuns.length} suite record${arenaRuns.length === 1 ? '' : 's'}. Provisional reviews are labeled separately from human grades.`
+          : 'The evaluation log mount is not attached or empty here. Open Model Arena to inspect saved review summaries.',
+        metrics: [
+          ['Active suites', String(arenaRuns.length)],
+          ['Models seen', String(arenaModels.length)],
+          ['Items recorded', String(aSum?.total_completed ?? 0)],
+          ['Provisional / ungraded', `${aSum?.provisional_runs ?? 0} / ${aSum?.ungraded_runs ?? 0}`],
+        ],
+        actions: [
+          {label: 'Open Model Arena →', href: navHref('arena', '/arena'), primary: true},
+          {label: 'Compare tab', tab: 'models'},
+        ],
+      },
+      evolution: {
+        kicker: 'STATION · EVOLUTION',
+        title: activeExp?.has_proposal ? activeExp.title : latestExp?.title || 'Awaiting experiment',
+        tone: evoTone,
+        pill: activeExp?.has_proposal ? 'PROPOSED' : evo?.has_live_experiments ? 'HISTORY' : evoCount ? 'REHEARSAL' : 'IDLE',
+        pillCls: activeExp?.has_proposal ? 'status-live' : evo?.has_live_experiments ? 'status-ok' : evoCount ? 'status-stale' : 'status-ungraded',
+        nodeVal: evoVal,
+        nodeSub: evoSub,
+        copy: activeExp?.has_proposal
+          ? (activeExp.stopping_reason || 'Active experiment proposal waiting for validation and owner verdict.')
+          : evoCount && !evo?.has_live_experiments
+          ? 'Showing offline rehearsal history to exercise the Evolution timeline and replay UI. No real performance claim.'
+          : latestExp
+          ? (latestExp.lesson || 'Latest recorded experiment ready to inspect in Evolution replay.')
+          : 'Argos has not posted an experiment proposal yet. Coding agents do not choose scored experiments.',
+        metrics: [
+          ['Experiments', String(evoCount)],
+          ['Live records', evo?.has_live_experiments ? 'Yes' : 'Rehearsal only'],
+          ['Corrupt lines', String(evo?.corrupt_lines ?? 0)],
+          ['Latest verdict', (latestExp?.verdict || latestExp?.status || 'None').replaceAll(/[_-]+/g, ' ').replace(/^./, c => c.toUpperCase())],
+        ],
+        actions: [
+          {label: 'Open Evolution →', href: navHref('evolution', '/evolution'), primary: true},
+          {label: 'Timeline tab', tab: 'timeline'},
+        ],
+      },
+      practice: {
+        kicker: 'STATION · PRACTICE LEDGER',
+        title: latestReview ? suiteName(latestReview.suite) : 'No practice reviews loaded',
+        tone: pracTone,
+        pill: reviewedCount ? 'REVIEWED' : 'EMPTY',
+        pillCls: reviewedCount ? 'status-ok' : 'status-ungraded',
+        nodeVal: pracVal,
+        nodeSub: pracSub,
+        copy: reviewedCount
+          ? `${reviewedCount} reviewed scenario group${reviewedCount === 1 ? '' : 's'} loaded. Open Practice to inspect failure categories, dimensions, and critical misses.`
+          : 'Practice ledger reviews are not found on this host or archive drive yet.',
+        metrics: [
+          ['Review groups', String(reviewedCount)],
+          ['Latest run', latestReview ? latestReview.run.slice(0, 14) : '—'],
+          ['Latest date', latestReview ? relative(new Date(latestReview.time)) : '—'],
+          ['Timeline events', String(events.length)],
+        ],
+        actions: [
+          {label: 'Open Practice →', href: navHref('practice', '/practice'), primary: true},
+          {label: 'Compare tab', tab: 'models'},
+        ],
+      },
+      archive: {
+        kicker: 'STATION · ARCHIVE & TEST LAB',
+        title: archMounted ? 'Offline archive online' : atlasData === null ? 'Checking archive SSD…' : 'Archive SSD unmounted',
+        tone: archTone,
+        pill: archMounted ? 'MOUNTED' : atlasData === null ? 'SYNCING' : 'UNMOUNTED',
+        pillCls: archMounted ? 'status-ok' : atlasData === null ? 'status-ungraded' : 'status-stale',
+        nodeVal: archVal,
+        nodeSub: archSub,
+        copy: archMounted
+          ? `Local knowledge drive is mounted with ${bookCount} ZIM collection${bookCount === 1 ? '' : 's'} and ${guideCount} curated guide${guideCount === 1 ? '' : 's'}.`
+          : 'Reconnect the offline archive SSD to search curated guides and Kiwix ZIM books.',
+        metrics: [
+          ['ZIM books', archMounted ? String(bookCount) : '—'],
+          ['Curated guides', archMounted ? String(guideCount) : '—'],
+          ['Free space', archMounted ? formatBytes(atlasData.free) : '—'],
+          ['Total size', archMounted ? formatBytes(atlasData.total) : '—'],
+        ],
+        actions: [
+          {label: token && token !== '__SESSION_TOKEN__' ? 'Open Archive →' : 'Open Archive map →', href: navHref('library', '/atlas'), primary: true},
+          ...(token && token !== '__SESSION_TOKEN__' ? [] : [{label: 'Open Library', href: navHref('books', '/library/')}]),
+          {label: 'Test lab', href: navHref('lab', '/tests')},
+        ],
+      },
+      core: {
+        kicker: 'WHOLE-SYSTEM BRIEF',
+        title: running.length ? 'Loop active · Evaluation running' : 'Argos local loop ready',
+        tone: running.length ? 'live' : stale ? 'warn' : ready ? 'ok' : 'info',
+        pill: running.length ? 'IN FLIGHT' : stale ? 'CHECK' : 'STANDBY',
+        pillCls: running.length ? 'status-live' : stale ? 'status-stale' : 'status-provisional',
+        nodeVal: 'ARGOS',
+        nodeSub: 'Whole-system brief',
+        copy: data.summary || 'All local stations report read-only status here. Pick any node around the loop to inspect counts and jump straight into that tool.',
+        metrics: [
+          ['Assistant', ready ? 'Online' : 'Unconfirmed'],
+          ['Queue', running.length ? `${running.length} running` : `${runs.length} recent`],
+          ['Arena suites', String(arenaRuns.length)],
+          ['Archive SSD', archMounted ? 'Mounted' : 'Unmounted'],
+        ],
+        actions: [
+          {label: running.length ? 'Follow Watch →' : 'Open Evolution →', href: navHref(running.length ? 'watch' : 'evolution', running.length ? '/watch' : '/evolution'), primary: true},
+          {label: 'Timeline tab', tab: 'timeline'},
+        ],
+      },
+    };
+    return stations;
+  }
+
+  function renderSystemMap(data, runs) {
+    const stations = buildStations(data, runs);
+    // Pick the most relevant default station if user hasn't clicked one yet
+    if (!userPickedStation || !stations[selectedStation]) {
+      if (runs.some(r => r.status === 'running')) selectedStation = 'watch';
+      else if (data.activeExperiment?.has_proposal) selectedStation = 'evolution';
+      else if (arenaData?.runs?.length) selectedStation = 'arena';
+      else selectedStation = 'core';
+    }
+
+    for (const key of ['assistant', 'watch', 'arena', 'evolution', 'practice', 'archive']) {
+      const st = stations[key];
+      const node = document.querySelector(`.map-node[data-station="${key}"]`);
+      if (node) {
+        node.dataset.tone = st.tone;
+        node.setAttribute('aria-pressed', String(selectedStation === key));
+        const valEl = $('node-' + key + '-val');
+        const subEl = $('node-' + key + '-sub');
+        if (valEl) valEl.textContent = st.nodeVal;
+        if (subEl) subEl.textContent = st.nodeSub;
+      }
+      const spoke = $('spoke-' + key);
+      if (spoke) {
+        spoke.className.baseVal = 'spoke' +
+          (st.tone === 'live' ? ' is-live' : selectedStation === key ? ' is-hot' : st.tone === 'warn' ? ' is-warn' : '');
+      }
+    }
+    const coreBtn = document.querySelector('.map-core[data-station="core"]');
+    if (coreBtn) coreBtn.setAttribute('aria-pressed', String(selectedStation === 'core'));
+
+    // Update Station Readout inspector
+    const cur = stations[selectedStation] || stations.core;
+    $('inspector-kicker').textContent = cur.kicker;
+    $('inspector-title').textContent = cur.title;
+    const pill = $('inspector-pill');
+    pill.textContent = cur.pill;
+    pill.className = 'status-pill ' + cur.pillCls;
+    $('inspector-copy').textContent = cur.copy;
+
+    const mHost = $('inspector-metrics');
+    mHost.replaceChildren();
+    for (const [k, v] of cur.metrics || []) {
+      const kv = make('div', 'insp-kv');
+      kv.append(make('div', 'insp-k', k), make('div', 'insp-v', v));
+      mHost.append(kv);
+    }
+
+    const meter = $('inspector-meter');
+    if (cur.meter && cur.meter.max > 0) {
+      meter.hidden = false;
+      meter.max = cur.meter.max;
+      meter.value = cur.meter.value;
+    } else {
+      meter.hidden = true;
+    }
+
+    const aHost = $('inspector-actions');
+    aHost.replaceChildren();
+    for (const act of cur.actions || []) {
+      if (act.tab) {
+        const b = make('button', 'button button-ghost', act.label);
+        b.type = 'button';
+        b.onclick = () => activateTab(act.tab, true);
+        aHost.append(b);
+      } else {
+        const a = make('a', 'button ' + (act.primary ? 'button-primary' : 'button-ghost'), act.label);
+        a.href = act.href;
+        aHost.append(a);
+      }
+    }
+  }
+
+  document.querySelectorAll('[data-station]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      userPickedStation = true;
+      selectedStation = btn.dataset.station;
+      if (lastActivity) renderSystemMap(lastActivity, lastRuns);
+    });
+  });
+
+  function updateTabCounts(runs) {
+    const t = $('count-timeline'), m = $('count-models'), l = $('count-log');
+    if (t) t.textContent = String(events.length);
+    const modelCount = new Set([
+      ...Object.keys(arenaData?.models || {}).filter(k => (arenaData?.runs || []).some(r => r.model === k)),
+      ...reviewed.flatMap(g => [...g.rows.keys()]),
+    ]).size;
+    if (m) m.textContent = String(modelCount);
+    if (l) l.textContent = String(runs.length);
+  }
 
   function renderSnapshot(data, runs) {
     const grid = $('snapshot-grid');
@@ -191,16 +754,26 @@
     badge.textContent = vLabel;
 
     const cells = [
-      ['What is changing', changing, changingSub],
-      ['Why', why, whySub],
-      ['Proposed by', proposedBy, proposedSub],
-      ['Evaluation underway', evalNow, evalSub],
-      ['Improved / regressed', deltaMain, deltaSub],
-      ['Decision status', vLabel, vSub],
+      ['What is changing', changing, changingSub, 'evolution'],
+      ['Decision status', vLabel, vSub, 'evolution'],
+      ['Evaluation', evalNow, evalSub, 'watch'],
+      ['Paired delta', deltaMain, deltaSub, 'arena'],
+      ['Assistant', modelLabel(data.assistant) || 'Not reported', data.assistantReady ? 'Chat ready' : 'Unconfirmed', 'assistant'],
+      ['Last activity', runs[0] ? relative(dateValue(runs[0].updated)) : 'No runs', runs.length ? `${runs.length} recorded` : 'Waiting', 'log'],
     ];
-    for (const [lbl, val, sub] of cells) {
-      const cell = make('div', 'snap-cell');
+    for (const [lbl, val, sub, target] of cells) {
+      const cell = make('button', 'snap-cell');
+      cell.type = 'button';
       cell.append(make('div', 'snap-label', lbl), make('div', 'snap-value', val), make('div', 'snap-sub', sub));
+      cell.onclick = () => {
+        if (target === 'log') activateTab('log', true);
+        else {
+          userPickedStation = true;
+          selectedStation = target;
+          if (lastActivity) renderSystemMap(lastActivity, lastRuns);
+          document.querySelector('.ops-deck')?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+        }
+      };
       grid.append(cell);
     }
   }
@@ -452,6 +1025,7 @@
           pinned = item.run;
           $('review-picker').value = pinned;
           compare();
+          activateTab('models');
           $('comparison-title').scrollIntoView({block: 'start'});
         };
       }
@@ -471,17 +1045,23 @@
 
   function render(data) {
     const runs = Array.isArray(data.runs) ? data.runs : [];
+    lastActivity = data;
+    lastRuns = runs;
     const latest = runs[0];
     const connectedAt = new Date();
     $('connection-label').textContent = `Connected · ${connectedAt.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}`;
     $('connection-dot').classList.add('online');
     $('footer-connection').textContent = `Feed checked ${exactTime(connectedAt)}`;
     $('host-label').textContent = data.host ? `· ${data.host}` : '';
-    $('assistant-state').textContent = data.assistantReady === true ? 'ASSISTANT ONLINE' : data.assistantReady === false ? 'CHECK ASSISTANT' : 'LOCAL ASSISTANT';
+    $('assistant-state').textContent = data.assistantReady === true ? 'ONLINE' : (data.assistant && data.assistantReady === false) ? 'CHECK' : 'LOCAL';
     showNow(data, runs);
+    renderSystemMap(data, runs);
+    renderHardware();
+    renderStandings();
     renderSnapshot(data, runs);
     renderArenaOverview();
     capabilities(data);
+    updateTabCounts(runs);
     if (latest) {
       const updated = dateValue(latest.updated), total = safeCount(latest.total), completed = safeCount(latest.completed);
       $('last-update').textContent = relative(updated);
@@ -803,6 +1383,7 @@
         pinned = active.run;
         $('review-picker').value = pinned;
         compare();
+        activateTab('models');
         $('comparison-title').scrollIntoView({block: 'start'});
       };
       actions.append(cmp);
@@ -908,9 +1489,11 @@
     loading = true;
     try {
       const headers = token && token !== '__SESSION_TOKEN__' ? {'X-Argos-Token': token} : {};
-      const [actResp, arenaResp] = await Promise.all([
+      const [actResp, arenaResp, atlasResp, telResp] = await Promise.all([
         fetch('/api/activity', {headers, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000)}),
         fetch('/api/arena', {headers, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000)}).catch(() => null),
+        fetch('/api/atlas', {headers, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000)}).catch(() => null),
+        fetch('/api/telemetry', {headers, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000)}).catch(() => null),
       ]);
       if (!actResp.ok) throw new Error(actResp.status === 403 ? 'Session expired · reload from Argos' : `Activity unavailable · ${actResp.status}`);
       const data = await actResp.json();
@@ -919,6 +1502,18 @@
           const parsed = await arenaResp.json();
           if (Array.isArray(parsed.runs)) arenaData = parsed;
         } catch (_) { /* ignore malformed arena payload */ }
+      }
+      if (atlasResp && atlasResp.ok) {
+        try {
+          const parsedAtlas = await atlasResp.json();
+          if (typeof parsedAtlas.mounted === 'boolean') atlasData = parsedAtlas;
+        } catch (_) { /* ignore malformed atlas payload */ }
+      }
+      if (telResp && telResp.ok) {
+        try {
+          const parsedTel = await telResp.json();
+          if (parsedTel && typeof parsedTel === 'object') telemetryData = parsedTel;
+        } catch (_) { /* ignore malformed telemetry payload */ }
       }
       let queues = [];
       try {
@@ -948,6 +1543,7 @@
     }
   }
 
+  renderLaunchpad();
   load();
   window.setInterval(load, 15000);
 })();

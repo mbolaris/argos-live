@@ -34,9 +34,20 @@
   let data = null;
   let pending = false;
   let selectedSuite = '';
+  let spotlightModel = '';
   let replayIdx = 0;
   let replayTimer = null;
   let replaySpeed = 1;
+
+  function applySpotlight() {
+    document.querySelectorAll('#model-legend .legend-item').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.model === spotlightModel));
+    });
+    document.querySelectorAll('[data-model]').forEach(el => {
+      if (el.closest('#model-legend')) return;
+      el.classList.toggle('is-dimmed', Boolean(spotlightModel) && el.dataset.model !== spotlightModel);
+    });
+  }
 
   function node(tag, cls, text) {
     const el = document.createElement(tag);
@@ -178,10 +189,18 @@
     for (const key of modelOrder()) {
       const name = models[key];
       if (!name) continue;
-      const item = node('span', 'legend-item');
+      const item = node('button', 'legend-item');
+      item.type = 'button';
+      item.dataset.model = key;
+      item.style.setProperty('--mc', colorFor(key));
+      item.setAttribute('aria-pressed', String(spotlightModel === key));
       const sw = node('span', 'swatch');
       sw.style.setProperty('--mc', colorFor(key));
       item.append(sw, document.createTextNode(name));
+      item.addEventListener('click', () => {
+        spotlightModel = spotlightModel === key ? '' : key;
+        applySpotlight();
+      });
       legend.append(item);
     }
   }
@@ -206,6 +225,7 @@
     }
     for (const r of visible) {
       const card = node('article', 'card');
+      card.dataset.model = r.model;
       card.style.setProperty('--mc', colorFor(r.model));
       const head = node('div', 'card-head');
       const mh = node('div', 'model-heading');
@@ -374,6 +394,7 @@
     htr.append(node('th', '', 'Suite'));
     for (const mk of models) {
       const th = node('th');
+      th.dataset.model = mk;
       const sw = node('span', 'swatch');
       sw.style.setProperty('--mc', colorFor(mk));
       th.append(sw, document.createTextNode(data?.models?.[mk] || mk));
@@ -402,7 +423,11 @@
       btn.append(node('span', 'matrix-suite-meta', s.total + ' items · ' + kindLabel + ' · ' + prov));
       first.append(btn);
       tr.append(first);
-      for (const mk of models) tr.append(formatMatrixCell(s.byModel[mk]));
+      for (const mk of models) {
+        const cell = formatMatrixCell(s.byModel[mk]);
+        cell.dataset.model = mk;
+        tr.append(cell);
+      }
       tr.addEventListener('click', () => {
         selectedSuite = s.suite;
         $('suite').value = selectedSuite;
@@ -444,6 +469,7 @@
 
     for (const r of ordered) {
       const card = node('article', 'card');
+      card.dataset.model = r.model;
       card.style.setProperty('--mc', colorFor(r.model));
       const head = node('div', 'card-head');
       const mh = node('div', 'model-heading');
@@ -688,6 +714,7 @@
     renderScores();
     renderSuperseded(next.runs || []);
     updateReplayUI(false);
+    applySpotlight();
   }
 
   async function refresh() {
@@ -717,14 +744,16 @@
   }
 
   if (!headers['X-Argos-Token']) {
-    $('history-link').href = '/home#journey';
-    $('home-link').href = '/home';
+    $('history-link').href = '/#journey';
+    $('home-link').href = '/';
+    document.querySelectorAll('.arena-jump a[data-nav="home"]').forEach(a => { a.href = '/'; });
   }
   $('suite').addEventListener('change', e => {
     stopReplay();
     selectedSuite = e.target.value;
     renderMatrix();
     renderScores();
+    applySpotlight();
   });
   $('refresh').addEventListener('click', refresh);
   $('replay-prev').addEventListener('click', () => { stopReplay(); replayIdx -= 1; updateReplayUI(false); });

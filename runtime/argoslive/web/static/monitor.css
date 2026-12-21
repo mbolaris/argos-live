@@ -1,6 +1,6 @@
 :root { color-scheme: dark; font-family: var(--argos-sans, system-ui, -apple-system, "Segoe UI", sans-serif); background: var(--argos-bg, #070d15); color: var(--argos-text, #edf4fa); --panel: var(--argos-panel, #0e1824); --line: var(--argos-line-strong, rgba(148, 184, 212, .24)); --muted: var(--argos-text-2, #b5c6d6); --mint: var(--argos-accent, #65d3c5); --blue: #8cc5ff; --orange: var(--status-stale, #f0ba73); }
 * { box-sizing: border-box; }
-body { margin: 0; background: radial-gradient(ellipse at 85% 0%, rgba(28, 56, 92, .26), transparent 45%), var(--argos-bg, #070d15); }
+body { margin: 0; background: radial-gradient(ellipse at 85% 0%, rgba(28, 56, 92, .26), transparent 45%), linear-gradient(rgba(130, 178, 212, .03) 1px, transparent 1px), linear-gradient(90deg, rgba(130, 178, 212, .03) 1px, transparent 1px), var(--argos-bg, #070d15); background-size: auto, 44px 44px, 44px 44px, auto; }
 main { width: min(760px, 100%); margin: auto; padding: max(16px, env(safe-area-inset-top)) 18px max(30px, env(safe-area-inset-bottom)); }
 header, .section-heading, .progress-row, footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 header { min-height: 48px; }
