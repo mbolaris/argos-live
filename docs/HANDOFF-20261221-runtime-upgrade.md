@@ -23,3 +23,20 @@ Branch `upgrade/runtime-20261221` contains the scoped runtime candidate. The ori
 The Debian snapshots authenticated with Debian archive keys. A simulated upgrade proposed 70 package changes and no removals, including kernel and libc updates. The running Debian overlay and boot media were left unchanged. No physical reboot or USB write was performed.
 
 The candidate remains unpromoted. The live host liveness patch is retained on the host and is not packaged in this image candidate. Next, review dependency exposure, package or explicitly resolve the patch difference, build a fresh image, review the package manifest and complete VM and physical GPU and boot acceptance. USB changes require the preservation and device checks in the release process.
+
+## First image boot finding
+
+The isolated ISO from commit `09f17d7` built successfully with SHA-256
+`a097278444d559be4a1a4e489505d0a93c533f630bbec16ebc0cc6ce890e0b56`.
+The package comparison against the prior Toronado build showed 5 added,
+22 removed and 37 changed packages. The removed set includes XFCE screensaver
+and power-manager packages present in the owner's pending display changes.
+Those changes remain in the original checkout.
+
+Both KVM modes failed at first reply. A disposable diagnostic identified
+Ollama 0.40.25 trying to create `manifests-v2` in the read-only seed.
+The subsequent source fix gives Ollama private writable metadata and
+symlinks to verified image weights. Rebuild and repeat both VM modes before
+release. The first build aligned its installed package metadata after npm
+installation and verified it with an npm CI dry run. Its build script used
+isolated paths. The image is diagnostic and remains unpromoted.

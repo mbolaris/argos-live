@@ -8,7 +8,7 @@ import traceback
 from . import auto_setup, catalog, model_context, model_verify, starter, storage
 from .bench_speed import measurement
 from .owned_gateway import OwnedOrigin, owned as gateway_owned, private_log
-from .owned_ollama import owned as backend_owned
+from .starter import backend_owned
 from .web.status import chat_url, gateway_alive, gateway_ready, read_json
 
 PHASES = {'idle': 'Start your local assistant.', 'setup': 'Preparing your workspace…',
