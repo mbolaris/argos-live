@@ -1,9 +1,11 @@
 """Auto Climb curriculum tiers: the harder task data, and moving up when practice is saturated."""
 import json
+import copy
 import re
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from argoslive import assistant_trial, auto_climb
@@ -182,6 +184,104 @@ class TierSwitchTests(unittest.TestCase):
         self.assertEqual(len(session['saturated_curricula'][0]['perfect_run_ids']), 3)
         self.assertEqual(len(runner.prompts), 8 * 3 + 8)
         self.assertIn('Practice options exhausted', snap['stopping_reason'])
+
+    def test_live_model_digest_requires_one_exact_served_tag(self):
+        runner = mock.Mock(spec=assistant_trial.OpenClawRunner)
+        controller = auto_climb.Controller(self.startup, home=self.home, runner=runner, candidates=[])
+        digest = 'a' * 64
+        try:
+            with mock.patch.object(auto_climb.ollama, 'Client') as client:
+                client.return_value.list.return_value = {'models': [
+                    {'name': 'test:latest', 'digest': digest},
+                    {'name': 'other:latest', 'digest': 'b' * 64},
+                ]}
+                self.assertEqual(controller._live_model_digest('test:latest'), 'sha256:' + digest)
+                self.assertIsNone(controller._live_model_digest('test'))
+                client.return_value.list.return_value['models'].append(
+                    {'model': 'test:latest', 'digest': digest})
+                self.assertIsNone(controller._live_model_digest('test:latest'))
+                client.return_value.list.side_effect = OSError('unavailable')
+                self.assertIsNone(controller._live_model_digest('test:latest'))
+        finally:
+            controller.close()
+
+    def test_new_budgeted_session_reuses_only_matching_saturated_tiers(self):
+        with mock.patch.object(auto_climb.Controller, '_live_model_digest', return_value='test-model-digest'), \
+                mock.patch.object(self.startup, 'snapshot', return_value={
+                **self.startup.snapshot(), 'digest': 'test-model-digest'}):
+            _, previous, _ = self.run_to_end(perfect_on=('one',))
+            previous['phase'] = 'budget-exhausted'
+            runner = TierRunner(self.tiers, ())
+            controller = auto_climb.Controller(self.startup, home=self.home, runner=runner,
+                                               clock=ControllableClock().monotonic, candidates=[])
+            try:
+                model, fp = previous['initial_model'], previous['fingerprint']
+                tiers, evidence = controller._reusable_saturation(previous, model, fp)
+                self.assertEqual([t['curriculum_version'] for t in tiers], ['argos-foundation/1'])
+                self.assertEqual(len(evidence), auto_climb.SATURATION_RUNS)
+                damaged = copy.deepcopy(previous)
+                run_id = tiers[0]['perfect_run_ids'][0]
+                damaged['suite_runs'][run_id]['items'][0]['passed'] = False
+                self.assertEqual(controller._reusable_saturation(damaged, model, fp), ([], {}))
+                changed_code = copy.deepcopy(previous)
+                changed_code['suite_runs'][run_id]['assistant_trial_code_sha256'] = 'changed'
+                changed_code['suite_runs'][run_id]['record_sha256'] = auto_climb._suite_run_digest(
+                    changed_code['suite_runs'][run_id])
+                self.assertEqual(controller._reusable_saturation(changed_code, model, fp), ([], {}))
+                self.assertEqual(controller._reusable_saturation(previous, {**model, 'digest': 'changed'}, fp), ([], {}))
+                self.assertEqual(controller._reusable_saturation(previous, model, {**fp, 'state.json': 'changed'}), ([], {}))
+                with mock.patch.object(controller, '_live_model_digest', return_value=None):
+                    self.assertEqual(controller._reusable_saturation(previous, model, fp), ([], {}))
+                unverified = copy.deepcopy(previous)
+                unverified['suite_runs'][run_id].pop('verified_model_digest')
+                unverified['suite_runs'][run_id]['record_sha256'] = auto_climb._suite_run_digest(
+                    unverified['suite_runs'][run_id])
+                self.assertEqual(controller._reusable_saturation(unverified, model, fp), ([], {}))
+                controller.session = previous
+                controller.start()
+                controller.worker.join(timeout=10)
+                self.assertFalse(controller.worker.is_alive())
+                self.assertEqual(controller.session['curriculum_version'], 'argos-foundation/2')
+                self.assertEqual(len(runner.prompts), 8)
+                self.assertEqual(len(controller.session['saturation_evidence']), auto_climb.SATURATION_RUNS)
+            finally:
+                controller.close()
+
+    def test_budget_stop_then_new_controller_reuses_persisted_tier(self):
+        clock = ControllableClock()
+        runner = TierRunner(self.tiers, ('one',))
+        turn = runner.turn
+        def timed_turn(prompt):
+            clock.advance(2)
+            return turn(prompt)
+        with mock.patch.object(auto_climb.Controller, '_live_model_digest', return_value='test-model-digest'), \
+                mock.patch.object(self.startup, 'snapshot', return_value={
+                **self.startup.snapshot(), 'digest': 'test-model-digest'}), \
+                mock.patch.object(runner, 'turn', side_effect=timed_turn):
+            first = auto_climb.Controller(self.startup, home=self.home, runner=runner,
+                                          clock=clock.monotonic, candidates=[])
+            try:
+                first.start({'max_duration_seconds': 60})
+                first.worker.join(timeout=10)
+                self.assertFalse(first.worker.is_alive())
+                self.assertEqual(first.session['phase'], 'budget-exhausted')
+                self.assertEqual(first.session['curriculum_version'], 'argos-foundation/2')
+                self.assertEqual(len(runner.prompts), 30)
+                self.assertEqual(first.session['budgets_used']['completed_experiments'], 0)
+            finally:
+                first.close()
+            next_runner = TierRunner(self.tiers, ())
+            second = auto_climb.Controller(self.startup, home=self.home, runner=next_runner,
+                                           clock=clock.monotonic, candidates=[])
+            try:
+                second.start({'max_duration_seconds': 60})
+                second.worker.join(timeout=10)
+                self.assertFalse(second.worker.is_alive())
+                self.assertEqual(second.session['curriculum_version'], 'argos-foundation/2')
+                self.assertEqual(len(next_runner.prompts), 8)
+                self.assertEqual(len(second.session['saturation_evidence']), 3)
+            finally:
+                second.close()
 
     def test_saturated_second_tier_moves_up_to_exact_formats(self):
         snap, session, runner = self.run_to_end(perfect_on=('one', 'two'))
