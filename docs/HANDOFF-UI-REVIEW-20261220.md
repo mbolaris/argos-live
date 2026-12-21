@@ -173,4 +173,45 @@ Saved under `work/ui-review-shots/flight-deck/`:
 - `py -3 -m unittest tests.test_workspace tests.test_dashboard tests.test_remote_monitor tests.test_phone_controls tests.test_archive_library tests.test_model_arena_viewer` → **77 tests — OK (skipped=1)**
 - `node scripts/smoke-dashboard-browser.mjs` → **PASS** (`EXIT=0`)
 
+---
+
+## Follow-up: Live Hardware Telemetry, Model Standings, Arena Spotlight & Rail Polish
+
+Extended the Flight Deck experience and unified the surrounding stations so the whole Argos app feels like one cohesive flight-control console:
+
+### What Changed
+1. **Flight Deck Live Hardware Strip, Model Standings & Quick-Filter (`home.html` / `home.css` / `home.js`):**
+   - Added a clickable **Live Hardware Telemetry Strip** (`#hw-strip`) pulling `/api/telemetry` (GPU temp/utilization/VRAM bar, assistant tok/s & TTFT, available RAM bar, CPU load/uptime/root disk free), jumping straight to `Watch#machine`.
+   - Added a manual `↻` refresh button (`#deck-refresh`) in the topbar.
+   - Added a visual **Model Standings** bar chart (`#overview-standings`) directly on the `Overview` tab whenever graded Arena scores are present; clicking any model opens `Models & compare`.
+   - Added real-time station filtering (`#launchpad-filter`, press `/` anywhere to focus, `Enter` to open top match, `Esc` to clear) in the **Explore Workspace** launchpad.
+2. **Model Arena Interactive Spotlight & Quick Jump Bar (`arena.html` / `arena.css` / `arena.js`):**
+   - Converted `#model-legend` items into interactive **Model Spotlight** toggle buttons — selecting a model highlights it and dims other models across live cards, matrix columns, and deep-dive scorecards.
+   - Added a 44px **Arena quick-jump bar** (`Live`, `Suite matrix`, `Deep dive`, `Flight Deck →`), fixed phone home link (`/` instead of `/home`), and aligned the blueprint grid background and 44px control heights.
+3. **Shared Workspace Rail & Mobile Active State (`workspace.js` / `workspace.css`):**
+   - Organized the desktop rail with crisp `OPERATIONS` and `LAB & HISTORY` section labels and a glowing left accent indicator on the active route.
+   - Added a top active indicator bar on mobile tabs and highlighted the mobile `More` button (`.has-active`) whenever a secondary page (`Evolution`, `Test lab`, `Practice`, `Controls`, `Model Arena`) is open.
+4. **Workbench Bridge & Station Cohesion (`index.html`, `style.css`, `practice.html`, `practice.css`, `monitor.css`):**
+   - Added a `Flight Deck ↗` pill in the desktop Workbench (`/`) header without disturbing any existing workbench controls or smoke tests.
+   - Wrapped `practice.html` legend items in `.legend-item` so swatches never orphan on mobile, and aligned the subtle blueprint grid across `monitor.css` and `practice.css`.
+
+### Screenshots (outside checkout)
+Updated under `work/ui-review-shots/flight-deck/`:
+- `desktop-home-live_1440x900.png`, `desktop-home-explore_1440x900.png`, `desktop-home-idle_1440x900.png`
+- `desktop-arena-live_1440x900.png`, `desktop-index_1440x900.png`
+- `phone-home-live_390x844.png`, `phone-home-idle_390x844.png`, `phone-evolution-more-active_390x844.png`
+
+### Verification (Full Suite)
+- **Node JS tests:** `33/33 passed`
+- **Python unit tests:** `py -3 -m unittest tests.test_workspace tests.test_dashboard tests.test_remote_monitor tests.test_phone_controls tests.test_archive_library tests.test_model_arena_viewer tests.test_archive_page tests.test_test_view tests.test_proctor_exam_room` → **Ran 87 tests — OK (skipped=1)**
+- **All 7 CI Playwright browser smoke scripts:**
+  - `scripts/smoke-dashboard-browser.mjs` → **PASS** (`EXIT=0`)
+  - `scripts/smoke-proctor-match.mjs` → **PASS** (52 checks, `EXIT=0`)
+  - `scripts/smoke-exam-room-browser.mjs` → **PASS** (19 checks, `EXIT=0`)
+  - `scripts/smoke-journey-browser.mjs` → **PASS** (`EXIT=0`)
+  - `scripts/smoke-mission-first.mjs` → **PASS** (`EXIT=0`)
+  - `scripts/smoke-mission-focus.mjs` → **PASS** (`EXIT=0`)
+  - `scripts/smoke-assistant-trial.mjs` → **PASS** (`EXIT=0`)
+
+
 

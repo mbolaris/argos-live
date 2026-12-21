@@ -77,6 +77,7 @@
 
   let arenaData = null;
   let atlasData = null;
+  let telemetryData = null;
   let lastActivity = null;
   let lastRuns = [];
   let reviewed = [];
@@ -91,10 +92,19 @@
   let selectedStation = '';
   let userPickedStation = false;
   let activeTab = 'overview';
+  let launchQuery = '';
   const expanded = new Set();
 
   function navHref(key, fallback) {
     return window.argosWorkspace?.href ? window.argosWorkspace.href(key) : fallback;
+  }
+
+  function formatDuration(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return '—';
+    const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+    if (d > 0) return `${d}d ${h}h`;
+    if (h > 0) return `${h}h ${m}m`;
+    return `${m}m`;
   }
 
   function formatBytes(n) {
@@ -145,28 +155,139 @@
     el.addEventListener('click', () => activateTab(el.dataset.jumpTab, true));
   });
 
+  function renderHardware() {
+    const strip = $('hw-strip');
+    if (strip) strip.href = navHref('watch', '/watch') + '#machine';
+    const t = telemetryData;
+    if (!t) return;
+    const gpu = Array.isArray(t.gpu) ? t.gpu[0] : null;
+    if (gpu && (Number.isFinite(gpu.temperature_c) || Number.isFinite(gpu.utilization_percent))) {
+      const parts = [];
+      if (Number.isFinite(gpu.temperature_c)) parts.push(`${gpu.temperature_c}°C`);
+      if (Number.isFinite(gpu.utilization_percent)) parts.push(`${gpu.utilization_percent}%`);
+      $('hw-gpu').textContent = parts.join(' · ') || 'Active';
+      const vram = Number.isFinite(gpu.vram_used_mib) && Number.isFinite(gpu.vram_total_mib)
+        ? `${(gpu.vram_used_mib / 1024).toFixed(1)} / ${(gpu.vram_total_mib / 1024).toFixed(1)} GiB`
+        : (gpu.name || 'GPU online');
+      $('hw-gpu-sub').textContent = vram;
+      const pct = Number.isFinite(gpu.vram_used_mib) && Number.isFinite(gpu.vram_total_mib) && gpu.vram_total_mib > 0
+        ? Math.min(100, Math.round(gpu.vram_used_mib / gpu.vram_total_mib * 100))
+        : (Number.isFinite(gpu.utilization_percent) ? Math.min(100, gpu.utilization_percent) : 0);
+      const bar = $('hw-gpu-bar');
+      bar.style.width = pct + '%';
+      bar.classList.toggle('is-warm', (gpu.temperature_c || 0) >= 80 || pct >= 90);
+    } else {
+      $('hw-gpu').textContent = '—';
+      $('hw-gpu-sub').textContent = 'No GPU sensor reported';
+      $('hw-gpu-bar').style.width = '0%';
+    }
+
+    const asst = t.assistant || {};
+    if (Number.isFinite(asst.generation_tokens_per_second)) {
+      $('hw-speed').textContent = `${asst.generation_tokens_per_second.toFixed(1)} tok/s`;
+      $('hw-speed-sub').textContent = Number.isFinite(asst.time_to_first_token_seconds)
+        ? `TTFT ${asst.time_to_first_token_seconds.toFixed(1)}s`
+        : 'Last startup reply';
+    } else {
+      $('hw-speed').textContent = '—';
+      $('hw-speed-sub').textContent = 'Awaiting reply sample';
+    }
+
+    const mem = t.memory || {};
+    if (Number.isFinite(mem.available_bytes) && Number.isFinite(mem.total_bytes) && mem.total_bytes > 0) {
+      $('hw-ram').textContent = `${formatBytes(mem.available_bytes)} free`;
+      $('hw-ram-sub').textContent = `of ${formatBytes(mem.total_bytes)} RAM`;
+      const usedPct = Math.min(100, Math.max(0, Math.round((1 - mem.available_bytes / mem.total_bytes) * 100)));
+      const bar = $('hw-ram-bar');
+      bar.style.width = usedPct + '%';
+      bar.classList.toggle('is-warm', usedPct >= 88);
+    } else {
+      $('hw-ram').textContent = '—';
+      $('hw-ram-sub').textContent = 'Memory unavailable';
+      $('hw-ram-bar').style.width = '0%';
+    }
+
+    const loadVal = Number.isFinite(t.cpu_load_1m) ? `Load ${t.cpu_load_1m.toFixed(2)}` : '—';
+    const upVal = Number.isFinite(t.uptime_seconds) ? `Up ${formatDuration(t.uptime_seconds)}` : '';
+    const diskVal = Number.isFinite(t.root_disk?.free_bytes) ? `${formatBytes(t.root_disk.free_bytes)} root free` : '';
+    $('hw-host').textContent = loadVal;
+    $('hw-host-sub').textContent = [upVal, diskVal].filter(Boolean).join(' · ') || 'Host sensors unavailable';
+  }
+
+  function renderStandings() {
+    const sec = $('overview-standings');
+    const host = $('standings-bars');
+    if (!sec || !host) return;
+    const runs = (arenaData?.runs || []).filter(r => !r.superseded && !r.active_retry);
+    const agg = new Map();
+    for (const r of runs) {
+      const mk = r.model;
+      if (!mk) continue;
+      const cur = agg.get(mk) || {key: mk, name: arenaData?.models?.[mk] || modelLabel(mk), pass: 0, total: 0, meds: []};
+      if (r.review && !r.review.ungraded && r.review.passed !== null && r.review.total > 0) {
+        cur.pass += r.review.passed;
+        cur.total += r.review.total;
+      } else if (!r.review && r.auto_pass !== null && r.completed > 0) {
+        cur.pass += r.auto_pass;
+        cur.total += r.completed;
+      }
+      if (r.median_s != null) cur.meds.push(r.median_s);
+      agg.set(mk, cur);
+    }
+    const ranked = [...agg.values()].filter(m => m.total > 0)
+      .sort((a, b) => (b.pass / b.total) - (a.pass / a.total) || b.total - a.total);
+    sec.hidden = !ranked.length;
+    host.replaceChildren();
+    for (const m of ranked) {
+      const pct = Math.round(m.pass / m.total * 100);
+      const row = make('button', 'standing-row');
+      row.type = 'button';
+      row.style.setProperty('--mc', modelColor(m.key));
+      const nm = make('span', 'standing-name');
+      const sw = make('span', 'swatch');
+      sw.style.setProperty('--mc', modelColor(m.key));
+      nm.append(sw, make('span', '', m.name));
+      const track = make('div', 'standing-track');
+      const fill = make('div', 'standing-fill');
+      fill.style.width = pct + '%';
+      track.append(fill);
+      const stat = make('span', 'standing-stat', `${pct}%`);
+      const sub = make('small', '', `${m.pass}/${m.total}` + (m.meds.length ? ` · ${m.meds[Math.floor(m.meds.length / 2)]}s` : ''));
+      stat.append(sub);
+      row.append(nm, track, stat);
+      row.onclick = () => activateTab('models', true);
+      host.append(row);
+    }
+  }
+
   function renderLaunchpad() {
     const host = $('launchpad-grid');
     if (!host) return;
     const isDesktop = Boolean(token && token !== '__SESSION_TOKEN__');
     const items = [
-      {key: 'watch', icon: '◉', title: 'Watch · Live feed', desc: 'Follow running evaluations, speed, and scores.'},
-      ...(isDesktop ? [{key: 'evaluate', icon: '▣', title: 'Evaluate (Shakedown)', desc: 'Start a benchmark lap and inspect scorecards.'}] : []),
-      {key: 'arena', icon: '▥', title: 'Model Arena', desc: 'Compare matched local models side by side.'},
-      {key: 'evolution', icon: '⟐', title: 'Evolution', desc: 'Replay experiments, paired cases, and verdicts.'},
-      {key: 'practice', icon: '◇', title: 'Practice ledger', desc: 'Reviewed preparedness scenarios & failure tags.'},
-      {key: 'lab', icon: '⌁', title: 'Test lab', desc: 'Run orbit coverage rings and case drill-down.'},
-      {key: 'library', icon: '▤', title: isDesktop ? 'Archive' : 'Archive map', desc: 'Offline reference SSD inventory and search.'},
+      {key: 'watch', icon: '◉', title: 'Watch · Live feed', desc: 'Follow running evaluations, GPU sensors, speed, and scores.', tags: 'live monitor gpu vram telemetry speed machine'},
+      ...(isDesktop ? [{key: 'evaluate', icon: '▣', title: 'Evaluate (Shakedown)', desc: 'Start a benchmark lap, queue builds, and inspect scorecards.', tags: 'shakedown benchmark lap exam room packs'}] : []),
+      {key: 'arena', icon: '▥', title: 'Model Arena', desc: 'Compare matched local models side by side across suites.', tags: 'models matrix compare leaderboard scores'},
+      {key: 'evolution', icon: '⟐', title: 'Evolution', desc: 'Replay experiments, paired cases, and keep/restore verdicts.', tags: 'experiment proposal replay diff verdict'},
+      {key: 'practice', icon: '◇', title: 'Practice ledger', desc: 'Reviewed preparedness scenarios, dimensions, and failure tags.', tags: 'reviews ledger preparedness failures'},
+      {key: 'lab', icon: '⌁', title: 'Test lab', desc: 'Run orbit coverage rings and per-case drill-down.', tags: 'orbit rings cases coverage'},
+      {key: 'library', icon: '▤', title: isDesktop ? 'Archive' : 'Archive map', desc: 'Offline reference SSD inventory, guides, and search.', tags: 'atlas ssd storage kiwix guides offline'},
       ...(!isDesktop ? [
-        {key: 'books', icon: '▦', title: 'Argos Library', desc: 'Browse offline books, guides, and recipes.'},
-        {key: 'modelArena', icon: '◈', title: 'Arena viewer', desc: 'Read-only scoreboard across saved logs.'},
-        {key: 'settings', icon: '⚙', title: 'Phone controls', desc: 'Pair with desktop for chat and lap controls.'},
+        {key: 'books', icon: '▦', title: 'Argos Library', desc: 'Browse offline books, field guides, and kitchen recipes.', tags: 'books wiki recipes cook search read'},
+        {key: 'modelArena', icon: '◈', title: 'Arena viewer', desc: 'Read-only scoreboard across saved evaluation logs.', tags: 'scoreboard race logs'},
+        {key: 'settings', icon: '⚙', title: 'Phone controls', desc: 'Pair with desktop for local chat and Shakedown laps.', tags: 'pair chat controls settings'},
       ] : [
-        {key: 'chat', icon: '◌', title: 'Chat & setup', desc: 'Open assistant chat and model controls.'},
+        {key: 'chat', icon: '◌', title: 'Chat & setup', desc: 'Open assistant chat, downloads, and model controls.', tags: 'assistant setup models downloads storage'},
       ]),
     ];
+    const q = launchQuery.trim().toLowerCase();
+    const filtered = q ? items.filter(it => `${it.title} ${it.desc} ${it.tags}`.toLowerCase().includes(q)) : items;
     host.replaceChildren();
-    for (const item of items) {
+    if (!filtered.length) {
+      host.append(make('p', 'launch-empty', `No stations match “${launchQuery.trim()}”.`));
+      return;
+    }
+    for (const item of filtered) {
       const a = make('a', 'launch-card');
       a.href = navHref(item.key, '/' + item.key);
       const head = make('div', 'launch-head');
@@ -177,6 +298,38 @@
       host.append(a);
     }
   }
+
+  const filterInput = $('launchpad-filter');
+  if (filterInput) {
+    filterInput.addEventListener('input', () => { launchQuery = filterInput.value; renderLaunchpad(); });
+    filterInput.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        const first = $('launchpad-grid')?.querySelector('a.launch-card');
+        if (first) window.location.assign(first.href);
+      } else if (ev.key === 'Escape') {
+        filterInput.value = '';
+        launchQuery = '';
+        renderLaunchpad();
+        filterInput.blur();
+      }
+    });
+  }
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    ev.preventDefault();
+    activateTab('overview');
+    if (filterInput) {
+      filterInput.scrollIntoView({block: 'center', behavior: 'smooth'});
+      filterInput.focus();
+    }
+  });
+  $('deck-refresh')?.addEventListener('click', () => {
+    const btn = $('deck-refresh');
+    btn.classList.add('is-spinning');
+    load().finally(() => window.setTimeout(() => btn.classList.remove('is-spinning'), 350));
+  });
 
   function buildStations(data, runs) {
     const running = runs.filter(r => r.status === 'running');
@@ -903,6 +1056,8 @@
     $('assistant-state').textContent = data.assistantReady === true ? 'ONLINE' : (data.assistant && data.assistantReady === false) ? 'CHECK' : 'LOCAL';
     showNow(data, runs);
     renderSystemMap(data, runs);
+    renderHardware();
+    renderStandings();
     renderSnapshot(data, runs);
     renderArenaOverview();
     capabilities(data);
@@ -1334,10 +1489,11 @@
     loading = true;
     try {
       const headers = token && token !== '__SESSION_TOKEN__' ? {'X-Argos-Token': token} : {};
-      const [actResp, arenaResp, atlasResp] = await Promise.all([
+      const [actResp, arenaResp, atlasResp, telResp] = await Promise.all([
         fetch('/api/activity', {headers, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000)}),
         fetch('/api/arena', {headers, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000)}).catch(() => null),
         fetch('/api/atlas', {headers, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000)}).catch(() => null),
+        fetch('/api/telemetry', {headers, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000)}).catch(() => null),
       ]);
       if (!actResp.ok) throw new Error(actResp.status === 403 ? 'Session expired · reload from Argos' : `Activity unavailable · ${actResp.status}`);
       const data = await actResp.json();
@@ -1352,6 +1508,12 @@
           const parsedAtlas = await atlasResp.json();
           if (typeof parsedAtlas.mounted === 'boolean') atlasData = parsedAtlas;
         } catch (_) { /* ignore malformed atlas payload */ }
+      }
+      if (telResp && telResp.ok) {
+        try {
+          const parsedTel = await telResp.json();
+          if (parsedTel && typeof parsedTel === 'object') telemetryData = parsedTel;
+        } catch (_) { /* ignore malformed telemetry payload */ }
       }
       let queues = [];
       try {

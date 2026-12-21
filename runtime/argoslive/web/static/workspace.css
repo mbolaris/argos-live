@@ -79,13 +79,21 @@
 }
 
 .argos-workspace-brand > span:first-child { color: var(--argos-rail-accent); font-size: 21px; }
-.argos-workspace-links, .argos-workspace-secondary-links { display: grid; gap: 5px; }
-.argos-workspace-secondary { margin-top: 17px; padding-top: 12px; border-top: 1px solid var(--argos-rail-line); }
+.argos-workspace-section {
+  padding: 0 13px 6px;
+  color: #6b8899;
+  font: 700 10px/1.2 var(--argos-mono);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.argos-workspace-links, .argos-workspace-secondary-links { display: grid; gap: 4px; }
+.argos-workspace-secondary { margin-top: 15px; padding-top: 12px; border-top: 1px solid var(--argos-rail-line); }
 .argos-workspace-secondary > summary { display: none; }
 .argos-workspace-secondary:not([open]) .argos-workspace-secondary-links { display: none; }
 
 .argos-workspace-link {
-  min-height: 46px;
+  position: relative;
+  min-height: 44px;
   padding: 0 13px;
   display: flex;
   align-items: center;
@@ -105,7 +113,11 @@
 }
 
 .argos-workspace-link:focus-visible { box-shadow: 0 0 0 2px var(--argos-rail-accent); }
-.argos-workspace-link.is-active { color: #f5ffff; background: rgba(75, 186, 174, .15); border-color: rgba(101, 211, 197, .25); }
+.argos-workspace-link.is-active { color: #f5ffff; background: rgba(75, 186, 174, .16); border-color: rgba(101, 211, 197, .28); }
+.argos-workspace-link.is-active::before {
+  content: ''; position: absolute; left: -1px; top: 9px; bottom: 9px; width: 3px;
+  border-radius: 99px; background: var(--argos-rail-accent); box-shadow: 0 0 10px rgba(101, 211, 197, .7);
+}
 .argos-workspace-icon { width: 20px; text-align: center; color: var(--argos-rail-accent); font-size: 18px; }
 .argos-workspace-label { white-space: nowrap; }
 
@@ -137,7 +149,7 @@
     background: rgba(8, 28, 43, .97);
     backdrop-filter: blur(14px);
   }
-  .argos-workspace-brand, .argos-workspace-mode { display: none; }
+  .argos-workspace-brand, .argos-workspace-mode, .argos-workspace-section { display: none; }
   .argos-workspace-nav { display: block; }
   .argos-workspace-links { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-right: 56px; gap: 2px; }
   .argos-workspace-link {
@@ -149,6 +161,9 @@
     gap: 3px;
     border-radius: 8px;
   }
+  .argos-workspace-link.is-active::before {
+    left: 12px; right: 12px; top: -1px; bottom: auto; width: auto; height: 2.5px;
+  }
   .argos-workspace-icon { width: auto; font-size: 18px; line-height: 1; }
   .argos-workspace-label { max-width: 100%; overflow: hidden; font-size: 11px; font-weight: 500; letter-spacing: -.01em; text-overflow: ellipsis; }
   .argos-workspace-secondary { position: absolute; right: 7px; bottom: calc(6px + env(safe-area-inset-bottom)); margin: 0; padding: 0; border: 0; }
@@ -157,6 +172,9 @@
     align-items: center; justify-content: center; gap: 3px; list-style: none; cursor: pointer;
     border: 1px solid var(--argos-rail-line); border-radius: 8px; color: var(--argos-rail-text); background: var(--argos-rail-bg);
     font-size: 11px; font-weight: 500;
+  }
+  .argos-workspace-secondary.has-active > summary {
+    color: #f5ffff; background: rgba(75, 186, 174, .18); border-color: rgba(101, 211, 197, .48);
   }
   .argos-workspace-secondary > summary:focus-visible { outline: 2px solid var(--argos-rail-accent); outline-offset: 2px; }
   .argos-workspace-secondary > summary::-webkit-details-marker { display: none; }
