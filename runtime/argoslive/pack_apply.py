@@ -240,8 +240,8 @@ def apply(stage, home, snapshots, reviewed_sha256, runtime, *, installed=None,
             return {'activation': False, 'activated': [], 'pending': pending, 'snapshot_id': None}
         if previous_entry_count == 1 and len(entries) > 1:
             # A sole configured agent is the implicit owner on a single-agent
-            # roster. Make that ownership explicit before adding agents so the
-            # former default remains the system, auth and Talk owner.
+            # roster. Preserve ownership before adding agents. Periodic
+            # work belongs to separately migrated automation jobs.
             # Channel routing has more detailed account/peer semantics; require
             # OpenClaw Doctor to materialize those bindings instead of guessing.
             if config.get('channels'):
@@ -249,6 +249,8 @@ def apply(stage, home, snapshots, reviewed_sha256, runtime, *, installed=None,
             agents_config = config.setdefault('agents', {})
             agents_config['ownership'] = 'explicit'
             defaults = agents_config.setdefault('defaults', {})
+            if ('heartbeat' in defaults or any('heartbeat' in entry for entry in entries.values())):
+                raise ValueError('Run openclaw doctor --fix --non-interactive to migrate heartbeat settings before expanding the roster')
             for surface in ('systemAgent', 'authInheritance'):
                 defaults.setdefault(surface, {}).setdefault('agentId', previous_default_owner)
             config.setdefault('talk', {}).setdefault('agentId', previous_default_owner)

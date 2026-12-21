@@ -177,6 +177,7 @@ class ApplyTests(unittest.TestCase):
             applied = json.loads((f[1] / 'openclaw.json').read_bytes())
             self.assertEqual(applied['agents']['ownership'], 'explicit')
             self.assertEqual(applied['agents']['defaults']['systemAgent']['agentId'], 'guide')
+            self.assertNotIn('heartbeat', applied['agents']['defaults'])
             self.assertEqual(applied['agents']['defaults']['authInheritance']['agentId'], 'guide')
             self.assertEqual(applied['talk']['agentId'], 'guide')
             self.assertTrue(all('default' not in item for item in applied['agents']['entries'].values()))
@@ -193,6 +194,21 @@ class ApplyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'channel roster'):
                 self.activate(channel_fixture)
             self.assertEqual((f[1] / 'openclaw.json').read_bytes(), channel_before)
+            for location in ('defaults', 'entry'):
+                legacy = json.loads(f[-1])
+                if location == 'defaults':
+                    legacy['agents']['defaults'] = {'heartbeat': {'every': '30m'}}
+                else:
+                    legacy['agents']['entries']['guide']['heartbeat'] = {'every': '30m'}
+                legacy_bytes = json.dumps(legacy).encode()
+                (f[1] / 'openclaw.json').write_bytes(legacy_bytes)
+                staged_legacy = pack_import.stage(expanded_archive, f[0].parent, f[1],
+                                                  stage_id='heartbeat-' + location)
+                legacy_fixture = (f[0].parent / ('heartbeat-' + location), f[1], f[2], f[3],
+                                  staged_legacy['archive_sha256'], f[5], f[6])
+                with self.assertRaisesRegex(ValueError, 'migrate heartbeat'):
+                    self.activate(legacy_fixture)
+                self.assertEqual((f[1] / 'openclaw.json').read_bytes(), legacy_bytes)
 
     def test_add_agent_and_rollback_removes_only_created_workspace(self):
         with tempfile.TemporaryDirectory() as directory:

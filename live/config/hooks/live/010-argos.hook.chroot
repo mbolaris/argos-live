@@ -21,7 +21,7 @@ printf '{"name":"argos-live-runtime","version":"0.1.0","private":true,"allowScri
 # The checked-in transitive lock must match the root artifact's upstream integrity.
 test -f /usr/local/share/argos-live/package-lock.json
 cp /usr/local/share/argos-live/package-lock.json .
-EXPECTED="$OPENCLAW_INTEGRITY" WS="$OPENCLAW_WS_OVERRIDE" node -e 'const l=require("./package-lock.json"); if(l.packages["node_modules/openclaw"].integrity !== process.env.EXPECTED || l.packages["node_modules/ws"].version !== process.env.WS) process.exit(1)'
+EXPECTED="$OPENCLAW_INTEGRITY" PIN="$OPENCLAW_VERSION" WS="$OPENCLAW_WS_OVERRIDE" node -e 'const l=require("./package-lock.json"); const p=l.packages["node_modules/openclaw"]; if(p.integrity !== process.env.EXPECTED || p.version !== process.env.PIN || l.packages["node_modules/ws"].version !== process.env.WS) process.exit(1)'
 npm ci
 # Preserve exclusive benchmark execution while refreshing the stuck-session
 # tracker from real Argos evaluation progress updates.

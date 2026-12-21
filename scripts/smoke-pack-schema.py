@@ -5,11 +5,13 @@ No gateway, inference, network provider or owner profile is started. This checks
 the upstream runtime surfaces needed by P4; it does not implement pack apply.
 """
 import argparse
+from contextlib import closing
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import sqlite3
 import subprocess
 import tempfile
 import sys
@@ -18,6 +20,44 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'runtime'))
 from argoslive import pack_apply, pack_import
 from argoslive.auto_setup import conversation_config
+
+
+def heartbeat_migration_smoke(cli, root):
+    # Doctor moves periodic work into the pinned runtime's automation store.
+    home = root / 'heartbeat-fixture'
+    home.mkdir(mode=0o700)
+    state = home / 'state'
+    state.mkdir(mode=0o700)
+    workspace = state / 'workspace'
+    workspace.mkdir(mode=0o700)
+    config = {'gateway': {'mode': 'local', 'bind': 'loopback',
+                          'auth': {'mode': 'token', 'token': 'fictional-heartbeat-token'}},
+              'agents': {'defaults': {'workspace': str(workspace),
+                                      'heartbeat': {'every': '30m', 'target': 'none'}},
+                         'entries': {'guide': {'workspace': str(workspace), 'default': True}}}}
+    path = state / 'openclaw.json'
+    path.write_text(json.dumps(config))
+    path.chmod(0o600)
+    env = {key: os.environ[key] for key in ('PATH', 'LANG', 'LC_ALL', 'TZ') if key in os.environ}
+    env.update(HOME=str(home), USERPROFILE=str(home), OPENCLAW_STATE_DIR=str(state),
+               OPENCLAW_CONFIG_PATH=str(path), XDG_CONFIG_HOME=str(home / 'config'),
+               XDG_CACHE_HOME=str(home / 'cache'), NO_COLOR='1')
+    result = subprocess.run([cli, 'doctor', '--fix', '--non-interactive', '--no-workspace-suggestions'],
+                            cwd=home, env=env, capture_output=True, timeout=300)
+    if result.returncode:
+        raise RuntimeError('Heartbeat fixture migration failed')
+    migrated = json.loads(path.read_bytes())
+    if 'heartbeat' in migrated.get('agents', {}).get('defaults', {}):
+        raise RuntimeError('Legacy heartbeat setting remains after migration')
+    # The pinned OpenClaw stores migrated automation definitions in SQLite.
+    database = state / 'state/openclaw.sqlite'
+    with closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True)) as connection:
+        jobs = connection.execute('SELECT agent_id, enabled, job_json FROM cron_jobs').fetchall()
+    matches = [json.loads(raw) for agent, enabled, raw in jobs if agent == 'guide' and enabled]
+    if not any(job.get('agentId') == 'guide' and job.get('schedule', {}).get('kind') == 'every'
+               and job['schedule'].get('everyMs') == 1800000 for job in matches):
+        raise RuntimeError('Heartbeat schedule or agent ownership was not migrated')
+    return True
 
 
 def activation_smoke(cli, version, root):
@@ -70,6 +110,7 @@ def activation_smoke(cli, version, root):
     assert len(after['agents']['entries']) == 3
     assert after['agents']['ownership'] == 'explicit'
     assert after['agents']['defaults']['systemAgent']['agentId'] == 'guide'
+    assert 'heartbeat' not in after['agents']['defaults']
     assert after['agents']['defaults']['authInheritance']['agentId'] == 'guide'
     assert after['talk']['agentId'] == 'guide'
     assert all('default' not in entry for entry in after['agents']['entries'].values())
@@ -142,6 +183,7 @@ def smoke(cli, expected_version, plugin_root):
         if (agents.get('ownership') != 'explicit'
                 or any('default' in entry for entry in agents.get('entries', {}).values())
                 or agents.get('defaults', {}).get('systemAgent', {}).get('agentId') != 'guide'
+                or 'heartbeat' in agents.get('defaults', {})
                 or agents.get('defaults', {}).get('authInheritance', {}).get('agentId') != 'guide'
                 or config.get('talk', {}).get('agentId') != 'guide'):
             raise RuntimeError('OpenClaw Doctor did not preserve legacy default ownership explicitly')
@@ -179,6 +221,7 @@ def smoke(cli, expected_version, plugin_root):
         personas = [path.read_bytes() for path in restored.rglob('SOUL.md')]
         if sorted(personas) != sorted(expected_personas):
             raise RuntimeError('Restored personas differ from snapshot')
+        heartbeat_migrated = heartbeat_migration_smoke(cli, root)
         activation = activation_smoke(cli, expected_version, root)
         # A rejected config must be observable before any proposed activation.
         config['tools']['profile'] = 'invalid-fixture-profile'
@@ -189,7 +232,7 @@ def smoke(cli, expected_version, plugin_root):
             raise RuntimeError('Invalid fixture unexpectedly passed validation')
         return {'schema': 'argos-pack-runtime-smoke/1', 'openclaw_version': expected_version,
                 'valid_three_agent_config': True, 'legacy_default_rejected_before_migration': True,
-                'legacy_default_migrated': True,
+                'legacy_default_migrated': True, 'heartbeat_automation_migrated': heartbeat_migrated,
                 'valid_fresh_conversation_config': True,
                 'improvement_plugin_runtime_loaded': True,
                 'improvement_tools_registered': ['argos_evaluate', 'argos_compare', 'argos_log'],

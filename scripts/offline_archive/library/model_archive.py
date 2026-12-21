@@ -21,6 +21,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 HEADER_VERSION = 1  # Raise when read_header returns something different.
+OLLAMA_VERSION = '0.40.25'
 PORT = 11438
 CONTEXT = 16384
 QUIET_MINUTES = 15
@@ -189,12 +190,25 @@ def saved_json(path):
         return {}
 
 
+def check_runtime(program):
+    if not program.is_file():
+        raise ModelError('The pinned host model program is missing.')
+    try:
+        check = subprocess.run([str(program), '--version'], capture_output=True, text=True,
+                               timeout=10, env={**os.environ, 'OLLAMA_HOST': '127.0.0.1:1'})
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ModelError('The pinned host model program could not be checked.') from exc
+    if check.returncode or not re.search(r'client version is ' + re.escape(OLLAMA_VERSION) + r'(?:\s|$)', check.stdout + check.stderr):
+        raise ModelError('The host model program differs from the pinned version.')
+
+
 class Store:
     """One Ollama model folder on one drive. Only read here."""
 
     def __init__(self, drive, root):
         self.drive, self.root = Path(drive), Path(root)
-        self.program = self.drive / 'software/ollama/bin/ollama'
+        # New sessions use the reviewed host runtime. Drive copies remain archival.
+        self.program = Path('/usr/bin/ollama')
 
     def blob(self, digest):
         if not re.fullmatch(r'sha256:[0-9a-f]{64}', str(digest)):
@@ -641,11 +655,10 @@ class Runner:
         path.unlink(missing_ok=True)
 
     def start_server(self, store):
+        check_runtime(store.program)
         self.clear_leftover()
         if self.loaded(self.port) is not None:
             raise ModelError(f'Another program is already using port {self.port}.')
-        if not store.program.is_file():
-            raise ModelError('The model program is missing from the drive.')
         self.archive.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         settings = {k: v for k, v in os.environ.items() if not k.startswith('OLLAMA_')}
         settings |= {'HOME': str(self.archive.state_dir), 'OLLAMA_HOST': f'127.0.0.1:{self.port}', 'OLLAMA_MODELS': str(store.root),

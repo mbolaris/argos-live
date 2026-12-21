@@ -4,12 +4,12 @@
     "local-transcription",
     "local-image-generation"
   ],
-  "host_integrity": "sha512-C4SOuomOGKb6cZmnQs0a2Vy1mrRu3+EUlpY5tHgnJUcMfwfb89RmeuZsVfAwGp/IgqO3K79tzcCYKQdFhbSbKQ==",
-  "host_version": "2026.12.14",
+  "host_integrity": "sha512-UnEfFQuaYms7DV8h7JqOp11KeHwE+UB/4SQ9OhVjkpTs9ENOcRTYL5CMfA9urCJ8zCv7ymj174O63U52RzyXJg==",
+  "host_version": "2026.12.17",
   "note": "Metadata only. Contracts/default enablement are not effective agent tool grants or readiness.",
   "plugins": [
     {
-      "compatible_host": "2026.12.14",
+      "compatible_host": "2026.12.17",
       "declared_contracts": {
         "embeddingProviders": [
           "ollama"
@@ -30,7 +30,7 @@
       ],
       "distribution": "host-bundled",
       "enabled_by_upstream_default": true,
-      "host_integrity": "sha512-C4SOuomOGKb6cZmnQs0a2Vy1mrRu3+EUlpY5tHgnJUcMfwfb89RmeuZsVfAwGp/IgqO3K79tzcCYKQdFhbSbKQ==",
+      "host_integrity": "sha512-UnEfFQuaYms7DV8h7JqOp11KeHwE+UB/4SQ9OhVjkpTs9ENOcRTYL5CMfA9urCJ8zCv7ymj174O63U52RzyXJg==",
       "id": "ollama",
       "invocation_verified": false,
       "license": "MIT",
@@ -41,11 +41,11 @@
       },
       "package": "@openclaw/ollama-provider",
       "package_presence_verified": true,
-      "package_sha256": "068a1c5160614f14c897d98c2746a5eac1b5712ef67124c15fcab673ca5c01b8",
-      "version": "2026.12.14"
+      "package_sha256": "cf4a5514cfa003ae5056ed0ca2fefcac94a2d246e1666f3b2e04baf431d0ef37",
+      "version": "2026.12.17"
     },
     {
-      "compatible_host": "2026.12.14",
+      "compatible_host": "2026.12.17",
       "declared_contracts": {
         "tools": [
           "intent",
@@ -56,7 +56,7 @@
       "declared_providers": [],
       "distribution": "host-bundled",
       "enabled_by_upstream_default": null,
-      "host_integrity": "sha512-C4SOuomOGKb6cZmnQs0a2Vy1mrRu3+EUlpY5tHgnJUcMfwfb89RmeuZsVfAwGp/IgqO3K79tzcCYKQdFhbSbKQ==",
+      "host_integrity": "sha512-UnEfFQuaYms7DV8h7JqOp11KeHwE+UB/4SQ9OhVjkpTs9ENOcRTYL5CMfA9urCJ8zCv7ymj174O63U52RzyXJg==",
       "id": "memory-core",
       "invocation_verified": false,
       "license": "MIT",
@@ -73,11 +73,11 @@
       },
       "package": "@openclaw/memory-core",
       "package_presence_verified": true,
-      "package_sha256": "aa0a0537fb1683581f08e7c8e51647d2634aa574d20df6ee71bdef770515cad9",
-      "version": "2026.12.14"
+      "package_sha256": "0befc4378d6b23c51a91b694aa1b16a00f9102f82ce2902d1276fcd04102ea7a",
+      "version": "2026.12.17"
     },
     {
-      "compatible_host": "2026.12.14",
+      "compatible_host": "2026.12.17",
       "declared_contracts": {
         "tools": [
           "browser"
@@ -86,7 +86,7 @@
       "declared_providers": [],
       "distribution": "host-bundled",
       "enabled_by_upstream_default": true,
-      "host_integrity": "sha512-C4SOuomOGKb6cZmnQs0a2Vy1mrRu3+EUlpY5tHgnJUcMfwfb89RmeuZsVfAwGp/IgqO3K79tzcCYKQdFhbSbKQ==",
+      "host_integrity": "sha512-UnEfFQuaYms7DV8h7JqOp11KeHwE+UB/4SQ9OhVjkpTs9ENOcRTYL5CMfA9urCJ8zCv7ymj174O63U52RzyXJg==",
       "id": "browser",
       "invocation_verified": false,
       "license": "MIT",
@@ -104,11 +104,11 @@
       },
       "package": "@openclaw/browser-plugin",
       "package_presence_verified": true,
-      "package_sha256": "5e7b78489ffc5f04eea06cc634e6eb31caea4570e0d1acb043e79145b7a7caa4",
-      "version": "2026.12.14"
+      "package_sha256": "3a4d74c5abae31b5b1436efd0d390cb588199d9b3fafe934c66fa7f7c11dda09",
+      "version": "2026.12.17"
     },
     {
-      "compatible_host": "2026.12.14",
+      "compatible_host": "2026.12.17",
       "declared_contracts": {
         "documentExtractors": [
           "pdf"
@@ -117,22 +117,22 @@
       "declared_providers": [],
       "distribution": "host-bundled",
       "enabled_by_upstream_default": true,
-      "host_integrity": "sha512-C4SOuomOGKb6cZmnQs0a2Vy1mrRu3+EUlpY5tHgnJUcMfwfb89RmeuZsVfAwGp/IgqO3K79tzcCYKQdFhbSbKQ==",
+      "host_integrity": "sha512-UnEfFQuaYms7DV8h7JqOp11KeHwE+UB/4SQ9OhVjkpTs9ENOcRTYL5CMfA9urCJ8zCv7ymj174O63U52RzyXJg==",
       "id": "document-extract",
       "invocation_verified": false,
       "license": "MIT",
       "license_scope": "host-package",
       "manifest_sha256": "00fd4d26ff42b658e61fd978966c36339e0214266bbbb2de7ee04d7133a7ffdc",
       "npm_dependencies": {
-        "clawpdf": "0.3.2"
+        "clawpdf": "0.3.4"
       },
       "package": "@openclaw/document-extract-plugin",
       "package_presence_verified": true,
-      "package_sha256": "aa944d199aae2aaa08981c517e87f922d0c5d2fe493f893cfbb62f42b15c8950",
-      "version": "2026.12.14"
+      "package_sha256": "42b708d323243366a19fe510b3ef2d28f38bf665ecc64478d5b2eb5482ec02e2",
+      "version": "2026.12.17"
     },
     {
-      "compatible_host": "2026.12.14",
+      "compatible_host": "2026.12.17",
       "declared_contracts": {
         "speechProviders": [
           "tts-local-cli",
@@ -142,7 +142,7 @@
       "declared_providers": [],
       "distribution": "host-bundled",
       "enabled_by_upstream_default": true,
-      "host_integrity": "sha512-C4SOuomOGKb6cZmnQs0a2Vy1mrRu3+EUlpY5tHgnJUcMfwfb89RmeuZsVfAwGp/IgqO3K79tzcCYKQdFhbSbKQ==",
+      "host_integrity": "sha512-UnEfFQuaYms7DV8h7JqOp11KeHwE+UB/4SQ9OhVjkpTs9ENOcRTYL5CMfA9urCJ8zCv7ymj174O63U52RzyXJg==",
       "id": "tts-local-cli",
       "invocation_verified": false,
       "license": "MIT",
@@ -151,21 +151,21 @@
       "npm_dependencies": {},
       "package": "@openclaw/tts-local-cli",
       "package_presence_verified": true,
-      "package_sha256": "6d9d633ee934b63236bb58e7a8f0b0d32c8734e6acb2743a34cd615eaf078a8b",
-      "version": "2026.12.14"
+      "package_sha256": "1304afc34a0912fd88c22b4538aefd89dc7384fb5ad6b964f25183a58005d37e",
+      "version": "2026.12.17"
     },
     {
-      "compatible_host": "2026.12.14",
+      "compatible_host": "2026.12.17",
       "declared_contracts": {},
       "declared_providers": [],
       "distribution": "host-bundled",
       "enabled_by_upstream_default": null,
-      "host_integrity": "sha512-C4SOuomOGKb6cZmnQs0a2Vy1mrRu3+EUlpY5tHgnJUcMfwfb89RmeuZsVfAwGp/IgqO3K79tzcCYKQdFhbSbKQ==",
+      "host_integrity": "sha512-UnEfFQuaYms7DV8h7JqOp11KeHwE+UB/4SQ9OhVjkpTs9ENOcRTYL5CMfA9urCJ8zCv7ymj174O63U52RzyXJg==",
       "id": "telegram",
       "invocation_verified": false,
       "license": "MIT",
       "license_scope": "host-package",
-      "manifest_sha256": "7321fa2b738758e86590e220d8cb9432bbf21ca998146ac7ff2cac05ac77e769",
+      "manifest_sha256": "4fd1408e0e7f2181fc5bfc118f0e4d40fd5ad9fbd7ebf6fe950fd9767181362c",
       "npm_dependencies": {
         "@grammyjs/transformer-throttler": "1.2.1",
         "abort-controller": "3.0.0",
@@ -177,8 +177,8 @@
       },
       "package": "@openclaw/telegram",
       "package_presence_verified": true,
-      "package_sha256": "4811c65079b844d4f3ed1dcb70928c7130125b309d27e02e1b13a866b812a4cb",
-      "version": "2026.12.14"
+      "package_sha256": "6433eebe8fe483e1db5e539d71fa49e4f9159d69eaedd025ec9ddc6767091729",
+      "version": "2026.12.17"
     }
   ],
   "schema": "argos-addons/1",
@@ -381,7 +381,7 @@
     },
     {
       "path": "skills/healthcheck/SKILL.md",
-      "sha256": "b41044aeb25afe95daa5c8ef6f2d6b8d197f6a0b113b0888deaa4dd69e42b59b"
+      "sha256": "394c1bb18cea6f5c9bda150aebbc6a4b7253a8245561588aa0273cbbfc7a7f1b"
     },
     {
       "path": "skills/himalaya/SKILL.md",

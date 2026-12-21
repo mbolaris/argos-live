@@ -5,7 +5,7 @@ import path from 'node:path';
 const packageRoot = path.resolve(process.argv[2] ?? '');
 if (!process.argv[2]) throw new Error('Usage: node patch-openclaw-liveness.mjs OPENCLAW_PACKAGE_ROOT');
 const metadata = JSON.parse(await readFile(path.join(packageRoot, 'package.json'), 'utf8'));
-const reviewedVersions = new Set(['2026.10.4', '2026.10.5', '2026.10.8', '2026.11.3', '2026.12.5', '2026.12.14']);
+const reviewedVersions = new Set(['2026.10.4', '2026.10.5', '2026.10.8', '2026.11.3', '2026.12.5', '2026.12.14', '2026.12.17']);
 if (metadata.name !== 'openclaw' || !reviewedVersions.has(metadata.version))
   throw new Error('Unsupported OpenClaw package. Review the pinned source before extending this patch.');
 
@@ -17,6 +17,7 @@ const activityName = (await findOne(dist, /^diagnostic-run-activity-[A-Za-z0-9_-
 const minifiedWrappers = {
   '2026.12.5': { base: 'k', record: 'A', live: 'j', signal: 'p' },
   '2026.12.14': { base: 'A', record: 'j', live: 'M', signal: 'o' },
+  '2026.12.17': { base: 'A', record: 'j', live: 'M', signal: 'o' },
 };
 const minified = minifiedWrappers[metadata.version];
 const latestWrapper = Boolean(minified);

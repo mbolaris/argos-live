@@ -20,7 +20,7 @@ if [[ "$mode" == --check ]]; then
 else
   npm install --package-lock-only --ignore-scripts
 fi
-# OpenClaw 2026.12.14 asks for exactly ws 8.23.0, the patched release that the
+# OpenClaw 2026.12.17 asks for exactly ws 8.23.0, the patched release that the
 # override used to supply for 2026.12.5's 8.22.0. Keep the override at the same
 # version and refuse an upstream ws change so it is reviewed with the next candidate.
 EXPECTED="$OPENCLAW_INTEGRITY" WS="$OPENCLAW_WS_OVERRIDE" node -e 'const l=require("./package-lock.json"); const p=l.packages["node_modules/openclaw"]; if(p.integrity !== process.env.EXPECTED || p.dependencies.ws !== "8.23.0" || l.packages["node_modules/ws"].version !== process.env.WS) process.exit(1)'
