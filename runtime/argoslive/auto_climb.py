@@ -26,7 +26,7 @@ import time
 import traceback
 import uuid
 
-from . import assistant_trial, catalog, evolution_recorder, hw, model_selection, model_verify, starter, storage
+from . import assistant_trial, catalog, evolution_recorder, hw, model_selection, model_verify, ollama, starter, storage
 from .assistant_trial import (
     agents_path,
     changed_trial_files,
@@ -903,6 +903,72 @@ class Controller:
                 'can_undo': can_undo and not active,
             }
 
+    def _live_model_digest(self, tag):
+        """Read the served tag identity without loading or downloading a model."""
+        if not isinstance(self.runner, assistant_trial.OpenClawRunner) or not isinstance(tag, str):
+            return None
+        try:
+            models = ollama.Client(timeout=2).list().get('models', [])
+        except (OSError, ValueError, TypeError, AttributeError, ollama.OllamaError):
+            return None
+        if not isinstance(models, list):
+            return None
+        matches = [row.get('digest') for row in models if isinstance(row, dict)
+                   and tag in (row.get('name'), row.get('model'))]
+        if len(matches) != 1 or not isinstance(matches[0], str):
+            return None
+        digest = matches[0].removeprefix('sha256:')
+        return 'sha256:' + digest if re.fullmatch(r'[a-f0-9]{64}', digest) else None
+
+    def _reusable_saturation(self, previous, model_info, config_fp):
+        """Reuse only complete, identical-build saturation evidence after a budget stop."""
+        if (not isinstance(previous, dict) or not model_info.get('digest') or
+                previous.get('phase') != 'budget-exhausted' or
+                previous.get('initial_model') != model_info or previous.get('fingerprint') != config_fp or
+                previous.get('history') or previous.get('mutation') or previous.get('active_experiment') or
+                (previous.get('budgets_used') or {}).get('completed_experiments', 0)):
+            return [], {}
+        if self._live_model_digest(model_info.get('model')) != model_info['digest']:
+            return [], {}
+        old_evidence, old_runs = previous.get('saturation_evidence', {}), previous.get('suite_runs', {})
+        if not isinstance(old_evidence, dict) or not isinstance(old_runs, dict):
+            return [], {}
+        runs = {**old_evidence, **old_runs}
+        try:
+            scorer_hash = hashlib.sha256(Path(assistant_trial.__file__).read_bytes()).hexdigest()
+            controller_hash = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+            instruction_hash = hashlib.sha256(agents_path(self.home).read_bytes()).hexdigest()
+        except (OSError, ValueError):
+            return [], {}
+        runner_type = f'{type(self.runner).__module__}.{type(self.runner).__qualname__}'
+        expected_model = getattr(self.runner, 'expected_model', None)
+        reusable, evidence, used = [], {}, set()
+        for tier, entry in zip(self.curricula, previous.get('saturated_curricula') or []):
+            if not isinstance(entry, dict) or entry.get('curriculum_version') != tier['version']:
+                break
+            ids = entry.get('perfect_run_ids')
+            if not isinstance(ids, list) or len(ids) != SATURATION_RUNS or any(
+                    not isinstance(i, str) or i in used for i in ids) or len(set(ids)) != len(ids):
+                break
+            suite = tier['practice']
+            task_ids = [task['id'] for task in suite['tasks']]
+            records = [runs.get(i) for i in ids]
+            if any(not _suite_run_is_complete(r) or r.get('run_id') != i or
+                   r.get('side') != 'baseline' or r.get('comparison_role') != 'practice_baseline' or
+                   r.get('suite_sha256') != _canonical_digest(suite) or r.get('task_ids') != task_ids or
+                   r.get('config_fingerprint') != config_fp or r.get('instructions_sha256') != instruction_hash or
+                   r.get('assistant_trial_code_sha256') != scorer_hash or
+                   r.get('auto_climb_code_sha256') != controller_hash or r.get('runner_type') != runner_type or
+                   r.get('verified_model_digest') != model_info['digest'] or
+                   r.get('model_identity') != {'session_active_model': model_info,
+                                                'runner_expected_model': expected_model} or
+                   not all(item['passed'] for item in r['items']) for i, r in zip(ids, records)):
+                break
+            reusable.append(entry)
+            evidence.update(zip(ids, records))
+            used.update(ids)
+        return reusable, evidence
+
     def start(self, envelope=None):
         """Start a new Auto Climb session within the approved envelope."""
         with self.startup.lock, self.lock:
@@ -915,7 +981,8 @@ class Controller:
 
             status_val = self.startup.snapshot() if hasattr(self.startup, 'snapshot') else {}
             active_tag = status_val.get('model', 'starter')
-            active_digest = status_val.get('digest') or get_model_digest(active_tag)
+            active_digest = (self._live_model_digest(active_tag) or status_val.get('digest')
+                             or get_model_digest(active_tag))
             model_info = {'model': active_tag, 'digest': active_digest}
 
             if hasattr(self.runner, 'expected_model') and active_tag:
@@ -926,6 +993,12 @@ class Controller:
 
             raw_before = read_text(agents_path(self.home)) or ''
             fp = fingerprint(self.home)
+            saturated, evidence = self._reusable_saturation(self.session, model_info, fp)
+            next_tier = self.curricula[len(saturated)]['version'] if len(saturated) < len(self.curricula) else None
+            # Reassess if the previous session claims every tier is saturated.
+            if next_tier is None:
+                saturated, evidence = [], {}
+                next_tier = FIRST_CURRICULUM
 
             self.session = {
                 'schema': SCHEMA,
@@ -940,7 +1013,7 @@ class Controller:
                 },
                 'initial_model': dict(model_info),
                 'active_model': model_info,
-                'curriculum_version': 'argos-foundation/1',
+                'curriculum_version': next_tier,
                 'phase': 'preflight',
                 'message': 'Starting Auto Climb session…',
                 'initial_raw_before': raw_before,
@@ -962,6 +1035,9 @@ class Controller:
                 'stopping_reason': None,
                 'failure_code': None,
             }
+            if saturated:
+                self.session['saturated_curricula'] = saturated
+                self.session['saturation_evidence'] = evidence
             self._save_session()
 
             self.pause_event.clear()
@@ -2213,6 +2289,8 @@ class Controller:
             'auto_climb_code_sha256': file_digest(__file__),
             'runner_type': f'{type(self.runner).__module__}.{type(self.runner).__qualname__}',
         }
+        model_tag = record['model_identity']['session_active_model'].get('model')
+        live_digest = self._live_model_digest(model_tag)
         active_experiment = self.session.get('active_experiment') if isinstance(self.session, dict) else None
         if (isinstance(active_experiment, dict) and active_experiment.get('candidate_id') == candidate_id and
                 isinstance(comparison_role, str) and comparison_role):
@@ -2315,6 +2393,9 @@ class Controller:
             raise
 
         record['status'] = 'completed' if len(results) == total else 'partial'
+        if (record['status'] == 'completed' and live_digest and
+                live_digest == self._live_model_digest(model_tag)):
+            record['verified_model_digest'] = live_digest
         record['finished_at'] = datetime.now(timezone.utc).isoformat()
         self._store_suite_run(record)
         return results
