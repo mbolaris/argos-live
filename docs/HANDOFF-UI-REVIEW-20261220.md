@@ -141,3 +141,36 @@ Every command from the workflow's `Browser dashboard smoke` step was executed lo
 | `node scripts/smoke-mission-focus.mjs` | **PASS** — `EXIT=0` |
 | `node scripts/smoke-assistant-trial.mjs` | **PASS** — `EXIT=0` |
 
+---
+
+## Follow-up: Interactive Flight Deck Redesign (`home.html` / `home.css` / `home.js`)
+
+In response to feedback wanting a cooler, high-level view of what is going on that is easy to explore, Mission Control (`/home` on desktop, `/` on phone) was redesigned from a long stack of repetitive empty/status boxes into an interactive **Argos Flight Deck**:
+
+### What Changed
+1. **Interactive System Map & Station Readout (`#sys-map` + `#inspector`):**
+   - Replaced the decorative static orbit graphic with a live constellation map around the **ARGOS** core hub connecting all 6 real subsystems: **Assistant**, **Watch · Live**, **Model Arena**, **Evolution**, **Practice**, and **Archive**.
+   - On desktop, SVG telemetry spokes glow/animate (respecting `prefers-reduced-motion`) when live or selected; on phones (`<= 760px`), the map collapses into a clean 2-column tappable station grid (`>= 44px` tap targets) with the `Change → Evaluate → Grade → Decide → Archive` loop caption on one row.
+   - Selecting any station (or clicking the center core hub) immediately updates the **Station Readout** panel with verified metrics, progress meter (when a run is active), plain-English status, and direct jump links.
+   - Only shows `Check service` (amber) on Assistant when a model is actually reported offline; otherwise shows honest `Unconfirmed` (slate). Humanizes Evolution verdicts (e.g., `awaiting_review` → `Awaiting review`).
+   - Added a non-blocking `/api/atlas` fetch so the Archive node shows real SSD mount state, ZIM book count, curated guide count, and free space.
+2. **Compact Clickable Go / No-Go Strip (`#snapshot-grid`):**
+   - Condensed the verbose 6-cell snapshot + 3-card status row into a single 6-cell horizontal strip above the fold where every cell clicks through to its station readout or log tab.
+3. **Tabbed Exploration Deck (`.explore-deck`):**
+   - Organized lower content into keyboard-accessible tabs (`Overview`, `Timeline & replay`, `Models & compare`, `Mission log`) with live item counts, eliminating endless vertical scrolling while preserving every existing DOM ID and hook (`#journey-track`, `#journey-detail`, `#comparisons`, `#review-picker`, `#skills-grid`, `#timeline`).
+   - Added an **Explore Workspace** launchpad inside `Overview` showing one-line descriptions and direct links to every Argos tool (desktop- and phone-aware via `window.argosWorkspace.href`).
+4. **Refined Flight-Control Styling (`home.css`):**
+   - Subtle CSS blueprint grid background (zero external assets), tighter above-the-fold spacing, crisp typography (`>= 11px` labels), and smooth progress meter spacing.
+
+### Screenshots (outside checkout)
+Saved under `work/ui-review-shots/flight-deck/`:
+- `desktop-home-idle_1440x900.png` & `phone-home-idle_390x844.png`
+- `desktop-home-live_1440x900.png` & `phone-home-live_390x844.png`
+- `desktop-home-timeline_1440x900.png`
+
+### Verification
+- `node --test tests/test-home-reviews.mjs tests/test-arena-answer-preview.mjs tests/test-auto-climb-watch.mjs tests/test-model-download-status.mjs tests/test-selection-outcomes.mjs` → **33/33 passed**
+- `py -3 -m unittest tests.test_workspace tests.test_dashboard tests.test_remote_monitor tests.test_phone_controls tests.test_archive_library tests.test_model_arena_viewer` → **77 tests — OK (skipped=1)**
+- `node scripts/smoke-dashboard-browser.mjs` → **PASS** (`EXIT=0`)
+
+
