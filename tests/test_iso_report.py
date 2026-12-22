@@ -2,6 +2,8 @@ import hashlib
 import importlib.util
 from pathlib import Path
 import tempfile
+import shutil
+from unittest.mock import patch
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +45,22 @@ class ISOReportTests(unittest.TestCase):
             self.fixture(root)
             with self.assertRaises(ValueError):
                 module.report(root, 'main')
+
+    def test_idle_policy_rejects_screensaver_dpms_overrides(self):
+        policy = module.desktop_idle_policy_defaults()
+        self.assertEqual(policy['screensaver_dpms_standby_seconds'], 0)
+        self.assertEqual(policy['screensaver_dpms_off_minutes'], 0)
+        self.assertEqual(policy['dpms_standby_minutes'], 120)
+        self.assertEqual(policy['dpms_off_minutes'], 180)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            rel = Path('live/config/includes.chroot/etc/xdg/xfce4/xfconf/xfce-perchannel-xml')
+            shutil.copytree(ROOT / rel, root / rel)
+            xml = root / rel / 'xfce4-screensaver.xml'
+            xml.write_text(xml.read_text().replace('name="dpms-sleep-after" type="double" value="0"',
+                                                   'name="dpms-sleep-after" type="double" value="7200"'))
+            with patch.object(module, 'ROOT', root), self.assertRaises(ValueError):
+                module.desktop_idle_policy_defaults()
 
     def test_credential_patterns_and_chunk_boundaries(self):
         with tempfile.TemporaryDirectory() as temp:

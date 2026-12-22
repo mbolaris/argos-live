@@ -61,7 +61,7 @@ def desktop_idle_policy_defaults():
     }
     expected = {'screensaver_idle_minutes': 60, 'screensaver_enabled': True,
                 'screensaver_lock_enabled': False, 'screen_lock_on_saver_enabled': False,
-                'screensaver_dpms_standby_seconds': 7200, 'screensaver_dpms_off_minutes': 180,
+                'screensaver_dpms_standby_seconds': 0, 'screensaver_dpms_off_minutes': 0,
                 'power_manager_blank_on_ac_minutes': 60, 'dpms_enabled': True,
                 'dpms_standby_minutes': 120, 'dpms_off_minutes': 180}
     if result != expected:

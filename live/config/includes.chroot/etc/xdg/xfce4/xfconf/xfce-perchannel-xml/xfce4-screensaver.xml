@@ -14,10 +14,11 @@
       <property name="enabled" type="bool" value="false"/>
     </property>
   </property>
+  <!-- Let xfce4-power-manager own DPMS. Screensaver 4.18.4 clamps these timers. -->
   <property name="screensavers" type="empty">
     <property name="xfce-blank" type="empty">
-      <property name="dpms-sleep-after" type="double" value="7200"/>
-      <property name="dpms-off-after" type="double" value="180"/>
+      <property name="dpms-sleep-after" type="double" value="0"/>
+      <property name="dpms-off-after" type="double" value="0"/>
     </property>
   </property>
 </channel>
