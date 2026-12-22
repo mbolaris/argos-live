@@ -17,7 +17,10 @@ class RuntimeLockTests(unittest.TestCase):
             entry = packages['node_modules/' + package]
             self.assertEqual(entry['version'], pins[pin])
             self.assertTrue(entry['integrity'].startswith('sha512-'))
-            for script in ['scripts/lock-runtime.sh', 'live/config/hooks/live/010-argos.hook.chroot']:
+            for script in ['scripts/lock-runtime.sh', 'live/config/hooks/live/010-argos.hook.chroot',
+                           '.github/workflows/native-chat.yml',
+                           '.github/workflows/native-prompt-control.yml',
+                           '.github/workflows/openclaw-compatibility.yml']:
                 content = (ROOT / script).read_text()
                 self.assertIn('"' + package + '":"%s"', content)
                 self.assertIn('$' + pin, content)
