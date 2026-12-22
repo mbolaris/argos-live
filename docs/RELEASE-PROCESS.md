@@ -52,3 +52,35 @@ The physically accepted image remains OpenClaw 2026.9.7, Ollama 0.35.0 and Node 
 The build enables signed security/updates snapshots, and clean 2026.9.7 CI candidates have built successfully with package manifests. The new runtime pins still need their own clean image acceptance. The 2026.10.1 npm audit reports five vulnerable transitive packages (three high, two moderate), all under `node_modules/npm/node_modules/`. Static review found the bundled npm CLI is selected only under Bun; Argos pins Node, while explicit plugin-install/update paths remain the relevant npm operations. This is not a clean audit or exploit test; keep the residual exposure visible and do not force unsupported dependency overrides. See [the October 11 audit](RUNTIME-AUDIT-20261011.md) and the [October 4 audit](RUNTIME-AUDIT-20261004.md). The snapshots were ten days old at discovery and are now pinned to `20261011T000000Z`; the clean build must authenticate them and its full package-manifest diff still needs review. Existing USB bytes are unchanged.
 
 Daily discovery and verified hosted candidate preparation are implemented. The preparation artifact includes runtime pins, lock, addon metadata, audit and checksummed provenance; see [RUNTIME-CANDIDATES.md](RUNTIME-CANDIDATES.md). Candidate PR creation and automatic acceptance/promotion remain agent-driven. Repository Actions must be enabled for these workflows.
+
+
+## Read-only geometry review
+
+Before considering a raw image prefix, capture a fresh layout of the intended
+device and identify every range that must survive. The planner accepts a saved
+JSON layout and a regular image file. It never opens a physical device.
+
+```sh
+python3 scripts/plan-preserving-image.py /path/to/argos-live-amd64.iso --layout /path/to/reviewed-layout.json
+```
+
+A synthetic layout has this shape.
+
+```json
+{
+  "sector_bytes": 512,
+  "device_bytes": 8192,
+  "mounted": false,
+  "protected_ranges": [
+    {"name": "persistence", "start_bytes": 4096, "size_bytes": 4096}
+  ]
+}
+```
+
+Exit 2 means the raw prefix is blocked by mounting, capacity or overlap.
+Exit 0 establishes only that the supplied ranges do not overlap the prefix.
+The planner always requires separate partition-table review and never authorizes
+a write. Verify device identity, current geometry, primary and backup partition
+metadata, backups and restoration before any separately authorized operation.
+An image's GPT metadata can replace the device's existing metadata even when
+the byte ranges do not overlap. Never write to mounted live media.

@@ -215,3 +215,67 @@ python3 scripts/smoke-qemu-idle.py /path/to/argos-live-amd64.iso \
 The test changes settings only in the disposable guest. The production
 60/120/180-minute elapsed transitions and physical display behavior remain
 unverified. Physical GPU and Secure Boot acceptance also remain pending.
+
+## Corrected idle policy candidate
+
+The full-duration test of the previous ISO stopped when the display powered off
+before the intended 180-minute mark. XFCE Screensaver 4.18.4 also controls DPMS
+and clamps its sleep and off settings. Its
+[upstream implementation](https://github.com/xfce-mirror/xfce4-screensaver/blob/xfce4-screensaver-4.18.4/src/gs-manager.c)
+explains the additional transitions. The candidate disables the screensaver's
+DPMS timers and leaves the 120/180-minute settings to XFCE Power Manager.
+A shortened disposable-VM diagnostic observed screensaver activation at 60
+seconds, Standby at 120 seconds and Off at 180 seconds with these controls.
+
+The rebuilt ISO is at
+`/home/argos/.local/state/argos-live/runtime-upgrade-idlefix-iso-20261221/argos-live-amd64.iso`
+on Toronado. Its SHA256 is
+`0b391c0786c5847dab7c9318d52a8902da8571f43cdb19409862f54bbcd67d63`.
+The build used commit `db96486d6fe83cfb7540e0777ce0baf4b734a72a`.
+Its Debian package list matches the previous candidate. Squashfs settings and
+runtime metadata were verified. Evidence is in
+`docs/evidence/runtime-upgrade-idlefix-20261221/`.
+
+Managed and guest KVM runs passed automatic startup, Model Lab baseline and
+browser chat. The shipped Firefox dashboard and live test views were visually
+reviewed. Both OVMF UEFI and legacy BIOS passed virtual guest reboot/reset.
+Initial runtime runs stopped during Model Lab interaction, and separate retries
+passed. The screenshots were reviewed locally and are not committed.
+
+A clean Git snapshot ran 817 tests with two failures and four import errors
+because `scripts/offline_archive/run-household-v2.py` and
+`score-household-v2.py` are absent from Git. Both exist as owner-local files
+in the original checkout. A separate scratch run with those two files added
+ran 836 tests and exposed one further pre-existing practice route mismatch
+between `tests/test_practice_ledger.py` and `runtime/argoslive/web/server.py`.
+The owner files and original checkout were preserved. A host-dependent guest
+RAM rejection test was made deterministic in `tests/test_guest_mode.py`.
+
+The full-duration idle test passed with `scripts/smoke-qemu-idle.py --full-duration`
+and `scripts/qemu-idle-duration-probe.py`. Screensaver activation occurred at
+3602.8 seconds, Standby at 7203.8 seconds and Off at 10804.9 seconds. Keyboard
+input woke the display. The report is `idle-duration.json` in the evidence directory.
+Physical GPU, Secure Boot and physical display acceptance remain pending.
+No host installation or USB media was changed. The next release step is physical
+acceptance and the preservation checks in `docs/RELEASE-PROCESS.md`.
+
+
+## Read-only physical release review
+
+The physical host reports an RTX 3090 with driver 550.163.01 and Secure Boot
+disabled. This describes the running host. The candidate has not been booted
+on physical hardware.
+
+The active USB has mounted encrypted persistence. A read-only geometry
+comparison found that the candidate's raw prefix overlaps it by 310616064 bytes.
+The image also contains GPT metadata. A raw write is blocked and would require
+a new preservation design even after unmounting. No physical writes were made.
+The private layout and detailed report remain in Toronado's
+`idlefix-geometry-review-20261222` state directory.
+
+Changed `scripts/plan-preserving-image.py`, its focused tests and
+`docs/RELEASE-PROCESS.md` to support repeatable read-only checks. The planner
+never opens a physical device or authorizes writes. The focused tests passed.
+The next ready release step is to identify a separate suitable test medium
+and obtain approval for any erasure, then boot the candidate and verify
+physical GPU inference and persistence. Secure Boot remains untested.
