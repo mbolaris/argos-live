@@ -104,9 +104,22 @@ not acceptance of image 003 or of this branch. Any reboot undoes the restore:
 003 replaces the runtime at boot, and 002 needs a reinstall and a new override
 record.
 
+## Main chat moved to Qwen4 on Ollama
+
+At the owner's request, the main chat now uses
+`ollama/hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M`. The model was added to the
+Ollama provider at 64K context, to the per-model settings and to
+`agents.defaults.modelPolicy.allow`. The default stays `qwen3.8:27b`. The browser
+check then passed in the main chat in 42 seconds, including the model load. The
+instruction audit still passes. The previous settings are in
+`~/.local/state/argos-live/main-chat-model-backup-20261222/`.
+
+Ollama loads the model at 64K, but OpenClaw budgets 32K for this chat. The
+Qwen3.8 test chat has the same limit, so it is not specific to Qwen4.
+
 ## Next
 
-1. The owner chooses the main chat's model, or starts the llama.cpp server.
+1. Find why OpenClaw budgets 32K tokens for models configured at 64K.
 2. Build an image from this branch, then repeat the VM and physical acceptance,
    including browser chat, before changing the boot default.
 3. Remove 003 from the boot menu after its replacement is accepted.
