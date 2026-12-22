@@ -139,3 +139,30 @@ The Windows suite ran 1,800 Python tests with 5 failures. The same 5 fail on
 main `a7ed15e`. JavaScript tests passed except `test-improvement-plugin.mjs`,
 which needs an uninstalled package and fails the same way on main. Not run: the
 Linux and hosted CI checks, an image build and any VM check of this branch.
+
+## Image 004 accepted and made the default
+
+This replaces the earlier statements here that no image had been built or booted
+from this work, and that image 002 is the default.
+
+- Pull request 307 was merged as `b1fe3a5`. Image 004 was built from that commit
+  by run 51139539883. ISO SHA-256:
+  `17155354c5c2b553079f81543c30a4240ea43159a52fa7434b3ddb76ef44df45`.
+- The build's own VM check failed because a first chat reply on a CPU took longer
+  than its 180-second limit. The same ISO then passed the managed check with the
+  practice exam, the guest check, and three encrypted fixed-USB shutdowns. Pull
+  request 309 set the limit to 600 seconds, which no VM run has used yet.
+- It was added to the boot library beside 000 to 003 without writing the USB
+  drive. Its kernel options are the same as 003's corrected ones.
+- The owner was present for the first physical boot on December 22. Persistence,
+  the four data volumes, SSH, the GPU and the phone page worked. The runtime
+  matched `b1fe3a5` in 214 of 214 files with no manual restore. The assistant was
+  ready 199 seconds after boot. Browser chat replied on Qwen4 35B and Qwen3.8 27B.
+- The owner then approved it as the GRUB default. Both GRUB files differ from the
+  previous ones in that one line. The previous copies are on the boot partition
+  as `grub.cfg.before-default-b1fe3a5-20261222.bak` and on the models volume.
+  Image 002 is the recovery entry.
+
+Open: the default has not been exercised by a restart. Model Arena does not start
+at boot. No evaluation has run on this image, and Qwen3.8 has no baselines at its
+new 65,536-token context. The physical display timers are untested.
