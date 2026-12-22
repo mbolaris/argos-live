@@ -6,11 +6,13 @@ import sys
 import time
 
 
-def probe(mode):
+def probe(mode, firmware):
     if mode not in ('first', 'second'):
         raise ValueError('Unknown probe mode')
-    if not Path('/sys/firmware/efi').is_dir() or not Path('/dev/virtio-ports/argos.probe').exists():
-        raise ValueError('UEFI and the dedicated test channel are required')
+    if firmware not in ('uefi', 'bios') or Path('/sys/firmware/efi').is_dir() != (firmware == 'uefi'):
+        raise ValueError('Unexpected guest firmware mode')
+    if not Path('/dev/virtio-ports/argos.probe').exists():
+        raise ValueError('The dedicated test channel is required')
     virtualization = subprocess.check_output(['systemd-detect-virt', '--vm'], text=True).strip()
     if virtualization not in ('kvm', 'qemu'):
         raise ValueError('Probe requires a QEMU virtual machine')
@@ -31,7 +33,7 @@ def probe(mode):
         with marker.open('x') as stream:
             stream.write('disposable guest marker')
         subprocess.run(['sync'], check=True)
-    result = {'mode': mode, 'uefi': True, 'guest_cmdline': True, 'ram_home': True,
+    result = {'mode': mode, 'uefi': firmware == 'uefi', 'bios': firmware == 'bios', 'guest_cmdline': True, 'ram_home': True,
               'persistence_active': False, 'marker_present_before': False,
               'marker_written': mode == 'first',
               'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip()}
@@ -42,4 +44,4 @@ def probe(mode):
 
 
 if __name__ == '__main__':
-    probe(sys.argv[1])
+    probe(sys.argv[1], sys.argv[2])

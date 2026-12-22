@@ -178,3 +178,18 @@ transitions and legacy firmware boot remain unverified for this ISO. The next
 release step is coordinated physical acceptance and the preservation checks
 in `docs/RELEASE-PROCESS.md` before any media write. The host installation
 and USB were unchanged.
+
+## Legacy BIOS and UEFI coverage
+
+The firmware runner now supports `--firmware bios` and `--firmware uefi`
+(the default). Both modes passed on the same unmodified ISO with KVM, including
+a guest-initiated reboot and a fresh RAM-backed home. Reports are in
+`docs/evidence/runtime-upgrade-firmware-20261221/firmware-bios.json` and
+`firmware-uefi.json`. The BIOS runner waits for the highlighted ISOLINUX
+desktop row before selecting the guest entry. Earlier BIOS attempts sent keys
+before the menu appeared and timed out after reboot.
+
+Use the command above with `--firmware bios` for the legacy path. Four focused
+firmware tests passed. Physical hardware, Secure Boot and elapsed idle
+transitions remain unverified. The physical release and preservation steps
+remain pending.

@@ -19,6 +19,17 @@ class FirmwareTests(unittest.TestCase):
         qmp.wait_guest_reset()
         self.assertEqual(qmp.events, [])
 
+    def test_bios_menu_requires_highlighted_desktop_row(self):
+        pixels = bytearray(640 * 480 * 3)
+        for x in (96, 400, 550):
+            offset = (268 * 640 + x) * 3
+            pixels[offset:offset + 3] = bytes((113, 147, 181))
+        header = b'P6\n640 480\n255\n'
+        self.assertTrue(firmware.bios_menu_visible(header + pixels))
+        pixels[(268 * 640 + 400) * 3] = 0
+        self.assertFalse(firmware.bios_menu_visible(header + pixels))
+        self.assertFalse(firmware.bios_menu_visible(b'not a screenshot'))
+
     def test_keyboard_mapping(self):
         qmp = firmware.QMP.__new__(firmware.QMP)
         keys = []
