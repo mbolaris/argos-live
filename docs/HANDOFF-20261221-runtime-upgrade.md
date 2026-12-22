@@ -79,3 +79,102 @@ The package list restores screensaver and power-manager packages. The
 session policy applies the owner’s 60/120/180-minute timers. The build
 report checks the XML defaults. The original checkout remains unchanged.
 A fresh image and VM acceptance are needed for these changes.
+
+## OpenClaw liveness packaging
+
+The image now applies the host’s reviewed liveness patch to the pinned
+OpenClaw package. The manifest records original and patched SHA-256 values
+and exact replacement anchors. The installer checks all files before writing,
+and the build runs a callback, rate-limit, abort and owner-fencing smoke test.
+Three patch unit tests and the smoke test passed against the real pinned
+upstream files in a disposable fixture. A fresh image is still required.
+
+## Hardened image and acceptance
+
+Branch `upgrade/runtime-20261221`, worktree
+`~/.codex/worktrees/argos-runtime-upgrade-20261221`.
+Commit `0870f4c55d4644a4bb7429702016454e3c263b97` builds the final candidate.
+The owner’s display settings were incorporated with XFCE packages. The image
+installs the hash-verified OpenClaw liveness patch and pins parse5 8.1.1.
+Changes are in `versions.env`, `scripts/lock-runtime.sh`, the live hook and
+runtime lock, the display policy files, liveness scripts and manifest, and
+their focused tests. The original checkout remains intact.
+
+Toronado ISO at
+`/var/lib/argos-live/runtime-upgrade-hardened-20261221/source/artifacts/argos-live-amd64.iso`
+has SHA-256 `93a80a6e957109378c0c39157b8cdffce49dc2ccf75844b99e2d432c4a1c6e92`.
+The build verified the installed patch hashes, parse5 version and display
+session script. The package comparison against the prior builder shows 4 added,
+4 removed and 37 changed packages. The removals are the superseded kernel and
+matching headers and build tools. Full details and reports are in
+`docs/evidence/runtime-upgrade-hardened-20261221/`.
+
+Offline KVM managed and guest runs passed startup, CPU inference, the visible
+Model Lab baseline and assistant resumption. The guest run verified the RAM
+policy. The first guest attempt failed after the button click. A retry with
+additional diagnostic logging in the disposable test harness passed. The
+acceptance conditions were unchanged. Cropped desktop and lab screenshots
+from both successful runs were reviewed. Direct kernel boot was used.
+
+The focused liveness, runtime lock, candidate and ISO report tests passed
+13 tests. An isolated patched OpenClaw passed schema/recovery, liveness and
+native Ollama chat checks. The audit still reports bundled npm findings, as
+documented in `docs/RUNTIME-AUDIT-20261221.md`. The parse5 override is in the
+candidate image and source, and the running host was left unchanged this step.
+
+The next release step is physical firmware boot and GPU acceptance, followed
+by the preservation checks in the release process before any media write.
+Browser chat reply, guest reboot reset and effective desktop idle timing remain
+unverified. The next ready preparedness assignment is P1 in
+`docs/PREPAREDNESS-WORK.md` when work returns to that queue.
+
+## Browser and display acceptance
+
+Commit `f207df85bdff451d4c129cf4811a2778a20f8997` adds the browser and live
+display checks to the QEMU harness. The focused browser protocol, display
+policy and boot-entry tests passed 15 tests. The guest KVM run used the ISO
+from `0870f4c` and the updated harness with KVM acceleration. Its report is
+`docs/evidence/runtime-upgrade-browser-20261221/guest-vm.json`.
+
+The live XFCE settings and X saver and DPMS timers matched the policy.
+Firefox sent a unique test prompt through OpenClaw and rendered the matching
+assistant bubble. The browser check used a private headless Firefox profile.
+The visible desktop and Model Lab screenshots were reviewed separately.
+The final guest run passed after an earlier intermittent failure following
+Model Lab activation. The retry used extra failure-location logging in the
+disposable harness. The acceptance conditions were unchanged.
+
+Physical firmware boot, GPU operation, guest reboot reset and actual elapsed
+idle transitions remain unverified. The ISO and running host were unchanged.
+
+## Firmware boot and guest reset
+
+The unmodified candidate ISO booted through OVMF UEFI under KVM. The guest
+entry was selected through GRUB. A first session wrote a marker in RAM and
+requested a system reboot. The second guest session had a different boot ID,
+no marker and no active persistence. Both sessions verified the guest command
+line and RAM-backed home. The test used no network or physical disks.
+The reusable runner passed on Toronado. Its report is
+`docs/evidence/runtime-upgrade-firmware-20261221/firmware-guest.json`.
+
+The changed paths are `scripts/smoke-qemu-firmware.py`,
+`scripts/qemu-firmware-guest-probe.py` and `tests/test_qemu_firmware.py`.
+Three focused unit tests passed. On a Linux KVM host with QEMU, OVMF and
+the ISO available, reproduce with a fresh report path using
+
+```sh
+python3 scripts/smoke-qemu-firmware.py /path/to/argos-live-amd64.iso \
+  --sha256 93a80a6e957109378c0c39157b8cdffce49dc2ccf75844b99e2d432c4a1c6e92 \
+  --output /path/to/new-firmware-report.json
+```
+
+The runner uses the Debian OVMF paths by default. Supply `--ovmf-code` and
+`--ovmf-vars` for another installation. It selects the guest menu using
+timed keyboard input and defaults to a 120-second desktop wait. Increase
+`--desktop-wait` on slower hosts. The test reboots only its disposable VM.
+
+Physical GPU acceptance, physical firmware boot, Secure Boot, actual idle
+transitions and legacy firmware boot remain unverified for this ISO. The next
+release step is coordinated physical acceptance and the preservation checks
+in `docs/RELEASE-PROCESS.md` before any media write. The host installation
+and USB were unchanged.
