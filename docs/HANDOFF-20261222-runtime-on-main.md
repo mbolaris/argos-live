@@ -114,12 +114,18 @@ check then passed in the main chat in 42 seconds, including the model load. The
 instruction audit still passes. The previous settings are in
 `~/.local/state/argos-live/main-chat-model-backup-20261222/`.
 
-Ollama loads the model at 64K, but OpenClaw budgets 32K for this chat. The
-Qwen3.8 test chat has the same limit, so it is not specific to Qwen4.
+OpenClaw caps each local Ollama model at 32,768 tokens unless its settings entry
+has an explicit `contextTokens`; `contextWindow` and `num_ctx` do not lift the
+cap. Qwen4 now has `contextTokens: 65536`. A 39,414-token prompt in the test chat
+then ran with a 65,536 budget and no compaction.
+
+`qwen3.8:27b` still has the 32K cap. Setting the field there changes the evaluation
+configuration receipt, so earlier scores would no longer be measured under the
+current settings, and the owner must acknowledge the change in the journal.
 
 ## Next
 
-1. Find why OpenClaw budgets 32K tokens for models configured at 64K.
+1. The owner decides whether `qwen3.8:27b` also gets `contextTokens: 65536`.
 2. Build an image from this branch, then repeat the VM and physical acceptance,
    including browser chat, before changing the boot default.
 3. Remove 003 from the boot menu after its replacement is accepted.
