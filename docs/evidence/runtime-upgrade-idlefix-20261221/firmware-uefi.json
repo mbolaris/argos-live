@@ -1,0 +1,15 @@
+{
+  "acceleration": "kvm",
+  "boot_method": "unmodified ISO via firmware",
+  "distinct_boot_ids": true,
+  "firmware": "OVMF UEFI",
+  "guest_ram_policy_verified": true,
+  "guest_reboot_reset_verified": true,
+  "iso_sha256": "0b391c0786c5847dab7c9318d52a8902da8571f43cdb19409862f54bbcd67d63",
+  "marker_absent_after_reboot": true,
+  "network": false,
+  "physical_acceptance": false,
+  "physical_disks": false,
+  "schema": "argos-qemu-firmware/1",
+  "secure_boot_verified": false
+}

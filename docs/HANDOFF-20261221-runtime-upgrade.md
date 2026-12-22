@@ -279,3 +279,100 @@ never opens a physical device or authorizes writes. The focused tests passed.
 The next ready release step is to identify a separate suitable test medium
 and obtain approval for any erasure, then boot the candidate and verify
 physical GPU inference and persistence. Secure Boot remains untested.
+
+## SATA2 boot-library staging · 2026-12-22
+
+The verified idlefix ISO was copied from SATA1 to SATA2's existing
+`/argos/images/003-idlefix-0b391c0786c5847dab7c9318d52a8902da8571f43cdb19409862f54bbcd67d63`
+directory. SATA2 was identified by serial ending `(serial omitted)` and its ATA path
+before mounting its NTFS partition. The copied ISO matched SHA-256
+`0b391c0786c5847dab7c9318d52a8902da8571f43cdb19409862f54bbcd67d63`.
+The kernel and initrd were extracted from that ISO. The existing menu discovers
+the new `guest.cfg`, which provides `Argos 003 idlefix` and
+`Argos 003 idlefix - basic graphics`. Both retain encrypted removable-USB
+persistence, the USB storage quirk and the ISO path. The NTFS volume was
+unmounted after verification. Image 002 and the USB were left unchanged.
+
+The running system remains on 002. Physical boot and RTX 3090 inference for
+003 are still unverified. At a supervised reboot, select `Argos 003 idlefix`,
+unlock the existing persistence and check the desktop, GPU inference, local
+chat and persistence. Keep 002 available for recovery if boot or acceptance
+fails. No reboot was initiated during staging.
+
+## First supervised reboot
+
+The first physical reboot returned to 002, the configured GRUB default.
+The boot library's GRUB configuration uses a 10-second timeout and selects
+`Argos main f7f1f61 20261219 - restart fix` by default. Select
+`Argos 003 idlefix` manually for the next acceptance attempt.
+
+The previous shutdown logged a busy `/mnt/argos-models` unmount and an
+SSH-associated Python process remaining after the SSH service stopped.
+The encrypted persistence mount was logged as unmounted successfully.
+Toronado returned with a new boot ID, persistence mounted and the RTX 3090
+visible. The 003 physical boot and GPU inference checks remain pending.
+
+## Second supervised reboot
+
+The second reboot also selected 002. Encrypted persistence mounted and
+`nvidia-smi` detected the RTX 3090 with driver 550.163.01. Image 003 remains
+unverified on physical hardware. The GRUB configuration sets 002 as the default
+after loading the image menu. A subsequent attempt needs manual selection of
+003 or an explicitly approved temporary change to the boot default.
+
+## Temporary 003 default and remote-access limitation
+
+With owner approval, both SATA2 FAT GRUB configurations were backed up to
+`/mnt/argos-models/argos-boot-default-backup-20261222`. Their final default
+was changed to `Argos 003 idlefix` and read back before reboot. The 002 menu
+entry remains available. No raw USB write was performed.
+
+The owner reported seeing the Argos desktop. SSH did not return during the
+12-minute observation window, so the booted image, persistence and physical
+GPU inference could not be verified. The candidate build hook disables SSH
+by default pending trusted LAN setup. The original GRUB default has not been
+restored. The backup contains both original configuration files and checksums.
+
+When remote access is available, verify `/proc/cmdline` and persistence, test
+RTX 3090 inference, and restore the two GRUB files from the backup after
+checking their contents. If recovery is needed, select 002 in GRUB and
+restore the original default through the previously verified SSH connection.
+
+## Recovery through 002 and correction for the USB adapter
+
+SSH returned on 002 with the encrypted persistence volume mounted. Both
+SATA2 GRUB files matched the expected temporary edits. I restored the
+checksum-verified SATA1 backups and compared both files byte for byte after
+a read-only remount. The default is again 002.
+
+The USB SSD reports removable=0. The 003 initrd requires removable=1 for
+the removable-usb persistence filter. That excludes this SSD and explains
+how a desktop could start without the paired profile. The previous session
+left no persistent journal entry to confirm which image actually ran.
+
+I saved the original 003 guest.cfg as 003-guest.cfg.original in the same
+SATA1 backup directory and removed persistence-media=removable-usb from
+both SATA2 003 entries only. This allows discovery beyond removable devices
+as in 002. The USB was the only LUKS volume detected. Both entries retain
+LUKS encryption. Kernel options matched the running 002 options apart from
+image paths and the basic graphics nomodeset flag. NTFS readback passed
+after unmount. The ISO and USB boot layout were unchanged. Next, verify
+003 boot, persistence, paired SSH, GPU inference and local chat.
+
+## Physical 003 acceptance after the persistence correction
+
+The authorized temporary 003 selection booted the expected idlefix ISO
+on Toronado with kernel 6.12.122+deb13-amd64. Paired SSH returned, encrypted
+USB persistence mounted, and all four data mounts were present. No failed
+system units were listed. OpenClaw reported 2026.12.17 and Ollama 0.40.25.
+Both SATA2 GRUB configurations were restored from the verified SATA1 backups
+and compared byte for byte after a read-only remount. The active session
+remains 003 and the next default boot is 002.
+
+The installed argoslive.starter.serve context ran qwen3:0.6b as argos on
+the RTX 3090 with driver 550.163.01. Ollama reported 691326156 bytes of
+691326156 in VRAM. A repeat check inspected the assembled chat text directly
+and confirmed the reply "17 + 25 = 42". This exercised local Ollama chat.
+Physical OpenClaw browser chat and display timing remain unverified.
+The resolver warned that /etc/host.conf contains the invalid directive
+argos-live. Review this separately before permanent promotion.

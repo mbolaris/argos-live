@@ -1,0 +1,14 @@
+{
+  "dpms_off": true,
+  "dpms_off_elapsed_seconds": 10804.9,
+  "dpms_standby": true,
+  "dpms_standby_elapsed_seconds": 7203.8,
+  "initial_defaults_verified": true,
+  "input_woke_display": true,
+  "iso_sha256": "0b391c0786c5847dab7c9318d52a8902da8571f43cdb19409862f54bbcd67d63",
+  "physical_acceptance": false,
+  "production_timing_verified": true,
+  "schema": "argos-qemu-idle-duration/1",
+  "screensaver_activated": true,
+  "screensaver_elapsed_seconds": 3602.8
+}

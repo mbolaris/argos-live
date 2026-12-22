@@ -1,0 +1,62 @@
+{
+  "acceleration": "kvm",
+  "automatic_first_boot": true,
+  "boot_method": "direct kernel/initrd from original desktop entry; serial appended",
+  "browser_chat_reply_verified": true,
+  "bundled_read_only_source": true,
+  "chat_destination_available": true,
+  "dashboard_authenticated": true,
+  "desktop_started": true,
+  "desktop_wait_seconds": 2.9035390119999995,
+  "display_policy": {
+    "x_dpms_supported": true,
+    "x_dpms_verified": true,
+    "x_saver_verified": true,
+    "xfce_settings_verified": true
+  },
+  "firmware_boot_verified": false,
+  "guest_ram_policy_verified": false,
+  "guest_reboot_reset_verified": false,
+  "iso_sha256": "0b391c0786c5847dab7c9318d52a8902da8571f43cdb19409862f54bbcd67d63",
+  "lab_progress_screenshot_stage": "shipped Firefox during a real Model Lab ability phase; toolbar cropped before artifact",
+  "managed_elapsed_seconds": 185.98639004999998,
+  "mission_control_visible": true,
+  "model_lab_ability_result_saved": true,
+  "model_lab_assistant_resumed": true,
+  "model_lab_baseline_completed": true,
+  "model_lab_button_clicked": true,
+  "model_lab_launch_command_succeeded": true,
+  "model_lab_launcher_available": true,
+  "model_lab_speed_result_saved": true,
+  "model_lab_ui_visible": true,
+  "model_reply_verified": true,
+  "network_routes": false,
+  "physical_acceptance": false,
+  "ready_seconds": 453.090868078,
+  "requires_screenshot_review": true,
+  "schema": "argos-qemu-managed/1",
+  "screenshot_stage": "shipped Firefox after automatic gateway handoff; toolbar cropped before artifact",
+  "setup_mode": "managed",
+  "startup_metrics": {
+    "backend": {
+      "mode": "CPU",
+      "offloaded_layers": null,
+      "size_bytes": 4401271929,
+      "vram_bytes": 0
+    },
+    "elapsed_seconds": 1.875802610000001,
+    "generation_tokens_per_second": 70.8360782313648,
+    "prompt_tokens_per_second": 175.7012772718939,
+    "raw": {
+      "eval_count": 10,
+      "eval_duration": 141171000,
+      "load_duration": 1601289647,
+      "prompt_eval_count": 23,
+      "prompt_eval_duration": 130904000,
+      "total_duration": 1874901160
+    },
+    "time_to_first_token_seconds": 1.7465120079999963
+  },
+  "vm_elapsed_seconds": 473.5475514830032,
+  "vm_memory_mib": 8192
+}
