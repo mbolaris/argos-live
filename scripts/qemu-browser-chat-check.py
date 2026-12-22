@@ -51,7 +51,9 @@ class Marionette:
             'line': 1, 'filename': 'argos-browser-check'})['value']
 
 
-CHAT_REPLY_SECONDS = 900
+# The first full agent prompt is about 12,800 tokens; reading it on a hosted CPU
+# took 280 and 289 seconds on December 22, 2026.
+CHAT_REPLY_SECONDS = 600
 
 
 def model_timings(home=None, temporary=None):
