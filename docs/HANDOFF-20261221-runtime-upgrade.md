@@ -40,3 +40,42 @@ symlinks to verified image weights. Rebuild and repeat both VM modes before
 release. The first build aligned its installed package metadata after npm
 installation and verified it with an npm CI dry run. Its build script used
 isolated paths. The image is diagnostic and remains unpromoted.
+
+The second ISO, from `347f9a8`, built with SHA-256
+`ebe45976ef3b818db6da6d6f64658f1206ca25fdc62575c3fed03491ed20a6ed`.
+Its managed desktop reached a verified first reply and gateway readiness.
+The Model Lab then failed at model-service because it used the original
+seed path. The next fix moves view ownership into the shared backend context
+used by startup and the lab. Repeat image and VM acceptance.
+
+## Final candidate and acceptance
+
+Commit `fcd56ba280b925807978f5c8e361509daf17117c` built the third ISO on
+Toronado at `/var/lib/argos-live/runtime-upgrade-release-20261221/source/artifacts/argos-live-amd64.iso`.
+SHA-256 `9affa41c3977e136af8cd62e0a8e45967db912df08804303265d537e88dac7b7`.
+The clean build verified the pinned runtime metadata. Both offline KVM runs
+passed automatic startup, CPU inference, authenticated dashboard, Model Lab
+speed and ability results, and assistant resumption. The guest run also
+verified the RAM policy. The cropped desktop and lab screenshots were
+visually reviewed. Direct kernel boot was used. Firmware boot, browser chat
+reply, guest reboot reset and physical GPU acceptance remain unverified.
+
+Build and VM reports and the complete package diff are in
+`docs/evidence/runtime-upgrade-20261221/`. The build report predates VM
+acceptance and retains its original boot flag. The separate VM reports
+record the results.
+
+The package diff contains 22 removals against the prior Toronado build,
+including XFCE screensaver and power-manager packages. The owner's pending
+display changes remain in the original checkout. Integrate and verify those
+changes before promotion. The live OpenClaw liveness patch also needs
+packaging review. Keep the current boot media and running Debian installation
+unchanged until physical acceptance and preservation checks are complete.
+
+## Display policy integration
+
+The owner’s pending XFCE display policy is now included on this branch.
+The package list restores screensaver and power-manager packages. The
+session policy applies the owner’s 60/120/180-minute timers. The build
+report checks the XML defaults. The original checkout remains unchanged.
+A fresh image and VM acceptance are needed for these changes.
