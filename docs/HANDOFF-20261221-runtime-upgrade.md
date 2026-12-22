@@ -193,3 +193,25 @@ Use the command above with `--firmware bios` for the legacy path. Four focused
 firmware tests passed. Physical hardware, Secure Boot and elapsed idle
 transitions remain unverified. The physical release and preservation steps
 remain pending.
+
+## Accelerated idle transitions
+
+The disposable UEFI/KVM guest verified the shipped XFCE defaults, then used
+test-only timers. The screensaver activated after 60.4 seconds with a one-minute
+delay. DPMS reached Off after 12.1 seconds with 3/5/12-second settings. A QEMU
+keyboard event woke the display. XTest input did not wake DPMS in an earlier
+attempt, so the harness now uses a QEMU keyboard event for that check.
+
+Evidence is in `docs/evidence/runtime-upgrade-idle-20261221/idle-guest.json`.
+The runner and guest probe are `scripts/smoke-qemu-idle.py` and
+`scripts/qemu-idle-transition-probe.py`. On a Debian KVM host with OVMF, run
+
+```sh
+python3 scripts/smoke-qemu-idle.py /path/to/argos-live-amd64.iso \
+  --sha256 93a80a6e957109378c0c39157b8cdffce49dc2ccf75844b99e2d432c4a1c6e92 \
+  --output /path/to/new-idle-report.json --desktop-wait 90
+```
+
+The test changes settings only in the disposable guest. The production
+60/120/180-minute elapsed transitions and physical display behavior remain
+unverified. Physical GPU and Secure Boot acceptance also remain pending.
