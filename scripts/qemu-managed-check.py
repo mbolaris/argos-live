@@ -1003,6 +1003,7 @@ def managed_check_body(started, desktop_seconds, native_lab):
     if not resumed or not firefox_model_lab_visible():
         raise ValueError('Assistant did not resume while keeping Model Lab open')
     managed_stage('model-lab-assistant-resumed')
+    browser_reply = browser_chat_check(chat_target.geturl())
     proctor_receipt = {}
     if globals().get('ARGOS_QEMU_PROCTOR_SMOKE', False):
         if is_guest:
@@ -1019,6 +1020,7 @@ def managed_check_body(started, desktop_seconds, native_lab):
                 raise ValueError('Guest data location missing')
             session_mode.require_ram(path, mounts)
     print('ARGOS_C3_RESULT ' + json.dumps({'schema': 'argos-qemu-managed/1',
+        'display_policy': DISPLAY_POLICY,
         'guest_ram_policy_verified': is_guest,
         'guest_reboot_reset_verified': False,
         'desktop_started': True, 'network_routes': False, 'dashboard_authenticated': True,
@@ -1037,7 +1039,7 @@ def managed_check_body(started, desktop_seconds, native_lab):
         'desktop_wait_seconds': desktop_seconds,
         'managed_elapsed_seconds': report['elapsed_seconds'],
         'ready_seconds': time.monotonic() - started, 'physical_acceptance': False,
-        'browser_chat_reply_verified': False, 'requires_screenshot_review': True,
+        'browser_chat_reply_verified': browser_reply, 'requires_screenshot_review': True,
         **proctor_receipt}), flush=True)
     # The host captures the actual shipped Firefox; no substitute test browser.
     time.sleep(30)

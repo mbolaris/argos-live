@@ -71,7 +71,9 @@ class BootEntryTests(unittest.TestCase):
             'model_lab_button_clicked': True, 'model_lab_baseline_completed': True,
             'model_lab_speed_result_saved': True, 'model_lab_ability_result_saved': True,
             'model_lab_assistant_resumed': True,
-            'network_routes': False, 'physical_acceptance': False, 'browser_chat_reply_verified': False,
+            'network_routes': False, 'physical_acceptance': False, 'browser_chat_reply_verified': True,
+            'display_policy': {'xfce_settings_verified': True, 'x_saver_verified': True,
+                               'x_dpms_supported': True, 'x_dpms_verified': True},
             'startup_metrics': {'backend': {'mode': 'CPU'}}}
         def wire(item): return 'ARGOS_C3_RESULT ' + json.dumps(item) + '\n'
         self.assertEqual(module.guest_result(wire(value), setup_mode='managed'), value)
@@ -80,7 +82,7 @@ class BootEntryTests(unittest.TestCase):
         self.assertEqual(module.guest_result(wire(dict(value, guest_ram_policy_verified=True)),
                          setup_mode='managed', guest=True)['guest_ram_policy_verified'], True)
         self.assertIsNone(module.guest_result(wire(value)[:-1], setup_mode='managed'))
-        for changed in (dict(value, physical_acceptance=True), dict(value, browser_chat_reply_verified=True),
+        for changed in (dict(value, physical_acceptance=True), dict(value, browser_chat_reply_verified=False), dict(value, display_policy={}),
                         dict(value, mission_control_visible=False), dict(value, chat_destination_available=False),
                         dict(value, model_lab_launch_command_succeeded=False),
                         dict(value, model_lab_ui_visible=False),

@@ -136,7 +136,14 @@ def guest_result(serial, *, setup_mode='interactive', guest=False, proctor_smoke
                       'model_lab_ability_result_saved', 'model_lab_assistant_resumed'):
             if result.get(field) is not True:
                 raise ValueError('Managed guest did not establish startup acceptance')
-        for field in ('network_routes', 'physical_acceptance', 'browser_chat_reply_verified'):
+        policy = result.get('display_policy', {})
+        if (policy.get('xfce_settings_verified') is not True or policy.get('x_saver_verified') is not True
+                or not isinstance(policy.get('x_dpms_supported'), bool)
+                or policy.get('x_dpms_verified') is not policy['x_dpms_supported']):
+            raise ValueError('Managed guest did not establish display policy')
+        if result.get('browser_chat_reply_verified') is not True:
+            raise ValueError('Managed guest did not establish browser chat reply')
+        for field in ('network_routes', 'physical_acceptance'):
             if result.get(field) is not False:
                 raise ValueError('Unexpected managed guest scope')
         if proctor_smoke:
@@ -236,7 +243,9 @@ def acceptance_payload(setup_mode, guest_mode, proctor_smoke):
     preamble = (f'ARGOS_QEMU_SETUP_MODE = {setup_mode!r}\n'
                 f'ARGOS_QEMU_GUEST_MODE = {guest_mode!r}\n'
                 f'ARGOS_QEMU_PROCTOR_SMOKE = {proctor_smoke!r}\n').encode()
-    return (preamble + (ROOT / 'scripts/qemu-firefox-check.py').read_bytes() + b'\n' +
+    return (preamble + (ROOT / 'scripts/qemu-browser-chat-check.py').read_bytes() + b'\n' +
+            (ROOT / 'scripts/qemu-display-policy-check.py').read_bytes() + b'\n' +
+            (ROOT / 'scripts/qemu-firefox-check.py').read_bytes() + b'\n' +
             (ROOT / 'scripts/qemu-managed-check.py').read_bytes() + b'\n' +
             (ROOT / 'scripts/qemu-guest-check.py').read_bytes())
 

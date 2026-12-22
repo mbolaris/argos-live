@@ -231,6 +231,8 @@ def main():
             r'^Exec=argos desktop --model-lab\s*$', lab_menu, re.M):
         raise ValueError('The installed Model Lab menu does not open its dedicated dashboard view')
     desktop_seconds = time.monotonic() - started
+    global DISPLAY_POLICY
+    DISPLAY_POLICY = display_policy_check()
     # Long TCG inference is unattended. Test-only anti-idle settings prevent
     # DPMS from replacing the captured VGA surface with QEMU's placeholder.
     for command in (['xset', 's', 'off'], ['xset', '-dpms'], ['xset', 's', 'noblank']):
