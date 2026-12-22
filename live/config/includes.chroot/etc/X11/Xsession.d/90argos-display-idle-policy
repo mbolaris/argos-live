@@ -1,0 +1,17 @@
+#!/bin/sh
+
+# The live XFCE session may skip XDG desktop autostart entries. Apply these
+# settings now and reapply them after the session's display helpers start.
+if [ -n "${DISPLAY:-}" ] && [ -x /usr/bin/xset ]; then
+    /bin/sh /usr/local/lib/argos-live/apply-display-idle-policy.sh \
+        >/dev/null 2>&1 || true
+    (
+        sleep 7
+        if ! pgrep -u "${USER:-argos}" -x xfce4-power-manager >/dev/null 2>&1; then
+            /usr/bin/xfce4-power-manager >/dev/null 2>&1 &
+            sleep 2
+        fi
+        /bin/sh /usr/local/lib/argos-live/apply-display-idle-policy.sh \
+            >/dev/null 2>&1 || true
+    ) >/dev/null 2>&1 &
+fi

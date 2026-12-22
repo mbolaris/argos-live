@@ -1,17 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <channel name="xfce4-screensaver" version="1.0">
+  <property name="saver" type="empty">
+    <property name="enabled" type="bool" value="true"/>
+    <property name="mode" type="int" value="0"/>
+    <property name="idle-activation" type="empty">
+      <property name="enabled" type="bool" value="true"/>
+      <property name="delay" type="int" value="60"/>
+    </property>
+  </property>
   <property name="lock" type="empty">
     <property name="enabled" type="bool" value="false"/>
     <property name="saver-activation" type="empty">
       <property name="enabled" type="bool" value="false"/>
     </property>
   </property>
-  <property name="saver" type="empty">
-    <property name="enabled" type="bool" value="true"/>
-    <property name="idle-activation" type="empty">
-      <property name="enabled" type="bool" value="true"/>
-      <!-- XFCE measures this delay in minutes; thirty days avoids interrupting long sessions. -->
-      <property name="delay" type="int" value="43200"/>
+  <!-- Let xfce4-power-manager own DPMS. Screensaver 4.18.4 clamps these timers. -->
+  <property name="screensavers" type="empty">
+    <property name="xfce-blank" type="empty">
+      <property name="dpms-sleep-after" type="double" value="0"/>
+      <property name="dpms-off-after" type="double" value="0"/>
     </property>
   </property>
 </channel>

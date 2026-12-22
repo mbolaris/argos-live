@@ -1,0 +1,48 @@
+import importlib.util
+import io
+import json
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('browser_check', ROOT / 'scripts/qemu-browser-chat-check.py')
+browser = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(browser)
+
+
+def frame(value):
+    raw = json.dumps(value).encode()
+    return str(len(raw)).encode() + b':' + raw
+
+
+class SocketFixture:
+    def __init__(self, data):
+        self.stream = io.BytesIO(data)
+        self.sent = []
+
+    def makefile(self, mode):
+        return self.stream
+
+    def sendall(self, data):
+        self.sent.append(data)
+
+
+class BrowserProtocolTests(unittest.TestCase):
+    def test_command_and_script(self):
+        sock = SocketFixture(frame({'marionetteProtocol': 3}) + frame([1, 1, None, {'value': True}]))
+        driver = browser.Marionette(sock)
+        self.assertTrue(driver.script('return true'))
+        size, body = sock.sent[0].split(b':', 1)
+        self.assertEqual(int(size), len(body))
+        self.assertEqual(json.loads(body)[:3], [0, 1, 'WebDriver:ExecuteScript'])
+
+    def test_rejects_invalid_protocol_and_error(self):
+        with self.assertRaises(ValueError):
+            browser.Marionette(SocketFixture(frame({'marionetteProtocol': 2})))
+        sock = SocketFixture(frame({'marionetteProtocol': 3}) + frame([1, 1, {'error': 'failure'}, None]))
+        with self.assertRaisesRegex(ValueError, 'command failed'):
+            browser.Marionette(sock).command('WebDriver:NewSession')
+
+    def test_rejects_truncated_frame(self):
+        with self.assertRaises(ValueError):
+            browser.Marionette(SocketFixture(b'20:{}'))

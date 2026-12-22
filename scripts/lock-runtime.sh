@@ -12,18 +12,18 @@ echo "$NODE_SHA256  node.tar.xz" | sha256sum -c -
 mkdir -p node
 tar -xJf node.tar.xz --strip-components=1 -C node
 export PATH="$cache/node/bin:$PATH"
-printf '{"name":"argos-live-runtime","version":"0.1.0","private":true,"allowScripts":{"openclaw":true},"dependencies":{"openclaw":"%s"},"overrides":{"openclaw":{"ws":"%s"}}}\n' "$OPENCLAW_VERSION" "$OPENCLAW_WS_OVERRIDE" > package.json
+printf '{"name":"argos-live-runtime","version":"0.1.0","private":true,"allowScripts":{"openclaw":true},"dependencies":{"openclaw":"%s"},"overrides":{"openclaw":{"ws":"%s","parse5":"%s"}}}\n' "$OPENCLAW_VERSION" "$OPENCLAW_WS_OVERRIDE" "$OPENCLAW_PARSE5_OVERRIDE" > package.json
 if [[ "$mode" == --check ]]; then
   cp "$src/live/config/includes.chroot/usr/local/share/argos-live/package-lock.json" .
-  EXPECTED="$OPENCLAW_INTEGRITY" PIN="$OPENCLAW_VERSION" WS="$OPENCLAW_WS_OVERRIDE" node -e 'const l=require("./package-lock.json"); const p=l.packages["node_modules/openclaw"]; if(l.packages[""].dependencies.openclaw !== process.env.PIN || p.version !== process.env.PIN || p.integrity !== process.env.EXPECTED || p.dependencies.ws !== "8.23.0" || l.packages["node_modules/ws"].version !== process.env.WS) process.exit(1)'
+  EXPECTED="$OPENCLAW_INTEGRITY" PIN="$OPENCLAW_VERSION" WS="$OPENCLAW_WS_OVERRIDE" PARSE5="$OPENCLAW_PARSE5_OVERRIDE" node -e 'const l=require("./package-lock.json"); const p=l.packages["node_modules/openclaw"]; if(l.packages[""].dependencies.openclaw !== process.env.PIN || p.version !== process.env.PIN || p.integrity !== process.env.EXPECTED || l.packages["node_modules/ws"].version !== process.env.WS || l.packages["node_modules/parse5"].version !== process.env.PARSE5) process.exit(1)'
   npm ci --ignore-scripts --no-audit --fund=false
 else
   npm install --package-lock-only --ignore-scripts
 fi
-# OpenClaw 2026.12.14 asks for exactly ws 8.23.0, the patched release that the
-# override used to supply for 2026.12.5's 8.22.0. Keep the override at the same
-# version and refuse an upstream ws change so it is reviewed with the next candidate.
-EXPECTED="$OPENCLAW_INTEGRITY" WS="$OPENCLAW_WS_OVERRIDE" node -e 'const l=require("./package-lock.json"); const p=l.packages["node_modules/openclaw"]; if(p.integrity !== process.env.EXPECTED || p.dependencies.ws !== "8.23.0" || l.packages["node_modules/ws"].version !== process.env.WS) process.exit(1)'
+# Bundled npm dependencies have advisories; review separately before release.
+# OpenClaw asks for exactly ws 8.23.0. Refuse an upstream ws change so it is
+# reviewed with the next candidate.
+EXPECTED="$OPENCLAW_INTEGRITY" WS="$OPENCLAW_WS_OVERRIDE" PARSE5="$OPENCLAW_PARSE5_OVERRIDE" node -e 'const p=require("./package-lock.json").packages; if(p["node_modules/openclaw"].integrity !== process.env.EXPECTED || p["node_modules/openclaw"].dependencies.ws !== "8.23.0" || p["node_modules/ws"].version !== process.env.WS || p["node_modules/parse5"].version !== process.env.PARSE5) process.exit(1)'
 if [[ "$mode" != --check ]]; then
   cp package-lock.json "$src/live/config/includes.chroot/usr/local/share/argos-live/package-lock.json"
 fi

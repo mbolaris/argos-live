@@ -2,6 +2,8 @@ import hashlib
 import importlib.util
 from pathlib import Path
 import tempfile
+import shutil
+from unittest.mock import patch
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,8 +17,7 @@ class ISOReportTests(unittest.TestCase):
         data = b'\0' * 0x8001 + b'CD001' + b'public fixture'
         (root / 'argos-live-amd64.iso').write_bytes(data)
         (root / 'SHA256SUMS').write_text(hashlib.sha256(data).hexdigest() + '  argos-live-amd64.iso\n')
-        (root / 'packages.txt').write_text(
-            'linux-image-amd64 1\nxfce4 1\nxfce4-screensaver 1\nlightdm 1\npython3 1\n')
+        (root / 'packages.txt').write_text('linux-image-amd64 1\nxfce4 1\nxfce4-screensaver 1\nlightdm 1\npython3 1\n')
         (root / 'build.log').write_text('Public isolated build fixture\n')
 
     def test_report_verifies_output_without_claiming_boot(self):
@@ -44,6 +45,22 @@ class ISOReportTests(unittest.TestCase):
             self.fixture(root)
             with self.assertRaises(ValueError):
                 module.report(root, 'main')
+
+    def test_idle_policy_rejects_screensaver_dpms_overrides(self):
+        policy = module.desktop_idle_policy_defaults()
+        self.assertEqual(policy['screensaver_dpms_standby_seconds'], 0)
+        self.assertEqual(policy['screensaver_dpms_off_minutes'], 0)
+        self.assertEqual(policy['dpms_standby_minutes'], 120)
+        self.assertEqual(policy['dpms_off_minutes'], 180)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            rel = Path('live/config/includes.chroot/etc/xdg/xfce4/xfconf/xfce-perchannel-xml')
+            shutil.copytree(ROOT / rel, root / rel)
+            xml = root / rel / 'xfce4-screensaver.xml'
+            xml.write_text(xml.read_text().replace('name="dpms-sleep-after" type="double" value="0"',
+                                                   'name="dpms-sleep-after" type="double" value="7200"'))
+            with patch.object(module, 'ROOT', root), self.assertRaises(ValueError):
+                module.desktop_idle_policy_defaults()
 
     def test_credential_patterns_and_chunk_boundaries(self):
         with tempfile.TemporaryDirectory() as temp:

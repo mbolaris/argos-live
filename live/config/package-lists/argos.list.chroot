@@ -6,6 +6,7 @@ systemd-sysv
 systemd-timesyncd
 xfce4
 xfce4-screensaver
+xfce4-power-manager
 lightdm
 firefox-esr
 network-manager

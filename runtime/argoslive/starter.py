@@ -1,5 +1,5 @@
 """Verified image starter inference without copying or writing model files."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import hashlib
 import os
 from pathlib import Path
@@ -44,6 +44,34 @@ def read_only(root=ROOT, *, data=None, include_model_identity=False):
 
 
 @contextmanager
+def inference_view(root=ROOT, *, data=None):
+    """Yield a private, writable model directory backed by the read-only image.
+
+    Ollama 0.40 writes to its model directory, so serve a shadow: a copied
+    manifest (a few KB) and blob links to the image. Callers verify the source.
+    """
+    root = safe_local(root)
+    entry = next(entry for entry in (data or catalog.load())['models'] if entry['tag'] == TAG)
+    with tempfile.TemporaryDirectory(prefix='argos-starter-view-') as temp:
+        shadow = Path(temp) / 'models'
+        manifest = shadow / model_verify.manifest_path(root, TAG).relative_to(root)
+        manifest.parent.mkdir(parents=True)
+        manifest.write_bytes(model_verify.read_manifest(root, TAG))
+        (shadow / 'blobs').mkdir()
+        for item in entry['artifacts']:
+            os.symlink(model_verify.blob_path(root, item), shadow / 'blobs' / item['digest'].replace(':', '-'))
+        yield shadow
+
+
+@contextmanager
+def backend_owned(target, **options):
+    """Own inference on a model store, shadowing it only when it is the image seed."""
+    with inference_view(target) if Path(target) == ROOT else nullcontext(target) as store:
+        with owned(store, **options) as client:
+            yield client
+
+
+@contextmanager
 def serve(root=ROOT, *, executable=None, data=None, timeout=60,
           llm_library=None, disable_vulkan=False, lease_store=None):
     """Own inference on image weights, with private temporary process leases."""
@@ -56,20 +84,10 @@ def serve(root=ROOT, *, executable=None, data=None, timeout=60,
         if diagnostic_store == root or root in diagnostic_store.parents:
             raise ValueError('Starter diagnostics must be stored outside the read-only model source')
         diagnostic_store.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='argos-starter-') as temp:
-        lease = Path(temp) / 'lease'
-        lease.mkdir(mode=0o700)
-        # Ollama 0.40 writes to its model directory, so serve a private shadow:
-        # a copied manifest (a few KB) and blob links to the read-only image.
-        shadow = Path(temp) / 'models'
+    with inference_view(root, data=data) as shadow, tempfile.TemporaryDirectory(prefix='argos-starter-') as lease:
         manifest = shadow / model_verify.manifest_path(root, TAG).relative_to(root)
-        manifest.parent.mkdir(parents=True)
-        manifest.write_bytes(model_verify.read_manifest(root, TAG))
-        (shadow / 'blobs').mkdir()
-        for item in entry['artifacts']:
-            os.symlink(model_verify.blob_path(root, item), shadow / 'blobs' / item['digest'].replace(':', '-'))
         with owned(shadow, executable=executable, timeout=timeout,
-                   lease_store=diagnostic_store or lease,
+                   lease_store=diagnostic_store or Path(lease),
                    llm_library=llm_library, disable_vulkan=disable_vulkan) as client:
             raw = manifest.read_bytes()
             model_verify.check_local_manifest(raw, entry)

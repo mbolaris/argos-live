@@ -185,5 +185,25 @@ class StarterTests(unittest.TestCase):
                     self.fail('Diagnostics store inside starter source was accepted')
             backend.assert_not_called()
 
+    def test_desktop_backend_shadows_only_the_image_seed(self):
+        before = self.snapshot()
+        targets = []
+        @contextmanager
+        def backend(target, **options):
+            targets.append((Path(target), options))
+            yield 'client'
+        other = Path(self.temp.name) / 'owner-models'
+        with patch('argoslive.starter.ROOT', self.root), \
+                patch('argoslive.starter.catalog.load', return_value=self.data), \
+                patch('argoslive.starter.owned', backend), \
+                patch('argoslive.starter.os.symlink'):
+            for target in (self.root, other):
+                with starter.backend_owned(target, port=11434) as client:
+                    self.assertEqual(client, 'client')
+        self.assertNotEqual(targets[0][0], self.root)
+        self.assertFalse(targets[0][0].exists())
+        self.assertEqual(targets[1], (other, {'port': 11434}))
+        self.assertEqual(self.snapshot(), before)
+
 if __name__ == '__main__':
     unittest.main()

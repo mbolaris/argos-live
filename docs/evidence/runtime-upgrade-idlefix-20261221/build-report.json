@@ -1,0 +1,51 @@
+{
+  "boot_acceptance": false,
+  "build_provenance": {
+    "build_script_isolation_path_changes_only": true,
+    "commit": "db96486d6fe83cfb7540e0777ce0baf4b734a72a"
+  },
+  "commit": "db96486d6fe83cfb7540e0777ce0baf4b734a72a",
+  "credential_pattern_scan_passed": true,
+  "desktop_idle_policy_image_defaults": {
+    "dpms_enabled": true,
+    "dpms_off_minutes": 180,
+    "dpms_standby_minutes": 120,
+    "power_manager_blank_on_ac_minutes": 60,
+    "screen_lock_on_saver_enabled": false,
+    "screensaver_dpms_off_minutes": 0,
+    "screensaver_dpms_standby_seconds": 0,
+    "screensaver_enabled": true,
+    "screensaver_idle_minutes": 60,
+    "screensaver_lock_enabled": false
+  },
+  "iso_bytes": 4497776640,
+  "iso_sha256": "0b391c0786c5847dab7c9318d52a8902da8571f43cdb19409862f54bbcd67d63",
+  "package_diff_counts": {
+    "added": 4,
+    "changed": 37,
+    "removed": 4
+  },
+  "packages_sha256": "324ed1bce9db33237e17427639e652293fc08b5365ac62131892be4def8b1997",
+  "physical_acceptance": false,
+  "pins": {
+    "DEBIAN_LIVE_BUILD_VERSION": "1:20250505+deb13u1",
+    "DEBIAN_SECURITY_SNAPSHOT": "20261221T000000Z",
+    "DEBIAN_SNAPSHOT": "20261221T000000Z",
+    "DEBIAN_SUITE": "trixie",
+    "NODE_SHA256": "382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae",
+    "NODE_VERSION": "26.15.1",
+    "NVIDIA_VERSION": "550.163.01-2",
+    "OLLAMA_SHA256": "48dae470e2cf4a5d42d36dcf8a9364facef4bd277bf2a7a5e7518a9991d4ef99",
+    "OLLAMA_VERSION": "0.40.25",
+    "OPENCLAW_INTEGRITY": "sha512-UnEfFQuaYms7DV8h7JqOp11KeHwE+UB/4SQ9OhVjkpTs9ENOcRTYL5CMfA9urCJ8zCv7ymj174O63U52RzyXJg==",
+    "OPENCLAW_PARSE5_OVERRIDE": "8.1.1",
+    "OPENCLAW_VERSION": "2026.12.17",
+    "OPENCLAW_WS_OVERRIDE": "8.23.0"
+  },
+  "runtime_lock_sha256": "aaa8b5d14141806bc2e51ed8dd0c563ea01ee48b92a3d9c39ba5506c5c4b3fe3",
+  "schema": "argos-iso-build/1",
+  "squashfs_idle_policy_verified": true,
+  "squashfs_liveness_patch_verified": true,
+  "squashfs_parse5_override_verified": true,
+  "squashfs_runtime_metadata_verified": true
+}

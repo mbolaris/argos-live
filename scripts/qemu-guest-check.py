@@ -14,7 +14,7 @@ from urllib.error import HTTPError
 
 sys.path.insert(0, '/usr/local/lib/argos-live')
 
-SCREENSAVER_DELAY_MINUTES = 43200
+SCREENSAVER_DELAY_MINUTES = 60
 
 
 def main():
@@ -114,7 +114,7 @@ def main():
             saver_service_enabled.stdout.strip().lower() != 'true' or
             lock_enabled.stdout.strip().lower() != 'false' or
             lock_on_saver.stdout.strip().lower() != 'false'):
-        raise ValueError('Fresh desktop did not load the 30-day screensaver default')
+        raise ValueError('Fresh desktop did not load the 60-minute screensaver default')
     if not saver_ui.is_file():
         raise ValueError('Screensaver preferences are unavailable for manual control')
     # XFCE's early autostart can race the first session-bus initialization on
@@ -231,6 +231,8 @@ def main():
             r'^Exec=argos desktop --model-lab\s*$', lab_menu, re.M):
         raise ValueError('The installed Model Lab menu does not open its dedicated dashboard view')
     desktop_seconds = time.monotonic() - started
+    global DISPLAY_POLICY
+    DISPLAY_POLICY = display_policy_check()
     # Long TCG inference is unattended. Test-only anti-idle settings prevent
     # DPMS from replacing the captured VGA surface with QEMU's placeholder.
     for command in (['xset', 's', 'off'], ['xset', '-dpms'], ['xset', 's', 'noblank']):

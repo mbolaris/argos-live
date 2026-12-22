@@ -1,7 +1,7 @@
 {
   "manifest": {
     "cartridge_id": "argos-practice-composed",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "title": "Argos Proctor composed reasoning practice",
     "content_origin": "argos_original",
     "calibration_status": "uncalibrated",
@@ -14,7 +14,7 @@
       "entry_module_id": "c1",
       "modules": [
         {
-          "module_id": "c1", "ordinal": 1, "duration_ms": 240000, "break_ms": 0, "aids": [],
+          "module_id": "c1", "ordinal": 1, "duration_ms": 360000, "break_ms": 0, "aids": [],
           "items": [
             {
               "item_id": "c1q1", "position": 1, "domain": "multi_step_numeric",
@@ -46,7 +46,7 @@
           "routes": [{"minimum": 0, "maximum": 4, "next_module_id": "c2"}]
         },
         {
-          "module_id": "c2", "ordinal": 2, "duration_ms": 240000, "break_ms": 0, "aids": [],
+          "module_id": "c2", "ordinal": 2, "duration_ms": 360000, "break_ms": 0, "aids": [],
           "items": [
             {
               "item_id": "c2q1", "position": 1, "domain": "multi_step_numeric",

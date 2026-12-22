@@ -262,7 +262,7 @@ class LinuxHost:
         # storage checks. Existing listeners are never adopted or killed. The
         # probe leaves a clean idle runtime; desktop startup owns its next run.
         from .startup import source
-        from .owned_ollama import owned as backend
+        from .starter import backend_owned as backend
         from .owned_gateway import owned as gateway
         from .model_context import configured_context_tokens
         target, model = source(home)

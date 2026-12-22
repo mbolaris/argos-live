@@ -11,7 +11,7 @@ GUEST_CHECK = ROOT / 'scripts/qemu-guest-check.py'
 
 
 class ScreensaverConfigTests(unittest.TestCase):
-    def test_next_image_uses_long_idle_delay_without_locking(self):
+    def test_next_image_uses_the_owner_idle_delay_without_locking(self):
         tree = ET.parse(CONFIG)
         root = tree.getroot()
 
@@ -21,7 +21,7 @@ class ScreensaverConfigTests(unittest.TestCase):
             return value.attrib['value']
 
         self.assertEqual(prop("./property[@name='saver']/property[@name='idle-activation']/property[@name='delay']"),
-                         '43200')
+                         '60')
         self.assertEqual(prop("./property[@name='saver']/property[@name='idle-activation']/property[@name='enabled']"),
                          'true')
         self.assertEqual(prop("./property[@name='lock']/property[@name='enabled']"), 'false')
@@ -31,7 +31,7 @@ class ScreensaverConfigTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('argos_qemu_guest_check', GUEST_CHECK)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        self.assertEqual(module.SCREENSAVER_DELAY_MINUTES, 43200)
+        self.assertEqual(module.SCREENSAVER_DELAY_MINUTES, 60)
 
 
 if __name__ == '__main__':

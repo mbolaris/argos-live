@@ -144,6 +144,7 @@ const latestWrapperSource = ({base: k, record: A, live: j, signal: p}) =>
 const minifiedLayouts = {
   '2026.12.5': {base: 'k', record: 'A', live: 'j', signal: 'p'},
   '2026.12.14': {base: 'A', record: 'j', live: 'M', signal: 'o'},
+  '2026.12.17': {base: 'A', record: 'j', live: 'M', signal: 'o'},
 };
 
 for (const [version, names] of Object.entries(minifiedLayouts))

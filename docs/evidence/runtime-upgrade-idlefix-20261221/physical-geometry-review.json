@@ -1,0 +1,13 @@
+{
+  "schema": "argos-physical-geometry-review/1",
+  "iso_sha256": "0b391c0786c5847dab7c9318d52a8902da8571f43cdb19409862f54bbcd67d63",
+  "image_bytes": 4497776640,
+  "protected_overlap_bytes": 310616064,
+  "device_mounted": true,
+  "candidate_has_gpt": true,
+  "status": "blocked",
+  "authorized_to_write": false,
+  "physical_acceptance": false,
+  "running_host_secure_boot": "disabled",
+  "candidate_physical_boot_verified": false
+}

@@ -25,6 +25,21 @@ An implementing agent can also run `node scripts/check-upstream.mjs work/upstrea
 
 Updates should normally produce a new image plus a preservation-checked USB update. Do not perform unattended in-place npm/apt upgrades under the running personal profile. Configuration, credentials and conversations stay on encrypted persistence; model files can remain on the owner-selected DATA volume. Before media writes, reidentify the device, back it up, prove persistence preservation and obtain approval for any new erasure.
 
+## Upgrading Toronado without writing the USB drive
+
+The USB drive holds the only copy of the encrypted saved data. New images go to the internal boot library instead.
+
+1. Check the source. `git merge-base --is-ancestor origin/main <build commit>` must succeed. Image 003 failed this check and removed newer application code when it booted.
+2. Build, then pass the VM acceptance for that exact ISO checksum.
+3. Identify every drive by serial number. Copy the ISO to the models drive and verify its checksum there.
+4. Copy it to a new versioned directory in the boot library, with its kernel, initrd and `guest.cfg`. Verify the copies after a read-only remount. Never replace an existing image directory.
+5. Compare the new kernel options with those of the image that is running. Record each difference.
+6. Back up both GRUB files with checksums. Leave the default on the accepted image.
+7. Record the installed runtime tree and its override state. Booting another image drops the override and replaces the runtime.
+8. With the owner present, boot the new entry once. Confirm the image in `/proc/cmdline`, then persistence, SSH, mounts, GPU inference, browser chat, the phone page and a clean restart.
+9. Run `scripts/repair-overlay-aliases.py` in report mode. Saved files can hide unrelated files in a new image.
+10. Change the default only after acceptance and the owner's approval. Keep the previous image as the recovery entry.
+
 ## December 18, 2026 candidate
 
 The source candidate pins OpenClaw 2026.12.14 and Ollama 0.40.23, one step ahead of Toronado, which runs OpenClaw 2026.12.5 and Ollama 0.40.21. Node 26.15.1 and the Debian snapshots of 20261216T000000Z are unchanged from the December 17 candidate. Toronado's runtime updater refuses bundles whose host pin differs from the installed OpenClaw, so Toronado needs this image (or the same OpenClaw upgrade) before it accepts runtime bundles built from this candidate.
@@ -52,3 +67,35 @@ The physically accepted image remains OpenClaw 2026.9.7, Ollama 0.35.0 and Node 
 The build enables signed security/updates snapshots, and clean 2026.9.7 CI candidates have built successfully with package manifests. The new runtime pins still need their own clean image acceptance. The 2026.10.1 npm audit reports five vulnerable transitive packages (three high, two moderate), all under `node_modules/npm/node_modules/`. Static review found the bundled npm CLI is selected only under Bun; Argos pins Node, while explicit plugin-install/update paths remain the relevant npm operations. This is not a clean audit or exploit test; keep the residual exposure visible and do not force unsupported dependency overrides. See [the October 11 audit](RUNTIME-AUDIT-20261011.md) and the [October 4 audit](RUNTIME-AUDIT-20261004.md). The snapshots were ten days old at discovery and are now pinned to `20261011T000000Z`; the clean build must authenticate them and its full package-manifest diff still needs review. Existing USB bytes are unchanged.
 
 Daily discovery and verified hosted candidate preparation are implemented. The preparation artifact includes runtime pins, lock, addon metadata, audit and checksummed provenance; see [RUNTIME-CANDIDATES.md](RUNTIME-CANDIDATES.md). Candidate PR creation and automatic acceptance/promotion remain agent-driven. Repository Actions must be enabled for these workflows.
+
+
+## Read-only geometry review
+
+Before considering a raw image prefix, capture a fresh layout of the intended
+device and identify every range that must survive. The planner accepts a saved
+JSON layout and a regular image file. It never opens a physical device.
+
+```sh
+python3 scripts/plan-preserving-image.py /path/to/argos-live-amd64.iso --layout /path/to/reviewed-layout.json
+```
+
+A synthetic layout has this shape.
+
+```json
+{
+  "sector_bytes": 512,
+  "device_bytes": 8192,
+  "mounted": false,
+  "protected_ranges": [
+    {"name": "persistence", "start_bytes": 4096, "size_bytes": 4096}
+  ]
+}
+```
+
+Exit 2 means the raw prefix is blocked by mounting, capacity or overlap.
+Exit 0 establishes only that the supplied ranges do not overlap the prefix.
+The planner always requires separate partition-table review and never authorizes
+a write. Verify device identity, current geometry, primary and backup partition
+metadata, backups and restoration before any separately authorized operation.
+An image's GPT metadata can replace the device's existing metadata even when
+the byte ranges do not overlap. Never write to mounted live media.

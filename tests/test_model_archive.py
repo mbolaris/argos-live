@@ -166,6 +166,21 @@ class ModelCase(unittest.TestCase):
         return {m['name']: m for m in self.archive.scan()}
 
 
+class RuntimeTests(unittest.TestCase):
+    def test_version_check_rejects_wrong_runtime(self):
+        with tempfile.TemporaryDirectory() as temp:
+            program = Path(temp) / 'ollama'
+            program.touch()
+            with mock.patch.object(ma.subprocess, 'run') as run:
+                run.return_value.returncode = 0
+                run.return_value.stdout = ''
+                run.return_value.stderr = 'Warning: client version is 0.40.21'
+                with self.assertRaisesRegex(ma.ModelError, 'differs'):
+                    ma.check_runtime(program)
+                run.return_value.stderr = 'Warning: client version is ' + ma.OLLAMA_VERSION
+                ma.check_runtime(program)
+
+
 class ScanTests(ModelCase):
     def test_dense_model_uses_every_parameter(self):
         model = self.names()['qwen3:8b']
@@ -247,7 +262,8 @@ class RunCase(ModelCase):
         super().setUp()
         Program.started = []
         graphics = {'graphics': None, 'memory': None}
-        for patch in (mock.patch.object(ma.subprocess, 'Popen', Program), mock.patch.object(self.archive, 'machine', lambda: graphics)):
+        for patch in (mock.patch.object(ma, 'check_runtime'), mock.patch.object(ma.subprocess, 'Popen', Program),
+                      mock.patch.object(self.archive, 'machine', lambda: graphics)):
             patch.start()
             self.addCleanup(patch.stop)
         # Stop the model before its program stand-in is taken away.
