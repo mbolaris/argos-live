@@ -1,6 +1,8 @@
 name: Tests
 on:
+  # Branches are tested through their pull request; pushing here too ran everything twice.
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
