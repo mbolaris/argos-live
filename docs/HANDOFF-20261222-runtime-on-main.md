@@ -1,0 +1,96 @@
+# Runtime upgrade on current main · 2026-12-22
+
+Branch `upgrade/runtime-main-20261222`, based on main `a7ed15e`. It replaces
+`upgrade/runtime-20261221` as the source for the next image. No image has been
+built from it.
+
+## Do not promote image 003
+
+Image 003 was built from a branch that left main at `784ac1d` on 2026-10-12,
+645 commits behind. Its versions are right and its application code is old.
+On the running 003 session:
+
+- The boot refresh replaced 50 and deleted 138 runtime files, including the
+  Proctor, campaign, workload lock, Shakedown and phone modules.
+- The phone service fails on every start: `cannot import name 'evolution'`.
+- The image has no `argos-shutdown-root.service`, which prepares the encrypted
+  drive for shutdown.
+- Its refresh tool cannot record a runtime override, so each 003 boot would
+  replace a restored runtime again.
+- Startup progress messages contain garbled characters in place of `…`.
+
+The earlier physical results (boot, persistence, SSH, GPU inference) remain
+valid for the kernel, driver, Ollama and OpenClaw versions.
+
+Browser chat was not run on 003. Starting the October application against a
+December profile could change saved state and would not test the code we ship.
+
+## The installed runtime is recoverable
+
+The runtime installed before December 22 was replaced at the first restart that
+day, on image 002. Local version edits had probably invalidated its override
+record. Applying the four `runtime-refresh-20261222T*` snapshots in reverse
+order rebuilt it in a temporary directory. All hashes matched and it imported.
+It is main `ecf0aef`, the Flight Deck pages and the new version pins. Nothing
+was installed.
+
+## host.conf
+
+`/etc/host.conf` was never edited. Overlayfs links saved files to image inodes,
+and image 003 reuses those numbers for other files. Six image files read as the
+content of a saved file. Editing `host.conf` would have overwritten `hostname`.
+
+`/etc/hostname`, `/etc/fstab` and `/etc/locale.conf` were replaced with
+identical files that have new inodes. `host.conf`, `fonts.conf` and
+`locale.alias` then matched the image. Backups are in
+`/var/lib/argos-live/overlay-alias-fix-20261222`. Left alone: `/etc/machine-id`
+(hides `logrotate.d/wtmpdb`) and two dpkg lock files (hide two package lists).
+Five other saved files, mostly apt locks, cannot be opened on 003.
+
+`scripts/repair-overlay-aliases.py` reports these cases and repairs `/etc` with
+`--apply`. Its report mode ran on Toronado. Its `--apply` path has unit tests
+only; the live repair used an earlier one-off script with the same method.
+
+## Services on 003
+
+Kiwix serves all 126 books and Argos Library responds. All four data drives are
+mounted and no system unit has failed. The Model Arena viewer and the archive
+evaluation server on 11435 are not running; neither starts at boot.
+
+## Shutdown
+
+`/mnt/argos-models` was busy because the evaluation Ollama and a Python process
+had been started from an SSH session and outlived it. The two later restarts
+unmounted every data drive cleanly. In all three, the journal ends about three
+seconds after shutdown begins. Any longer delay is in the final stage, which is
+not logged, or in firmware and the passphrase prompt. Start the evaluation
+server as a user service so that it stops before its drive is unmounted.
+
+## What this branch contains
+
+- OpenClaw 2026.12.17, Ollama 0.40.25, parse5 8.1.1 and the December 21 Debian
+  snapshots.
+- Main's liveness patcher, extended to 2026.12.17. Run on the upstream files, it
+  gave the same hashes as the reviewed 003 patch, so the second patcher was dropped.
+- One shared writable view of the bundled model for desktop, lab and recovery.
+  Main had it only in the starter helper.
+- The owner's 60/120/180-minute display policy, the browser, display, firmware
+  and idle VM checks, and the protected-storage planner.
+
+Main already includes fixed-USB persistence support
+(`005-fixed-usb-persistence.hook.chroot`), so an image from this branch should
+not need the `persistence-media` edit that 003 needed. This has not been booted.
+
+## Next
+
+1. Restore the installed runtime or return to 002 (owner decision).
+2. Build an image from this branch, then repeat the VM and physical acceptance,
+   including browser chat, before changing the boot default.
+3. Remove 003 from the boot menu after its replacement is accepted.
+
+## Checks
+
+The Windows suite ran 1,800 Python tests with 5 failures. The same 5 fail on
+main `a7ed15e`. JavaScript tests passed except `test-improvement-plugin.mjs`,
+which needs an uninstalled package and fails the same way on main. Not run: the
+Linux and hosted CI checks, an image build and any VM check of this branch.

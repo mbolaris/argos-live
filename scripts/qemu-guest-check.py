@@ -14,7 +14,7 @@ from urllib.error import HTTPError
 
 sys.path.insert(0, '/usr/local/lib/argos-live')
 
-SCREENSAVER_DELAY_MINUTES = 43200
+SCREENSAVER_DELAY_MINUTES = 60
 
 
 def main():
@@ -114,7 +114,7 @@ def main():
             saver_service_enabled.stdout.strip().lower() != 'true' or
             lock_enabled.stdout.strip().lower() != 'false' or
             lock_on_saver.stdout.strip().lower() != 'false'):
-        raise ValueError('Fresh desktop did not load the 30-day screensaver default')
+        raise ValueError('Fresh desktop did not load the 60-minute screensaver default')
     if not saver_ui.is_file():
         raise ValueError('Screensaver preferences are unavailable for manual control')
     # XFCE's early autostart can race the first session-bus initialization on

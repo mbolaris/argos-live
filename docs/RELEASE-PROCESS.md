@@ -25,6 +25,21 @@ An implementing agent can also run `node scripts/check-upstream.mjs work/upstrea
 
 Updates should normally produce a new image plus a preservation-checked USB update. Do not perform unattended in-place npm/apt upgrades under the running personal profile. Configuration, credentials and conversations stay on encrypted persistence; model files can remain on the owner-selected DATA volume. Before media writes, reidentify the device, back it up, prove persistence preservation and obtain approval for any new erasure.
 
+## Upgrading Toronado without writing the USB drive
+
+The USB drive holds the only copy of the encrypted saved data. New images go to the internal boot library instead.
+
+1. Check the source. `git merge-base --is-ancestor origin/main <build commit>` must succeed. Image 003 failed this check and removed newer application code when it booted.
+2. Build, then pass the VM acceptance for that exact ISO checksum.
+3. Identify every drive by serial number. Copy the ISO to the models drive and verify its checksum there.
+4. Copy it to a new versioned directory in the boot library, with its kernel, initrd and `guest.cfg`. Verify the copies after a read-only remount. Never replace an existing image directory.
+5. Compare the new kernel options with those of the image that is running. Record each difference.
+6. Back up both GRUB files with checksums. Leave the default on the accepted image.
+7. Record the installed runtime tree and its override state. Booting another image drops the override and replaces the runtime.
+8. With the owner present, boot the new entry once. Confirm the image in `/proc/cmdline`, then persistence, SSH, mounts, GPU inference, browser chat, the phone page and a clean restart.
+9. Run `scripts/repair-overlay-aliases.py` in report mode. Saved files can hide unrelated files in a new image.
+10. Change the default only after acceptance and the owner's approval. Keep the previous image as the recovery entry.
+
 ## December 18, 2026 candidate
 
 The source candidate pins OpenClaw 2026.12.14 and Ollama 0.40.23, one step ahead of Toronado, which runs OpenClaw 2026.12.5 and Ollama 0.40.21. Node 26.15.1 and the Debian snapshots of 20261216T000000Z are unchanged from the December 17 candidate. Toronado's runtime updater refuses bundles whose host pin differs from the installed OpenClaw, so Toronado needs this image (or the same OpenClaw upgrade) before it accepts runtime bundles built from this candidate.
