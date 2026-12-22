@@ -73,7 +73,7 @@ def run(iso, expected, output, desktop_wait, full_duration=False):
                         if not part:
                             break
                         data += part
-                        for stage in ('ready', 'saver-active', 'dpms-off'):
+                        for stage in ('ready', 'saver-active', 'standby', 'dpms-off'):
                             if stage not in reported_stages and ('ARGOS_IDLE_STAGE ' + stage).encode() in data:
                                 print('Idle stage', stage, flush=True)
                                 reported_stages.add(stage)
@@ -90,7 +90,7 @@ def run(iso, expected, output, desktop_wait, full_duration=False):
                             line = data.split(b'ARGOS_IDLE_PROBE ', 1)[1].split(b'\n', 1)
                             if len(line) == 2:
                                 result = json.loads(line[0].strip())
-                                required = (('initial_defaults_verified', 'production_timing_verified', 'screensaver_activated', 'dpms_off', 'input_woke_display')
+                                required = (('initial_defaults_verified', 'production_timing_verified', 'screensaver_activated', 'dpms_standby', 'dpms_off', 'input_woke_display')
                                             if full_duration else ('initial_defaults_verified', 'accelerated_screensaver_activated', 'accelerated_dpms_off', 'input_woke_display'))
                                 if not all(result.get(k) is True for k in required):
                                     raise ValueError('Idle transition evidence incomplete')

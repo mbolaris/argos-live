@@ -77,6 +77,7 @@ def main():
             time.sleep(.5)
         started = time.monotonic()
         saver_at = None
+        standby_at = None
         while time.monotonic() - started < 11000:
             elapsed = time.monotonic() - started
             if idle_seconds() + 10 < elapsed:
@@ -86,8 +87,14 @@ def main():
                 if saver_at < 3570:
                     raise ValueError('Screensaver activated early')
                 print('ARGOS_IDLE_STAGE saver-active', flush=True)
-            if 'Monitor is Off' in query('xset', 'q'):
-                if saver_at is None or elapsed < 10770:
+            display_state = query('xset', 'q')
+            if standby_at is None and any(state in display_state for state in ('Monitor is in Standby', 'Monitor is in Suspend')):
+                if saver_at is None or elapsed < 7170:
+                    raise ValueError('Display entered standby early or before screensaver')
+                standby_at = elapsed
+                print('ARGOS_IDLE_STAGE standby', flush=True)
+            if 'Monitor is Off' in display_state:
+                if saver_at is None or standby_at is None or elapsed < 10770:
                     raise ValueError('Display turned off early or before screensaver')
                 print('ARGOS_IDLE_STAGE dpms-off', flush=True)
                 off_at = elapsed
@@ -102,8 +109,9 @@ def main():
             time.sleep(.5)
         print('ARGOS_IDLE_PROBE ' + json.dumps({'initial_defaults_verified': True,
               'production_timing_verified': True, 'screensaver_activated': True,
-              'dpms_off': True, 'input_woke_display': True,
+              'dpms_standby': True, 'dpms_off': True, 'input_woke_display': True,
               'screensaver_elapsed_seconds': round(saver_at, 1),
+              'dpms_standby_elapsed_seconds': round(standby_at, 1),
               'dpms_off_elapsed_seconds': round(off_at, 1)}), flush=True)
     finally:
         x11.XCloseDisplay(display)
