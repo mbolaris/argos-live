@@ -22,7 +22,7 @@ On the running 003 session:
 The earlier physical results (boot, persistence, SSH, GPU inference) remain
 valid for the kernel, driver, Ollama and OpenClaw versions.
 
-Browser chat was not run on 003. Starting the October application against a
+Browser chat was not run on 003's own application code. Starting the October application against a
 December profile could change saved state and would not test the code we ship.
 
 ## The installed runtime is recoverable
@@ -31,8 +31,8 @@ The runtime installed before December 22 was replaced at the first restart that
 day, on image 002. Local version edits had probably invalidated its override
 record. Applying the four `runtime-refresh-20261222T*` snapshots in reverse
 order rebuilt it in a temporary directory. All hashes matched and it imported.
-It is main `ecf0aef`, the Flight Deck pages and the new version pins. Nothing
-was installed.
+It is main `ecf0aef`, the Flight Deck pages and the new version pins. It
+was then restored on the running 003 session with the owner's approval (below).
 
 ## host.conf
 
@@ -81,9 +81,32 @@ Main already includes fixed-USB persistence support
 (`005-fixed-usb-persistence.hook.chroot`), so an image from this branch should
 not need the `persistence-media` edit that 003 needed. This has not been booted.
 
+## Restored on the running session
+
+The owner approved the restore on December 22. 189 files were written and
+verified. The replaced files are in
+`/var/lib/argos-live/runtime-restore-20261222/before.tar`. After a graceful
+desktop restart:
+
+- The assistant reached ready in 64 seconds with `qwen3.8:27b` at 64K context,
+  entirely on the RTX 3090, at 47 tokens per second.
+- The phone service runs again. It restarted for about a minute first, because
+  its startup self-check failed and closed connections then held its port.
+- OpenClaw browser chat passed on the physical machine. A temporary Firefox
+  profile rendered the matching reply in 13 seconds, in the separate session
+  `agent:main:argos-acceptance-20261222`.
+- The same check failed in the owner's main chat. That chat has a user-selected
+  model, Qwen4 35B on llama.cpp at port 9931, and that server is not running.
+  The setting was left unchanged. The failed test message remains in that chat.
+
+This result covers the restored `ecf0aef` application on the 003 system. It is
+not acceptance of image 003 or of this branch. Any reboot undoes the restore:
+003 replaces the runtime at boot, and 002 needs a reinstall and a new override
+record.
+
 ## Next
 
-1. Restore the installed runtime or return to 002 (owner decision).
+1. The owner chooses the main chat's model, or starts the llama.cpp server.
 2. Build an image from this branch, then repeat the VM and physical acceptance,
    including browser chat, before changing the boot default.
 3. Remove 003 from the boot menu after its replacement is accepted.
