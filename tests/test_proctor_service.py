@@ -1073,7 +1073,7 @@ class ProctorServiceTests(unittest.TestCase):
         cartridge = proctor_service.proctor.Cartridge(first)
         self.assertEqual(cartridge.manifest['calibration_status'], 'uncalibrated')
         self.assertEqual(cartridge.manifest['cartridge_id'], 'argos-practice-pilot')
-        self.assertEqual(cartridge.manifest['version'], '1.3.0')
+        self.assertEqual(cartridge.manifest['version'], '1.4.0')
         self.assertIn('pilot-a', cartridge.forms)
         self.assertEqual(len(cartridge.items), 6)
         self.assertEqual(cartridge.items['q5']['domain'], 'tool_call_format')

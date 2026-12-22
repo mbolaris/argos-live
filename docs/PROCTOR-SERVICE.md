@@ -27,11 +27,13 @@ challenge items whose available-tool inventories are missing. This is public
 practice content, not a held-out assessment. During
 that item, the host intercepts the registered wait tool, records its actual
 name and arguments in the signed transcript, and returns a labeled synthetic
-response without starting an evaluation. Pilot v1.3 allows four minutes per
-module for three items and a timing cushion based on native SDK round trips of
-roughly twenty to thirty seconds in the recorded CPU test. The previous
-one-minute pilot expired before submission. This changes only the public
-uncalibrated pilot, not assessment timings. It cannot verify
+response without starting an evaluation. Pilot v1.4 allows six minutes per
+module for three items. At four minutes, slower hosted CPU runners used up to 218
+seconds on December 20, 2026. On December 22 a run answered all six items
+correctly but expired before submission, after the model wrote a longer
+explanation before its last answer. The composed practice (v1.1) uses the same
+limit. This changes only the public uncalibrated practice, not
+assessment timings. It cannot verify
 general ability or establish an improvement. After a terminal practice session,
 the host receives aggregate scores and item-level submitted/expected answers to
 support coaching. If bounded host continuation ends before submission, the host closes the
