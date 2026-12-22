@@ -119,13 +119,16 @@ has an explicit `contextTokens`; `contextWindow` and `num_ctx` do not lift the
 cap. Qwen4 now has `contextTokens: 65536`. A 39,414-token prompt in the test chat
 then ran with a 65,536 budget and no compaction.
 
-`qwen3.8:27b` still has the 32K cap. Setting the field there changes the evaluation
-configuration receipt, so earlier scores would no longer be measured under the
-current settings, and the owner must acknowledge the change in the journal.
+The owner then approved the same change for `qwen3.8:27b`. It changes the
+evaluation configuration receipt from `d1d38938` to `1ba472b2`, recorded in the
+journal as acknowledgement `9e964012a06cca0769f08f11229a2f1f`; the audit passes. A
+38,838-token prompt passed in 48 seconds with the model fully on the GPU. Scores
+measured before December 22, 2026 used the old cap, so run fresh baselines before
+comparing. `qwen3:14b` and `qwen3:0.6b` keep the 32K cap.
 
 ## Next
 
-1. The owner decides whether `qwen3.8:27b` also gets `contextTokens: 65536`.
+1. Run fresh `qwen3.8:27b` baselines at the 64K setting.
 2. Build an image from this branch, then repeat the VM and physical acceptance,
    including browser chat, before changing the boot default.
 3. Remove 003 from the boot menu after its replacement is accepted.
