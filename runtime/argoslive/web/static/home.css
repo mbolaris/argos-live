@@ -221,6 +221,8 @@ h2 { margin: 2px 0 0; font-size: clamp(17px, 2vw, 20px); letter-spacing: -.025em
   gap: 10px;
   min-width: 0;
   border-top: 2px solid rgba(101, 211, 197, .48);
+  container-type: inline-size;
+  container-name: sysmap;
 }
 .map-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
 .map-hint { font: 600 11.5px var(--mono); color: var(--muted); }
@@ -350,6 +352,43 @@ h2 { margin: 2px 0 0; font-size: clamp(17px, 2vw, 20px); letter-spacing: -.025em
 .pos-evolution { left: 83.125%; top: 77.222%; }
 .pos-practice  { left: 50%;     top: 85%; }
 .pos-archive   { left: 16.875%; top: 77.222%; }
+
+/* Narrow panel container fallback: switch constellation to 2-column grid before nodes clip or overlap */
+@container sysmap (max-width: 580px) {
+  .sys-map {
+    height: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px;
+    background: rgba(7, 13, 21, .65);
+  }
+  .map-lines { display: none; }
+  .map-core {
+    position: static;
+    transform: none;
+    grid-column: 1 / -1;
+    width: 100%;
+    height: auto;
+    min-height: 48px;
+    border-radius: 10px;
+    flex-direction: row;
+    gap: 10px;
+    padding: 10px 14px;
+    justify-content: flex-start;
+  }
+  .map-core:hover, .map-core[aria-pressed="true"] { transform: none; }
+  .core-ring { display: none; }
+  .map-core small { margin-left: auto; }
+  .map-node {
+    position: static;
+    transform: none;
+    width: auto;
+    min-width: 0;
+    min-height: 64px;
+  }
+  .map-node:hover { transform: none; }
+}
 
 .loop-legend {
   display: flex;
