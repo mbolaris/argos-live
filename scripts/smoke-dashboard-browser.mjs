@@ -552,12 +552,21 @@ try {
     journal: [], moment: null, unseen: 0,
     scope: 'Fixture only. This screenshot validates layout, not system readiness.'
   }}));
+  let chatReady = false;
   await page.unroute('**/api/status');
   await page.route('**/api/status', async route => {
     const response = await route.fetch();
     const value = await response.json();
-    await route.fulfill({response, json: {...value, assistant: 'ready', chat_available: true}});
+    await route.fulfill({response, json: {...value, assistant: chatReady ? 'ready' : 'not-configured', chat_available: chatReady}});
   });
+  await page.setViewportSize({width: 390, height: 844});
+  await page.goto(url);
+  await page.getByText('Chat setup needed', {exact: true}).first().waitFor();
+  await page.locator('.chat-help').click();
+  await page.waitForFunction(() => document.activeElement.id === 'assistant-status' &&
+    document.getElementById('workbench').open);
+  await page.locator('#assistant-status').waitFor({state: 'visible'});
+  chatReady = true;
   recovery = {available: true, status: {boot_id: recoveryBoot,
     persistence_state: 'verified', paired_policy_valid: true, ssh_enabled: true,
     ssh_active: false, port22_listening: false, restart_eligible: true, failure_code: null},
@@ -568,9 +577,21 @@ try {
     document.getElementById('cc-chat-status')?.textContent === 'Chat ready' &&
     document.getElementById('ssh-recovery-details')?.open === false);
   if (await page.locator('#chat').isDisabled()) throw new Error('Ready Home fixture did not enable chat');
-  await page.locator('#cc-next').screenshot({path: 'work/dashboard-home-ready-desktop.png'});
-  await page.setViewportSize({width: 390, height: 844});
-  await page.locator('#cc-next').screenshot({path: 'work/dashboard-home-ready-phone.png'});
+  for (const [width, device] of [[1200, 'desktop'], [820, 'tablet'], [390, 'phone'], [320, 'narrow']]) {
+    await page.setViewportSize({width, height: 844});
+    const layout = await page.locator('#cc-next').evaluate(node => {
+      const brief = node.querySelector('.mission-brief').getBoundingClientRect();
+      const assistant = node.querySelector('.assistant-brief').getBoundingClientRect();
+      return {overflow: node.scrollWidth > node.clientWidth + 1,
+        stacked: assistant.top >= brief.bottom, adjacent: assistant.left >= brief.right};
+    });
+    if (layout.overflow || !(width > 800 ? layout.adjacent : layout.stacked))
+      throw new Error('Mission layout failed at ' + width);
+    if (!await page.locator('#chat').isVisible() || await page.locator('.chat-help').isVisible())
+      throw new Error('Ready chat action missing or duplicated');
+    if (device === 'desktop' || device === 'phone')
+      await page.locator('#cc-next').screenshot({path: 'work/dashboard-home-ready-' + device + '.png'});
+  }
 
   await page.setViewportSize({width: 1200, height: 1000});
   await page.waitForFunction(() => !document.getElementById('ssh-recovery-start')?.hidden &&

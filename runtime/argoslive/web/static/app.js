@@ -2867,6 +2867,10 @@ document.addEventListener('click', event => {
   if (!document.getElementById(id)) return;
   event.preventDefault();
   if (link.getAttribute('aria-disabled') === 'true') return;
+  if (link.classList.contains('chat-help')) {
+    focusSection(id, id);
+    return;
+  }
   let layoutChanges = false;
   if (link.id === 'session-play') {
     assistantTrialOfferDismissed = false;
