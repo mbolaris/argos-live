@@ -12,7 +12,7 @@ import signal
 import threading
 import time
 
-from . import ability, budgeted, doc_trial, hw, ollama, owner_recovery_eval
+from . import ability, budgeted, code_sandbox, coding, doc_trial, hw, ollama, owner_recovery_eval
 from .assistant_trial import OpenClawRunner, TrialTurnError, agents_path
 from .bench_ability import summaries
 from .results import Store
@@ -23,8 +23,10 @@ from .workload import Busy, reserve
 PROTECTED_LIMIT = 1024 ** 2
 SUITES = ('quick', 'standard', 'challenge', 'tool-schema', 'tool-plan', 'tool-sequence',
           'challenge-hard', 'challenge-deep', 'mission-ops', budgeted.SUITE, 'documents-short', 'documents-long',
-          owner_recovery_eval.SUITE)
+          owner_recovery_eval.SUITE, coding.SUITE)
 DOCUMENT_SUITES = frozenset({'documents-short', 'documents-long'})
+# These suites name a category on each item instead of using the scorer kind.
+CATEGORIZED_SUITES = DOCUMENT_SUITES | {owner_recovery_eval.SUITE, coding.SUITE}
 MODEL_DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
 
 
@@ -82,8 +84,32 @@ def suite_content(suite, home=None):
         data = owner_recovery_eval.load()
         path = owner_recovery_eval.DATA
         return data, data['items'], path, data['omitted_categories']
+    if suite == coding.SUITE:
+        data = coding.load()
+        return data, data['items'], coding.DATA, data['omitted_categories']
     data = ability.load(suite)
     return data, data['items'], ability.DATA / (suite + '.json'), data['omitted_categories']
+
+
+def require_sandbox(suite):
+    """Refuse the coding suite before any model work when its answers cannot be run safely."""
+    if suite == coding.SUITE and not code_sandbox.available():
+        raise code_sandbox.Unavailable(
+            'The coding suite needs the code sandbox (bubblewrap), which is not working on this computer')
+
+
+def score_item(suite, task, text):
+    if suite in DOCUMENT_SUITES:
+        return doc_trial.score(task, text)
+    if suite == owner_recovery_eval.SUITE:
+        return owner_recovery_eval.score(task, text)
+    if suite == coding.SUITE:
+        try:
+            return coding.score(task, text)
+        except (code_sandbox.Unavailable, OSError):
+            # Losing the sandbox says nothing about the answer, so stop unscored.
+            raise TrialTurnError('code-sandbox-unavailable') from None
+    return ability.score(task, text)
 
 
 @contextmanager
@@ -154,6 +180,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
     if home is not None:
         from .evaluation_control import Cancellation
         cancel = Cancellation(home, cancel)
+    require_sandbox(suite)
     data, tasks, suite_path, omitted_categories = suite_content(suite, home=home)
     suite_total = len(tasks)
     if item_ids is not None:
@@ -282,7 +309,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                 result['settings']['inference_backend'] = backend_receipt
         for index, task in enumerate(tasks, 1):
             item_id = task['id']
-            item_category = (task['category'] if suite in DOCUMENT_SUITES | {owner_recovery_eval.SUITE}
+            item_category = (task['category'] if suite in CATEGORIZED_SUITES
                              else task['scorer']['kind'])
             protect(item_id)
             item_started = clock()
@@ -308,9 +335,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                         raise TrialTurnError('unverified-no-answer')
                 # The assistant ran but produced no usable answer: score it as a
                 # wrong answer and keep going instead of voiding the whole run.
-                scored = (doc_trial.score(task, '') if suite in DOCUMENT_SUITES else
-                          owner_recovery_eval.score(task, '') if suite == owner_recovery_eval.SUITE else
-                          ability.score(task, ''))
+                scored = score_item(suite, task, '')
                 scored.update(category=task['scorer']['kind'], output='', output_truncated=False,
                               no_reply=True, latency_seconds=max(0, clock() - item_started),
                               measurement={'source': 'OpenClaw CLI elapsed time', 'elapsed_seconds': None},
@@ -332,7 +357,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                     result['model'] = identity
                     result['manifest_digest'] = model_digest
                     result['settings']['assistant_model'] = identity
-                if suite in DOCUMENT_SUITES | {owner_recovery_eval.SUITE}:
+                if suite in CATEGORIZED_SUITES:
                     scored['category'] = item_category
                 elif task['scorer'].get('partition') in ('practice', 'heldout'):
                     scored['partition'] = task['scorer']['partition']
@@ -365,11 +390,9 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                 result['settings']['assistant_model'] = identity
             elif result['model'] != identity:
                 raise TrialTurnError('model-mismatch')
-            scored = (doc_trial.score(task, answer['text']) if suite in DOCUMENT_SUITES else
-                      owner_recovery_eval.score(task, answer['text']) if suite == owner_recovery_eval.SUITE else
-                      ability.score(task, answer['text']))
+            scored = score_item(suite, task, answer['text'])
             scored.update(
-                category=item_category if suite in DOCUMENT_SUITES | {owner_recovery_eval.SUITE}
+                category=item_category if suite in CATEGORIZED_SUITES
                 else task['scorer']['kind'],
                 output=answer['text'][:8192],
                 output_truncated=len(answer['text'].encode('utf-8')) > 8192,
@@ -431,6 +454,8 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
         document_scope = doc_trial.LONG_SCOPE if suite == 'documents-long' else doc_trial.SCOPE
         result['qualification'] = doc_trial.qualify(
             result['items'], data['criteria'], complete=result['coverage']['complete'], scope=document_scope)
+    elif suite == coding.SUITE:
+        result['calibration_status'] = data['calibration_status']
     elif suite == owner_recovery_eval.SUITE:
         result['measurement_boundary'] = owner_recovery_eval.BOUNDARY
         result['calibration_status'] = data['calibration_status']
@@ -497,6 +522,11 @@ def main(argv=None, *, delegation=None):
     if args.recipe:
         from . import recipe as recipe_module
         recipe = recipe_module.canonical(args.recipe)
+    try:
+        require_sandbox(args.suite)
+    except code_sandbox.Unavailable as error:
+        print(json.dumps({'status': 'unavailable', 'message': str(error)}))
+        return 69
     try:
         with graceful_termination() as cancel, reserve(args.home, 'evaluation', delegation=delegation) as slot:
             # Admission precedes even live-board publication; a rejected request

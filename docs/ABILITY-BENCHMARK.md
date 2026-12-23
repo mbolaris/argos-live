@@ -180,8 +180,30 @@ a passing answer. No
 generated code is executed. Output is bounded to 64 KiB UTF-8; malformed Unicode
 and excessively nested JSON fail without evaluation or shell calls.
 
-B4b retains code tasks and an actual enforced no-network/filesystem sandbox.
-A temporary directory and timeout alone do not enforce those boundaries.
+The suites above never run generated code. The coding challenge below does, inside
+the enforced [code sandbox](CODE-SANDBOX.md).
+
+## Coding challenge
+
+`argos bench openclaw --suite coding` asks the assistant for 16 short Python functions:
+four each to implement, repair, parse and plan, split evenly between practice and
+held-out items. Every answer runs in the sandbox against 7 to 13 inputs and passes
+only when all of them are right. A reply without one readable function is a format
+error. A wrong value, a crash or running out of time is a wrong answer.
+
+The sandbox gets the submitted code and the inputs. Expected values stay on the host,
+which compares the results. The assistant writes each function in one reply and cannot
+run or test it first, so this measures code writing rather than work with tools.
+
+There is no fallback. If the sandbox is missing or fails its probe, the suite stops
+before any model work with status `unavailable` and exit code 69. If it fails during a
+run, the run ends as failed and that answer is not scored.
+
+Version 1.0.0 is uncalibrated and original to Argos. It is available for measurement
+only: improvement campaigns cannot select it and it has no keep threshold. The tasks
+are public in this repository, so held-out items are an internal transfer check.
+`scripts/build-coding-suite.py` writes the suite, and `tests/test_coding.py` checks
+every expected value with a separately written solution.
 
 ## Running the probes
 

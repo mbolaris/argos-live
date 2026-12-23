@@ -93,6 +93,7 @@ class Jobs:
                 raise ValueError('Unsupported evaluation suite')
             # A benchmark pack must be downloaded and intact before admission.
             packs.require_downloaded(suite, self.home)
+        bench_openclaw.require_sandbox(suite)
         if model_tag is not None or recipe is not None:
             from .evaluation_context import configuration_receipt
             configuration_receipt(self.home, model_tag=model_tag, recipe=recipe)
