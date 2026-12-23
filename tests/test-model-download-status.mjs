@@ -19,6 +19,7 @@ function inventoryHarness() {
     }},
     card: (parent, title, text) => parent.children.push({title, text}),
     selectionButton: () => {},
+    syncAssistantPanel: () => {},
   });
   vm.runInContext(source.slice(source.indexOf('async function refreshModels()'),
                               source.indexOf('async function refresh()')), context);
@@ -78,7 +79,7 @@ for (const [phase, active] of [['completed', false], ['interrupted', false], ['d
         if (!elements.has(id)) elements.set(id, {});
         return elements.get(id);
       }},
-      refreshModels: async () => {}, byteSize: String,
+      refreshModels: async () => {}, byteSize: String, syncAssistantPanel: () => {},
     });
     vm.runInContext(source.slice(start, end), context);
     await context.refreshModelControls();
