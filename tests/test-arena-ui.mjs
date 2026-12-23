@@ -13,7 +13,7 @@ const reviewLabelsSlice = source.slice(
   source.indexOf('  const REVIEW_PILL = {'),
 );
 const api = runInNewContext(
-  `${reviewLabelsSlice}\n${helpersSlice}\n({ isKnownNum, runDenominator, runPassInfo, finishedOnlyText, summarizeSuiteSettings, formatPerModelSettings, summarizeFailurePatterns, summarizeRepeatModel, formatMatrixRowMeta })`,
+  `${reviewLabelsSlice}\n${helpersSlice}\n({ isKnownNum, runDenominator, runPassInfo, finishedOnlyText, summarizeSuiteSettings, suiteMetaNote, formatDenomScope, formatPerModelSettings, summarizeFailurePatterns, summarizeRepeatModel, formatMatrixRowMeta })`,
 );
 
 test('summarizeSuiteSettings never promotes first model settings when mixed or partially unrecorded', () => {
@@ -201,4 +201,40 @@ test('finishedOnlyText omits misleading percentage when passed > finished', () =
     'Finished only: 8/10 (80%) · 2 unfinished',
   );
   assert.equal(api.finishedOnlyText({passed: 10, finished: 10, denom: 10}), '');
+});
+
+test('suiteMetaNote avoids verified claim when missing, unverified, single-model, or partial', () => {
+  const missingRows = [
+    {completed: 32, total: 32, settings: {}, review: {total: 32, passed: 20, ungraded: false, kind: 'human'}},
+    {completed: 32, total: 32, settings: {}, review: {total: 32, passed: 18, ungraded: false, kind: 'human'}},
+  ];
+  const missingSummary = api.summarizeSuiteSettings(missingRows);
+  assert.equal(api.suiteMetaNote(missingSummary, 2), 'Runtime settings are unrecorded for this suite. No winner is inferred.');
+  assert.deepEqual({...api.formatDenomScope(missingSummary)}, {label: '32 items', warn: false});
+
+  const subsetRows = [
+    {completed: 24, total: 32, settings: {ctx_verified: 65536, max_tokens: 16384, timeout_s: 600}, review: {total: 24, passed: 18, ungraded: false, kind: 'human'}},
+    {completed: 24, total: 32, settings: {ctx_verified: 65536, max_tokens: 16384, timeout_s: 600}, review: {total: 24, passed: 19, ungraded: false, kind: 'human'}},
+  ];
+  assert.deepEqual({...api.formatDenomScope(api.summarizeSuiteSettings(subsetRows))}, {label: '24 scored (of 32 expected)', warn: true});
+
+  const unverifiedRows = [
+    {completed: 10, total: 10, settings: {ctx: 65536, max_tokens: 4096, timeout_s: 120}, review: null, auto_pass: 9},
+    {completed: 10, total: 10, settings: {ctx: 65536, max_tokens: 4096, timeout_s: 120}, review: null, auto_pass: 8},
+  ];
+  const unvNote = api.suiteMetaNote(api.summarizeSuiteSettings(unverifiedRows), 2);
+  assert.ok(!/\bverified\b/i.test(unvNote));
+  assert.ok(unvNote.includes('unverified or missing'));
+
+  const singleRow = [
+    {completed: 12, total: 12, settings: {ctx_verified: 65536, max_tokens: 4096, timeout_s: 120}, review: {total: 12, ungraded: true, kind: 'human'}},
+  ];
+  const singleNote = api.suiteMetaNote(api.summarizeSuiteSettings(singleRow), 1);
+  assert.equal(singleNote, 'Showing recorded values for one model. No winner is inferred.');
+
+  const matchedRows = [
+    {completed: 10, total: 10, settings: {ctx_verified: 65536, max_tokens: 4096, timeout_s: 120}, review: {total: 10, passed: 9, ungraded: false, kind: 'human'}},
+    {completed: 10, total: 10, settings: {ctx_verified: 65536, max_tokens: 4096, timeout_s: 120}, review: {total: 10, passed: 8, ungraded: false, kind: 'human'}},
+  ];
+  assert.equal(api.suiteMetaNote(api.summarizeSuiteSettings(matchedRows), 2), 'Recorded settings match across shown models. No winner is inferred.');
 });

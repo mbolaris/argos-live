@@ -123,14 +123,48 @@
     if (present.length < values.length) {
       return {
         state: 'partial',
+        value: present[0],
         label: formatter ? formatter(present[0]) : String(present[0]),
         missingCount: values.length - present.length,
       };
     }
     return {
       state: 'shared',
+      value: present[0],
       label: formatter ? formatter(present[0]) : String(present[0]),
     };
+  }
+
+  function suiteMetaNote(summary, rowCount) {
+    if (summary.mixed) {
+      return 'Models in this suite have differing settings, denominators, or review methods — check each card before comparing.';
+    }
+    if (summary.partial) {
+      return 'Some runtime settings are unrecorded for one or more models — check each card for details.';
+    }
+    const coreStates = [summary.ctx.state, summary.maxTokens.state, summary.timeout.state];
+    if (coreStates.every(state => state === 'missing')) {
+      return 'Runtime settings are unrecorded for this suite. No winner is inferred.';
+    }
+    if (rowCount < 2) {
+      return 'Showing recorded values for one model. No winner is inferred.';
+    }
+    if (summary.ctxAnyUnverified || coreStates.some(state => state !== 'shared')) {
+      return 'Recorded settings match where present; unverified or missing values stay noted. No winner is inferred.';
+    }
+    return 'Recorded settings match across shown models. No winner is inferred.';
+  }
+
+  function formatDenomScope(summary) {
+    if (summary.denom.state === 'shared') {
+      if (summary.expected.state === 'shared' && Number(summary.expected.value) !== Number(summary.denom.value)) {
+        return {label: summary.denom.value + ' scored (of ' + summary.expected.label + ')', warn: true};
+      }
+      return {label: summary.denom.label, warn: false};
+    }
+    if (summary.denom.state === 'mixed') return {label: 'Mixed denominators', warn: true};
+    if (summary.expected.state === 'shared') return {label: summary.expected.label, warn: false};
+    return null;
   }
 
   function summarizeSuiteSettings(rows) {
@@ -874,13 +908,8 @@
     };
     addScope(summary.kind.state === 'shared' ? summary.kind.label : summary.kind.state === 'mixed' ? 'Mixed suite modes' : 'Suite mode unrecorded',
       summary.kind.state === 'mixed' ? 'warn' : '');
-    if (summary.denom.state === 'shared') {
-      addScope(summary.denom.label + (summary.expected.state === 'shared' && summary.expected.label !== summary.denom.label ? ' (of ' + summary.expected.label + ')' : ''));
-    } else if (summary.denom.state === 'mixed') {
-      addScope('Mixed denominators', 'warn');
-    } else if (summary.expected.state === 'shared') {
-      addScope(summary.expected.label);
-    }
+    const denomScope = formatDenomScope(summary);
+    if (denomScope) addScope(denomScope.label, denomScope.warn ? 'warn' : '');
     const pushSettingPill = (item, mixedLabel, missingLabel) => {
       if (item.state === 'shared') addScope(item.label);
       else if (item.state === 'mixed') addScope(mixedLabel, 'warn');
@@ -896,11 +925,7 @@
     if (summary.order.state === 'shared') addScope(summary.order.label);
     else if (summary.order.state === 'mixed') addScope('Mixed item orders', 'warn');
 
-    meta.textContent = summary.mixed
-      ? 'Models in this suite have differing settings, denominators, or review methods — check each card before comparing.'
-      : summary.partial
-        ? 'Some runtime settings are unrecorded for one or more models — check each card for details.'
-        : 'Shared settings verified across shown models. No winner is inferred.';
+    meta.textContent = suiteMetaNote(summary, ordered.length);
 
     renderSuiteSummaryTable(ordered);
 

@@ -58,3 +58,10 @@ polling changes, no new dependencies, and no Toronado access.
 - Guarded `finishedOnlyText()` so `passed > finished` omits a misleading
   >100% finished-only percentage.
 - Added regression tests in `tests/test-arena-ui.mjs` and browser checks.
+- Removed the `'Shared settings verified'` claim in favor of neutral text
+  that distinguishes unrecorded, single-model, partial, unverified, and
+  matched recorded values (`suiteMetaNote`).
+- Compared raw counts instead of formatted strings in `formatDenomScope()` to
+  avoid redundant `'32 items (of 32 expected)'`.
+- Renamed the header jump link from `'Deep dive'` to `'Compare models'`,
+  keeping `#scores-title`.
