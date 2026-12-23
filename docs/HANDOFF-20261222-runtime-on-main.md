@@ -215,3 +215,41 @@ In documents-long, quote fell to 3/10 and not_stated to 4/10 in both runs, from
 5-6/10 and 10/10. Answer and summary stayed at 10/10. The context size and both
 runtime versions changed together, so the cause is not established. Two runs at
 32K on the current versions would separate them.
+
+## Campaign, sandbox and first coding run, December 22 to 23
+
+A documents-long improvement campaign (watch `b4923009`) failed on December 22
+after baselines of 25/40 and 26/40. OpenClaw's repetition guard stopped the
+proposal turn right after `argos_compare`. No instruction changed. The owner
+approved a one-time workload reset, which passed its process, GPU and lock checks.
+A retry can hit the same guard.
+
+`bubblewrap` 0.12.0-1~deb13u1 was installed on Toronado with the owner's approval.
+It lives in the persistent overlay and is not in the image package list, so a new
+image needs it added there, which is an owner decision.
+
+Runtime `8536fbb` was then installed through the hands-off updater, stamp
+`u20261223a`. The installed tree matched the bundle and the health check passed.
+
+First coding run, Qwen3.8 27B, result `fb82b0a7`, suite 1.0.0, evaluation
+configuration `1ba472b22c0e`, instructions `a361c58774c8`, 64K context, 378 seconds:
+
+| Category | Score |
+| --- | --- |
+| implement | 3/4 |
+| repair | 4/4 |
+| parse | 3/4 |
+| plan | 4/4 |
+| Total | 14/16 (practice 7/8, held out 7/8) |
+
+All 14 submitted functions passed every case. Neither miss was a wrong function:
+
+- `implement-01` returned one sentence saying it was testing the function, and no
+  code. Tools are denied on this path. The transcript was not kept, so the reason
+  is not established.
+- `parse-04` used all 4,096 output tokens before writing an answer. The configured
+  `maxTokens` is 4096 and thinking counts toward it.
+
+The saved result shows 7/7 held out because a silent reply lost its partition
+label. The total was unaffected. The runner now keeps the label. This is one run of
+an uncalibrated suite, so it is not a ranking or a baseline for keep decisions.
