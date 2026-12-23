@@ -68,13 +68,16 @@
         <aside class="assistant-brief" aria-label="Current assistant">
           <dl>
             <div><dt>Assistant</dt><dd id="cc-hero-ai">Your AI</dd></div>
-            <div><dt>Model</dt><dd id="cc-hero-model">Current model</dd></div>
+            <div><dt>Selected</dt><dd><span id="cc-hero-model">Current model</span><span id="cc-hero-model-source" class="model-source-note">Source unconfirmed</span></dd></div>
+            <div><dt>Running</dt><dd id="cc-hero-running">Not verified</dd></div>
             <div><dt>Last result</dt><dd id="cc-hero-result">Not yet tested</dd></div>
           </dl>
           <div class="cc-chat-area">
             <span id="cc-chat-status" role="status">Checking chat readiness…</span>
             <button id="chat" class="mission-secondary" type="button" disabled>Open chat ↗</button>
             <a href="#assistant-status" class="chat-help">Check assistant setup →</a>
+            <p id="cc-chat-guidance" class="cc-chat-guidance" hidden></p>
+            <a href="#models-title" class="models-jump-link" data-focus-target="models-title">Local models →</a>
           </div>
         </aside>
       </article>
@@ -600,9 +603,14 @@
       </details>
     </section>
     <details id="workbench" class="workbench"><summary>Models &amp; setup <span>Storage, downloads, test records and hardware</span></summary>
-    <section class="notice" aria-label="Assistant status">
+    <section class="notice assistant-status-card" aria-label="Assistant status">
       <strong id="assistant-status" tabindex="-1">Checking your workspace…</strong>
       <p id="assistant-help">This page checks your workspace and manages the local assistant service.</p>
+      <dl class="assistant-evidence-grid" aria-label="Assistant model and chat evidence">
+        <div><dt>Selected</dt><dd id="assistant-selected-model">Not reported</dd></div>
+        <div><dt>Running</dt><dd id="assistant-running-model">Not verified</dd></div>
+        <div><dt>Chat</dt><dd id="assistant-chat-state">Checking…</dd></div>
+      </dl>
       <div id="startup-controls" hidden>
         <p id="startup-status" role="status" aria-live="polite">Preparing your assistant…</p>
         <progress id="startup-progress" max="5" value="0" aria-label="Assistant setup progress"></progress>
@@ -610,7 +618,10 @@
         <button id="start-assistant" type="button">Start Assistant</button>
         <button id="stop-assistant" type="button" disabled>Stop Assistant</button>
       </div>
-      <button id="chat-fallback" type="button" disabled>Talk to Argos</button>
+      <div class="assistant-status-actions">
+        <button id="chat-fallback" type="button" disabled>Talk to Argos</button>
+        <a href="#models-title" class="assistant-route-link" data-focus-target="models-title">Choose a local model →</a>
+      </div>
     </section>
     <nav class="lab-nav" aria-label="Workspace sections"><a href="#improve-title">Self-improvement</a><a href="#cc-title">Mission Control</a><a href="#benchmarks-title">Test performance</a><a href="/shakedown?token=__SESSION_TOKEN__">Shakedown</a><a href="#storage-title">Choose model storage</a><a href="#models-title">Explore models</a><a href="#capabilities-title">Add a capability</a><a href="#hardware-title">Hardware details</a></nav>
     <section aria-labelledby="improve-title" id="improve">
@@ -769,7 +780,8 @@
 
     </section>
     <section aria-labelledby="models-title">
-      <h2 id="models-title">Upgrade your model</h2>
+      <h2 id="models-title" tabindex="-1">Upgrade your model</h2>
+      <a href="#assistant-status" class="assistant-route-link models-back-link" data-focus-target="assistant-status">← Back to chat &amp; assistant status</a>
       <p>Save a baseline first. After changing the configured model, run the same tests to compare responsiveness and tested ability. A bigger model is not automatically better at every task.</p>
       <p id="models-status" role="status">Checking selected model storage…</p>
       <div id="download-controls" class="notice" hidden>
@@ -783,8 +795,9 @@
       </div>
 
       <div id="selection-controls" class="notice" hidden>
-        <strong>Try a verified model</strong>
+        <strong>Local model switch</strong>
         <p id="selection-status" role="status" aria-live="polite"></p>
+        <p id="selection-progress-meta" class="selection-progress-meta" hidden></p>
         <button id="selection-cancel" type="button" disabled>Cancel switch and restore</button>
       </div>
 
@@ -918,15 +931,33 @@
       </dialog>
     <dialog id="selection-review" class="modal-fixed-layout" aria-labelledby="selection-title">
         <div class="modal-sticky-header">
-          <span class="domain-tag">Model Upgrade</span>
+          <span id="selection-kicker" class="domain-tag">Local model switch</span>
           <h3 id="selection-title">Review model switch</h3>
-          <p id="selection-details"></p>
+          <p id="selection-details">Uses existing verified local files; no download is started.</p>
         </div>
         <div class="modal-scroll-body">
+          <div class="switch-compare" aria-label="Current and proposed models">
+            <div class="switch-col">
+              <span class="switch-col-label">Current selection</span>
+              <code id="selection-current-tag">Unknown</code>
+              <span id="selection-current-source" class="switch-source">Source unconfirmed</span>
+            </div>
+            <div class="switch-col is-proposed">
+              <span class="switch-col-label">Proposed model</span>
+              <code id="selection-proposed-tag">Unknown</code>
+              <span id="selection-proposed-source" class="switch-source">Source unconfirmed</span>
+            </div>
+          </div>
+          <dl class="switch-facts">
+            <div><dt>Interruption</dt><dd>Chat pauses while files are reverified and startup is tested.</dd></div>
+            <div><dt>Download</dt><dd>None — uses verified local files only.</dd></div>
+            <div><dt>Fit estimate (advisory)</dt><dd id="selection-fit">Unavailable for this tag</dd></div>
+          </dl>
           <div class="modal-info-block">
             <strong>Safe rollback transaction</strong>
-            <p>Chat pauses while files are reverified and the model starts through OpenClaw. Your previous selection is restored if startup fails. Your personality, skills and permissions are preserved. Run the same baseline afterward to compare measured speed and tested ability.</p>
+            <p>Your previous selection is restored automatically if startup fails. Your personality, skills and permissions are preserved. Run the same baseline afterward to compare measured speed and tested ability.</p>
           </div>
+          <p id="selection-error" class="selection-error" role="alert" hidden></p>
         </div>
         <div class="modal-sticky-footer">
           <button id="selection-confirm" type="button" class="mission-primary">Switch and test startup</button>

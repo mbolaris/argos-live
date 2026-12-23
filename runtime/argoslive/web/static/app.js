@@ -67,6 +67,174 @@ function formatRecoveryStatus(recovery) {
   return phase ? `Assistant ${phase}.` : '';
 }
 
+let lastLiveStatus = null;
+let lastLiveError = false;
+let lastModelsView = null;
+let lastSelectionState = null;
+let lastSelectionError = false;
+let lastLabActive = false;
+let selectionSubmitting = false;
+let selectionCancelling = false;
+let selectionIsRestore = false;
+let selectionSourceMap = new Map();
+
+function modelSourceLabel(source, tag) {
+  if (source === 'bundled') return 'Bundled (read-only image)';
+  if (source === 'managed') return 'Downloaded (local storage)';
+  return tag ? 'Source unconfirmed' : 'None selected';
+}
+
+function deriveAssistantState({live, liveError, startup, selection, models, commandModel, downloadActive: dlActive, labActive: lbActive}) {
+  const selectedTag = models?.selected_model || selection?.model || commandModel || null;
+  const rawSource = models?.selected_source || (models?.selected_model ? null : (selection?.source || null));
+  const selectedSource = modelSourceLabel(rawSource, selectedTag);
+  const selectedSummary = selectedTag ? `${selectedTag} · ${selectedSource}` : 'None selected';
+  const switching = Boolean(selection?.active);
+  const downloading = Boolean(dlActive);
+  const benchmarking = Boolean(lbActive);
+  const managed = startup?.managed === true;
+  const loaded = Array.isArray(live?.ollama?.loaded_models) ? live.ollama.loaded_models : null;
+
+  let runningText = 'Not verified';
+  if (switching) runningText = 'Paused while switching model';
+  else if (downloading) runningText = 'Paused while downloading model';
+  else if (benchmarking) runningText = 'Paused for benchmark';
+  else if (liveError && !(managed && startup?.phase === 'ready' && startup?.model_reply_verified)) runningText = 'Unavailable (status check failed)';
+  else if (managed && startup?.phase === 'ready' && startup?.model_reply_verified && startup?.model) {
+    runningText = `${startup.model} · warm-up reply verified`;
+  } else if (loaded && loaded.length) {
+    runningText = `${loaded.map(m => m.name).join(', ')} · loaded (reply not verified)`;
+  } else if (managed && startup?.phase === 'stopped') {
+    runningText = 'Stopped';
+  } else if (managed && (startup?.active || ['setup', 'verify-starter', 'verify-model', 'model-service', 'first-reply', 'gateway', 'reconnecting', 'stopping'].includes(startup?.phase))) {
+    runningText = 'Starting / warming up…';
+  } else if (managed && startup?.phase === 'failed') {
+    runningText = 'Not running (startup failed)';
+  }
+
+  let chatBadge = 'Checking chat readiness…';
+  let chatReady = false;
+  let assistantTitle = 'Checking your workspace…';
+  let guidance = 'This page checks your workspace and manages the local assistant service.';
+
+  if (liveError) {
+    chatBadge = 'Chat status unavailable';
+    assistantTitle = 'Assistant status unavailable';
+    guidance = 'Could not reach live status. Refresh using your current session link before starting chat or switching models.';
+  } else if (switching) {
+    chatBadge = 'Chat paused · switching';
+    assistantTitle = 'Model switch in progress';
+    guidance = 'Chat is paused while local files are verified and startup is tested. Wait for completion or cancel below.';
+  } else if (downloading) {
+    chatBadge = 'Chat paused · downloading';
+    assistantTitle = 'Model download in progress';
+    guidance = 'Chat is paused while a local model downloads and verifies. Controls appear under Upgrade your model.';
+  } else if (benchmarking) {
+    chatBadge = 'Chat paused · benchmark running';
+    assistantTitle = 'Benchmark in progress';
+    guidance = 'Chat is paused during the local evaluation run. Watch progress above or stop the test when ready.';
+  } else if (live?.chat_available === true) {
+    chatBadge = 'Chat ready';
+    chatReady = true;
+    if (managed && startup?.phase === 'ready' && startup?.model_reply_verified) {
+      assistantTitle = `Argos online · ${startup.model || 'local model'} passed its warm-up reply`;
+      guidance = 'Warm-up confirms one local reply. Run a systems trial below to measure speed and tested ability.';
+    } else {
+      assistantTitle = 'Assistant gateway ready';
+      guidance = 'Open your existing conversation. A ready gateway does not yet verify a model reply.';
+    }
+  } else if (live?.assistant === 'not-configured') {
+    chatBadge = 'Chat setup needed';
+    assistantTitle = 'Assistant setup needed';
+    guidance = 'Finish setup and choose a local model below to enable chat. Selection alone does not start chat.';
+  } else if (managed && startup?.phase === 'stopped') {
+    chatBadge = 'Chat stopped';
+    assistantTitle = 'Assistant is stopped';
+    guidance = 'Use Start Assistant below to start your local model and check a reply.';
+  } else if (managed && startup?.phase === 'failed') {
+    chatBadge = 'Chat unavailable';
+    assistantTitle = 'Assistant startup needs attention';
+    guidance = 'Startup did not complete. Review startup details below or choose a verified local model.';
+  } else if (managed && (startup?.active || ['setup', 'verify-starter', 'verify-model', 'model-service', 'first-reply', 'gateway', 'reconnecting', 'stopping'].includes(startup?.phase))) {
+    chatBadge = 'Chat starting…';
+    assistantTitle = 'Starting local assistant…';
+    guidance = 'Your local assistant is being prepared. Progress and controls appear below.';
+  } else if (live !== null) {
+    chatBadge = 'Chat not ready';
+    assistantTitle = 'Assistant is not ready';
+    guidance = managed ? 'Start the assistant below or review local model status before opening chat.'
+      : 'Use Start Assistant in the welcome window. This dashboard does not start a second assistant.';
+  }
+
+  return {selectedTag, selectedSource, selectedSummary, runningText, chatBadge, chatReady, assistantTitle, guidance};
+}
+
+function formatSelectionDialogContent({currentTag, currentSource, proposedTag, proposedSource, modelEntry, isRestore}) {
+  const fitText = modelEntry
+    ? `CPU: ${modelEntry.cpu_fit?.status || 'unknown'} · GPU: ${modelEntry.gpu_fit?.status || 'unknown'} (advisory estimates)`
+    : 'Unavailable for this tag (advisory unknown)';
+  return {
+    kicker: isRestore ? 'Restore local model' : 'Local model switch',
+    title: isRestore ? 'Restore previous model' : 'Review model switch',
+    lead: isRestore
+      ? 'Restoring uses existing verified local files. No download is started.'
+      : 'Switching uses existing verified local files. No download is started.',
+    currentTag: currentTag || 'None selected',
+    currentSource: modelSourceLabel(currentSource, currentTag),
+    proposedTag: proposedTag || 'Unknown',
+    proposedSource: modelSourceLabel(proposedSource, proposedTag),
+    fitText,
+    confirmLabel: isRestore ? 'Restore and test startup' : 'Switch and test startup',
+  };
+}
+
+function syncAssistantPanel() {
+  const view = deriveAssistantState({
+    live: lastLiveStatus,
+    liveError: lastLiveError,
+    startup: lastStartupStatus,
+    selection: lastSelectionState,
+    models: lastModelsView,
+    commandModel: commandModelName,
+    downloadActive,
+    labActive: lastLabActive,
+  });
+  const heroModel = document.getElementById('cc-hero-model');
+  if (heroModel) {
+    const isFixture = (view.selectedTag || '').startsWith('fixture:');
+    heroModel.textContent = view.selectedTag
+      ? view.selectedTag + (isFixture ? ' (simulated fixture)' : '')
+      : 'None selected';
+  }
+  const heroSource = document.getElementById('cc-hero-model-source');
+  if (heroSource) heroSource.textContent = view.selectedSource;
+  const heroRunning = document.getElementById('cc-hero-running');
+  if (heroRunning) heroRunning.textContent = view.runningText;
+  const chatReadiness = document.getElementById('cc-chat-status');
+  if (chatReadiness) chatReadiness.textContent = view.chatBadge;
+  const chatGuidance = document.getElementById('cc-chat-guidance');
+  if (chatGuidance) {
+    const showGuidance = !view.chatReady && view.chatBadge !== 'Checking chat readiness…';
+    chatGuidance.textContent = showGuidance ? view.guidance : '';
+    chatGuidance.hidden = !showGuidance;
+  }
+  const chat = document.getElementById('chat');
+  const chatFallback = document.getElementById('chat-fallback');
+  if (chat) chat.disabled = !view.chatReady;
+  if (chatFallback) chatFallback.disabled = !view.chatReady;
+
+  const statusHeading = document.getElementById('assistant-status');
+  const statusHelp = document.getElementById('assistant-help');
+  if (statusHeading) statusHeading.textContent = view.assistantTitle;
+  if (statusHelp) statusHelp.textContent = view.guidance;
+  const selModelEl = document.getElementById('assistant-selected-model');
+  if (selModelEl) selModelEl.textContent = view.selectedSummary;
+  const runModelEl = document.getElementById('assistant-running-model');
+  if (runModelEl) runModelEl.textContent = view.runningText;
+  const chatStateEl = document.getElementById('assistant-chat-state');
+  if (chatStateEl) chatStateEl.textContent = view.chatBadge;
+}
+
 let liveRefreshing = false;
 let downloadAvailable = false;
 let downloadActive = false;
@@ -127,10 +295,6 @@ async function refreshStartup() {
     if (!managedStartup) return;
     document.getElementById('startup-status').textContent = value.message +
       (Number.isFinite(value.elapsed_seconds) ? ` · ${value.elapsed_seconds.toFixed(1)} s since starting` : '');
-    if (value.phase === 'ready' && value.model_reply_verified) {
-      document.getElementById('assistant-status').textContent = `Argos online · ${value.model || 'local model'} passed its warm-up reply`;
-      document.getElementById('assistant-help').textContent = 'Warm-up confirms one local reply. Run a systems trial below to measure speed and tested ability.';
-    }
     document.getElementById('startup-progress').value = startupSteps[value.phase] ?? 0;
     document.getElementById('start-assistant').disabled = !value.can_start;
     document.getElementById('stop-assistant').disabled = !value.can_stop;
@@ -142,6 +306,7 @@ async function refreshStartup() {
       (Number.isFinite(metrics.generation_tokens_per_second) ? `${metrics.generation_tokens_per_second.toFixed(1)} tokens/s` : 'Generation rate unavailable') +
       (Number.isFinite(metrics.time_to_first_token_seconds) ? ` · First token ${metrics.time_to_first_token_seconds.toFixed(2)} s` : '') :
       'The model check runs locally. Optional capabilities have their own setup and tests.';
+    syncAssistantPanel();
   } catch (_) {
     if (managedStartup) document.getElementById('startup-status').textContent = 'Startup status unavailable. Retry with the current session link.';
   } finally {
@@ -201,27 +366,15 @@ async function refreshLive() {
     card(cards, 'Model service', ollama.reachable ? `Ollama ${ollama.version || '(version unknown)'} reachable` : 'Ollama is not reachable');
     card(cards, 'Models in use', ollama.loaded_models === null ? 'Loaded model status unknown' : ollama.loaded_models.length ? ollama.loaded_models.map(m =>
       `${m.name} · ${m.backend.mode || 'Placement unknown'}`).join('; ') : 'No loaded models reported');
-    if (!managedStartup) {
-    document.getElementById('assistant-status').textContent = live.assistant === 'ready' ? 'Assistant gateway ready' :
-      live.assistant === 'not-configured' ? 'Assistant setup needed' : 'Assistant is not ready';
-    document.getElementById('assistant-help').textContent = live.chat_available ?
-      'Open your existing conversation. A ready gateway does not yet verify a model reply.' :
-      managedStartup ? 'Your local assistant is being prepared. Progress and controls appear below.' :
-      'Use Start Assistant in the welcome window. This dashboard does not start a second assistant.';
-    }
-    const chatReadiness = document.getElementById('cc-chat-status');
-    if (chatReadiness) chatReadiness.textContent = live.chat_available === true ? 'Chat ready' :
-      live.assistant === 'not-configured' ? 'Chat setup needed' : 'Chat not ready';
-    chat.disabled = !live.chat_available;
-    document.getElementById('chat-fallback').disabled = !live.chat_available;
+    lastLiveStatus = live;
+    lastLiveError = false;
+    syncAssistantPanel();
     status.textContent = 'Live measurements refreshed. Missing measurements remain unknown.';
   } catch (_) {
     document.getElementById('hardware').replaceChildren();
-    document.getElementById('assistant-status').textContent = 'Assistant status unavailable';
-    const chatReadiness = document.getElementById('cc-chat-status');
-    if (chatReadiness) chatReadiness.textContent = 'Chat status unavailable';
-    chat.disabled = true;
-    document.getElementById('chat-fallback').disabled = true;
+    lastLiveStatus = null;
+    lastLiveError = true;
+    syncAssistantPanel();
     status.textContent = 'Live status unavailable. Retry using the current session link.';
   } finally {
     liveRefreshing = false;
@@ -247,6 +400,8 @@ async function refreshModels() {
     // an older response must neither append duplicates nor undo newer status.
     if (generation !== modelsRefreshGeneration) return;
     clear();
+    lastModelsView = result;
+    selectionSourceMap = new Map();
     catalogPreview = new Map(result.catalog.map(model => [model.tag, model]));
     modelDestination = result.storage_path || null;
     modelEncryption = result.storage_encrypted;
@@ -258,22 +413,26 @@ async function refreshModels() {
       status.textContent += ' Some entries need review or were omitted by the display limit.';
     }
     if (result.bundled?.state === 'available') {
-      card(bundled, `Bundled starter · ${result.bundled.models[0].tag}`,
+      const bundledTag = result.bundled.models[0].tag;
+      selectionSourceMap.set(bundledTag, 'bundled');
+      card(bundled, `Bundled starter · ${bundledTag}`,
         'Stored in the read-only live image. No download or weight copy needed.' +
         (result.selected_source === 'bundled' ? ' Selected for this session.' : '') +
         ' Startup checks full integrity; this view does not test a reply.');
-      selectionButton(bundled.lastElementChild, result.bundled.models[0].tag, result.selected_model);
+      selectionButton(bundled.lastElementChild, bundledTag, result.selected_model, 'bundled');
     } else if (result.bundled?.state === 'needs-attention') {
       card(bundled, 'Bundled starter needs attention',
         'Image model files or read-only access could not be confirmed. Startup must verify the source.');
     }
     const distinctInstalled = (result.installed || []).filter(model => !sameBundledModel(model, result.bundled));
     for (const model of distinctInstalled) {
+      selectionSourceMap.set(model.tag, 'managed');
       card(installed, model.tag, `${model.files_present ? 'Model files present' : 'Model files incomplete'} · ` +
         `${model.catalog_manifest_match ? 'Matches catalog manifest' : 'Outside reviewed catalog revision'} · ` +
         'Full artifact checks and current reply test are not performed by this view.');
-      if (model.files_present && model.catalog_manifest_match) selectionButton(installed.lastElementChild, model.tag, result.selected_model);
+      if (model.files_present && model.catalog_manifest_match) selectionButton(installed.lastElementChild, model.tag, result.selected_model, 'managed');
     }
+    syncAssistantPanel();
     if (result.installed !== null && distinctInstalled.length === 0) card(installed, 'No additional models yet', 'Choose a candidate below. Download and verify it, then compare it with your starter on the same trials.');
     for (const job of result.jobs || []) {
       const progress = job.progress;
@@ -1132,10 +1291,12 @@ async function refreshLab() {
   labRefreshing = true;
   try {
     const value = await api('/api/lab');
+    lastLabActive = value.active === true;
     lastLabRecovery = value.recovery;
     if (!value.active && (value.phase === 'cancelled' || value.phase === 'failed') && value.recovery) {
       labRecoveryTime = Math.max(labRecoveryTime, Date.now());
     }
+    syncAssistantPanel();
     document.getElementById('lab-controls').hidden = !value.available;
     document.getElementById('lab-unavailable').hidden = value.available;
     if (!value.available) return;
@@ -1549,6 +1710,7 @@ async function refreshModelControls() {
     const value = await api('/api/models/control');
     downloadAvailable = value.available === true;
     downloadActive = value.active === true;
+    syncAssistantPanel();
     document.getElementById('download-controls').hidden = !downloadAvailable;
     document.getElementById('download-pause').hidden = !downloadActive;
     document.getElementById('download-cancel').hidden = !downloadActive;
@@ -1611,19 +1773,46 @@ for (const action of ['pause', 'cancel']) document.getElementById('download-' + 
 });
 setInterval(refreshModelControls, 3000);
 
-function selectionButton(parent, tag, selected) {
+function openSelectionReview({currentTag, currentSource, proposedTag, proposedSource, isRestore = false}) {
+  selectionTag = proposedTag;
+  selectionIsRestore = isRestore;
+  const content = formatSelectionDialogContent({
+    currentTag,
+    currentSource,
+    proposedTag,
+    proposedSource,
+    modelEntry: catalogPreview.get(proposedTag) || null,
+    isRestore,
+  });
+  document.getElementById('selection-kicker').textContent = content.kicker;
+  document.getElementById('selection-title').textContent = content.title;
+  document.getElementById('selection-details').textContent = content.lead;
+  document.getElementById('selection-current-tag').textContent = content.currentTag;
+  document.getElementById('selection-current-source').textContent = content.currentSource;
+  document.getElementById('selection-proposed-tag').textContent = content.proposedTag;
+  document.getElementById('selection-proposed-source').textContent = content.proposedSource;
+  document.getElementById('selection-fit').textContent = content.fitText;
+  const errEl = document.getElementById('selection-error');
+  errEl.textContent = '';
+  errEl.hidden = true;
+  const confirmBtn = document.getElementById('selection-confirm');
+  confirmBtn.textContent = content.confirmLabel;
+  confirmBtn.disabled = selectionSubmitting || downloadActive || selectionActive || !proposedTag;
+  document.getElementById('selection-review').showModal();
+}
+function selectionButton(parent, tag, selected, proposedSource = null) {
   if (!selectionAvailable) return;
   const button = document.createElement('button'); button.type = 'button';
-  button.textContent = tag === selected ? 'Current model' : 'Review switch';
+  button.textContent = tag === selected ? 'Current selection' : 'Review switch';
   button.disabled = tag === selected || downloadActive || selectionActive;
   button.addEventListener('click', () => {
-    selectionTag = tag;
-    const model = catalogPreview.get(tag);
-    document.getElementById('selection-details').textContent = `${selected || 'Current model'} → ${tag}. ` +
-      (model ? `CPU fit: ${model.cpu_fit.status}; GPU fit: ${model.gpu_fit.status} (estimates). ` : '') +
-      'Uses existing local files; no download is started.';
-    document.getElementById('selection-confirm').disabled = false;
-    document.getElementById('selection-review').showModal();
+    openSelectionReview({
+      currentTag: selected || lastModelsView?.selected_model || currentModelName || null,
+      currentSource: lastModelsView?.selected_source || selectionSourceMap.get(selected) || null,
+      proposedTag: tag,
+      proposedSource: proposedSource || selectionSourceMap.get(tag) || null,
+      isRestore: false,
+    });
   });
   parent.append(button);
 }
@@ -1648,6 +1837,8 @@ async function refreshSelection() {
     selectionRollbackAvailable = value.rollback_available === true;
     selectionPreviousModel = value.previous_model || null;
     currentModelName = value.model || null;
+    lastSelectionState = value;
+    lastSelectionError = false;
     const pending = getPendingModelAction();
     document.getElementById('selection-controls').hidden = (!selectionAvailable || value.phase === 'idle') && !pending;
     if (shouldRevealModelProgress(pending, selectionProgressRevealed)) {
@@ -1656,12 +1847,13 @@ async function refreshSelection() {
     } else if (!pending && !selectionActive) {
       selectionProgressRevealed = false;
     }
-    document.getElementById('selection-cancel').disabled = !selectionActive || value.phase === 'cancelling';
-    document.getElementById('selection-cancel').hidden = !selectionActive;
+    const cancelBtn = document.getElementById('selection-cancel');
+    cancelBtn.disabled = selectionCancelling || !selectionActive || value.phase === 'cancelling';
+    cancelBtn.hidden = !selectionActive;
     const messages = {idle: 'Choose Review switch on a local model.', pausing: 'Pausing the current assistant…',
       verifying: 'Rechecking all model artifacts…', starting: 'Testing the selected model through OpenClaw…',
       restoring: 'Restoring the previous selection…', 'rolled-back': 'Startup failed. The previous selection was restored.',
-      completed: 'Selected model is ready. Run a baseline to compare speed and ability, or open chat.',
+      completed: 'Switch finished. Check assistant status to confirm chat availability, or run a baseline to compare speed and ability.',
       cancelled: 'Switch cancelled. The previous selection was retained or restored.',
       cancelling: 'Cancelling switch and releasing resources…', failed: 'Switch needs attention. Inspect private diagnostics; owner edits are preserved.'};
     messages['recovery-blocked'] = 'Owner edits prevent automatic rollback. Assistant is stopped; private recovery record retained for review.';
@@ -1682,12 +1874,22 @@ async function refreshSelection() {
     } else {
       document.getElementById('selection-status').textContent = messages[value.phase] || 'Checking selection…';
     }
+    const progressMeta = document.getElementById('selection-progress-meta');
+    if (progressMeta) {
+      const metaBits = [];
+      if (value.model) metaBits.push(`Target: ${value.model}`);
+      if (value.previous_model && value.previous_model !== value.model) metaBits.push(`Rollback target: ${value.previous_model}`);
+      progressMeta.textContent = metaBits.join(' · ');
+      progressMeta.hidden = !metaBits.length;
+    }
     if (selectionActive) document.getElementById('lab-start').disabled = true;
+    syncAssistantPanel();
     if (changed) {
       await refreshModels();
       if (value.phase === 'completed') await refreshCommand();
     }
   } catch (_) {
+    lastSelectionError = true;
     const pending = getPendingModelAction();
     if (pending) {
       const selControls = document.getElementById('selection-controls');
@@ -1696,22 +1898,55 @@ async function refreshSelection() {
     } else {
       document.getElementById('selection-status').textContent = 'Selection status unavailable. Refresh before switching.';
     }
+    syncAssistantPanel();
   }
   finally { selectionRefreshing = false; }
 }
 document.getElementById('selection-dismiss').addEventListener('click', () => document.getElementById('selection-review').close());
 document.getElementById('selection-confirm').addEventListener('click', async () => {
-  document.getElementById('selection-confirm').disabled = true;
+  if (selectionSubmitting || !selectionTag) return;
+  selectionSubmitting = true;
+  const confirmBtn = document.getElementById('selection-confirm');
+  const errEl = document.getElementById('selection-error');
+  confirmBtn.disabled = true;
+  errEl.textContent = '';
+  errEl.hidden = true;
   try {
     const response = await fetch('/api/models/select', {method: 'POST', headers: {'X-Argos-Token': token || '',
       'Content-Type': 'application/json'}, body: JSON.stringify({tag: selectionTag})});
-    if (!response.ok) throw new Error('Unavailable');
-    document.getElementById('selection-review').close(); await refreshSelection();
-  } catch (_) { document.getElementById('selection-details').textContent = 'Switch unavailable. Check local files and active workloads, then review again.'; }
+    if (!response.ok) {
+      let msg = 'Switch unavailable. Check local files and active workloads, then review again.';
+      try {
+        const body = await response.json();
+        if (typeof body?.error === 'string' && body.error.trim()) msg = body.error.trim();
+      } catch (_) {}
+      throw new Error(msg);
+    }
+    document.getElementById('selection-review').close();
+    await refreshSelection();
+  } catch (err) {
+    errEl.textContent = err?.message || 'Switch unavailable. Check local files and active workloads, then review again.';
+    errEl.hidden = false;
+    confirmBtn.disabled = downloadActive || selectionActive;
+  } finally {
+    selectionSubmitting = false;
+  }
 });
 document.getElementById('selection-cancel').addEventListener('click', async () => {
-  await fetch('/api/models/select-cancel', {method: 'POST', headers: {'X-Argos-Token': token || ''}});
-  await refreshSelection();
+  if (selectionCancelling) return;
+  selectionCancelling = true;
+  const cancelBtn = document.getElementById('selection-cancel');
+  cancelBtn.disabled = true;
+  try {
+    const response = await fetch('/api/models/select-cancel', {method: 'POST', headers: {'X-Argos-Token': token || ''}});
+    if (!response.ok) throw new Error('Cancel unavailable. Refresh status to check switch progress.');
+    await refreshSelection();
+  } catch (err) {
+    document.getElementById('selection-status').textContent = err?.message || 'Cancel unavailable. Refresh status to check switch progress.';
+    cancelBtn.disabled = !selectionActive;
+  } finally {
+    selectionCancelling = false;
+  }
 });
 refreshSelection();
 setInterval(refreshSelection, 3000);
@@ -2867,8 +3102,8 @@ document.addEventListener('click', event => {
   if (!document.getElementById(id)) return;
   event.preventDefault();
   if (link.getAttribute('aria-disabled') === 'true') return;
-  if (link.classList.contains('chat-help')) {
-    focusSection(id, id);
+  if (link.classList.contains('chat-help') || link.dataset.focusTarget) {
+    focusSection(id, link.dataset.focusTarget || id);
     return;
   }
   let layoutChanges = false;
@@ -2920,10 +3155,13 @@ const commandActions = {
   },
   restore: () => {
     if (!commandAction?.model) return focusSection('models-title');
-    selectionTag = commandAction.model;
-    document.getElementById('selection-details').textContent = `Restore ${commandAction.model}. Uses existing local files; no download is started.`;
-    document.getElementById('selection-confirm').disabled = false;
-    document.getElementById('selection-review').showModal();
+    openSelectionReview({
+      currentTag: lastModelsView?.selected_model || currentModelName || commandModelName || null,
+      currentSource: lastModelsView?.selected_source || selectionSourceMap.get(lastModelsView?.selected_model) || null,
+      proposedTag: commandAction.model,
+      proposedSource: selectionSourceMap.get(commandAction.model) || null,
+      isRestore: true,
+    });
   }};
 function presentedNextAction(next, trial, report, climb = autoClimb) {
   if (climb?.available && (climb.active || ['countdown', 'paused'].includes(climb.phase))) {
@@ -2980,11 +3218,7 @@ async function refreshCommand() {
     const heroAi = document.getElementById('cc-hero-ai');
     if (heroAi) heroAi.textContent = value.name || 'your AI';
     commandModelName = value.model || null;
-    const heroModel = document.getElementById('cc-hero-model');
-    if (heroModel) {
-      const isFixture = (value.model || '').startsWith('fixture:');
-      heroModel.textContent = (value.model || 'Current model') + (isFixture ? ' (simulated fixture)' : '');
-    }
+    syncAssistantPanel();
     const heroResult = document.getElementById('cc-hero-result');
     if (heroResult) {
       const ab = value.report?.ability;
