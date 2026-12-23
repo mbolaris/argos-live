@@ -497,7 +497,7 @@ function computePairComparison(group, runIdA, runIdB) {
   const sharedMisses = [];
   const uniqueMissesA = [];
   const uniqueMissesB = [];
-  const practiceOutcomeDiffs = [];
+  const sharedMissOutcomeDiffs = [];
 
   for (let i = 0; i < ids.length; i++) {
     const a = runA.scores[i] === '1';
@@ -510,32 +510,23 @@ function computePairComparison(group, runIdA, runIdB) {
 
     if (a && b) {
       bothCorrect++;
-      if (diffOutcome && !isHeldout) {
-        practiceOutcomeDiffs.push({item_id: ids[i], category: cats[i] || '', outcomeA: outcomeLabel(oA), outcomeB: outcomeLabel(oB)});
-      }
     } else if (!a && !b) {
       sharedMissCount++;
       if (diffOutcome) {
         sharedMissOutcomeDiffCount++;
         if (isHeldout) heldoutSharedMissOutcomeDiffCount++;
-        else practiceOutcomeDiffs.push({item_id: ids[i], category: cats[i] || '', outcomeA: outcomeLabel(oA), outcomeB: outcomeLabel(oB)});
+        else sharedMissOutcomeDiffs.push({item_id: ids[i], category: cats[i] || '', outcomeA: outcomeLabel(oA), outcomeB: outcomeLabel(oB)});
       }
       if (isHeldout) heldoutSharedMissCount++;
       else sharedMisses.push({item_id: ids[i], category: cats[i] || '', outcome: ''});
     } else if (!a && b) {
       uniqueMissCountA++;
       if (isHeldout) heldoutUniqueMissCountA++;
-      else {
-        uniqueMissesA.push({item_id: ids[i], category: cats[i] || '', outcome: outcomeCodeMap[oA] || ''});
-        if (diffOutcome) practiceOutcomeDiffs.push({item_id: ids[i], category: cats[i] || '', outcomeA: outcomeLabel(oA), outcomeB: outcomeLabel(oB)});
-      }
+      else uniqueMissesA.push({item_id: ids[i], category: cats[i] || '', outcome: outcomeCodeMap[oA] || ''});
     } else {
       uniqueMissCountB++;
       if (isHeldout) heldoutUniqueMissCountB++;
-      else {
-        uniqueMissesB.push({item_id: ids[i], category: cats[i] || '', outcome: outcomeCodeMap[oB] || ''});
-        if (diffOutcome) practiceOutcomeDiffs.push({item_id: ids[i], category: cats[i] || '', outcomeA: outcomeLabel(oA), outcomeB: outcomeLabel(oB)});
-      }
+      else uniqueMissesB.push({item_id: ids[i], category: cats[i] || '', outcome: outcomeCodeMap[oB] || ''});
     }
   }
 
@@ -567,6 +558,10 @@ function computePairComparison(group, runIdA, runIdB) {
     correctA: runA.correct,
     correctB: runB.correct,
     bothCorrect,
+    onlyACorrect: uniqueMissCountB,
+    onlyBCorrect: uniqueMissCountA,
+    bothMissed: sharedMissCount,
+    hasHeldout: parts.includes('heldout'),
     tied: runA.correct === runB.correct,
     sharedMissCount,
     uniqueMissCountA,
@@ -582,7 +577,7 @@ function computePairComparison(group, runIdA, runIdB) {
     sharedMisses,
     uniqueMissesA,
     uniqueMissesB,
-    practiceOutcomeDiffs,
+    sharedMissOutcomeDiffs,
     partitionSections,
     skillSections,
     categorySections,
@@ -1146,24 +1141,83 @@ function renderComparePair() {
     counts.format_error ? `${counts.format_error} format` : '',
     counts.unscored ? `${counts.unscored} unscored` : '',
   ].filter(Boolean).join(' · ') || 'No outcome tags';
-  const stats = [
-    ['Model A', `${pair.correctA} / ${pair.total}`, pair.runA.model, 'model-a'],
-    ['Model B', `${pair.correctB} / ${pair.total}`, pair.runB.model, 'model-b'],
-    ['Both correct', `${pair.bothCorrect} / ${pair.total}`, pair.tied ? 'Same total count' : `Count diff ${pair.correctB - pair.correctA > 0 ? '+' : ''}${pair.correctB - pair.correctA} (B − A)`, ''],
-    ['Differing outcomes', String(pair.differingOutcomeCount), pair.sharedMissOutcomeDiffCount > 0 ? `${pair.sharedMissOutcomeDiffCount} on shared misses` : `Shared misses: ${pair.sharedMissCount}`, ''],
-  ];
-  for (const [label, value, sub, cls] of stats) {
+
+  // A / B legend cards carrying exact model scores and full model tags once.
+  const legend = document.createElement('div');
+  legend.className = 'compare-legend';
+  for (const [label, value, modelName, cls, swatchCls] of [
+    ['Model A', `${pair.correctA} / ${pair.total}`, pair.runA.model, 'model-a', 'only-a'],
+    ['Model B', `${pair.correctB} / ${pair.total}`, pair.runB.model, 'model-b', 'only-b'],
+  ]) {
     const cell = document.createElement('div');
-    cell.className = cls ? `compare-stat ${cls}` : 'compare-stat';
+    cell.className = `compare-stat ${cls}`;
     const title = document.createElement('span');
-    title.textContent = label;
+    const swatch = document.createElement('i');
+    swatch.className = `compare-swatch ${swatchCls}`;
+    swatch.setAttribute('aria-hidden', 'true');
+    title.append(swatch, label);
     const num = document.createElement('strong');
     num.textContent = value;
     const detail = document.createElement('small');
-    detail.textContent = sub;
+    detail.textContent = modelName;
     cell.append(title, num, detail);
-    summaryEl.append(cell);
+    legend.append(cell);
   }
+  summaryEl.append(legend);
+
+  // Primary four-way correctness breakdown (sums to total, including heldout).
+  const splitCount = pair.onlyACorrect + pair.onlyBCorrect;
+  const fourWay = document.createElement('div');
+  fourWay.className = 'compare-four-way';
+  const fourHead = document.createElement('div');
+  fourHead.className = 'compare-four-head';
+  const fourTitle = document.createElement('strong');
+  fourTitle.textContent = `${splitCount} of ${pair.total} split correctness`;
+  const fourTotal = document.createElement('span');
+  fourTotal.textContent = pair.hasHeldout
+    ? `Totals sum to ${pair.total} (incl. heldout)`
+    : `Totals sum to ${pair.total}`;
+  fourHead.append(fourTitle, fourTotal);
+
+  const stack = document.createElement('div');
+  stack.className = 'compare-stack';
+  stack.setAttribute('role', 'img');
+  stack.setAttribute(
+    'aria-label',
+    `Both correct ${pair.bothCorrect}, Only A correct ${pair.onlyACorrect}, Only B correct ${pair.onlyBCorrect}, Both missed ${pair.bothMissed}, out of ${pair.total} total items${pair.hasHeldout ? ' including heldout' : ''}`,
+  );
+  const quadEntries = [
+    ['Both correct', pair.bothCorrect, 'both-correct'],
+    ['Only A correct', pair.onlyACorrect, 'only-a'],
+    ['Only B correct', pair.onlyBCorrect, 'only-b'],
+    ['Both missed', pair.bothMissed, 'both-missed'],
+  ];
+  for (const [, count, cls] of quadEntries) {
+    if (!count) continue;
+    const seg = document.createElement('span');
+    seg.className = `compare-seg ${cls}`;
+    seg.style.flexGrow = String(count);
+    stack.append(seg);
+  }
+  const quad = document.createElement('div');
+  quad.className = 'compare-quad';
+  for (const [label, count, cls] of quadEntries) {
+    const cell = document.createElement('div');
+    cell.className = `compare-quad-cell ${cls}`;
+    const title = document.createElement('span');
+    const swatch = document.createElement('i');
+    swatch.className = `compare-swatch ${cls}`;
+    swatch.setAttribute('aria-hidden', 'true');
+    title.append(swatch, label);
+    const num = document.createElement('strong');
+    num.textContent = String(count);
+    const sub = document.createElement('small');
+    sub.textContent = `of ${pair.total}`;
+    cell.append(title, num, sub);
+    quad.append(cell);
+  }
+  fourWay.append(fourHead, stack, quad);
+  summaryEl.append(fourWay);
 
   const breakdownEl = byId('compare-breakdown');
   breakdownEl.replaceChildren();
@@ -1193,15 +1247,16 @@ function renderComparePair() {
       ]) {
         const line = document.createElement('div');
         line.className = `compare-bar-line ${cls}`;
-        const label = document.createElement('span');
-        label.textContent = `${who} · ${modelName}`;
+        const key = document.createElement('span');
+        key.className = 'bar-key';
+        key.textContent = who;
         const bar = document.createElement('progress');
         bar.max = sec.total;
         bar.value = val;
         bar.setAttribute('aria-label', `${sec.label}, ${who} ${modelName}, ${val} of ${sec.total} correct`);
         const score = document.createElement('strong');
         score.textContent = `${val}/${sec.total}`;
-        line.append(label, bar, score);
+        line.append(key, bar, score);
         row.append(line);
       }
       breakdownEl.append(row);
@@ -1220,10 +1275,10 @@ function renderComparePair() {
     breakdownEl.append(outHeading);
     const outRow = document.createElement('div');
     outRow.className = 'compare-row';
-    for (const [who, modelName, counts] of [['A', pair.runA.model, pair.outcomesA], ['B', pair.runB.model, pair.outcomesB]]) {
+    for (const [who, counts] of [['A', pair.outcomesA], ['B', pair.outcomesB]]) {
       const line = document.createElement('small');
       line.className = 'muted';
-      line.textContent = `${who} · ${modelName}: ${outcomeSummary(counts)}`;
+      line.textContent = `${who}: ${outcomeSummary(counts)}`;
       outRow.append(line);
     }
     breakdownEl.append(outRow);
@@ -1232,9 +1287,9 @@ function renderComparePair() {
   const missGroupsEl = byId('compare-miss-groups');
   missGroupsEl.replaceChildren();
   const missSets = [
-    [`Shared misses (${pair.sharedMissCount}${pair.heldoutSharedMissCount ? ` · ${pair.heldoutSharedMissCount} heldout hidden` : ''})`, pair.sharedMisses, 'shared', pair.heldoutSharedMissCount],
-    [`Unique misses · Model A (${pair.uniqueMissCountA}${pair.heldoutUniqueMissCountA ? ` · ${pair.heldoutUniqueMissCountA} heldout hidden` : ''})`, pair.uniqueMissesA, 'model-a', pair.heldoutUniqueMissCountA],
-    [`Unique misses · Model B (${pair.uniqueMissCountB}${pair.heldoutUniqueMissCountB ? ` · ${pair.heldoutUniqueMissCountB} heldout hidden` : ''})`, pair.uniqueMissesB, 'model-b', pair.heldoutUniqueMissCountB],
+    [`Both missed (${pair.bothMissed}${pair.heldoutSharedMissCount ? ` · ${pair.heldoutSharedMissCount} heldout hidden` : ''})`, pair.sharedMisses, 'shared', pair.heldoutSharedMissCount],
+    [`Only B correct · A missed (${pair.onlyBCorrect}${pair.heldoutUniqueMissCountA ? ` · ${pair.heldoutUniqueMissCountA} heldout hidden` : ''})`, pair.uniqueMissesA, 'model-a', pair.heldoutUniqueMissCountA],
+    [`Only A correct · B missed (${pair.onlyACorrect}${pair.heldoutUniqueMissCountB ? ` · ${pair.heldoutUniqueMissCountB} heldout hidden` : ''})`, pair.uniqueMissesB, 'model-b', pair.heldoutUniqueMissCountB],
   ];
   for (const [title, items, cls, hiddenCount] of missSets) {
     const details = document.createElement('details');
@@ -1259,15 +1314,15 @@ function renderComparePair() {
     }
     missGroupsEl.append(details);
   }
-  if (pair.differingOutcomeCount > 0) {
+  if (pair.sharedMissOutcomeDiffCount > 0) {
     const details = document.createElement('details');
     const summary = document.createElement('summary');
-    summary.textContent = `Differing outcomes (${pair.differingOutcomeCount}${pair.heldoutSharedMissOutcomeDiffCount ? ` · ${pair.heldoutSharedMissOutcomeDiffCount} heldout shared` : ''})`;
+    summary.textContent = `Error-type differences on shared misses (${pair.sharedMissOutcomeDiffCount}${pair.heldoutSharedMissOutcomeDiffCount ? ` · ${pair.heldoutSharedMissOutcomeDiffCount} heldout hidden` : ''})`;
     details.append(summary);
-    if (pair.practiceOutcomeDiffs.length) {
+    if (pair.sharedMissOutcomeDiffs.length) {
       const ul = document.createElement('ul');
-      ul.className = 'miss-chips';
-      for (const d of pair.practiceOutcomeDiffs) {
+      ul.className = 'miss-chips shared';
+      for (const d of pair.sharedMissOutcomeDiffs) {
         const li = document.createElement('li');
         li.textContent = `${d.item_id}${d.category ? ` · ${d.category}` : ''} · A: ${d.outcomeA} / B: ${d.outcomeB}`;
         ul.append(li);
@@ -1277,7 +1332,7 @@ function renderComparePair() {
     if (pair.heldoutSharedMissOutcomeDiffCount > 0) {
       const note = document.createElement('p');
       note.className = 'muted';
-      note.textContent = `${pair.heldoutSharedMissOutcomeDiffCount} heldout shared miss${pair.heldoutSharedMissOutcomeDiffCount === 1 ? '' : 'es'} had differing outcomes (IDs and text stay hidden).`;
+      note.textContent = `${pair.heldoutSharedMissOutcomeDiffCount} heldout shared miss${pair.heldoutSharedMissOutcomeDiffCount === 1 ? '' : 'es'} had different error types (IDs and text stay hidden).`;
       details.append(note);
     }
     missGroupsEl.append(details);

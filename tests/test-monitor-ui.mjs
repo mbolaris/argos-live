@@ -369,10 +369,15 @@ test('comparison helpers validate matching sets, flag settings diffs, show tied 
   assert.ok(!JSON.stringify(legacy).includes('SEALED_'));
   const legacyPair = api.computePairComparison(legacy.groups[0], 'row5', 'row6');
   assert.equal(legacyPair.tied, true);
+  assert.equal(legacyPair.bothCorrect, 1);
+  assert.equal(legacyPair.onlyACorrect, 0);
+  assert.equal(legacyPair.onlyBCorrect, 0);
+  assert.equal(legacyPair.bothMissed, 2);
+  assert.equal(legacyPair.bothCorrect + legacyPair.onlyACorrect + legacyPair.onlyBCorrect + legacyPair.bothMissed, legacyPair.total);
   assert.equal(legacyPair.sharedMissOutcomeDiffCount, 2);
   assert.equal(legacyPair.heldoutSharedMissOutcomeDiffCount, 1);
-  assert.equal(legacyPair.practiceOutcomeDiffs.length, 1);
-  assert.equal(legacyPair.practiceOutcomeDiffs[0].item_id, 'mb-p1');
+  assert.equal(legacyPair.sharedMissOutcomeDiffs.length, 1);
+  assert.equal(legacyPair.sharedMissOutcomeDiffs[0].item_id, 'mb-p1');
   assert.equal(legacyPair.settingsFlag.level, 'unknown');
 
   // Run detail extractor strips heldout IDs and prompts for both new and legacy endpoints.
@@ -432,6 +437,11 @@ test('30-item mission-budget tie reproduces exact aggregate and partition counts
   assert.equal(pair.correctB, 10);
   assert.equal(pair.tied, true);
   assert.equal(pair.bothCorrect, 5);
+  assert.equal(pair.onlyACorrect, 5); // only Qwen3.8 correct (3 practice + 2 heldout)
+  assert.equal(pair.onlyBCorrect, 5); // only Qwen4 correct (1 practice + 4 heldout)
+  assert.equal(pair.bothMissed, 15);
+  assert.equal(pair.bothCorrect + pair.onlyACorrect + pair.onlyBCorrect + pair.bothMissed, 30);
+  assert.equal(pair.hasHeldout, true);
   assert.equal(pair.uniqueMissCountA, 5); // only Qwen4 correct
   assert.equal(pair.uniqueMissCountB, 5); // only Qwen3.8 correct
   assert.equal(pair.sharedMissCount, 15);
@@ -447,6 +457,7 @@ test('30-item mission-budget tie reproduces exact aggregate and partition counts
   assert.deepEqual({t: heldout.total, a: heldout.correctA, b: heldout.correctB, sm: heldout.sharedMiss}, {t: 12, a: 2, b: 4, sm: 6});
   assert.equal(pair.sharedMissOutcomeDiffCount, 15);
   assert.equal(pair.heldoutSharedMissOutcomeDiffCount, 6);
+  assert.equal(pair.sharedMissOutcomeDiffs.length, 9);
 });
 
 test('safe preserves full 256-char model tags without silent truncation at 160 chars', () => {
