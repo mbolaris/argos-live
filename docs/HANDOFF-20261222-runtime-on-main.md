@@ -288,5 +288,18 @@ documents-long and 20 to 22 for mission-budget.
   review or design limit instead of the stated exception. The question asks which
   "exact condition" applies, so its wording may contribute.
 
-A campaign on documents-long would therefore mostly reward output format. Tool use
-was not compared, so these runs do not support changing the default model.
+A campaign on documents-long would therefore mostly reward output format.
+
+Qwen4 then ran the tool suites and mission-ops once each. The Qwen3.8 column is the
+December 22 baseline.
+
+| Suite | Qwen4 35B | Qwen3.8 27B |
+| --- | --- | --- |
+| tool-schema 1.2.0 | 40/40 `2a5a5f66` | 40/40 |
+| tool-plan 1.1.0 | 39/40 `654077c9` | 40/40 |
+| tool-sequence 1.0.0 | 37/40 `aaaaad52` | 40/40 |
+| mission-ops 1.0.3 | 38/40 `498d1c63` | 39/40, 39/40 |
+
+One tool-sequence miss was an empty reply. These suites score written tool calls.
+They do not execute tools, so long sessions with real tools remain untested. The
+results do not support changing the default model from Qwen3.8.
