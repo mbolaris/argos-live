@@ -106,6 +106,7 @@
   let watchInsightsData = null;
   let watchInsightsFetchedAt = 0;
   let watchInsightsError = false;
+  let watchInsightsFresh = false;
   const INSIGHTS_CACHE_MS = 60000;
   let lastActivity = null;
   let lastRuns = [];
@@ -1019,64 +1020,128 @@
     return {latestResult: latestRes, suiteCount, headline, detail};
   }
 
-  function renderPriorityDeck(data, runs) {
-    const actCard = $('pri-activity-card');
-    const actTitle = $('pri-activity-title');
-    const actSub = $('pri-activity-sub');
-    const actProg = $('pri-activity-progress');
-    const actLink = $('pri-activity-link');
+  function resolveHeroState(data, runs, watch, {watchFetchedAt = 0, watchFresh = false} = {}) {
+    const safeRuns = Array.isArray(runs) ? runs.filter(r => r && typeof r === 'object') : [];
+    const active = safeRuns.filter(r => r.status === 'running');
+    const latest = safeRuns[0] || null;
+    const latestFinishedMs = safeRuns
+      .filter(r => r.status && r.status !== 'running')
+      .reduce((maxMs, r) => {
+        const ms = Date.parse(r.updated || '');
+        return Number.isFinite(ms) ? Math.max(maxMs, ms) : maxMs;
+      }, 0);
+    const watchMatchesFinished = wAct => {
+      if (!wAct) return false;
+      const wModel = String(wAct.model || '').toLowerCase();
+      const wTitle = String(wAct.title || '').toLowerCase().replace(/^openclaw-/, '');
+      return safeRuns.some(r => {
+        if (!r || r.status === 'running') return false;
+        const rModel = String(r.model || '').toLowerCase();
+        const rTitle = String(r.title || '').toLowerCase().replace(/^openclaw-/, '');
+        const titleMatch = Boolean(wTitle && rTitle && (rTitle === wTitle || rTitle.includes(wTitle) || wTitle.includes(rTitle)));
+        const modelMatch = !wModel || !rModel || rModel === wModel || rModel.includes(wModel) || wModel.includes(rModel);
+        return titleMatch && modelMatch;
+      });
+    };
+    const watchCacheFreshEnough = Boolean(watch && (watchFresh || !latestFinishedMs || watchFetchedAt >= latestFinishedMs));
+    const usableWatchActivity = watch?.activity && (
+      watchFresh || (watchCacheFreshEnough && !watchMatchesFinished(watch.activity))
+    ) ? watch.activity : null;
+    const wConflicts = watchCacheFreshEnough && Array.isArray(watch?.concurrent) ? watch.concurrent : [];
+    const recovery = Boolean(watchCacheFreshEnough && watch?.recovery_required === true && !active.length && !usableWatchActivity && !wConflicts.length);
+    const review = active.some(r => String(r.title || '').startsWith('Model comparison'));
+    const uncertain = !active.length && !usableWatchActivity && !wConflicts.length && !recovery
+      && (latest?.status === 'stale' || String(data?.summary || '').includes('Desktop results unavailable'));
+    const assistant = modelLabel(data?.assistant);
+    const ready = data?.assistantReady === true;
+
+    if (wConflicts.length) {
+      const labels = wConflicts.map(row => row?.label).filter(Boolean).join(', ');
+      return {
+        tone: 'warn',
+        title: 'Conflict reported',
+        summary: labels
+          ? `Multiple active workloads reported: ${labels}. Review Live feed before starting another.`
+          : 'Multiple active workloads reported. Review Live feed before starting another.',
+        progress: null,
+        actions: [['watch', '', 'Review Live feed →'], ['evolution', '', 'Evolution →'], ['arena', '', 'Model Arena →']],
+        heroHasWatchInsights: false,
+      };
+    }
+    if (recovery) {
+      return {
+        tone: 'warn',
+        title: 'Recovery needed',
+        summary: 'An interrupted Shakedown lap needs review on the desktop before starting another.',
+        progress: null,
+        actions: [['watch', '', 'Review Live feed →'], ['evolution', '', 'Evolution →'], ['arena', '', 'Model Arena →']],
+        heroHasWatchInsights: false,
+      };
+    }
+    if (active.length) {
+      const first = active[0];
+      return {
+        tone: 'live',
+        title: 'Evaluation running',
+        summary: active.map(r =>
+          humanRunTitle(r.title) + ' · ' + (modelLabel(r.model) || 'Model pending') + (r.total ? ' · ' + r.completed + ' of ' + r.total + ' done' : '')
+        ).join(' / '),
+        progress: first.total ? {value: Math.min(first.completed || 0, first.total), max: first.total} : null,
+        actions: [[review ? 'practice' : 'watch', '', 'Follow evaluation →'], ['evolution', '', 'Evolution →'], ['arena', '', 'Model Arena →']],
+        heroHasWatchInsights: false,
+      };
+    }
+    if (usableWatchActivity) {
+      const label = [usableWatchActivity.label, usableWatchActivity.title].filter(Boolean).join(' · ') || 'Evaluation';
+      const hasProg = Number.isInteger(usableWatchActivity.total) && usableWatchActivity.total > 0 && Number.isInteger(usableWatchActivity.completed);
+      const countText = hasProg ? ` · ${usableWatchActivity.completed} of ${usableWatchActivity.total} done` : '';
+      return {
+        tone: 'live',
+        title: 'Evaluation running',
+        summary: `${label} · ${usableWatchActivity.model || 'Model pending'}${countText}`,
+        progress: hasProg ? {value: Math.min(usableWatchActivity.completed, usableWatchActivity.total), max: usableWatchActivity.total} : null,
+        actions: [['watch', '', 'Follow evaluation →'], ['evolution', '', 'Evolution →'], ['arena', '', 'Model Arena →']],
+        heroHasWatchInsights: false,
+      };
+    }
+    if (uncertain) {
+      return {
+        tone: 'warn',
+        title: 'Activity uncertain',
+        summary: 'The latest status is incomplete. Open Live feed to check the system.',
+        progress: null,
+        actions: [['watch', '', 'Open Live feed →'], ['evolution', '', 'Evolution →'], ['arena', '', 'Model Arena →']],
+        heroHasWatchInsights: false,
+      };
+    }
+    return {
+      tone: 'idle',
+      title: ready ? 'Ready to chat' : 'Idle · Records loaded',
+      summary: ready
+        ? `${assistant || 'Assistant'} is available. No evaluation is running in the monitored queues.`
+        : 'No evaluation is running. Chat readiness is unconfirmed in this view.',
+      progress: null,
+      actions: [['watch', '#insights-section', 'Open Watch insights →'], ['evolution', '', 'Evolution →'], ['arena', '', 'Model Arena →']],
+      heroHasWatchInsights: true,
+    };
+  }
+
+  function renderPriorityDeck(data, runs, heroHasWatchInsights) {
     const resTitle = $('pri-result-title');
     const resSub = $('pri-result-sub');
     const insTitle = $('pri-insights-title');
     const insSub = $('pri-insights-sub');
     const insLink = $('pri-insights-link');
-    if (!actCard || !resTitle || !insTitle) return;
+    if (!resTitle || !insTitle) return;
 
-    const active = runs.filter(r => r.status === 'running');
-    const wAct = watchInsightsData?.activity || null;
-    const wConflicts = Array.isArray(watchInsightsData?.concurrent) ? watchInsightsData.concurrent : [];
     const latest = runs[0] || null;
-    if (wConflicts.length) {
-      actCard.dataset.tone = 'warn';
-      actTitle.textContent = 'Conflict reported';
-      actSub.textContent = 'Multiple active workloads reported. Review Watch before starting another.';
-      actProg.hidden = true;
-      actLink.textContent = 'Review Live feed →';
-    } else if (wAct) {
-      actCard.dataset.tone = 'live';
-      const label = [wAct.label, wAct.title].filter(Boolean).join(' · ') || 'Evaluation running';
-      actTitle.textContent = label;
-      const prog = Number.isInteger(wAct.completed) && Number.isInteger(wAct.total) && wAct.total > 0
-        ? ` · ${wAct.completed}/${wAct.total}` : '';
-      actSub.textContent = `${wAct.model || 'Model pending'}${prog}`;
-      actProg.hidden = !(Number.isInteger(wAct.total) && wAct.total > 0 && Number.isInteger(wAct.completed));
-      if (!actProg.hidden) { actProg.max = wAct.total; actProg.value = Math.min(wAct.completed, wAct.total); }
-      actLink.textContent = 'Follow live run →';
-    } else if (active.length) {
-      const a0 = active[0];
-      actCard.dataset.tone = 'live';
-      actTitle.textContent = humanRunTitle(a0.title);
-      actSub.textContent = `${modelLabel(a0.model) || 'Model pending'}${a0.total ? ` · ${a0.completed}/${a0.total}` : ''}`;
-      actProg.hidden = !a0.total;
-      if (a0.total) { actProg.max = a0.total; actProg.value = Math.min(a0.completed || 0, a0.total); }
-      actLink.textContent = 'Follow live run →';
-    } else {
-      actCard.dataset.tone = data.assistantReady ? 'idle' : 'warn';
-      actTitle.textContent = data.assistantReady ? 'Assistant ready' : 'No monitored run';
-      actSub.textContent = data.assistantReady
-        ? `${modelLabel(data.assistant) || 'Assistant'} idle · ready for chat or review.`
-        : 'Readiness unconfirmed in this view.';
-      actProg.hidden = true;
-      actLink.textContent = 'Open Live feed →';
-    }
-
     const insightSummary = summarizeWatchInsights(watchInsightsData);
     const wr = insightSummary?.latestResult || null;
     if (wr && Number.isInteger(wr.correct) && Number.isInteger(wr.scored_total) && wr.scored_total > 0) {
       const parts = String(wr.suite_version || '').split('/').filter(Boolean);
       const sName = wr.suite ? String(wr.suite).replace(/^openclaw-/, '') : (parts.at(-2) || 'Evaluation');
       resTitle.textContent = `${wr.correct} / ${wr.scored_total} · ${sName}`;
-      resSub.textContent = [wr.model || 'Model unavailable', wr.complete ? 'complete' : 'partial', wr.created ? relative(dateValue(wr.created)) : ''].filter(Boolean).join(' · ');
+      resSub.textContent = [wr.model || 'Model not reported', wr.complete ? 'complete' : 'partial', wr.created ? relative(dateValue(wr.created)) : ''].filter(Boolean).join(' · ');
     } else if (latest) {
       resTitle.textContent = humanRunTitle(latest.title);
       resSub.textContent = [modelLabel(latest.model) || 'Model not recorded', latest.score || statusLabel(latest.status)].filter(Boolean).join(' · ');
@@ -1095,45 +1160,45 @@
       insTitle.textContent = 'Explore trends & misses';
       insSub.textContent = 'Open Watch for report cards, trends, and failure explorer.';
     }
-    insLink.href = withNavHash('watch', '#insights-section', '/watch#insights-section');
+    if (insLink) {
+      insLink.hidden = Boolean(heroHasWatchInsights);
+      insLink.href = withNavHash('watch', '#insights-section', '/watch#insights-section');
+    }
   }
 
   function showNow(data, runs) {
-    const active = runs.filter(r => r.status === 'running');
+    const hero = resolveHeroState(data, runs, watchInsightsData, {
+      watchFetchedAt: watchInsightsFetchedAt,
+      watchFresh: watchInsightsFresh,
+    });
+    const heroEl = document.querySelector('.deck-hero');
+    if (heroEl) heroEl.dataset.tone = hero.tone;
+    $('hero-title').textContent = hero.title;
+    $('hero-summary').textContent = hero.summary;
+    const progEl = $('now-progress');
+    progEl.hidden = !hero.progress;
+    if (hero.progress) {
+      progEl.max = hero.progress.max;
+      progEl.value = hero.progress.value;
+    }
     const latest = runs[0];
-    const review = active.some(r => r.title.startsWith('Model comparison'));
-    const uncertain = !active.length && (latest?.status === 'stale' || data.summary?.includes('Desktop results unavailable'));
     const assistant = modelLabel(data.assistant);
     const ready = data.assistantReady;
-    $('hero-title').textContent = active.length ? 'Evaluation running' : uncertain ? 'Activity uncertain' :
-      ready ? 'Ready to chat' : 'Idle · Records loaded';
-    $('hero-summary').textContent = active.length ? active.map(r =>
-      humanRunTitle(r.title) + ' · ' + modelLabel(r.model) + (r.total ? ' · ' + r.completed + ' of ' + r.total + ' done' : '')).join(' / ') :
-      uncertain ? 'The latest status is incomplete. Open Watch to check the system.' :
-      (ready ? assistant + ' is available. No evaluation is running in the monitored queues.' :
-      'No evaluation is running. Chat readiness is unconfirmed in this view.');
-    $('now-progress').hidden = !active[0]?.total;
-    if (active[0]?.total) {
-      $('now-progress').max = active[0].total;
-      $('now-progress').value = active[0].completed;
-    }
     $('assistant-name').textContent = assistant || 'Not reported';
     $('chat-note').textContent = ready ? 'Chat ready' : 'Readiness unconfirmed';
-    $('test-label').textContent = active.length ? 'UNDER TEST' : 'LAST TESTED';
+    $('test-label').textContent = hero.tone === 'live' ? 'UNDER TEST' : 'LAST TESTED';
     $('test-note').textContent = latest ? humanRunTitle(latest.title) + ' · ' + statusLabel(latest.status).toLowerCase() : 'No recorded queue tests';
     $('model-name').textContent = latest?.model?.split(', ').map(modelLabel).join(' + ') || 'See Arena';
-    const actions = active.length || uncertain
-      ? [[review ? 'practice' : 'watch', '', 'Follow evaluation →'], ['watch', '#insights-section', 'Watch insights →'], ['arena', '', 'Model Arena →']]
-      : [['watch', '#insights-section', 'Open Watch insights →'], ['evolution', '', 'Evolution →'], ['arena', '', 'Model Arena →']];
     document.querySelectorAll('.hero-actions a').forEach((link, i) => {
-      if (!actions[i]) return;
-      const [key, hash, label] = actions[i];
+      if (!hero.actions[i]) return;
+      const [key, hash, label] = hero.actions[i];
       link.dataset.nav = key;
       link.dataset.navHash = hash;
       link.href = withNavHash(key, hash, '/' + key + hash);
       link.textContent = label;
     });
     $('access-note').textContent = token ? 'Private desktop session · offline local storage' : 'Private read-only view. Chat and run controls require desktop approval.';
+    return hero;
   }
 
   function capabilities(data) {
@@ -1234,8 +1299,8 @@
     $('footer-connection').textContent = `Feed checked ${exactTime(connectedAt)}`;
     $('host-label').textContent = data.host ? `· ${data.host}` : '';
     $('assistant-state').textContent = data.assistantReady === true ? 'ONLINE' : (data.assistant && data.assistantReady === false) ? 'CHECK' : 'LOCAL';
-    showNow(data, runs);
-    renderPriorityDeck(data, runs);
+    const hero = showNow(data, runs);
+    renderPriorityDeck(data, runs, hero.heroHasWatchInsights);
     renderSystemMap(data, runs);
     renderHardware();
     renderStandings();
@@ -1715,15 +1780,21 @@
               watchInsightsData = parsedWatch;
               watchInsightsFetchedAt = Date.now();
               watchInsightsError = false;
+              watchInsightsFresh = true;
             } else {
               watchInsightsError = true;
+              watchInsightsFresh = false;
             }
           } catch (_) {
             watchInsightsError = true;
+            watchInsightsFresh = false;
           }
         } else {
           watchInsightsError = true;
+          watchInsightsFresh = false;
         }
+      } else {
+        watchInsightsFresh = false;
       }
       let queues = [];
       try {

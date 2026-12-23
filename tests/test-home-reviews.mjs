@@ -171,3 +171,81 @@ test('summarizeWatchInsights reports matched tie with differing settings and han
   assert.match(oldBackend.detail, /updated monitor backend/i);
   assert.equal(summarizeWatchInsights(null), null);
 });
+
+test('resolveHeroState prevents stale cached watch activity overriding fresher /api/activity and handles conflict/recovery/idle', () => {
+  const modelSlice = source.slice(source.indexOf('  const MODEL_META = {'), source.indexOf('  function modelColor('));
+  const heroSlice = source.slice(source.indexOf('  function resolveHeroState('), source.indexOf('  function renderPriorityDeck('));
+  const resolveHeroState = runInNewContext(`${modelSlice}\n${heroSlice}\nresolveHeroState`);
+
+  const baseData = {assistant: 'qwen3.8:27b', assistantReady: true, summary: ''};
+  const t1 = Date.parse('2026-12-23T14:00:00Z');
+  const t2 = '2026-12-23T14:00:25Z';
+
+  // Active -> finished while watch cache still holds old running activity (newer completed timestamp).
+  const finishedByTime = resolveHeroState(
+    baseData,
+    [{id: 'r1', title: 'openclaw-challenge', model: 'qwen3.8:27b', status: 'complete', completed: 40, total: 40, updated: t2}],
+    {activity: {label: 'Campaign', title: 'challenge', model: 'qwen3.8:27b', completed: 14, total: 40}, concurrent: [], recovery_required: false},
+    {watchFetchedAt: t1, watchFresh: false},
+  );
+  assert.equal(finishedByTime.tone, 'idle');
+  assert.equal(finishedByTime.title, 'Ready to chat');
+  assert.equal(finishedByTime.progress, null);
+  assert.equal(finishedByTime.heroHasWatchInsights, true);
+
+  // Active -> finished matching suite/model even without a newer timestamp.
+  const finishedByMatch = resolveHeroState(
+    baseData,
+    [{id: 'r1', title: 'openclaw-challenge', model: 'qwen3.8:27b', status: 'complete', completed: 40, total: 40}],
+    {activity: {label: 'Campaign', title: 'challenge', model: 'qwen3.8:27b', completed: 14, total: 40}, concurrent: [], recovery_required: false},
+    {watchFetchedAt: Date.parse('2026-12-23T15:00:00Z'), watchFresh: false},
+  );
+  assert.equal(finishedByMatch.tone, 'idle');
+  assert.equal(finishedByMatch.progress, null);
+
+  // Fresh watch activity with no /api/activity run shows running in hero once.
+  const freshWatchActive = resolveHeroState(
+    baseData,
+    [],
+    {activity: {label: 'Campaign', title: 'challenge', model: 'qwen3.8:27b', completed: 14, total: 40}, concurrent: [], recovery_required: false},
+    {watchFetchedAt: t1, watchFresh: true},
+  );
+  assert.equal(freshWatchActive.tone, 'live');
+  assert.equal(freshWatchActive.title, 'Evaluation running');
+  assert.deepEqual({...freshWatchActive.progress}, {value: 14, max: 40});
+  assert.equal(freshWatchActive.heroHasWatchInsights, false);
+
+  // Active run from /api/activity overrides idle cached watch.
+  const actWins = resolveHeroState(
+    baseData,
+    [{id: 'r2', title: 'openclaw-challenge', model: 'qwen3.8:27b', status: 'running', completed: 14, total: 40}],
+    {activity: null, concurrent: [], recovery_required: false},
+    {watchFetchedAt: t1, watchFresh: false},
+  );
+  assert.equal(actWins.tone, 'live');
+  assert.match(actWins.summary, /14 of 40 done/);
+  assert.equal(actWins.heroHasWatchInsights, false);
+
+  // Conflict takes top priority.
+  const conflict = resolveHeroState(
+    baseData,
+    [{id: 'r2', title: 'openclaw-challenge', model: 'qwen3.8:27b', status: 'running', completed: 14, total: 40}],
+    {activity: null, concurrent: [{label: 'Campaign'}, {label: 'Shakedown queue'}], recovery_required: false},
+    {watchFetchedAt: t1, watchFresh: true},
+  );
+  assert.equal(conflict.tone, 'warn');
+  assert.equal(conflict.title, 'Conflict reported');
+  assert.match(conflict.summary, /Campaign, Shakedown queue/);
+  assert.equal(conflict.heroHasWatchInsights, false);
+
+  // Recovery shown when no active/conflict.
+  const recovery = resolveHeroState(
+    baseData,
+    [],
+    {activity: null, concurrent: [], recovery_required: true},
+    {watchFetchedAt: t1, watchFresh: true},
+  );
+  assert.equal(recovery.tone, 'warn');
+  assert.equal(recovery.title, 'Recovery needed');
+  assert.equal(recovery.heroHasWatchInsights, false);
+});

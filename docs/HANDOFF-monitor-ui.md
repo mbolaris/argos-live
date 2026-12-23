@@ -60,11 +60,17 @@ sanitized `/api/monitor/watch` `comparison.groups` only.
       causal claims (e.g. `24→27/40 (+3) · not_stated 4→6 (+2) · quote 0→1 (+1) ·
       answer, summary unchanged`).
 - `runtime/argoslive/web/static/home.html`, `home.css`, `home.js`:
-  - Reworked Flight Deck hero/top hierarchy around `.priority-deck` (current
-    activity, latest result, and Watch insights / next action linking straight
-    to `#insights-section` via `data-nav="watch"` + `data-nav-hash`).
-  - Kept active run priority (`Follow evaluation →` first, `Watch insights →`
-    second when running; `Open Watch insights →` first when idle).
+  - Reworked Flight Deck hero/top hierarchy around a 2-card `.priority-deck`
+    (`Latest result` and `Watch insights · Next action`), merging `Current
+    activity` (plus conflict/recovery warnings) into the single hero so model,
+    `14/40`, progress bar, and follow action never duplicate.
+  - Added `resolveHeroState()` so fresher `/api/activity` results (including
+    `active → finished` while `/api/monitor/watch` cache is still old) are
+    never overridden by stale cached `watch.activity`, while preserving live
+    watch-only runs, conflicts, and recovery warnings.
+  - Enforced a single direct `Watch insights` CTA across every state (hero when
+    idle; `#pri-insights-link` hidden when hero shows it, shown when hero shows
+    `Follow evaluation →` / `Review Live feed →`).
   - Added 60 s cached `/api/monitor/watch` fetch (`INSIGHTS_CACHE_MS = 60000`,
     skipped while hidden, refreshed on `#deck-refresh`) rather than fetching on
     every poll.
@@ -73,28 +79,40 @@ sanitized `/api/monitor/watch` `comparison.groups` only.
     38/40 vs qwen4:35b-a3b-q4_K_M 39/40`), handles missing scores/model names
     (`score unavailable`, `Unknown model`), and surfaces settings/instructions
     differences or gaps as plain-language caveats.
+- `monitor.html`, `monitor.css`, `monitor.js` (**final visual polish**):
+  - Shrunk trend SVG `viewBox` (`360 × 152`) and bumped `.trend-axis` to `12px`
+    (renders ~`10.1px` physical CSS pixels on a 390 px phone instead of ~`5.7px`).
+  - Added `formatTrendPointLabels()` to show local time whenever multiple
+    plotted runs fall on the same calendar day (axis, `aria-label`, and list).
+  - Replaced user-facing `"bounded"` / `"bounded recent sample"` phrasing with
+    plain language (`Recent runs`, `up to 8 recent runs per suite`,
+    `list truncated`).
 - `tests/test-monitor-ui.mjs`, `tests/test-home-reviews.mjs`:
   - Added Pass 8 unit coverage for `documents-long` `5+1+1` series separation
     (chronological `27, 25, 26, 24, 27`, Δ `+3`, range `24–27`), report card,
     `mission-budget` tied `10/30` with differing settings, failure explorer
     filters + heldout redaction + empty `direction` on recurring misses,
-    comparison confidence, 12-suite review scenario (`computeCategoryDeltas`
-    `24→27` with `not_stated 4→6`, `quote 0→1`, `answer, summary unchanged`;
-    single/all-tied categories; separated caveats vs next actions), and
-    `summarizeWatchInsights` (tie, unequal, missing score/model, single, empty,
-    old backend).
+    comparison confidence (plain-language wording, no `"bounded"`),
+    12-suite review scenario (`computeCategoryDeltas` `24→27` with
+    `not_stated 4→6`, `quote 0→1`, `answer, summary unchanged`; single/all-tied
+    categories; separated caveats vs next actions), `formatTrendPointLabels()`
+    same-day times, `summarizeWatchInsights()`, and `resolveHeroState()`
+    (`active → finished` stale-cache guard, conflict, recovery, idle, single
+    direct Watch insights CTA flag).
 
 ## Checks (Windows, local synthetic fixtures only)
 - `node --check runtime/argoslive/web/static/monitor.js` and `home.js`: pass.
-- `node --test tests/test-monitor-ui.mjs tests/test-home-reviews.mjs tests/test-archive-atlas-ui.mjs tests/test-assistant-ui.mjs tests/test-arena-ui.mjs tests/test-workspace-format.mjs`: 39/39 pass.
+- `node --test tests/test-monitor-ui.mjs tests/test-home-reviews.mjs tests/test-archive-atlas-ui.mjs tests/test-assistant-ui.mjs tests/test-arena-ui.mjs tests/test-workspace-format.mjs`: 41/41 pass.
 - `py -3 -m unittest tests/test_remote_monitor.py tests/test_proctor_match.py tests/test_workspace.py`: 32/32 pass (run before the final JS-only edits; no Python files changed in Pass 8).
-- Playwright Chromium (`verify-pass8-review.mjs`, synthetic fixtures): `ALL PASS 8 REVIEW PLAYWRIGHT CHECKS PASSED` — 12-suite desktop (`1200`) and mobile (`390`/`320`), collapsed `Other suites (11)` + row click switching + `#insights-suite` focus, model switch updating option run counts on matching suite IDs, focus/selection preserved across 5.4 s poll, category deltas near trend, single-category `mission-budget` omitting `Highest`, unequal home headline naming both models + scores + caveats, and phone `/watch` + `/` verified with real `ae1a1ac` `workspace.js` / `workspace.css` (zero console/page errors, zero overflow, zero forbidden legacy endpoint calls).
+- Playwright Chromium:
+  - `verify-pass8-review.mjs`: `ALL PASS 8 REVIEW PLAYWRIGHT CHECKS PASSED` (12-suite `1200`/`390`/`320`, `Other suites (11)`, model switch run-count sync on matching IDs, poll focus preservation, `ae1a1ac` `workspace.js`/`workspace.css` compatibility on `/watch` and `/`).
+  - `verify-pass8-final.mjs`: `ALL FINAL VISUAL PLAYWRIGHT CHECKS PASSED` (`home-active-390` deduplicated hero + single `14 of 40` + single Watch insights CTA, live 15.5 s `active → finished` poll while watch cache stays stale, `conflict` hero + single CTA, phone trend axis `10.1px` with same-day times `Dec 23, 7:00 AM` / `Dec 23, 10:30 AM`, zero `"bounded"` copy).
 - Previews inspected under gitignored `output/playwright/`:
+  `home-active-390.png`, `home-idle-390.png`, `home-idle-1200.png`,
+  `home-conflict-390.png`, `monitor-trend-390.png`, `monitor-trend-1200.png`,
   `monitor-insights-12suite-1200.png`, `monitor-insights-12suite-390.png`,
   `monitor-insights-12suite-open-390.png`, `monitor-insights-ae1a1ac-390.png`,
-  `home-pass8-review-1200.png`, `home-pass8-review-390.png` (plus earlier
-  `monitor-compare-1200.png`, `monitor-compare-390.png`,
-  `monitor-active-390.png`, `home-active-390.png`).
+  `home-pass8-review-1200.png`, `home-pass8-review-390.png`.
 
 ## Deployment strategy (after Codex review)
 1. Fast-forward push `codex/argos-ui-quality` to `origin/main` only if unchanged from `3164a69`.

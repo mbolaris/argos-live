@@ -621,7 +621,8 @@ test('Pass 8 report card, chronological trend series separation, failure explore
   assert.match(dlConf.text, /24–27\/40/);
   assert.match(dlConf.text, /21–23\/40/);
   assert.match(dlConf.text, /Not a significance test/i);
-  assert.match(dlConf.text, /Bounded recent sample/i);
+  assert.match(dlConf.text, /up to 8 recent runs per suite/i);
+  assert.ok(!/bounded/i.test(dlConf.text));
 
   const mbGroup = parsed.groups.find(g => g.id === 'mb-101');
   const mbPair = api.computePairComparison(mbGroup, 'mb-q38', 'mb-q4');
@@ -738,6 +739,20 @@ test('Pass 8 review: 12 suites, category deltas (24→27), single/tied categorie
   assert.equal(tc.allSectionsTied, true);
   assert.doesNotMatch(tc.sectionNote, /highest/i);
   assert.match(tc.sectionNote, /All 2 categories tied at 1\/2/);
+});
+
+test('formatTrendPointLabels adds time only for same-day runs', () => {
+  const fnSlice = source.slice(source.indexOf('function formatTrendPointLabels('), source.indexOf('function renderTrendChart('));
+  const formatTrendPointLabels = runInNewContext(`${fnSlice}\nformatTrendPointLabels`);
+  const labels = [...formatTrendPointLabels([
+    {created: '2026-12-22T14:00:00Z'},
+    {created: '2026-12-23T14:00:00Z'},
+    {created: '2026-12-23T16:30:00Z'},
+  ])];
+  assert.equal(labels.length, 3);
+  assert.ok(!/:/.test(labels[0]), `single-run day should omit time: ${labels[0]}`);
+  assert.ok(/:/.test(labels[1]) && /:/.test(labels[2]), `same-day runs must include time: ${labels.join(' | ')}`);
+  assert.notEqual(labels[1], labels[2]);
 });
 
 test('safe preserves full 256-char model tags without silent truncation at 160 chars', () => {

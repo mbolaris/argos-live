@@ -965,7 +965,7 @@ function buildFailureExplorer(group, model, {category = 'all', outcome = 'all'} 
 
   let seriesNote;
   if (useSeries) {
-    seriesNote = `${primary.label}: ${n} matched runs (oldest → newest). Bounded recent sample.`;
+    seriesNote = `${primary.label}: ${n} matched runs (oldest → newest). Up to 8 recent runs per suite.`;
   } else if (primary.status === 'unknown') {
     seriesNote = 'Settings or instructions are unknown for the latest run — showing single-run misses only (no repeat pooling).';
   } else {
@@ -994,7 +994,7 @@ function buildComparisonConfidence(pair, group) {
       overlapText = `Observed ranges overlap (A: ${rangeText(matchedA)} across ${repA} runs, B: ${rangeText(matchedB)} across ${repB} runs).`;
     } else {
       badge = 'Ranges separated';
-      overlapText = `Observed ranges do not overlap in this bounded sample (A: ${rangeText(matchedA)} across ${repA} runs, B: ${rangeText(matchedB)} across ${repB} runs). Not a significance test.`;
+      overlapText = `Observed ranges do not overlap in these recent runs (A: ${rangeText(matchedA)} across ${repA} runs, B: ${rangeText(matchedB)} across ${repB} runs). Not a significance test.`;
     }
   } else {
     overlapText = `A: ${rangeText(matchedA)} (${repA} matched run${repA === 1 ? '' : 's'}) · B: ${rangeText(matchedB)} (${repB} matched run${repB === 1 ? '' : 's'}). Too few matched repeats to compare score ranges.`;
@@ -1002,7 +1002,7 @@ function buildComparisonConfidence(pair, group) {
   const extra = [];
   if (pair.settingsFlag.level === 'diff') extra.push('Settings or instructions differ between the selected runs.');
   else if (pair.settingsFlag.level === 'unknown') extra.push('Settings or instructions are incomplete; repeats cannot be pooled safely.');
-  extra.push('Bounded recent sample (up to 8 runs per suite).');
+  extra.push('Based on up to 8 recent runs per suite.');
   return {badge, text: [overlapText, ...extra].join(' ')};
 }
 
@@ -1518,6 +1518,27 @@ function formatShortDate(iso) {
   return Number.isNaN(d.getTime()) ? 'Unknown' : d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
 }
 
+function formatTrendPointLabels(runs) {
+  const dayKey = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  const dayCounts = new Map();
+  for (const r of runs) {
+    const d = new Date(r?.created || '');
+    if (Number.isNaN(d.getTime())) continue;
+    const k = dayKey(d);
+    dayCounts.set(k, (dayCounts.get(k) || 0) + 1);
+  }
+  return runs.map(r => {
+    const d = new Date(r?.created || '');
+    if (Number.isNaN(d.getTime())) return 'Unknown';
+    const datePart = d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+    if ((dayCounts.get(dayKey(d)) || 0) > 1) {
+      const timePart = d.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
+      return `${datePart}, ${timePart}`;
+    }
+    return datePart;
+  });
+}
+
 function renderTrendChart(svgHost, legendHost, listHost, suiteEntry) {
   svgHost.replaceChildren();
   legendHost.replaceChildren();
@@ -1530,6 +1551,8 @@ function renderTrendChart(svgHost, legendHost, listHost, suiteEntry) {
     delta: s.status === 'matched' && i > 0 ? r.correct - s.runs[i - 1].correct : null,
   })));
   allPoints.sort((a, b) => compareRunTime(a.run) - compareRunTime(b.run));
+  const pointLabels = formatTrendPointLabels(allPoints.map(p => p.run));
+  allPoints.forEach((p, idx) => { p.label = pointLabels[idx]; });
 
   const primary = seriesList[0];
   if (primary.status === 'matched' && primary.runs.length >= 2) {
@@ -1542,22 +1565,23 @@ function renderTrendChart(svgHost, legendHost, listHost, suiteEntry) {
   }
   const hasMultiple = seriesList.length > 1;
   put('trend-note', hasMultiple
-    ? `${seriesList.length} separate series shown (changed or unknown settings are never blended). Bounded recent sample.`
+    ? `${seriesList.length} separate series shown (changed or unknown settings are never blended). Up to 8 recent runs per suite.`
     : (primary.status === 'matched'
-      ? `${primary.label} · ${primary.runs.length} run${primary.runs.length === 1 ? '' : 's'} oldest → newest. Bounded recent sample.`
+      ? `${primary.label} · ${primary.runs.length} run${primary.runs.length === 1 ? '' : 's'} oldest → newest. Up to 8 recent runs per suite.`
       : 'Settings or instructions unknown — shown as separate point(s), no trend line pooled.'));
 
-  const W = 560, H = 136, PL = 34, PR = 14, PT = 14, PB = 24;
+  const W = 360, H = 152, PL = 34, PR = 18, PT = 16, PB = 30;
   const pw = W - PL - PR, ph = H - PT - PB;
   const svgNS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(svgNS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.setAttribute('class', 'trend-svg');
   svg.setAttribute('role', 'img');
-  const ariaPts = allPoints.map(p => `${formatShortDate(p.run.created)}: ${p.run.correct}/${total}`).join(', ');
+  const ariaPts = allPoints.map(p => `${p.label}: ${p.run.correct}/${total}`).join(', ');
   svg.setAttribute('aria-label', `${suiteEntry.suiteName} chronological scores for ${suiteEntry.latestRun.model}: ${ariaPts}`);
 
-  for (const frac of [0, 0.5, 1]) {
+  const yFracs = total >= 2 ? [0, 0.5, 1] : [0, 1];
+  for (const frac of yFracs) {
     const y = PT + ph * (1 - frac);
     const grid = document.createElementNS(svgNS, 'line');
     grid.setAttribute('x1', String(PL));
@@ -1567,8 +1591,8 @@ function renderTrendChart(svgHost, legendHost, listHost, suiteEntry) {
     grid.setAttribute('class', 'trend-grid');
     svg.append(grid);
     const lbl = document.createElementNS(svgNS, 'text');
-    lbl.setAttribute('x', String(PL - 6));
-    lbl.setAttribute('y', (y + 3).toFixed(1));
+    lbl.setAttribute('x', String(PL - 7));
+    lbl.setAttribute('y', (y + 4).toFixed(1));
     lbl.setAttribute('text-anchor', 'end');
     lbl.setAttribute('class', 'trend-axis');
     lbl.textContent = String(Math.round(total * frac));
@@ -1604,7 +1628,7 @@ function renderTrendChart(svgHost, legendHost, listHost, suiteEntry) {
       const dot = document.createElementNS(svgNS, 'circle');
       dot.setAttribute('cx', cx.toFixed(1));
       dot.setAttribute('cy', cy.toFixed(1));
-      dot.setAttribute('r', '4.2');
+      dot.setAttribute('r', '4.6');
       dot.setAttribute('fill', color);
       dot.setAttribute('stroke', '#070d15');
       dot.setAttribute('stroke-width', '1.4');
@@ -1613,18 +1637,19 @@ function renderTrendChart(svgHost, legendHost, listHost, suiteEntry) {
   });
   if (allPoints.length) {
     const firstLbl = document.createElementNS(svgNS, 'text');
-    firstLbl.setAttribute('x', String(PL));
-    firstLbl.setAttribute('y', String(H - 6));
+    firstLbl.setAttribute('x', String(allPoints.length === 1 ? (PL + pw / 2) : PL));
+    firstLbl.setAttribute('y', String(H - 8));
+    if (allPoints.length === 1) firstLbl.setAttribute('text-anchor', 'middle');
     firstLbl.setAttribute('class', 'trend-axis');
-    firstLbl.textContent = formatShortDate(allPoints[0].run.created);
+    firstLbl.textContent = allPoints[0].label;
     svg.append(firstLbl);
     if (allPoints.length > 1) {
       const lastLbl = document.createElementNS(svgNS, 'text');
       lastLbl.setAttribute('x', String(W - PR));
-      lastLbl.setAttribute('y', String(H - 6));
+      lastLbl.setAttribute('y', String(H - 8));
       lastLbl.setAttribute('text-anchor', 'end');
       lastLbl.setAttribute('class', 'trend-axis');
-      lastLbl.textContent = formatShortDate(allPoints.at(-1).run.created);
+      lastLbl.textContent = allPoints.at(-1).label;
       svg.append(lastLbl);
     }
   }
@@ -1635,7 +1660,7 @@ function renderTrendChart(svgHost, legendHost, listHost, suiteEntry) {
     const li = document.createElement('li');
     const dateEl = document.createElement('span');
     dateEl.className = 't-date';
-    dateEl.textContent = formatShortDate(pt.run.created);
+    dateEl.textContent = pt.label;
     const serEl = document.createElement('span');
     serEl.className = 't-series';
     serEl.textContent = pt.series.label;
@@ -2419,7 +2444,7 @@ function renderSheetMisses(detail) {
   const notes = [];
   if (!detail.complete) notes.push('Incomplete run — only scored answers are shown.');
   if (detail.heldoutMissedCount > 0) notes.push(`${detail.heldoutMissedCount} heldout miss${detail.heldoutMissedCount === 1 ? '' : 'es'} (IDs and text stay hidden).`);
-  if (detail.truncated || detail.omitted > 0) notes.push(`Showing ${detail.missedItems.length} valid missed IDs (bounded list).`);
+  if (detail.truncated || detail.omitted > 0) notes.push(`Showing ${detail.missedItems.length} valid missed IDs (list truncated).`);
   if (detail.source === 'legacy') notes.push('Loaded from saved round record (older backend).');
   note.hidden = !notes.length;
   note.textContent = notes.join(' ');

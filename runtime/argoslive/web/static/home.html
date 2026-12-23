@@ -47,15 +47,8 @@
       </div>
     </section>
 
-    <!-- Pass 8 Priority Hierarchy: Current Activity, Latest Result, Next Action → Watch Insights -->
+    <!-- Pass 8 Priority Hierarchy: Latest Result & Next Action (Active Run, Conflict & Recovery live in hero above) -->
     <section class="priority-deck" aria-label="At-a-glance priorities">
-      <article class="panel priority-card" id="pri-activity-card" data-tone="idle">
-        <div class="eyebrow small-eyebrow">CURRENT ACTIVITY</div>
-        <strong class="pri-value" id="pri-activity-title">Checking…</strong>
-        <p class="pri-sub" id="pri-activity-sub">Reading live status.</p>
-        <progress id="pri-activity-progress" class="pass-meter" hidden></progress>
-        <a id="pri-activity-link" class="pri-link" href="/watch" data-nav="watch">Open Live feed →</a>
-      </article>
       <article class="panel priority-card" id="pri-result-card" data-tone="idle">
         <div class="eyebrow small-eyebrow">LATEST RESULT</div>
         <strong class="pri-value" id="pri-result-title">—</strong>
@@ -65,8 +58,8 @@
       <article class="panel priority-card priority-insights" id="pri-insights-card" data-tone="accent">
         <div class="eyebrow small-eyebrow">WATCH INSIGHTS · NEXT ACTION</div>
         <strong class="pri-value" id="pri-insights-title">Checking insights…</strong>
-        <p class="pri-sub" id="pri-insights-sub">Cached from the Watch feed (every 60 s).</p>
-        <a id="pri-insights-link" class="pri-link pri-link-primary" href="/watch#insights-section" data-nav="watch" data-nav-hash="#insights-section">Open Watch insights →</a>
+        <p class="pri-sub" id="pri-insights-sub">Loaded from the Watch feed (refreshes every minute).</p>
+        <a id="pri-insights-link" class="pri-link pri-link-primary" href="/watch#insights-section" data-nav="watch" data-nav-hash="#insights-section" hidden>Open Watch insights →</a>
       </article>
     </section>
 

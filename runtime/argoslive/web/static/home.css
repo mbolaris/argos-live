@@ -112,13 +112,15 @@ h2 { margin: 2px 0 0; font-size: clamp(17px, 2vw, 20px); letter-spacing: -.025em
 .hero-actions { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
 .access-note { margin: 0; font-size: 11.5px; color: var(--muted); }
 
-/* Priority Hierarchy Strip: Current Activity, Latest Result, Watch Insights CTA */
+/* Priority Hierarchy Strip: Latest Result & Watch Insights / Next Action */
 .priority-deck {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 14px;
 }
+.deck-hero[data-tone="warn"] #hero-title { color: var(--amber); }
+.deck-hero[data-tone="live"] #hero-title { color: var(--cyan); }
 .priority-card {
   padding: 13px 15px;
   display: flex;
