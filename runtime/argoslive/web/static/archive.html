@@ -16,92 +16,119 @@
     <header class="archive-header">
       <a class="brand" href="/?token=__SESSION_TOKEN__">Argos Live</a>
       <div class="archive-header-right">
-        <span class="offline-mark"><span aria-hidden="true"></span> Offline reference</span>
-        <a class="back-link" href="/atlas?token=__SESSION_TOKEN__">Explore archive map</a>
-        <a class="back-link" href="/?token=__SESSION_TOKEN__">Back to Argos Live</a>
+        <span class="offline-mark"><span aria-hidden="true"></span> Local reference</span>
+        <a id="atlas-header-link" class="back-link" href="/atlas?token=__SESSION_TOKEN__">Browse topics &amp; map</a>
+        <a id="home-header-link" class="back-link" href="/?token=__SESSION_TOKEN__">Mission control</a>
       </div>
     </header>
 
     <section class="hero" aria-labelledby="page-title">
-      <p class="eyebrow">TORONADO · LOCAL LIBRARY</p>
-      <h1 id="page-title">Find practical knowledge.<br><em>Keep the source in view.</em></h1>
-      <p class="hero-copy">Start with the curated core for dependable, source-attributed material. Search the full Kiwix collection when you need more depth.</p>
-    </section>
-
-    <section class="archive-state" aria-label="Archive service status">
-      <div class="state-title"><span class="state-pulse" aria-hidden="true"></span><strong id="archive-state-title">Checking local archive…</strong></div>
-      <div class="state-facts">
-        <span id="core-state">Core library: checking</span>
-        <span id="zim-state">Kiwix collection: checking</span>
-        <span id="vector-state">Agent vector index: checking</span>
+      <div class="hero-copy-block">
+        <p class="eyebrow">TORONADO · OFFLINE KNOWLEDGE ARCHIVE</p>
+        <h1 id="page-title">Search local references. <em>Keep the source in view.</em></h1>
+        <p class="hero-copy">Search curated source guides first, open Kiwix for full-text archives, or browse books and topic guides in the archive map.</p>
       </div>
-      <p id="archive-state-note" role="status">This page and its search stay on Toronado.</p>
     </section>
 
     <section class="search-panel" aria-labelledby="search-title">
       <div class="search-heading">
-        <div><p class="eyebrow">ONE QUESTION, TWO LIBRARIES</p><h2 id="search-title">What are you looking for?</h2></div>
-        <span class="local-only">No cloud search</span>
+        <div><h2 id="search-title">Find a guide or article</h2></div>
+        <span class="local-only">Stays on Toronado · no cloud search</span>
       </div>
       <form id="archive-search-form" role="search">
-        <label class="sr-only" for="archive-query">Search the curated core</label>
-        <input id="archive-query" name="q" type="search" maxlength="180" placeholder="Try “make stream water safe” or “solar battery wiring”" autocomplete="off">
+        <label class="sr-only" for="archive-query">Search curated guides or Kiwix</label>
+        <div class="search-input-row">
+          <input id="archive-query" name="q" type="search" maxlength="180" placeholder="Search water, solar, first aid…" autocomplete="off">
+          <button type="submit" class="primary-search-btn">Search guides <span aria-hidden="true">→</span></button>
+        </div>
         <div class="search-actions">
-          <button type="submit">Search curated core <span aria-hidden="true">→</span></button>
-          <label class="language-choice" for="zim-language">Kiwix language
-            <select id="zim-language">
-              <option value="eng">English</option><option value="spa">Spanish</option><option value="fra">French</option>
-              <option value="zho">Chinese</option><option value="hin">Hindi</option><option value="ara">Arabic</option>
-            </select>
-          </label>
-          <a id="zim-search-link" class="secondary-action" href="http://127.0.0.1:8080/" target="_blank" rel="noopener noreferrer">Search all ZIMs ↗</a>
+          <button id="archive-clear" type="button" class="clear-btn" hidden>Clear search</button>
+          <div class="kiwix-search-group">
+            <label class="language-choice" for="zim-language">Kiwix language
+              <select id="zim-language">
+                <option value="eng">English</option><option value="spa">Spanish</option><option value="fra">French</option>
+                <option value="zho">Chinese</option><option value="hin">Hindi</option><option value="ara">Arabic</option>
+              </select>
+            </label>
+            <a id="zim-search-link" class="secondary-action" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-disabled="true" tabindex="-1">Search Kiwix full text ↗</a>
+          </div>
+          <a id="atlas-route-link" class="secondary-action route-atlas" href="/atlas?token=__SESSION_TOKEN__">Browse topics &amp; map →</a>
         </div>
       </form>
-      <p class="search-hint">Core results include the source and license. Kiwix opens its own local full-text search.</p>
+      <p id="search-route-hint" class="search-hint">Curated guides list their source, license, and file path. Kiwix opens separately in a new tab.</p>
+    </section>
+
+    <section class="archive-state" aria-label="Archive service status">
+      <div class="state-top">
+        <div class="state-title"><span class="state-pulse" aria-hidden="true"></span><strong id="archive-state-title">Checking local archive…</strong></div>
+        <button id="archive-refresh" type="button" class="refresh-status-btn">Refresh status</button>
+      </div>
+      <div class="state-facts">
+        <span id="core-state">Curated guides: checking</span>
+        <span id="zim-state">Kiwix reader: checking</span>
+        <span id="vector-state">Agent vector index: checking</span>
+      </div>
+      <p id="archive-state-note" role="status">Checking local archive availability on Toronado.</p>
     </section>
 
     <div class="library-layout">
       <section class="core-section" aria-labelledby="core-title">
-        <div class="section-heading"><div><p class="eyebrow">FIRST STOP</p><h2 id="core-title">Curated core</h2></div><span id="result-count" class="result-count">Source guides</span></div>
-        <div class="topic-row" aria-label="Browse common topics">
-          <button type="button" class="topic-chip" data-query="water purification">Water</button>
-          <button type="button" class="topic-chip" data-query="medicine first aid">Medicine</button>
-          <button type="button" class="topic-chip" data-query="food preservation">Food</button>
-          <button type="button" class="topic-chip" data-query="agriculture seeds soil">Agriculture</button>
-          <button type="button" class="topic-chip" data-query="energy solar electricity">Energy</button>
-          <button type="button" class="topic-chip" data-query="shelter repair">Shelter &amp; repair</button>
-          <button type="button" class="topic-chip" data-query="radio electronics">Radio</button>
+        <div class="section-heading">
+          <div><p class="eyebrow">CURATED GUIDES</p><h2 id="core-title">Source-attributed guides</h2></div>
+          <span id="result-count" class="result-count">Checking…</span>
         </div>
-        <p id="search-status" class="search-status" role="status">Choose a topic or search the core library.</p>
+        <div class="topic-row" aria-label="Quick topic searches">
+          <button type="button" class="topic-chip" data-query="water purification" aria-pressed="false">Water</button>
+          <button type="button" class="topic-chip" data-query="medicine first aid" aria-pressed="false">Medicine</button>
+          <button type="button" class="topic-chip" data-query="food preservation" aria-pressed="false">Food</button>
+          <button type="button" class="topic-chip" data-query="agriculture seeds soil" aria-pressed="false">Agriculture</button>
+          <button type="button" class="topic-chip" data-query="energy solar electricity" aria-pressed="false">Energy</button>
+          <button type="button" class="topic-chip" data-query="shelter repair" aria-pressed="false">Shelter &amp; repair</button>
+          <button type="button" class="topic-chip" data-query="radio electronics" aria-pressed="false">Radio</button>
+        </div>
+        <p id="search-status" class="search-status" role="status">Choose a topic or search curated guides above.</p>
         <div id="core-results" class="core-results" aria-live="polite"></div>
       </section>
 
-      <aside class="library-aside" aria-label="Browse the larger collection">
-        <article class="kiwix-card">
-          <div class="kiwix-glyph" aria-hidden="true">K</div>
+      <aside class="library-aside" aria-label="Other ways to browse">
+        <article id="kiwix-card" class="kiwix-card">
           <p class="eyebrow">FULL TEXT &amp; MEDIA</p>
-          <h2>Browse the Kiwix library</h2>
-          <p>Wikipedia, WikiMed, practical references, Stack Exchange collections, books, and maps—served from the archive SSD.</p>
-          <a id="kiwix-browse-link" class="browse-link" href="http://127.0.0.1:8080/" target="_blank" rel="noopener noreferrer">Open local library ↗</a>
+          <h2>Kiwix library</h2>
+          <p id="kiwix-card-copy">Wikipedia, WikiMed, practical references, Stack Exchange collections, books, and maps served locally from the archive SSD.</p>
+          <a id="kiwix-browse-link" class="browse-link" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-disabled="true" tabindex="-1">Open Kiwix library ↗</a>
         </article>
         <article class="use-card">
-          <p class="eyebrow">A SIMPLE ROUTE</p>
-          <ol><li>Search the core for concise, attributed guides.</li><li>Use Kiwix for a broader full-text search.</li><li>Open the result and follow its source notes.</li></ol>
+          <p class="eyebrow">THREE ROUTES</p>
+          <ol>
+            <li><strong>Curated guides</strong> — search concise Markdown notes with source, license, and file path.</li>
+            <li><strong>Kiwix full text</strong> — search archived encyclopedias and books when the reader is online.</li>
+            <li><strong>Archive map</strong> — browse topics, storage, and titles in <a id="atlas-aside-link" href="/atlas?token=__SESSION_TOKEN__">Atlas</a>.</li>
+          </ol>
         </article>
-        <p class="boundary-note">This page only reads the archive. Agent model settings and the active Argos Live profile are separate.</p>
+        <p class="boundary-note">Read-only view. Check each guide’s source, license, and date before relying on it. Agent model settings are separate.</p>
       </aside>
     </div>
 
     <section id="article-panel" class="article-panel" hidden aria-labelledby="article-title">
-      <div class="article-topline"><span class="eyebrow">CURATED SOURCE</span><button id="close-article" class="close-article" type="button" aria-label="Close article">Close ×</button></div>
-      <h2 id="article-title"></h2>
+      <div class="article-topline">
+        <span class="eyebrow">CURATED GUIDE</span>
+        <button id="close-article" class="close-article" type="button" aria-label="Close article and return to results">← Return to results</button>
+      </div>
+      <h2 id="article-title" tabindex="-1"></h2>
       <p id="article-summary" class="article-summary"></p>
-      <div class="citation-row"><p><strong>Source</strong><span id="article-source"></span></p><p><strong>License</strong><span id="article-license"></span></p><p><strong>File</strong><code id="article-path"></code></p></div>
-      <p id="article-truncated" class="article-truncated" hidden>Showing the first part of this file.</p>
+      <div class="citation-row" aria-label="Attribution and file location">
+        <p><strong>Source</strong><span id="article-source"></span></p>
+        <p><strong>License</strong><span id="article-license"></span></p>
+        <p><strong>Guide path</strong><code id="article-path"></code></p>
+      </div>
+      <p id="article-truncated" class="article-truncated" hidden>Partial preview: showing the first 160 KB of this file. Open the full file on Toronado to read the rest.</p>
       <div id="article-content" class="article-content"></div>
+      <div class="article-footer-actions">
+        <button id="close-article-bottom" class="close-article" type="button">← Return to results</button>
+      </div>
     </section>
 
-    <footer><span>Argos Live · Offline Knowledge Archive</span><span>Local-only · Source-first · Read-only</span></footer>
+    <footer><span>Argos Live · Offline Knowledge Archive</span><span>Local-only · Read-only · Check each source directly</span></footer>
   </main>
 </body>
 </html>
