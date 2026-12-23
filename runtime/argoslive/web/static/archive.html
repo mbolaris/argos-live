@@ -26,7 +26,7 @@
       <div class="hero-copy-block">
         <p class="eyebrow">TORONADO · OFFLINE KNOWLEDGE ARCHIVE</p>
         <h1 id="page-title">Search local references. <em>Keep the source in view.</em></h1>
-        <p class="hero-copy">Search curated source guides first, open Kiwix for full-text archives, or browse every title and topic in the archive map.</p>
+        <p class="hero-copy">Search curated source guides first, open Kiwix for full-text archives, or browse books and topic guides in the archive map.</p>
       </div>
     </section>
 
@@ -38,7 +38,7 @@
       <form id="archive-search-form" role="search">
         <label class="sr-only" for="archive-query">Search curated guides or Kiwix</label>
         <div class="search-input-row">
-          <input id="archive-query" name="q" type="search" maxlength="180" placeholder="Try “water purification” or “solar”" autocomplete="off">
+          <input id="archive-query" name="q" type="search" maxlength="180" placeholder="Search water, solar, first aid…" autocomplete="off">
           <button type="submit" class="primary-search-btn">Search guides <span aria-hidden="true">→</span></button>
         </div>
         <div class="search-actions">
@@ -55,7 +55,7 @@
           <a id="atlas-route-link" class="secondary-action route-atlas" href="/atlas?token=__SESSION_TOKEN__">Browse topics &amp; map →</a>
         </div>
       </form>
-      <p id="search-route-hint" class="search-hint">Curated guides show source, license, and file path. Kiwix opens separately without session tokens or referrer data.</p>
+      <p id="search-route-hint" class="search-hint">Curated guides list their source, license, and file path. Kiwix opens separately in a new tab.</p>
     </section>
 
     <section class="archive-state" aria-label="Archive service status">
@@ -105,7 +105,7 @@
             <li><strong>Archive map</strong> — browse topics, storage, and titles in <a id="atlas-aside-link" href="/atlas?token=__SESSION_TOKEN__">Atlas</a>.</li>
           </ol>
         </article>
-        <p class="boundary-note">Read-only view. No trust scores are assigned; check each source and license directly. Agent model settings are separate.</p>
+        <p class="boundary-note">Read-only view. Check each guide’s source, license, and date before relying on it. Agent model settings are separate.</p>
       </aside>
     </div>
 
@@ -128,7 +128,7 @@
       </div>
     </section>
 
-    <footer><span>Argos Live · Offline Knowledge Archive</span><span>Local-only · Read-only · No referrer or token sent to Kiwix</span></footer>
+    <footer><span>Argos Live · Offline Knowledge Archive</span><span>Local-only · Read-only · Check each source directly</span></footer>
   </main>
 </body>
 </html>

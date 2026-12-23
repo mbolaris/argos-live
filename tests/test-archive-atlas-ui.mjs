@@ -8,7 +8,7 @@ const archiveSlice = archiveSource.slice(
   archiveSource.indexOf('function kiwixSearchUrl('),
   archiveSource.indexOf('function setExternalLinkState('),
 );
-const archiveApi = runInNewContext(`${archiveSlice}\n({ kiwixSearchUrl, isMissingAttr, formatAttribution, describeArchiveStatus })`);
+const archiveApi = runInNewContext(`${archiveSlice}\n({ kiwixSearchUrl, isMissingAttr, formatAttribution, kiwixStatusKind, emptyStateMessage, formatSearchCount, describeArchiveStatus })`);
 
 const atlasSource = readFileSync(new URL('../runtime/argoslive/web/static/atlas.js', import.meta.url), 'utf8');
 const atlasHelpers = [
@@ -37,6 +37,23 @@ test('formatAttribution explicitly flags missing or blank source and license', (
     licenseText: 'License not listed',
     licenseMissing: true,
   });
+});
+
+test('archive status distinguishes unknown from offline and reports capped guide counts honestly', () => {
+  assert.equal(archiveApi.kiwixStatusKind('checking', null), 'checking');
+  assert.equal(archiveApi.kiwixStatusKind('unknown', null), 'unknown');
+  assert.equal(archiveApi.kiwixStatusKind('loaded', {kiwix: false}), 'offline');
+  assert.equal(archiveApi.kiwixStatusKind('loaded', {kiwix: true}), 'ready');
+
+  const unknownMsg = archiveApi.emptyStateMessage('no-matches', 'unknown');
+  assert.ok(unknownMsg.includes('status is currently unavailable'));
+  assert.ok(!unknownMsg.toLowerCase().includes('offline'));
+  const offlineMsg = archiveApi.emptyStateMessage('no-matches', 'offline');
+  assert.ok(offlineMsg.toLowerCase().includes('offline'));
+
+  assert.equal(archiveApi.formatSearchCount(2, 'water'), 'Showing 2 curated guides for “water”.');
+  assert.equal(archiveApi.formatSearchCount(30, 'water'), 'Showing 30 curated guides for “water” (top 30 shown).');
+  assert.equal(archiveApi.formatSearchCount(0, 'water'), 'No curated guide matched “water”.');
 });
 
 test('describeArchiveStatus tracks core guides, Kiwix reader, and vectors independently', () => {

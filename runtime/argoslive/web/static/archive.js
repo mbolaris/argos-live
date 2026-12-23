@@ -12,7 +12,9 @@ const zimBrowse = $('kiwix-browse-link');
 
 let kiwixReady = false;
 let coreReady = false;
+let statusPhase = 'checking';
 let archiveStatusView = null;
+let currentEmptyState = null;
 let statusGeneration = 0;
 let searchGeneration = 0;
 let searchController = null;
@@ -41,6 +43,37 @@ function formatAttribution(source, license) {
     licenseText: licenseMissing ? 'License not listed' : license.trim(),
     licenseMissing,
   };
+}
+
+function kiwixStatusKind(phase, view) {
+  if (phase === 'checking') return 'checking';
+  if (phase !== 'loaded' || !view || typeof view !== 'object') return 'unknown';
+  return view.kiwix === true ? 'ready' : 'offline';
+}
+
+function emptyStateMessage(kind, kiwixKind) {
+  if (kind === 'index-unavailable') {
+    if (kiwixKind === 'ready') return 'The curated guide index could not be read, though Kiwix full-text search is online.';
+    if (kiwixKind === 'offline') return 'The curated guide index could not be read and Kiwix is offline right now. Check the archive mount and refresh status.';
+    if (kiwixKind === 'checking') return 'The curated guide index could not be read. Checking whether Kiwix full-text search is available…';
+    return 'The curated guide index could not be read, and Kiwix status is currently unavailable.';
+  }
+  if (kind === 'search-error') {
+    if (kiwixKind === 'ready') return 'Could not read curated guides right now. Kiwix full-text search is still online.';
+    if (kiwixKind === 'offline') return 'Could not read curated guides and Kiwix is offline right now. Check the archive mount and refresh status.';
+    if (kiwixKind === 'checking') return 'Could not read curated guides right now. Checking whether Kiwix full-text search is available…';
+    return 'Could not read curated guides, and Kiwix status is currently unavailable.';
+  }
+  if (kiwixKind === 'ready') return 'Try broader terms, choose a topic above, or search the full Kiwix archive.';
+  if (kiwixKind === 'offline') return 'Try broader terms or choose a topic above. Kiwix full-text search is offline right now.';
+  if (kiwixKind === 'checking') return 'Try broader terms or choose a topic above. Checking whether Kiwix full-text search is available…';
+  return 'Try broader terms or choose a topic above. Kiwix status is currently unavailable.';
+}
+
+function formatSearchCount(itemsLength, query, limit = 30) {
+  if (!itemsLength) return `No curated guide matched “${query}”.`;
+  const capNote = itemsLength >= limit ? ` (top ${limit} shown)` : '';
+  return `Showing ${itemsLength} curated guide${itemsLength === 1 ? '' : 's'} for “${query}”${capNote}.`;
 }
 
 function describeArchiveStatus(view) {
@@ -82,7 +115,7 @@ function describeArchiveStatus(view) {
   if (hasCore && hasKiwix) {
     title = 'Curated guides and Kiwix are ready';
     pulseState = 'ready';
-    note = 'Search stays on Toronado. Kiwix opens separately with no session token or referrer.';
+    note = 'Search stays on Toronado. Kiwix opens separately in a new tab.';
   } else if (hasCore && !hasKiwix) {
     title = 'Curated guides ready · Kiwix offline';
     pulseState = 'partial';
@@ -141,6 +174,23 @@ function updateTopicChipState(query) {
   });
 }
 
+function syncEmptyState() {
+  if (!currentEmptyState) return;
+  const kState = kiwixStatusKind(statusPhase, archiveStatusView);
+  currentEmptyState.messageEl.textContent = emptyStateMessage(currentEmptyState.kind, kState);
+  const link = currentEmptyState.kiwixLink;
+  if (!link) return;
+  const canSearchKiwix = !phone && kState === 'ready' && Boolean(currentEmptyState.query);
+  if (canSearchKiwix) {
+    link.textContent = `Search Kiwix for “${currentEmptyState.query}” ↗`;
+    setExternalLinkState(link, true, kiwixSearchUrl(currentEmptyState.query, language.value));
+    link.hidden = false;
+  } else {
+    setExternalLinkState(link, false, '');
+    link.hidden = true;
+  }
+}
+
 function updateKiwixLinks() {
   const trimmed = input.value.trim();
   clearBtn.hidden = !trimmed && !results.children.length;
@@ -148,20 +198,27 @@ function updateKiwixLinks() {
   if (phone) {
     setExternalLinkState(zimSearch, false, '');
     setExternalLinkState(zimBrowse, false, '');
+    syncEmptyState();
     return;
   }
-  setExternalLinkState(zimSearch, Boolean(trimmed && kiwixReady), kiwixSearchUrl(trimmed, language.value));
-  setExternalLinkState(zimBrowse, kiwixReady, kiwixSearchUrl('', language.value));
+  const kState = kiwixStatusKind(statusPhase, archiveStatusView);
+  setExternalLinkState(zimSearch, Boolean(trimmed && kState === 'ready'), kiwixSearchUrl(trimmed, language.value));
+  setExternalLinkState(zimBrowse, kState === 'ready', kiwixSearchUrl('', language.value));
   const hint = $('search-route-hint');
   if (hint) {
-    if (!kiwixReady && archiveStatusView) {
+    if (kState === 'offline') {
       hint.textContent = coreReady
         ? 'Kiwix full-text search is offline right now. Curated guides remain searchable here.'
         : 'Kiwix is offline and curated guides are unavailable. Check status below or retry after mounting the archive SSD.';
+    } else if (kState === 'unknown') {
+      hint.textContent = 'Kiwix status is currently unavailable. Refresh status below to check full-text search.';
+    } else if (kState === 'checking') {
+      hint.textContent = 'Checking whether curated guides and Kiwix full-text search are available…';
     } else {
-      hint.textContent = 'Curated guides show source, license, and file path. Kiwix opens separately without session tokens or referrer data.';
+      hint.textContent = 'Curated guides list their source, license, and file path. Kiwix opens separately in a new tab.';
     }
   }
+  syncEmptyState();
 }
 
 async function api(path, signal) {
@@ -176,7 +233,8 @@ async function api(path, signal) {
   return value;
 }
 
-function applyStatus(view) {
+function applyStatus(view, nextPhase) {
+  statusPhase = nextPhase || (view ? 'loaded' : 'unknown');
   archiveStatusView = view;
   const info = describeArchiveStatus(view);
   coreReady = info.coreReady;
@@ -205,10 +263,10 @@ async function refreshStatus() {
   try {
     const view = await api(`/api/archive/status?token=${encodeURIComponent(token)}`);
     if (gen !== statusGeneration) return;
-    applyStatus(view);
+    applyStatus(view, 'loaded');
   } catch (_) {
     if (gen !== statusGeneration) return;
-    applyStatus(null);
+    applyStatus(null, 'unknown');
   } finally {
     if (btn && gen === statusGeneration) btn.disabled = false;
   }
@@ -222,50 +280,45 @@ function addText(parent, tag, text, className) {
   return node;
 }
 
-function appendEmptyActions(box, query) {
+function showEmptyState(kind, query) {
+  const trimmedQuery = String(query || '').trim();
+  const box = addText(results, 'div', '', 'empty-state');
+  const messageEl = addText(box, 'p', emptyStateMessage(kind, kiwixStatusKind(statusPhase, archiveStatusView)));
   const actions = document.createElement('div');
   actions.className = 'empty-state-actions';
-  if (!phone && kiwixReady && query) {
-    const kLink = addText(actions, 'a', `Search Kiwix for “${query}” ↗`, 'secondary-action');
-    kLink.href = kiwixSearchUrl(query, language.value);
-    kLink.target = '_blank';
-    kLink.rel = 'noopener noreferrer';
-    kLink.setAttribute('referrerpolicy', 'no-referrer');
-  }
+  let kiwixLink = null;
   if (!phone) {
+    kiwixLink = addText(actions, 'a', '', 'secondary-action');
+    kiwixLink.target = '_blank';
+    kiwixLink.rel = 'noopener noreferrer';
+    kiwixLink.setAttribute('referrerpolicy', 'no-referrer');
+    kiwixLink.hidden = true;
     const atlasLink = addText(actions, 'a', 'Browse topics & map →', 'secondary-action');
     atlasLink.href = `/atlas?token=${encodeURIComponent(token)}`;
   }
-  if (query) {
+  if (trimmedQuery) {
     const reset = addText(actions, 'button', 'Clear search', 'clear-btn');
     reset.type = 'button';
     reset.addEventListener('click', resetSearch);
   }
   if (actions.children.length) box.append(actions);
+  currentEmptyState = {kind, query: trimmedQuery, messageEl, kiwixLink};
+  syncEmptyState();
 }
 
 function renderResults(value) {
   results.replaceChildren();
+  currentEmptyState = null;
   if (!value || !value.available) {
     statusLine.textContent = 'Curated guides index is unavailable.';
-    const box = addText(results, 'div', '', 'empty-state');
-    addText(box, 'p', kiwixReady
-      ? 'The curated guide index could not be read, but Kiwix full-text search is online.'
-      : 'The curated guide index could not be read and Kiwix is currently offline. Check that the archive SSD is mounted and refresh status.');
-    appendEmptyActions(box, value?.query || input.value.trim());
+    showEmptyState('index-unavailable', value?.query || input.value.trim());
     updateKiwixLinks();
     return;
   }
   const items = Array.isArray(value.results) ? value.results : [];
-  statusLine.textContent = items.length
-    ? `${items.length} curated guide${items.length === 1 ? '' : 's'} matched “${value.query}”.`
-    : `No curated guide matched “${value.query}”.`;
+  statusLine.textContent = formatSearchCount(items.length, value.query);
   if (!items.length) {
-    const box = addText(results, 'div', '', 'empty-state');
-    addText(box, 'p', kiwixReady
-      ? 'Try broader terms, choose a topic above, or search the full Kiwix archive.'
-      : 'Try broader terms or choose a topic above. Kiwix full-text search is currently offline.');
-    appendEmptyActions(box, value.query);
+    showEmptyState('no-matches', value.query);
     updateKiwixLinks();
     return;
   }
@@ -309,6 +362,8 @@ function renderResults(value) {
 function resetSearch() {
   searchGeneration++;
   if (searchController) { searchController.abort(); searchController = null; }
+  closeArticle({restoreFocus: false});
+  currentEmptyState = null;
   input.value = '';
   results.replaceChildren();
   statusLine.textContent = 'Choose a topic or search curated guides above.';
@@ -320,6 +375,8 @@ async function searchCore(query) {
   const gen = ++searchGeneration;
   if (searchController) searchController.abort();
   searchController = null;
+  closeArticle({restoreFocus: false});
+  currentEmptyState = null;
   const trimmed = String(query || '').trim();
   updateKiwixLinks();
   if (!trimmed) {
@@ -339,11 +396,7 @@ async function searchCore(query) {
     if (gen !== searchGeneration || err?.name === 'AbortError') return;
     results.replaceChildren();
     statusLine.textContent = 'Could not read the curated guides index.';
-    const box = addText(results, 'div', '', 'empty-state');
-    addText(box, 'p', kiwixReady
-      ? 'Check the archive mount and retry. Kiwix full-text search is still reachable.'
-      : 'Check that the archive SSD is mounted, refresh status, and retry.');
-    appendEmptyActions(box, trimmed);
+    showEmptyState('search-error', trimmed);
     updateKiwixLinks();
   } finally {
     if (searchController === controller) searchController = null;
