@@ -1,0 +1,142 @@
+import { readFileSync } from 'node:fs';
+import { strict as assert } from 'node:assert';
+import { runInNewContext } from 'node:vm';
+import test from 'node:test';
+
+const source = readFileSync(new URL('../runtime/argoslive/web/static/arena.js', import.meta.url), 'utf8');
+const helpersSlice = source.slice(
+  source.indexOf('  // Pure comparison, settings, and failure-pattern helpers'),
+  source.indexOf('  function applySpotlight()'),
+);
+const reviewLabelsSlice = source.slice(
+  source.indexOf('  const REVIEW_LABELS = {'),
+  source.indexOf('  const REVIEW_PILL = {'),
+);
+const api = runInNewContext(
+  `${reviewLabelsSlice}\n${helpersSlice}\n({ summarizeSuiteSettings, formatPerModelSettings, summarizeFailurePatterns, summarizeRepeatModel, formatMatrixRowMeta, runPassInfo })`,
+);
+
+test('summarizeSuiteSettings never promotes first model settings when mixed or partially unrecorded', () => {
+  const rows = [
+    {
+      model: 'muse', model_name: 'Muse Glimmer 1.5', suite_kind: 'agent', total: 10, completed: 10,
+      settings: {ctx_verified: 65536, max_tokens: 16384, timeout_s: 600, harness: 'OpenClaw'},
+      review: {kind: 'human', total: 10, passed: 8, ungraded: false, order: 'Pass 1 order'},
+    },
+    {
+      model: 'q4', model_name: 'Qwen4 35B-A3B', suite_kind: 'agent', total: 10, completed: 10,
+      settings: {ctx: 32768, max_tokens: 8192, timeout_s: 300, harness: 'OpenClaw'},
+      review: {kind: 'provisional-assistant', total: 8, passed: 6, ungraded: false, order: 'Reverse order'},
+    },
+    {
+      model: 'q38', model_name: 'Qwen3.8 27B', suite_kind: 'agent', total: 10, completed: 10,
+      settings: {},
+      review: null,
+    },
+  ];
+  const s = api.summarizeSuiteSettings(rows);
+  assert.equal(s.mixed, true);
+  assert.equal(s.ctx.state, 'mixed');
+  assert.equal(s.ctx.label, 'mixed');
+  assert.equal(s.ctxAnyUnverified, true);
+  assert.equal(s.maxTokens.state, 'mixed');
+  assert.equal(s.timeout.state, 'mixed');
+  assert.equal(s.review.state, 'mixed');
+  assert.equal(s.denom.state, 'mixed');
+  assert.equal(s.order.state, 'mixed');
+  assert.equal(s.hasReviewMismatch, true);
+  assert.equal(s.hasDenomMismatch, true);
+  assert.ok(api.formatPerModelSettings(rows[1]).includes('32,768 ctx (cfg)'));
+  assert.ok(api.formatPerModelSettings(rows[2]).includes('ctx unrecorded'));
+
+  const matrixMeta = api.formatMatrixRowMeta({total: 10, kind: 'agent', byModel: {muse: rows[0], q4: rows[1]}});
+  assert.equal(matrixMeta.hasCaveat, true);
+  assert.ok(matrixMeta.text.includes('mixed reviews'));
+  assert.ok(matrixMeta.text.includes('mixed denom'));
+  assert.ok(matrixMeta.text.includes('mixed settings'));
+});
+
+test('summarizeSuiteSettings marks partial settings without claiming uniform coverage', () => {
+  const rows = [
+    {
+      model: 'muse', total: 10, completed: 10, suite_kind: 'direct',
+      settings: {ctx_verified: 32768, max_tokens: 4096, timeout_s: 120},
+      review: {kind: 'human', total: 10, passed: 9, ungraded: false},
+    },
+    {
+      model: 'q4', total: 10, completed: 10, suite_kind: 'direct',
+      settings: {},
+      review: {kind: 'human', total: 10, passed: 8, ungraded: false},
+    },
+  ];
+  const s = api.summarizeSuiteSettings(rows);
+  assert.equal(s.mixed, false);
+  assert.equal(s.partial, true);
+  assert.equal(s.ctx.state, 'partial');
+  assert.equal(s.ctx.missingCount, 1);
+  assert.equal(s.maxTokens.state, 'partial');
+  assert.equal(s.timeout.state, 'partial');
+});
+
+test('summarizeFailurePatterns separates graded misses, safety flags, and technical issues and preserves unknown vs zero', () => {
+  const unknownRow = {
+    completed: 10, total: 10, timeouts: null, cutoffs: null, run_errors: null, run_issues: null, overlaps: null,
+    review: {passed: 7, total: 10, ungraded: false, partial: null, fail: null, critical: null, safety_flags: null, citation_flags: null},
+  };
+  const unk = api.summarizeFailurePatterns(unknownRow);
+  assert.equal(unk.graded.text, '3 non-pass (unsplit)');
+  assert.equal(unk.safety.text, 'Unknown');
+  assert.equal(unk.tech.text, 'Unknown');
+  assert.equal(unk.safety.chips.length, 0);
+  assert.equal(unk.tech.chips.length, 0);
+
+  const evidencedRow = {
+    completed: 10, total: 10, timeouts: 1, cutoffs: 1, run_errors: 0, run_issues: 2, overlaps: 1,
+    review: {passed: 5, total: 10, ungraded: false, partial: 1, fail: 2, critical: 1, safety_flags: null, citation_flags: 0},
+  };
+  const ev = api.summarizeFailurePatterns(evidencedRow);
+  assert.deepEqual([...ev.graded.chips.map(c => c.label)], ['1 partial', '2 fail', '2 other non-pass']);
+  assert.deepEqual([...ev.safety.chips.map(c => c.label)], ['1 critical']);
+  assert.ok(ev.safety.text.includes('(partial)'));
+  assert.deepEqual([...ev.tech.chips.map(c => c.label)], ['1 timeout', '1 cutoff', '1 GPU overlap']);
+
+  const cleanRow = {
+    completed: 10, total: 10, timeouts: 0, cutoffs: 0, run_errors: 0, run_issues: 0, overlaps: 0,
+    review: {passed: 10, total: 10, ungraded: false, partial: 0, fail: 0, critical: 0, safety_flags: 0, citation_flags: 0},
+  };
+  const clean = api.summarizeFailurePatterns(cleanRow);
+  assert.equal(clean.graded.text, 'None');
+  assert.equal(clean.safety.text, '0 flagged');
+  assert.equal(clean.tech.text, 'None');
+  assert.equal(clean.safety.chips.length, 0);
+  assert.equal(clean.tech.chips.length, 0);
+});
+
+test('summarizeRepeatModel keeps comparability caveats explicit and avoids inventing missing medians', () => {
+  const comparable = api.summarizeRepeatModel({
+    before_pass: 7, before_total: 10, after_pass: 9, after_total: 10,
+    comparable: true, delta: 2, before_median_s: 12.5, after_median_s: 14,
+    before_critical: 0, after_critical: 0, before_safety_flags: 1, after_safety_flags: 0,
+    before_review_kind: 'human', after_review_kind: 'human',
+  });
+  assert.equal(comparable.delta, 2);
+  assert.equal(comparable.caveat, '');
+  assert.equal(comparable.latencyText, 'Median 12.5s → 14s (+1.5s)');
+  assert.equal(comparable.critText, 'Critical 0 → 0');
+  assert.equal(comparable.safeText, 'Safety flags 1 → 0');
+
+  const incomparable = api.summarizeRepeatModel({
+    before_pass: 9, before_total: 10, after_pass: 2, after_total: 2,
+    comparable: false, delta: -7, before_median_s: 10, after_median_s: null,
+    before_critical: null, after_critical: null, before_safety_flags: null, after_safety_flags: null,
+    before_review_kind: 'human', after_review_kind: 'provisional-assistant',
+    incomparable_reasons: ['context differs (65536 vs 32768)', 'denominators differ (10/10 vs 2/10)'],
+  });
+  assert.equal(incomparable.delta, null);
+  assert.equal(incomparable.latencyText, 'Median 10s → unknown');
+  assert.equal(incomparable.critText, 'Critical unknown');
+  assert.equal(incomparable.safeText, '');
+  assert.equal(incomparable.reviewText, 'Human review → Provisional assistant');
+  assert.ok(incomparable.caveat.includes('context differs (65536 vs 32768)'));
+  assert.ok(incomparable.caveat.includes('denominators differ (10/10 vs 2/10)'));
+});

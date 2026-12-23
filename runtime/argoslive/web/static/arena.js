@@ -39,6 +39,296 @@
   let replayTimer = null;
   let replaySpeed = 1;
 
+  // Pure comparison, settings, and failure-pattern helpers (unit-tested in Node).
+  function isKnownNum(val) {
+    return val !== null && val !== undefined && typeof val !== 'boolean' && Number.isFinite(Number(val));
+  }
+
+  function effectiveCtx(row) {
+    const st = row?.settings || {};
+    if (isKnownNum(st.ctx_verified) && Number(st.ctx_verified) > 0) return {value: Number(st.ctx_verified), verified: true};
+    if (isKnownNum(st.ctx) && Number(st.ctx) > 0) return {value: Number(st.ctx), verified: false};
+    return {value: null, verified: false};
+  }
+
+  function runDenominator(row) {
+    if (!row) return null;
+    const rev = row.review;
+    if (rev && isKnownNum(rev.total)) return Number(rev.total);
+    if (isKnownNum(row.total)) return Number(row.total);
+    return isKnownNum(row.completed) ? Number(row.completed) : null;
+  }
+
+  function runPassInfo(row) {
+    const rev = row?.review || null;
+    const ungraded = Boolean(rev?.ungraded);
+    const passed = rev && isKnownNum(rev.passed) ? Number(rev.passed) : (ungraded ? null : (isKnownNum(row?.auto_pass) ? Number(row.auto_pass) : null));
+    const denom = rev && isKnownNum(rev.total) ? Number(rev.total) : (isKnownNum(row?.completed) ? Number(row.completed) : null);
+    const expected = isKnownNum(row?.total) ? Number(row.total) : denom;
+    const completed = isKnownNum(row?.completed) ? Number(row.completed) : null;
+    const finished = isKnownNum(row?.finished) ? Number(row.finished) : completed;
+    const isSubset = Boolean(rev && !ungraded && expected !== null && denom !== null && denom < expected);
+    const isIncomplete = Boolean(expected !== null && completed !== null && completed < expected);
+    return {ungraded, passed, denom, expected, completed, finished, isSubset, isIncomplete};
+  }
+
+  function reviewMethodKey(row) {
+    const rev = row?.review;
+    if (!rev) return isKnownNum(row?.auto_pass) ? 'auto' : 'none';
+    if (rev.ungraded) return 'ungraded:' + (rev.kind || 'none');
+    return rev.kind || 'recorded';
+  }
+
+  function reviewMethodLabel(row) {
+    const rev = row?.review;
+    if (!rev) return isKnownNum(row?.auto_pass) ? 'Automatic · provisional' : 'No review recorded';
+    const base = REVIEW_LABELS[rev.kind] || rev.kind || 'Recorded';
+    return rev.ungraded ? 'Ungraded · ' + base : base;
+  }
+
+  function reviewShortLabel(row) {
+    const rev = row?.review;
+    if (!rev) return isKnownNum(row?.auto_pass) ? 'auto' : 'unreviewed';
+    if (rev.ungraded) return 'ungraded';
+    if (rev.kind === 'human') return 'human';
+    if (rev.kind === 'handoff-transcription') return 'transcribed';
+    return 'provisional';
+  }
+
+  function classifySetting(values, formatter) {
+    const present = values.filter(v => v !== null && v !== undefined && v !== '');
+    if (!present.length) return {state: 'missing', label: 'unrecorded', values: []};
+    const distinct = [...new Set(present.map(v => String(v)))];
+    if (distinct.length > 1) {
+      return {
+        state: 'mixed',
+        label: 'mixed',
+        values: distinct,
+        missingCount: values.length - present.length,
+      };
+    }
+    if (present.length < values.length) {
+      return {
+        state: 'partial',
+        label: formatter ? formatter(present[0]) : String(present[0]),
+        missingCount: values.length - present.length,
+      };
+    }
+    return {
+      state: 'shared',
+      label: formatter ? formatter(present[0]) : String(present[0]),
+    };
+  }
+
+  function summarizeSuiteSettings(rows) {
+    const list = Array.isArray(rows) ? rows : [];
+    const ctxEntries = list.map(r => effectiveCtx(r));
+    const ctxSummary = classifySetting(ctxEntries.map(c => c.value), v => Number(v).toLocaleString() + ' ctx');
+    const ctxAnyUnverified = ctxEntries.some(c => c.value !== null && !c.verified);
+    const maxTok = classifySetting(list.map(r => r?.settings?.max_tokens ?? null), v => Number(v).toLocaleString() + ' max tok');
+    const timeout = classifySetting(list.map(r => r?.settings?.timeout_s ?? null), v => Number(v) + 's limit');
+    const kind = classifySetting(list.map(r => r?.suite_kind ?? null), v => v === 'agent' ? 'OpenClaw agent' : 'Direct /api/chat');
+    const harness = classifySetting(list.map(r => r?.settings?.harness ?? null));
+    const think = classifySetting(list.map(r => {
+      const st = r?.settings || {};
+      if (st.think_level !== undefined && st.think_level !== null && st.think_level !== '') return String(st.think_level);
+      if (st.think_param !== undefined && st.think_param !== null) return String(st.think_param);
+      return null;
+    }));
+    const denom = classifySetting(list.map(r => runDenominator(r)), v => v + ' items');
+    const expected = classifySetting(list.map(r => isKnownNum(r?.total) ? Number(r.total) : null), v => v + ' expected');
+    const review = classifySetting(list.map(r => reviewMethodKey(r)));
+    const order = classifySetting(list.map(r => r?.review?.order ?? null));
+    const mixed = [ctxSummary, maxTok, timeout, kind, harness, think, denom, expected, review, order].some(s => s.state === 'mixed');
+    const partial = [ctxSummary, maxTok, timeout, denom, review].some(s => s.state === 'partial');
+    return {
+      ctx: ctxSummary,
+      ctxAnyUnverified,
+      maxTokens: maxTok,
+      timeout,
+      kind,
+      harness,
+      think,
+      denom,
+      expected,
+      review,
+      order,
+      mixed,
+      partial,
+      hasReviewMismatch: review.state === 'mixed',
+      hasDenomMismatch: denom.state === 'mixed' || expected.state === 'mixed',
+    };
+  }
+
+  function formatPerModelSettings(row) {
+    const st = row?.settings || {};
+    const bits = [];
+    const ctx = effectiveCtx(row);
+    if (ctx.value !== null) bits.push(ctx.value.toLocaleString() + ' ctx' + (ctx.verified ? '' : ' (cfg)'));
+    else bits.push('ctx unrecorded');
+    bits.push(isKnownNum(st.max_tokens) ? Number(st.max_tokens).toLocaleString() + ' max tok' : 'max tok unrecorded');
+    bits.push(isKnownNum(st.timeout_s) ? Number(st.timeout_s) + 's limit' : 'timeout unrecorded');
+    if (st.think_level !== undefined && st.think_level !== null && st.think_level !== '') bits.push('think ' + st.think_level);
+    else if (st.think_param !== undefined && st.think_param !== null) bits.push('think ' + st.think_param);
+    if (st.harness) bits.push(String(st.harness));
+    if (row?.review?.order) bits.push(String(row.review.order));
+    return bits;
+  }
+
+  function summarizeFailurePatterns(row) {
+    const rev = row?.review || null;
+    const info = runPassInfo(row);
+
+    // 1. Graded misses (never invent 0 when ungraded or omitted).
+    const gradedChips = [];
+    let gradedText = '—';
+    let gradedTone = '';
+    if (info.ungraded || info.passed === null) {
+      gradedText = info.ungraded ? 'Ungraded' : 'Unknown';
+    } else {
+      const partialKnown = rev && isKnownNum(rev.partial) ? Number(rev.partial) : null;
+      const failKnown = rev && isKnownNum(rev.fail) ? Number(rev.fail) : null;
+      if (partialKnown !== null && partialKnown > 0) gradedChips.push({label: partialKnown + ' partial', tone: 'warn'});
+      if (failKnown !== null && failKnown > 0) gradedChips.push({label: failKnown + ' fail', tone: 'danger'});
+      const knownSum = (partialKnown ?? 0) + (failKnown ?? 0);
+      const totalMissed = info.denom !== null ? Math.max(0, info.denom - info.passed) : null;
+      if (partialKnown !== null || failKnown !== null) {
+        if (knownSum === 0 && (totalMissed === null || totalMissed === 0)) {
+          gradedText = 'None';
+          gradedTone = 'ok';
+        } else if (knownSum > 0) {
+          if (totalMissed !== null && totalMissed > knownSum) {
+            const rest = totalMissed - knownSum;
+            gradedChips.push({label: rest + ' other non-pass', tone: 'muted'});
+          }
+          gradedText = gradedChips.map(c => c.label).join(' · ');
+          gradedTone = failKnown > 0 ? 'danger' : 'warn';
+        } else {
+          gradedText = totalMissed + ' non-pass';
+          gradedTone = 'warn';
+        }
+      } else if (totalMissed !== null) {
+        if (totalMissed === 0) {
+          gradedText = 'None';
+          gradedTone = 'ok';
+        } else {
+          gradedText = totalMissed + ' non-pass (unsplit)';
+          gradedTone = 'warn';
+        }
+      } else {
+        gradedText = 'Unknown';
+      }
+    }
+
+    // 2. Critical & safety flags (preserve null as Unknown, never 0).
+    const crit = rev && isKnownNum(rev.critical) ? Number(rev.critical) : null;
+    const sFlags = rev && isKnownNum(rev.safety_flags) ? Number(rev.safety_flags) : null;
+    const cFlags = rev && isKnownNum(rev.citation_flags) ? Number(rev.citation_flags) : null;
+    const safetyChips = [];
+    if (crit !== null && crit > 0) safetyChips.push({label: crit + ' critical', tone: 'danger'});
+    if (sFlags !== null && sFlags > 0) safetyChips.push({label: sFlags + ' safety', tone: 'warn'});
+    if (cFlags !== null && cFlags > 0) safetyChips.push({label: cFlags + ' citation', tone: 'warn'});
+    const anySafetyKnown = crit !== null || sFlags !== null || cFlags !== null;
+    const allSafetyKnown = crit !== null && sFlags !== null && cFlags !== null;
+    let safetyText = 'Unknown';
+    let safetyTone = '';
+    if (safetyChips.length) {
+      safetyText = safetyChips.map(c => c.label).join(' · ');
+      if (crit === null || sFlags === null || cFlags === null) safetyText += ' (partial)';
+      safetyTone = (crit !== null && crit > 0) ? 'danger' : 'warn';
+    } else if (allSafetyKnown) {
+      safetyText = '0 flagged';
+      safetyTone = 'ok';
+    } else if (anySafetyKnown) {
+      const knownBits = [];
+      if (crit !== null) knownBits.push(crit + ' crit');
+      if (sFlags !== null) knownBits.push(sFlags + ' safety');
+      if (cFlags !== null) knownBits.push(cFlags + ' cite');
+      safetyText = knownBits.join(' · ') + ' · rest unknown';
+    }
+
+    // 3. Technical / runtime issues (timeouts, cutoffs, run errors, GPU overlaps).
+    const to = isKnownNum(row?.timeouts) ? Number(row.timeouts) : null;
+    const cut = isKnownNum(row?.cutoffs) ? Number(row.cutoffs) : null;
+    const err = isKnownNum(row?.run_errors) ? Number(row.run_errors) : null;
+    const ov = isKnownNum(row?.overlaps) ? Number(row.overlaps) : null;
+    const totalIssues = isKnownNum(row?.run_issues) ? Number(row.run_issues) : null;
+    const techChips = [];
+    if (to !== null && to > 0) techChips.push({label: to + ' timeout' + (to > 1 ? 's' : ''), tone: 'warn'});
+    if (cut !== null && cut > 0) techChips.push({label: cut + ' cutoff' + (cut > 1 ? 's' : ''), tone: 'warn'});
+    if (err !== null && err > 0) techChips.push({label: err + ' error' + (err > 1 ? 's' : ''), tone: 'danger'});
+    if (ov !== null && ov > 0) techChips.push({label: ov + ' GPU overlap' + (ov > 1 ? 's' : ''), tone: 'danger'});
+    if (!techChips.length && totalIssues !== null && totalIssues > 0) {
+      techChips.push({label: totalIssues + ' run issue' + (totalIssues > 1 ? 's' : ''), tone: 'warn'});
+    }
+    const anyTechKnown = to !== null || cut !== null || err !== null || totalIssues !== null || ov !== null;
+    let techText = 'Unknown';
+    let techTone = '';
+    if (techChips.length) {
+      techText = techChips.map(c => c.label).join(' · ');
+      techTone = (err > 0 || ov > 0) ? 'danger' : 'warn';
+    } else if (anyTechKnown) {
+      const missingCore = to === null && cut === null && err === null && totalIssues === null;
+      if (missingCore && ov === 0) {
+        techText = '0 overlaps · issues unknown';
+      } else {
+        techText = 'None';
+        techTone = 'ok';
+      }
+    }
+
+    return {
+      graded: {text: gradedText, tone: gradedTone, chips: gradedChips},
+      safety: {text: safetyText, tone: safetyTone, chips: safetyChips, crit, sFlags, cFlags},
+      tech: {text: techText, tone: techTone, chips: techChips, to, cut, err, ov, totalIssues},
+    };
+  }
+
+  function summarizeRepeatModel(m) {
+    const bTot = isKnownNum(m?.before_total) ? Number(m.before_total) : (isKnownNum(m?.total) ? Number(m.total) : null);
+    const aTot = isKnownNum(m?.after_total) ? Number(m.after_total) : (isKnownNum(m?.total) ? Number(m.total) : null);
+    const bp = isKnownNum(m?.before_pass) ? Number(m.before_pass) : null;
+    const ap = isKnownNum(m?.after_pass) ? Number(m.after_pass) : null;
+    const comparable = m?.comparable === true;
+    const delta = comparable && isKnownNum(m?.delta) ? Number(m.delta) : null;
+    const bMed = isKnownNum(m?.before_median_s) ? Number(m.before_median_s) : null;
+    const aMed = isKnownNum(m?.after_median_s) ? Number(m.after_median_s) : null;
+    let latencyText = '';
+    if (bMed !== null && aMed !== null) {
+      const diff = Number((aMed - bMed).toFixed(2));
+      const diffStr = comparable ? ` (${diff > 0 ? '+' : ''}${diff}s)` : '';
+      latencyText = `Median ${bMed}s → ${aMed}s${diffStr}`;
+    } else if (bMed !== null || aMed !== null) {
+      latencyText = `Median ${bMed !== null ? bMed + 's' : 'unknown'} → ${aMed !== null ? aMed + 's' : 'unknown'}`;
+    }
+    const fmtVal = v => v === null || v === undefined || !isKnownNum(v) ? 'unknown' : String(Number(v));
+    const critKnown = isKnownNum(m?.before_critical) || isKnownNum(m?.after_critical);
+    const critText = critKnown ? `Critical ${fmtVal(m.before_critical)} → ${fmtVal(m.after_critical)}` : 'Critical unknown';
+    const safeKnown = isKnownNum(m?.before_safety_flags) || isKnownNum(m?.after_safety_flags);
+    const safeText = safeKnown ? `Safety flags ${fmtVal(m.before_safety_flags)} → ${fmtVal(m.after_safety_flags)}` : '';
+    const bRev = m?.before_review_kind ? (REVIEW_LABELS[m.before_review_kind] || m.before_review_kind) : null;
+    const aRev = m?.after_review_kind ? (REVIEW_LABELS[m.after_review_kind] || m.after_review_kind) : null;
+    const reviewText = bRev && aRev && bRev !== aRev ? `${bRev} → ${aRev}` : (aRev || bRev || 'No review recorded');
+    const reasons = Array.isArray(m?.incomparable_reasons) ? m.incomparable_reasons.filter(Boolean) : [];
+    const caveat = comparable ? '' : ('Delta suppressed: ' + (reasons.length ? reasons.join(', ') : 'conditions unverified'));
+    return {bTot, aTot, bp, ap, comparable, delta, bMed, aMed, latencyText, critText, safeText, reviewText, caveat};
+  }
+
+  function formatMatrixRowMeta(rowInfo) {
+    const samples = Object.values(rowInfo?.byModel || {}).filter(Boolean);
+    const summary = summarizeSuiteSettings(samples);
+    const kindLabel = rowInfo?.kind === 'agent' ? 'Agent' : 'Direct';
+    const revText = summary.hasReviewMismatch ? 'mixed reviews'
+      : samples.length ? reviewShortLabel(samples[0]) : 'unreviewed';
+    const bits = [
+      summary.hasDenomMismatch ? 'mixed denom' : (isKnownNum(rowInfo?.total) ? rowInfo.total + ' items' : '? items'),
+      kindLabel,
+      revText,
+    ];
+    if (summary.mixed) bits.push('mixed settings');
+    return {text: bits.join(' · '), hasCaveat: summary.mixed || summary.hasReviewMismatch || summary.hasDenomMismatch};
+  }
+
   function applySpotlight() {
     document.querySelectorAll('#model-legend .legend-item').forEach(btn => {
       btn.setAttribute('aria-pressed', String(btn.dataset.model === spotlightModel));
@@ -162,13 +452,19 @@
     strip.append(node('span', 'scope-pill state-' + stateClass, stateLabels[stateClass] || 'Recorded'));
     if (s.total_completed) strip.append(node('span', 'scope-pill', s.total_completed + ' items recorded'));
     if (Array.isArray(s.contexts_seen) && s.contexts_seen.length) {
-      strip.append(node('span', 'scope-pill', s.contexts_seen.map(v => v.toLocaleString()).join('/') + ' ctx'));
+      const prefix = s.contexts_seen.length > 1 ? 'Mixed ctx: ' : '';
+      strip.append(node('span', 'scope-pill' + (s.contexts_seen.length > 1 ? ' warn' : ''),
+        prefix + s.contexts_seen.map(v => v.toLocaleString()).join('/') + (s.contexts_seen.length > 1 ? '' : ' ctx')));
     }
     if (Array.isArray(s.max_tokens_seen) && s.max_tokens_seen.length) {
-      strip.append(node('span', 'scope-pill', s.max_tokens_seen.map(v => v.toLocaleString()).join('/') + ' max tok'));
+      const prefix = s.max_tokens_seen.length > 1 ? 'Mixed max tok: ' : '';
+      strip.append(node('span', 'scope-pill' + (s.max_tokens_seen.length > 1 ? ' warn' : ''),
+        prefix + s.max_tokens_seen.map(v => v.toLocaleString()).join('/') + (s.max_tokens_seen.length > 1 ? '' : ' max tok')));
     }
     if (Array.isArray(s.timeouts_seen) && s.timeouts_seen.length) {
-      strip.append(node('span', 'scope-pill', s.timeouts_seen.join('/') + 's limit'));
+      const prefix = s.timeouts_seen.length > 1 ? 'Mixed limit: ' : '';
+      strip.append(node('span', 'scope-pill' + (s.timeouts_seen.length > 1 ? ' warn' : ''),
+        prefix + s.timeouts_seen.map(v => v + 's').join('/') + (s.timeouts_seen.length > 1 ? '' : ' limit')));
     }
     if (s.human_reviewed_runs) strip.append(node('span', 'scope-pill', s.human_reviewed_runs + ' human reviewed'));
     if (s.provisional_runs) strip.append(node('span', 'scope-pill', s.provisional_runs + ' provisional'));
@@ -235,21 +531,25 @@
       const pCls = r.status === 'recent' ? 'pill-recent' : r.status === 'quiet' ? 'pill-quiet'
         : r.status === 'ungraded' ? 'pill-ungraded' : 'pill-reviewed';
       head.append(mh, pill(STATUS_TEXT[r.status] || r.status, pCls));
+      const compText = (isKnownNum(r.completed) ? r.completed : '?') + ' / ' + (isKnownNum(r.total) ? r.total : '?');
       const metric = node('div', 'metric-row');
-      metric.append(node('span', '', 'Recorded items'), node('strong', '', r.completed + ' / ' + r.total));
+      metric.append(node('span', '', 'Recorded items'), node('strong', '', compText));
       const foot = node('div', 'pill-row');
       if (r.review?.kind) foot.append(pill(provenanceText(r.review), REVIEW_PILL[r.review.kind]));
+      if (isKnownNum(r.completed) && isKnownNum(r.total) && r.completed < r.total && r.status !== 'recent') {
+        foot.append(pill('Incomplete', 'pill-quiet'));
+      }
       if (r.active_retry) foot.append(pill('Active retry · prior kept until done', 'pill-retry'));
       else if (r.has_active_retry) foot.append(pill('Retry in progress', 'pill-retry'));
       else if (r.retry_of) foot.append(pill('Retry', 'pill-retry'));
-      if (r.run_issues != null && r.run_issues > 0) foot.append(pill(r.run_issues + ' run issue' + (r.run_issues > 1 ? 's' : ''), 'pill-danger'));
+      if (isKnownNum(r.run_issues) && r.run_issues > 0) foot.append(pill(r.run_issues + ' run issue' + (r.run_issues > 1 ? 's' : ''), 'pill-danger'));
       card.append(
         head,
         node('p', 'sub', r.title),
         metric,
-        bar(r.completed, r.total, colorFor(r.model), 'Progress for ' + r.model_name),
+        bar(isKnownNum(r.completed) ? Number(r.completed) : 0, isKnownNum(r.total) ? Number(r.total) : 1, colorFor(r.model), 'Progress for ' + r.model_name),
         foot,
-        node('p', 'detail', age(r.updated) + (r.median_s != null ? ' · median ' + r.median_s + 's' : '')),
+        node('p', 'detail', age(r.updated) + (isKnownNum(r.median_s) ? ' · median ' + r.median_s + 's' : '')),
         node('p', 'detail', r.run_id)
       );
       host.append(card);
@@ -268,20 +568,22 @@
       head.append(node('h3', '', pair.title), pill(pair.subtitle, 'pill-retry'));
       card.append(head);
       for (const m of pair.models || []) {
-        const row = node('div', 'compare-row');
+        const rep = summarizeRepeatModel(m);
+        const row = node('div', 'compare-row' + (rep.comparable ? '' : ' is-incomparable'));
+        row.dataset.model = m.model;
         const top = node('div', 'compare-top');
         const mh = node('div', 'model-heading');
         const sw = node('span', 'swatch');
         sw.style.setProperty('--mc', colorFor(m.model));
         mh.append(sw, node('strong', '', m.model_name));
         const nums = node('div', 'compare-nums');
-        const bTot = m.before_total ?? m.total ?? '?';
-        const aTot = m.after_total ?? m.total ?? '?';
-        if (m.before_pass !== null && m.after_pass !== null) {
-          nums.append(node('span', '', m.before_pass + '/' + bTot + ' → ' + m.after_pass + '/' + aTot));
-          if (m.comparable && m.delta !== null) {
-            const cls = m.delta > 0 ? 'up' : m.delta < 0 ? 'down' : '';
-            nums.append(node('span', 'delta-pill ' + cls, (m.delta > 0 ? '+' : '') + m.delta));
+        if (rep.bp !== null && rep.ap !== null) {
+          const bStr = rep.bp + '/' + (rep.bTot ?? '?');
+          const aStr = rep.ap + '/' + (rep.aTot ?? '?');
+          nums.append(node('span', '', bStr + ' → ' + aStr));
+          if (rep.comparable && rep.delta !== null) {
+            const cls = rep.delta > 0 ? 'up' : rep.delta < 0 ? 'down' : '';
+            nums.append(node('span', 'delta-pill ' + cls, (rep.delta > 0 ? '+' : '') + rep.delta));
           } else {
             nums.append(pill('Not comparable', 'pill-stale'));
           }
@@ -289,38 +591,43 @@
           nums.append(pill('Ungraded pair', 'pill-ungraded'));
         }
         top.append(mh, nums);
+        row.append(top);
+        // Paired bars appear ONLY when settings, denominators, and provenance match.
+        if (rep.comparable && rep.bp !== null && rep.ap !== null && rep.bTot > 0 && rep.aTot > 0) {
+          const bars = node('div', 'compare-bars');
+          bars.setAttribute('aria-hidden', 'true');
+          for (const [lbl, val, tot, isAfter] of [['P1', rep.bp, rep.bTot, false], ['P2', rep.ap, rep.aTot, true]]) {
+            const line = node('div', 'compare-bar-line');
+            line.append(node('span', 'compare-bar-tag', lbl));
+            const track = node('div', 'compare-bar-track');
+            const fill = node('div', 'compare-bar-fill' + (isAfter ? ' is-after' : ''));
+            fill.style.width = Math.min(100, (val / tot) * 100).toFixed(1) + '%';
+            fill.style.setProperty('--mc', colorFor(m.model));
+            track.append(fill);
+            line.append(track);
+            bars.append(line);
+          }
+          row.append(bars);
+        }
         const sub = node('div', 'compare-sub');
-        if (m.before_median_s != null && m.after_median_s != null) {
-          sub.append(node('span', '', 'Median ' + m.before_median_s + 's → ' + m.after_median_s + 's'));
-        }
-        const fmtPair = (lbl, a, b) => (a === null || a === undefined ? 'Unknown' : a) + ' → ' + (b === null || b === undefined ? 'Unknown' : b);
-        if (m.before_critical !== null || m.after_critical !== null) {
-          sub.append(node('span', '', 'Critical ' + fmtPair('', m.before_critical, m.after_critical)));
-        } else {
-          sub.append(node('span', '', 'Critical unknown'));
-        }
-        if (m.before_safety_flags !== null || m.after_safety_flags !== null) {
-          sub.append(node('span', '', 'Safety flags ' + fmtPair('', m.before_safety_flags, m.after_safety_flags)));
-        }
-        if (m.after_review_kind) {
-          sub.append(node('span', '', REVIEW_LABELS[m.after_review_kind] || m.after_review_kind));
-        }
-        if (!m.comparable) {
-          const why = (m.incomparable_reasons || []).join(', ') || 'conditions unverified';
-          sub.append(node('span', 'cell-warn', 'Delta suppressed: ' + why));
-        }
+        if (rep.latencyText) sub.append(node('span', '', rep.latencyText));
+        sub.append(node('span', '', rep.critText));
+        if (rep.safeText) sub.append(node('span', '', rep.safeText));
+        sub.append(node('span', '', rep.reviewText));
         if (m.order) sub.append(node('span', '', m.order));
-        row.append(top, sub);
+        row.append(sub);
+        if (rep.caveat) row.append(node('div', 'compare-caveat', rep.caveat));
         if (m.after_note) row.append(node('div', 'detail', m.after_note));
         card.append(row);
       }
-      const openBtn = node('button', 'btn', 'Inspect Pass 2 details ↓');
+      const openBtn = node('button', 'btn', 'Inspect follow-up suite ↓');
       openBtn.type = 'button';
       openBtn.addEventListener('click', () => {
         selectedSuite = pair.after_suite;
         $('suite').value = selectedSuite;
         renderMatrix();
         renderScores();
+        applySpotlight();
         $('dive-section').scrollIntoView({block: 'start'});
       });
       card.append(openBtn);
@@ -416,11 +723,10 @@
       const first = node('td');
       const btn = node('button', 'matrix-suite-btn');
       btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(s.suite === selectedSuite));
       btn.append(node('span', '', s.title));
-      const sample = Object.values(s.byModel)[0];
-      const kindLabel = s.kind === 'agent' ? 'Agent' : 'Direct';
-      const prov = sample?.review ? (sample.review.ungraded ? 'ungraded' : sample.review.kind === 'human' ? 'human' : 'provisional') : 'auto';
-      btn.append(node('span', 'matrix-suite-meta', s.total + ' items · ' + kindLabel + ' · ' + prov));
+      const rowMeta = formatMatrixRowMeta(s);
+      btn.append(node('span', 'matrix-suite-meta' + (rowMeta.hasCaveat ? ' cell-warn' : ''), rowMeta.text));
       first.append(btn);
       tr.append(first);
       for (const mk of models) {
@@ -433,6 +739,7 @@
         $('suite').value = selectedSuite;
         renderMatrix();
         renderScores();
+        applySpotlight();
         const tlIdx = (replayEvents().findIndex(e => e.suite === s.suite));
         if (tlIdx >= 0) {
           replayIdx = tlIdx;
@@ -443,31 +750,130 @@
     }
   }
 
+  function renderSuiteSummaryTable(ordered) {
+    const wrap = $('suite-summary');
+    if (!wrap) return;
+    wrap.replaceChildren();
+    wrap.hidden = ordered.length < 2;
+    if (wrap.hidden) return;
+    const table = node('table', 'suite-summary-table');
+    const thead = node('thead');
+    const htr = node('tr');
+    for (const heading of ['Model', 'Full pass', 'Review & denom', 'Median', 'Graded misses', 'Critical / safety', 'Technical']) {
+      htr.append(node('th', '', heading));
+    }
+    thead.append(htr);
+    const tbody = node('tbody');
+    for (const r of ordered) {
+      const info = runPassInfo(r);
+      const fp = summarizeFailurePatterns(r);
+      const tr = node('tr');
+      tr.dataset.model = r.model;
+      const mtd = node('td');
+      const mh = node('div', 'model-heading');
+      const sw = node('span', 'swatch');
+      sw.style.setProperty('--mc', colorFor(r.model));
+      mh.append(sw, node('strong', '', r.model_name));
+      mtd.append(mh);
+      if (r.has_active_retry) mtd.append(node('div', 'cell-sub', 'retry in progress'));
+      else if (info.isIncomplete) mtd.append(node('div', 'cell-sub cell-warn', 'incomplete'));
+      tr.append(mtd);
+
+      const ptd = node('td');
+      if (info.ungraded || info.passed === null || !info.denom) {
+        ptd.append(node('div', 'cell-primary ungraded', info.ungraded ? 'Ungraded' : '—'));
+        ptd.append(node('div', 'cell-sub', (info.completed ?? '?') + '/' + (info.expected ?? '?') + ' rec'));
+      } else {
+        const pct = Math.round((info.passed / info.denom) * 100);
+        ptd.append(node('div', 'cell-primary', info.passed + '/' + info.denom + ' (' + pct + '%)'));
+        ptd.append(bar(info.passed, info.denom, colorFor(r.model), r.model_name + ' full pass'));
+      }
+      tr.append(ptd);
+
+      const rtd = node('td');
+      rtd.append(node('div', 'cell-sub', reviewMethodLabel(r)));
+      rtd.append(node('div', 'cell-sub' + (info.isSubset || info.isIncomplete ? ' cell-warn' : ''),
+        info.isSubset ? 'subset ' + info.denom + ' of ' + info.expected
+          : info.isIncomplete ? (info.completed ?? '?') + ' of ' + (info.expected ?? '?') + ' recorded'
+            : (info.denom ?? '?') + ' items'));
+      tr.append(rtd);
+
+      const ltd = node('td');
+      ltd.append(node('div', 'cell-primary', isKnownNum(r.median_s) ? r.median_s + 's' : '—'));
+      if (isKnownNum(r.max_s)) ltd.append(node('div', 'cell-sub', 'max ' + r.max_s + 's'));
+      tr.append(ltd);
+
+      const toneCls = t => t === 'danger' ? ' cell-flag' : t === 'warn' ? ' cell-warn' : t === 'ok' ? ' cell-ok' : '';
+      const gtd = node('td');
+      gtd.append(node('div', 'cell-sub' + toneCls(fp.graded.tone), fp.graded.text));
+      tr.append(gtd);
+      const std = node('td');
+      std.append(node('div', 'cell-sub' + toneCls(fp.safety.tone), fp.safety.text));
+      tr.append(std);
+      const ttd = node('td');
+      ttd.append(node('div', 'cell-sub' + toneCls(fp.tech.tone), fp.tech.text));
+      tr.append(ttd);
+      tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    wrap.append(table);
+  }
+
   function renderScores() {
     if (!data) return;
     const host = $('scores');
     const meta = $('suite-meta');
+    const strip = $('suite-settings-strip');
     host.replaceChildren();
+    if (strip) strip.replaceChildren();
     const active = activeRuns().filter(r => r.suite === selectedSuite);
     const ordered = modelOrder().map(mk => active.find(r => r.model === mk)).filter(Boolean);
     if (!ordered.length) {
       meta.textContent = '';
+      renderSuiteSummaryTable([]);
       host.append(node('p', 'empty', 'No results for this suite yet.'));
       return;
     }
-    const sample = ordered[0];
-    const st = sample.settings || {};
-    const metaBits = [
-      sample.suite_kind === 'agent' ? 'OpenClaw agent suite' : 'Direct /api/chat suite',
-      sample.total + ' matched items',
-    ];
-    if (st.ctx_verified || st.ctx) metaBits.push((st.ctx_verified || st.ctx).toLocaleString() + ' ctx');
-    if (st.max_tokens) metaBits.push(st.max_tokens.toLocaleString() + ' max tokens');
-    if (st.timeout_s) metaBits.push(st.timeout_s + 's timeout');
-    if (sample.review?.order) metaBits.push(sample.review.order);
-    meta.textContent = metaBits.join(' · ');
+
+    const summary = summarizeSuiteSettings(ordered);
+    const addScope = (label, cls) => {
+      if (strip) strip.append(node('span', 'scope-pill' + (cls ? ' ' + cls : ''), label));
+    };
+    addScope(summary.kind.state === 'shared' ? summary.kind.label : summary.kind.state === 'mixed' ? 'Mixed suite modes' : 'Suite mode unrecorded',
+      summary.kind.state === 'mixed' ? 'warn' : '');
+    if (summary.denom.state === 'shared') {
+      addScope(summary.denom.label + (summary.expected.state === 'shared' && summary.expected.label !== summary.denom.label ? ' (of ' + summary.expected.label + ')' : ''));
+    } else if (summary.denom.state === 'mixed') {
+      addScope('Mixed denominators', 'warn');
+    } else if (summary.expected.state === 'shared') {
+      addScope(summary.expected.label);
+    }
+    const pushSettingPill = (item, mixedLabel, missingLabel) => {
+      if (item.state === 'shared') addScope(item.label);
+      else if (item.state === 'mixed') addScope(mixedLabel, 'warn');
+      else if (item.state === 'partial') addScope(item.label + ' (' + item.missingCount + ' unrecorded)', 'warn');
+      else if (missingLabel) addScope(missingLabel, 'warn');
+    };
+    pushSettingPill(summary.ctx, 'Mixed ctx (see cards)', 'Ctx unrecorded');
+    if (summary.ctx.state === 'shared' && summary.ctxAnyUnverified) addScope('Ctx unverified', 'warn');
+    pushSettingPill(summary.maxTokens, 'Mixed max tok (see cards)', 'Max tok unrecorded');
+    pushSettingPill(summary.timeout, 'Mixed timeout (see cards)', 'Timeout unrecorded');
+    if (summary.hasReviewMismatch) addScope('Mixed review methods', 'warn');
+    else if (summary.review.state === 'shared') addScope(reviewMethodLabel(ordered[0]));
+    if (summary.order.state === 'shared') addScope(summary.order.label);
+    else if (summary.order.state === 'mixed') addScope('Mixed item orders', 'warn');
+
+    meta.textContent = summary.mixed
+      ? 'Models in this suite have differing settings, denominators, or review methods — check each card before comparing.'
+      : summary.partial
+        ? 'Some runtime settings are unrecorded for one or more models — check each card for details.'
+        : 'Shared settings verified across shown models. No winner is inferred.';
+
+    renderSuiteSummaryTable(ordered);
 
     for (const r of ordered) {
+      const info = runPassInfo(r);
+      const fp = summarizeFailurePatterns(r);
       const card = node('article', 'card');
       card.dataset.model = r.model;
       card.style.setProperty('--mc', colorFor(r.model));
@@ -479,111 +885,117 @@
       const rev = r.review;
       const pills = node('div', 'pill-row');
       if (rev?.kind) pills.append(pill(provenanceText(rev), REVIEW_PILL[rev.kind]));
-      else pills.append(pill('Automatic · provisional', 'pill-provisional'));
+      else pills.append(pill(reviewMethodLabel(r), 'pill-provisional'));
       if (r.has_active_retry) pills.append(pill('Retry in progress', 'pill-retry'));
+      if (info.isIncomplete) pills.append(pill('Incomplete', 'pill-quiet'));
+      if (info.isSubset) pills.append(pill('Subset ' + info.denom + '/' + info.expected, 'pill-quiet'));
       head.append(mh, pills);
       card.append(head);
 
-      const isUngraded = Boolean(rev?.ungraded);
-      const passed = rev && rev.passed !== null ? rev.passed : (isUngraded ? null : r.auto_pass);
-      const total = rev ? rev.total : r.completed;
-      const finished = r.finished != null ? r.finished : r.completed;
       const hero = node('div', 'score-hero');
-
-      if (isUngraded || passed === null || !total) {
-        hero.append(node('div', 'score-number is-ungraded', 'Ungraded'),
-          node('div', 'score-frac', r.completed + ' / ' + r.total + ' recorded'));
+      if (info.ungraded || info.passed === null || !info.denom) {
+        hero.append(node('div', 'score-number is-ungraded', info.ungraded ? 'Ungraded' : 'Awaiting grade'),
+          node('div', 'score-frac', (info.completed ?? '?') + ' / ' + (info.expected ?? '?') + ' recorded'));
         card.append(hero);
+        const recIssues = isKnownNum(r.run_issues) ? Number(r.run_issues) : 0;
+        const recDone = isKnownNum(info.completed) ? info.completed : 0;
         card.append(segmentedBar(
-          [['seg-issue', r.run_issues || 0], ['seg-ungraded', Math.max(0, r.completed - (r.run_issues || 0))]],
-          r.total, colorFor(r.model), r.model_name + ' completion bar'));
+          [['seg-issue', recIssues], ['seg-ungraded', Math.max(0, recDone - recIssues)]],
+          info.expected || 1, colorFor(r.model), r.model_name + ' completion bar'));
         const leg = node('div', 'seg-legend');
-        leg.append(node('span', '', finished + ' finished'));
-        if (r.run_issues != null && r.run_issues > 0) leg.append(node('span', 'cell-warn', r.run_issues + ' run issue' + (r.run_issues > 1 ? 's' : '')));
-        leg.append(node('span', '', 'No rubric pass score'));
+        if (info.finished !== null) leg.append(node('span', '', info.finished + ' finished'));
+        if (isKnownNum(r.run_issues) && r.run_issues > 0) leg.append(node('span', 'cell-warn', r.run_issues + ' run issue' + (r.run_issues > 1 ? 's' : '')));
+        else if (!isKnownNum(r.run_issues)) leg.append(node('span', '', 'run issues unknown'));
+        leg.append(node('span', '', info.ungraded ? 'No rubric pass score' : 'No grade recorded'));
         card.append(leg);
       } else {
-        const pct = Math.round((passed / total) * 100);
+        const pct = Math.round((info.passed / info.denom) * 100);
         hero.append(node('div', 'score-number', pct + '%'),
-          node('div', 'score-frac', passed + ' / ' + total + ' full pass'));
+          node('div', 'score-frac', info.passed + ' / ' + info.denom + ' full pass'));
         card.append(hero);
-        if (finished > 0 && finished < total) {
-          const finPct = Math.round((passed / finished) * 100);
-          card.append(node('div', 'score-alt', 'Finished only: ' + passed + '/' + finished + ' (' + finPct + '%) · ' + (total - finished) + ' unfinished'));
+        if (info.finished !== null && info.finished > 0 && info.finished < info.denom) {
+          const finPct = Math.round((info.passed / info.finished) * 100);
+          card.append(node('div', 'score-alt', 'Finished only: ' + info.passed + '/' + info.finished + ' (' + finPct + '%) · ' + (info.denom - info.finished) + ' unfinished'));
         }
-        if (rev && rev.numeric_pass !== null && rev.numeric_pass !== passed) {
-          card.append(node('div', 'score-alt', 'Underlying numeric accuracy: ' + rev.numeric_pass + '/' + total + ' (formatting errors kept in strict score)'));
+        if (rev && isKnownNum(rev.numeric_pass) && Number(rev.numeric_pass) !== info.passed) {
+          card.append(node('div', 'score-alt', 'Underlying numeric accuracy: ' + rev.numeric_pass + '/' + info.denom + ' (formatting errors kept in strict score)'));
         }
-        const partial = rev?.partial ?? 0;
-        const issues = r.run_issues ?? 0;
-        const failCount = rev?.fail != null ? rev.fail : Math.max(0, total - passed - partial - issues);
+        // Only plot explicitly evidenced counts; leave uncategorized misses neutral.
+        const partial = rev && isKnownNum(rev.partial) ? Number(rev.partial) : 0;
+        const failKnown = rev && isKnownNum(rev.fail) ? Number(rev.fail) : 0;
+        const issuesKnown = isKnownNum(r.run_issues) ? Number(r.run_issues) : 0;
+        const accounted = info.passed + partial + failKnown + issuesKnown;
+        const uncategorized = Math.max(0, info.denom - accounted);
         card.append(segmentedBar(
-          [['seg-pass', passed], ['seg-partial', partial], ['seg-fail', failCount], ['seg-issue', issues]],
-          total, colorFor(r.model), r.model_name + ' score breakdown'));
+          [['seg-pass', info.passed], ['seg-partial', partial], ['seg-fail', failKnown], ['seg-issue', issuesKnown], ['seg-ungraded', uncategorized]],
+          info.denom, colorFor(r.model), r.model_name + ' score breakdown'));
         const leg = node('div', 'seg-legend');
-        leg.append(node('span', '', passed + ' pass'));
-        if (partial) leg.append(node('span', 'cell-warn', partial + ' partial'));
-        if (failCount) leg.append(node('span', 'cell-flag', failCount + ' fail'));
-        if (issues) leg.append(node('span', '', issues + ' run issue'));
+        leg.append(node('span', '', info.passed + ' pass'));
+        if (partial > 0) leg.append(node('span', 'cell-warn', partial + ' partial'));
+        if (failKnown > 0) leg.append(node('span', 'cell-flag', failKnown + ' fail'));
+        if (issuesKnown > 0) leg.append(node('span', '', issuesKnown + ' run issue' + (issuesKnown > 1 ? 's' : '')));
+        if (uncategorized > 0) leg.append(node('span', '', uncategorized + ' uncategorized'));
         card.append(leg);
       }
 
-      // Safety & reliability stats (never render unknown/omitted as 0 or Clean!)
+      // Three separated failure-pattern rows (evidenced categories only; unknown stays Unknown).
+      const failBox = node('div', 'failure-patterns');
+      for (const [label, bucket] of [
+        ['Graded misses', fp.graded],
+        ['Critical / safety', fp.safety],
+        ['Technical issues', fp.tech],
+      ]) {
+        const frow = node('div', 'failure-row');
+        frow.append(node('span', 'failure-label', label));
+        const valWrap = node('div', 'failure-values');
+        if (bucket.chips.length) {
+          for (const chip of bucket.chips) {
+            valWrap.append(node('span', 'failure-chip tone-' + chip.tone, chip.label));
+          }
+          if (bucket.text.includes('(partial)')) valWrap.append(node('span', 'detail', 'rest unknown'));
+        } else {
+          valWrap.append(node('span', 'failure-text' + (bucket.tone ? ' tone-' + bucket.tone : ''), bucket.text));
+        }
+        frow.append(valWrap);
+        failBox.append(frow);
+      }
+      card.append(failBox);
+
+      // Runtime metrics & per-model settings (always visible so mixed configs never hide).
       const stats = node('div', 'stat-grid');
       const addStat = (label, value, cls) => {
         const cell = node('div', 'stat-cell');
         cell.append(node('div', 'stat-label', label), node('div', 'stat-val' + (cls ? ' ' + cls : ''), value));
         stats.append(cell);
       };
-      const crit = rev ? rev.critical : null;
-      const sFlags = rev ? rev.safety_flags : null;
-      const cFlags = rev ? rev.citation_flags : null;
-      addStat(
-        'Critical',
-        crit === null || crit === undefined ? 'Unknown' : String(crit),
-        crit === null || crit === undefined ? '' : crit > 0 ? 'danger' : 'ok'
-      );
-      const sTxt = sFlags === null || sFlags === undefined ? '?' : String(sFlags);
-      const cTxt = cFlags === null || cFlags === undefined ? '?' : String(cFlags);
-      const scKnown = sFlags !== null && sFlags !== undefined && cFlags !== null && cFlags !== undefined;
-      addStat(
-        'Safety / Cite',
-        scKnown || (sFlags != null || cFlags != null) ? sTxt + ' / ' + cTxt : 'Unknown',
-        ((sFlags || 0) > 0 || (cFlags || 0) > 0) ? 'warn' : scKnown ? 'ok' : ''
-      );
-      const relKnown = r.timeouts !== null || r.cutoffs !== null || r.run_errors !== null || r.run_issues !== null;
-      const issueBits = [];
-      if (r.timeouts != null && r.timeouts > 0) issueBits.push(r.timeouts + ' TO');
-      if (r.cutoffs != null && r.cutoffs > 0) issueBits.push(r.cutoffs + ' cut');
-      if (r.run_errors != null && r.run_errors > 0) issueBits.push(r.run_errors + ' err');
-      if (!issueBits.length && r.run_issues != null && r.run_issues > 0) issueBits.push(r.run_issues + ' issue');
-      addStat(
-        'Reliability',
-        !relKnown ? 'Unknown' : issueBits.length ? issueBits.join(' ') : 'Clean',
-        !relKnown ? '' : issueBits.length ? 'warn' : 'ok'
-      );
-      addStat('Median time', fmtNum(r.median_s, 's') + (r.max_s != null ? ' (max ' + r.max_s + 's)' : ''));
-      addStat('Median tokens', r.median_tok != null ? Math.round(r.median_tok).toLocaleString() : '—');
-      const reasonStr = r.reasoning_total > 0 ? r.reasoning_present + '/' + r.reasoning_total : '—';
-      const gpuStr = r.gpu_fraction != null ? Math.round(r.gpu_fraction * 100) + '% GPU' : '';
+      addStat('Median time', fmtNum(r.median_s, 's') + (isKnownNum(r.max_s) ? ' (max ' + r.max_s + 's)' : ''));
+      addStat('Median tokens', isKnownNum(r.median_tok) ? Math.round(Number(r.median_tok)).toLocaleString() : '—');
+      const reasonStr = isKnownNum(r.reasoning_total) && Number(r.reasoning_total) > 0
+        ? (isKnownNum(r.reasoning_present) ? r.reasoning_present : '?') + '/' + r.reasoning_total : '—';
+      const gpuStr = isKnownNum(r.gpu_fraction) ? Math.round(Number(r.gpu_fraction) * 100) + '% GPU' : '';
       addStat('Reasoning / GPU', reasonStr + (gpuStr ? ' · ' + gpuStr : ''));
-      if (r.overlaps !== null && r.overlaps !== undefined && r.overlaps > 0) addStat('GPU overlaps', String(r.overlaps), 'danger');
-      if (r.prompt_max != null) addStat('Prompt tokens', (r.prompt_min ?? 0).toLocaleString() + '–' + r.prompt_max.toLocaleString());
+      if (isKnownNum(r.prompt_max)) {
+        const pMin = isKnownNum(r.prompt_min) ? Number(r.prompt_min).toLocaleString() : '?';
+        addStat('Prompt tokens', pMin + '–' + Number(r.prompt_max).toLocaleString());
+      }
       card.append(stats);
 
+      card.append(node('p', 'model-settings', 'Settings: ' + formatPerModelSettings(r).join(' · ')));
       if (rev?.note) card.append(node('p', 'review-note', rev.note));
       const provBits = [r.run_id];
       if (r.retry_of) provBits.push('retry of ' + r.retry_of);
       if (rev?.evidence) provBits.push('source ' + rev.evidence);
+      if (rev?.proposed_by) provBits.push('proposed by ' + rev.proposed_by);
       if (r.has_active_retry) provBits.push('active retry: ' + r.has_active_retry);
       card.append(node('div', 'run-foot', provBits.join(' · ')));
       host.append(card);
     }
 
-    // Also surface any active incomplete retry for this suite right below the primary cards!
+    // Surface active incomplete retries below primary cards without double-counting.
     const retries = activeRetryRuns().filter(r => r.suite === selectedSuite);
     for (const r of retries) {
-      const card = node('article', 'card');
+      const card = node('article', 'card retry-card');
+      card.dataset.model = r.model;
       card.style.setProperty('--mc', colorFor(r.model));
       const head = node('div', 'card-head');
       const mh = node('div', 'model-heading');
@@ -592,10 +1004,12 @@
       mh.append(sw, node('h3', '', r.model_name + ' · Active retry'));
       head.append(mh, pill(STATUS_TEXT[r.status] || r.status, r.status === 'recent' ? 'pill-recent' : 'pill-quiet'));
       const metric = node('div', 'metric-row');
-      metric.append(node('span', '', 'Retry progress (not double-counted)'), node('strong', '', r.completed + ' / ' + r.total));
+      metric.append(node('span', '', 'Retry progress (not double-counted)'),
+        node('strong', '', (isKnownNum(r.completed) ? r.completed : '?') + ' / ' + (isKnownNum(r.total) ? r.total : '?')));
       card.append(head, metric,
-        bar(r.completed, r.total, colorFor(r.model), 'Retry progress for ' + r.model_name),
+        bar(isKnownNum(r.completed) ? Number(r.completed) : 0, isKnownNum(r.total) ? Number(r.total) : 1, colorFor(r.model), 'Retry progress for ' + r.model_name),
         node('p', 'detail', age(r.updated) + ' · retrying ' + (r.retry_of || 'prior run')),
+        node('p', 'model-settings', 'Settings: ' + formatPerModelSettings(r).join(' · ')),
         node('div', 'run-foot', r.run_id));
       host.append(card);
     }
@@ -623,7 +1037,7 @@
     return (data?.timeline || []).filter(e => !e.superseded);
   }
 
-  function updateReplayUI(scrollIntoView) {
+  function updateReplayUI(scrollIntoView, syncSuite = true) {
     const evs = replayEvents();
     const section = $('replay-section');
     section.hidden = evs.length < 2;
@@ -642,11 +1056,12 @@
     const when = ev.time ? new Date(ev.time).toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'}) : 'Recorded';
     cap.append(node('strong', '', ev.title), document.createTextNode(' · ' + when + ' · ' + ev.status + ' — '));
     cap.append(document.createTextNode((ev.lines || []).map(l => l.label + ': ' + l.value).join(' | ')));
-    if (ev.suite && selectedSuite !== ev.suite) {
+    if (syncSuite && ev.suite && selectedSuite !== ev.suite) {
       selectedSuite = ev.suite;
       $('suite').value = selectedSuite;
       renderMatrix();
       renderScores();
+      applySpotlight();
     }
     if (scrollIntoView) $('dive-section').scrollIntoView({block: 'nearest'});
   }
@@ -713,7 +1128,9 @@
     renderMatrix();
     renderScores();
     renderSuperseded(next.runs || []);
-    updateReplayUI(false);
+    const matchedReplay = replayEvents().findIndex(e => e.suite === selectedSuite);
+    if (matchedReplay >= 0) replayIdx = matchedReplay;
+    updateReplayUI(false, false);
     applySpotlight();
   }
 
