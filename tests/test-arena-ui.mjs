@@ -13,7 +13,7 @@ const reviewLabelsSlice = source.slice(
   source.indexOf('  const REVIEW_PILL = {'),
 );
 const api = runInNewContext(
-  `${reviewLabelsSlice}\n${helpersSlice}\n({ summarizeSuiteSettings, formatPerModelSettings, summarizeFailurePatterns, summarizeRepeatModel, formatMatrixRowMeta, runPassInfo })`,
+  `${reviewLabelsSlice}\n${helpersSlice}\n({ isKnownNum, runDenominator, runPassInfo, finishedOnlyText, summarizeSuiteSettings, formatPerModelSettings, summarizeFailurePatterns, summarizeRepeatModel, formatMatrixRowMeta })`,
 );
 
 test('summarizeSuiteSettings never promotes first model settings when mixed or partially unrecorded', () => {
@@ -139,4 +139,66 @@ test('summarizeRepeatModel keeps comparability caveats explicit and avoids inven
   assert.equal(incomparable.reviewText, 'Human review → Provisional assistant');
   assert.ok(incomparable.caveat.includes('context differs (65536 vs 32768)'));
   assert.ok(incomparable.caveat.includes('denominators differ (10/10 vs 2/10)'));
+});
+
+test('isKnownNum rejects blank strings, arrays, booleans, and non-finite values', () => {
+  for (const bad of ['', '   ', [], [1], {}, true, false, null, undefined, NaN, Infinity]) {
+    assert.equal(api.isKnownNum(bad), false, `expected false for ${JSON.stringify(bad)}`);
+  }
+  for (const good of [0, '0', 12.5, ' 42 ']) {
+    assert.equal(api.isKnownNum(good), true, `expected true for ${JSON.stringify(good)}`);
+  }
+});
+
+test('runDenominator matches actual score denominator and marks partial automatic runs provisional', () => {
+  const partialAuto = {completed: 5, total: 10, auto_pass: 4, review: null};
+  const info = api.runPassInfo(partialAuto);
+  assert.equal(api.runDenominator(partialAuto), 5);
+  assert.equal(info.denom, 5);
+  assert.equal(info.expected, 10);
+  assert.equal(info.isPartialAuto, true);
+  assert.equal(info.isPartialScore, true);
+
+  const fullAuto = {completed: 10, total: 10, auto_pass: 9, review: null};
+  const s = api.summarizeSuiteSettings([partialAuto, fullAuto]);
+  assert.equal(s.hasDenomMismatch, true);
+  assert.equal(s.denom.state, 'mixed');
+  assert.equal(s.expected.state, 'shared');
+});
+
+test('partial technical reporting never renders None', () => {
+  const onlyTimeoutZero = {
+    completed: 10, total: 10, timeouts: 0, cutoffs: null, run_errors: null, run_issues: null, overlaps: null,
+    review: {passed: 8, total: 10, ungraded: false, partial: 0, fail: 2, critical: 0, safety_flags: 0, citation_flags: 0},
+  };
+  const res = api.summarizeFailurePatterns(onlyTimeoutZero);
+  assert.equal(res.tech.text, '0 timeout · rest unknown');
+  assert.notEqual(res.tech.text, 'None');
+  assert.equal(res.tech.tone, '');
+
+  const noOverlapKnown = {
+    completed: 10, total: 10, timeouts: 0, cutoffs: 0, run_errors: 0, run_issues: 0, overlaps: null,
+    review: {passed: 10, total: 10, ungraded: false},
+  };
+  const res2 = api.summarizeFailurePatterns(noOverlapKnown);
+  assert.equal(res2.tech.text, '0 run issues · overlaps unknown');
+  assert.notEqual(res2.tech.text, 'None');
+
+  const partialTimeoutIssue = {
+    completed: 10, total: 10, timeouts: 1, cutoffs: null, run_errors: null, run_issues: null, overlaps: null,
+    review: {passed: 8, total: 10, ungraded: false},
+  };
+  assert.ok(api.summarizeFailurePatterns(partialTimeoutIssue).tech.text.includes('(partial)'));
+});
+
+test('finishedOnlyText omits misleading percentage when passed > finished', () => {
+  assert.equal(
+    api.finishedOnlyText({passed: 12, finished: 10, denom: 12}),
+    '2 unfinished · finished-only % omitted (passed > finished)',
+  );
+  assert.equal(
+    api.finishedOnlyText({passed: 8, finished: 10, denom: 12}),
+    'Finished only: 8/10 (80%) · 2 unfinished',
+  );
+  assert.equal(api.finishedOnlyText({passed: 10, finished: 10, denom: 10}), '');
 });

@@ -41,7 +41,10 @@
 
   // Pure comparison, settings, and failure-pattern helpers (unit-tested in Node).
   function isKnownNum(val) {
-    return val !== null && val !== undefined && typeof val !== 'boolean' && Number.isFinite(Number(val));
+    if (val === null || val === undefined || typeof val === 'boolean' || Array.isArray(val)) return false;
+    if (typeof val === 'string' && !val.trim()) return false;
+    const num = Number(val);
+    return Number.isFinite(num);
   }
 
   function effectiveCtx(row) {
@@ -51,25 +54,35 @@
     return {value: null, verified: false};
   }
 
-  function runDenominator(row) {
-    if (!row) return null;
-    const rev = row.review;
-    if (rev && isKnownNum(rev.total)) return Number(rev.total);
-    if (isKnownNum(row.total)) return Number(row.total);
-    return isKnownNum(row.completed) ? Number(row.completed) : null;
-  }
-
   function runPassInfo(row) {
     const rev = row?.review || null;
     const ungraded = Boolean(rev?.ungraded);
     const passed = rev && isKnownNum(rev.passed) ? Number(rev.passed) : (ungraded ? null : (isKnownNum(row?.auto_pass) ? Number(row.auto_pass) : null));
+    // Actual score denominator matches what `passed` is scored out of (never silently substitutes expected total).
     const denom = rev && isKnownNum(rev.total) ? Number(rev.total) : (isKnownNum(row?.completed) ? Number(row.completed) : null);
     const expected = isKnownNum(row?.total) ? Number(row.total) : denom;
     const completed = isKnownNum(row?.completed) ? Number(row.completed) : null;
     const finished = isKnownNum(row?.finished) ? Number(row.finished) : completed;
     const isSubset = Boolean(rev && !ungraded && expected !== null && denom !== null && denom < expected);
+    const isPartialAuto = Boolean(!rev && !ungraded && passed !== null && expected !== null && denom !== null && denom < expected);
+    const isPartialScore = isSubset || isPartialAuto;
     const isIncomplete = Boolean(expected !== null && completed !== null && completed < expected);
-    return {ungraded, passed, denom, expected, completed, finished, isSubset, isIncomplete};
+    return {ungraded, passed, denom, expected, completed, finished, isSubset, isPartialAuto, isPartialScore, isIncomplete};
+  }
+
+  function runDenominator(row) {
+    return runPassInfo(row).denom;
+  }
+
+  function finishedOnlyText(info) {
+    if (!info || info.finished === null || info.denom === null || info.passed === null) return '';
+    if (info.finished <= 0 || info.finished >= info.denom) return '';
+    const unfinished = info.denom - info.finished;
+    if (info.passed > info.finished) {
+      return unfinished + ' unfinished · finished-only % omitted (passed > finished)';
+    }
+    const finPct = Math.round((info.passed / info.finished) * 100);
+    return 'Finished only: ' + info.passed + '/' + info.finished + ' (' + finPct + '%) · ' + unfinished + ' unfinished';
   }
 
   function reviewMethodKey(row) {
@@ -262,19 +275,35 @@
       techChips.push({label: totalIssues + ' run issue' + (totalIssues > 1 ? 's' : ''), tone: 'warn'});
     }
     const anyTechKnown = to !== null || cut !== null || err !== null || totalIssues !== null || ov !== null;
+    const coreAllKnown = to !== null && cut !== null && err !== null;
     let techText = 'Unknown';
     let techTone = '';
     if (techChips.length) {
       techText = techChips.map(c => c.label).join(' · ');
+      if (!coreAllKnown && totalIssues === null) techText += ' (partial)';
       techTone = (err > 0 || ov > 0) ? 'danger' : 'warn';
-    } else if (anyTechKnown) {
-      const missingCore = to === null && cut === null && err === null && totalIssues === null;
-      if (missingCore && ov === 0) {
-        techText = '0 overlaps · issues unknown';
-      } else {
+    } else if (coreAllKnown) {
+      if (ov === 0) {
         techText = 'None';
         techTone = 'ok';
+      } else {
+        techText = '0 run issues · overlaps unknown';
       }
+    } else if (totalIssues === 0 && to === null && cut === null && err === null) {
+      if (ov === 0) {
+        techText = '0 run issues';
+        techTone = 'ok';
+      } else {
+        techText = '0 run issues · overlaps unknown';
+      }
+    } else if (anyTechKnown) {
+      const knownBits = [];
+      if (to !== null) knownBits.push(to + ' timeout');
+      if (cut !== null) knownBits.push(cut + ' cutoff');
+      if (err !== null) knownBits.push(err + ' error');
+      if (totalIssues !== null) knownBits.push(totalIssues + ' run issues');
+      if (ov !== null) knownBits.push(ov + ' overlaps');
+      techText = knownBits.join(' · ') + ' · rest unknown';
     }
 
     return {
@@ -642,43 +671,44 @@
       return td;
     }
     const rev = r.review;
-    if (rev && rev.total < r.total && !rev.ungraded) {
-      td.append(node('div', 'cell-primary', (rev.passed ?? r.auto_pass ?? '?') + '/' + rev.total));
-      td.append(node('div', 'cell-sub cell-warn', 'subset of ' + r.total));
+    const info = runPassInfo(r);
+    if (info.isPartialScore && info.passed !== null && info.denom !== null && info.expected !== null) {
+      td.append(node('div', 'cell-primary', info.passed + '/' + info.denom));
+      const label = info.isSubset ? 'subset of ' + info.expected + ' expected'
+        : 'partial of ' + info.expected + ' · provisional';
+      td.append(node('div', 'cell-sub cell-warn', label));
       return td;
     }
     if (rev && rev.ungraded) {
-      td.append(node('div', 'cell-primary ungraded', r.completed + '/' + r.total + ' rec'));
+      td.append(node('div', 'cell-primary ungraded', (info.completed ?? '?') + '/' + (info.expected ?? '?') + ' rec'));
       const flags = [];
-      if (rev.safety_flags != null && rev.safety_flags > 0) flags.push(rev.safety_flags + ' flag' + (rev.safety_flags > 1 ? 's' : ''));
-      else if (rev.safety_flags === null) flags.push('safety ?');
-      if (r.run_issues != null && r.run_issues > 0) flags.push(r.run_issues + ' issue');
+      if (isKnownNum(rev.safety_flags) && rev.safety_flags > 0) flags.push(rev.safety_flags + ' flag' + (rev.safety_flags > 1 ? 's' : ''));
+      else if (!isKnownNum(rev.safety_flags)) flags.push('safety ?');
+      if (isKnownNum(r.run_issues) && r.run_issues > 0) flags.push(r.run_issues + ' issue');
       if (r.has_active_retry) flags.push('retrying');
       td.append(node('div', 'cell-sub' + (flags.some(f => f.includes('flag') || f.includes('issue')) ? ' cell-warn' : ''),
         flags.length ? flags.join(' · ') : 'ungraded'));
       return td;
     }
-    const passed = rev && rev.passed !== null ? rev.passed : r.auto_pass;
-    const total = rev ? rev.total : r.completed;
-    if (passed === null || !total) {
-      td.append(node('div', 'cell-primary ungraded', r.completed + '/' + r.total));
+    if (info.passed === null || !info.denom) {
+      td.append(node('div', 'cell-primary ungraded', (info.completed ?? '?') + '/' + (info.expected ?? '?')));
       td.append(node('div', 'cell-sub', r.has_active_retry ? 'retrying' : 'awaiting grade'));
       return td;
     }
-    const pct = Math.round((passed / total) * 100);
-    td.append(node('div', 'cell-primary', passed + '/' + total + ' (' + pct + '%)'));
+    const pct = Math.round((info.passed / info.denom) * 100);
+    td.append(node('div', 'cell-primary', info.passed + '/' + info.denom + ' (' + pct + '%)'));
     const meta = [];
-    if (r.median_s != null) meta.push(r.median_s + 's');
-    if (rev && rev.critical != null && rev.critical > 0) meta.push(rev.critical + ' crit');
-    else if (rev && rev.safety_flags != null && rev.safety_flags > 0) meta.push(rev.safety_flags + ' flag');
-    else if (rev && rev.critical === null && rev.safety_flags === null) meta.push('safety ?');
-    if (r.run_issues != null && r.run_issues > 0) meta.push(r.run_issues + ' err');
+    if (isKnownNum(r.median_s)) meta.push(r.median_s + 's');
+    if (rev && isKnownNum(rev.critical) && rev.critical > 0) meta.push(rev.critical + ' crit');
+    else if (rev && isKnownNum(rev.safety_flags) && rev.safety_flags > 0) meta.push(rev.safety_flags + ' flag');
+    else if (rev && !isKnownNum(rev.critical) && !isKnownNum(rev.safety_flags)) meta.push('safety ?');
+    if (isKnownNum(r.run_issues) && r.run_issues > 0) meta.push(r.run_issues + ' err');
     if (r.has_active_retry) meta.push('retrying');
-    if (rev && rev.numeric_pass !== null && rev.numeric_pass !== passed) {
-      meta.push(rev.numeric_pass + '/' + total + ' num');
+    if (rev && isKnownNum(rev.numeric_pass) && Number(rev.numeric_pass) !== info.passed) {
+      meta.push(rev.numeric_pass + '/' + info.denom + ' num');
     }
-    const subCls = (rev && rev.critical != null && rev.critical > 0) ? ' cell-flag'
-      : ((r.run_issues != null && r.run_issues > 0) || (rev && rev.safety_flags != null && rev.safety_flags > 0)) ? ' cell-warn' : '';
+    const subCls = (rev && isKnownNum(rev.critical) && rev.critical > 0) ? ' cell-flag'
+      : ((isKnownNum(r.run_issues) && r.run_issues > 0) || (rev && isKnownNum(rev.safety_flags) && rev.safety_flags > 0)) ? ' cell-warn' : '';
     td.append(node('div', 'cell-sub' + subCls, meta.join(' · ') || 'clean'));
     return td;
   }
@@ -791,11 +821,14 @@
       tr.append(ptd);
 
       const rtd = node('td');
-      rtd.append(node('div', 'cell-sub', reviewMethodLabel(r)));
-      rtd.append(node('div', 'cell-sub' + (info.isSubset || info.isIncomplete ? ' cell-warn' : ''),
-        info.isSubset ? 'subset ' + info.denom + ' of ' + info.expected
-          : info.isIncomplete ? (info.completed ?? '?') + ' of ' + (info.expected ?? '?') + ' recorded'
-            : (info.denom ?? '?') + ' items'));
+      rtd.append(node('div', 'cell-sub', reviewMethodLabel(r) + (info.isPartialAuto ? ' · partial' : '')));
+      rtd.append(node('div', 'cell-sub' + (info.isPartialScore || info.isIncomplete ? ' cell-warn' : ''),
+        info.isSubset ? 'subset ' + info.denom + ' of ' + info.expected + ' expected'
+          : info.isPartialAuto ? info.denom + ' scored of ' + info.expected + ' expected'
+            : info.isIncomplete ? (info.completed ?? '?') + ' of ' + (info.expected ?? '?') + ' recorded'
+              : (info.expected !== null && info.denom !== null && info.denom !== info.expected)
+                ? info.denom + ' scored (' + info.expected + ' expected)'
+                : (info.denom ?? '?') + ' items'));
       tr.append(rtd);
 
       const ltd = node('td');
@@ -888,7 +921,8 @@
       else pills.append(pill(reviewMethodLabel(r), 'pill-provisional'));
       if (r.has_active_retry) pills.append(pill('Retry in progress', 'pill-retry'));
       if (info.isIncomplete) pills.append(pill('Incomplete', 'pill-quiet'));
-      if (info.isSubset) pills.append(pill('Subset ' + info.denom + '/' + info.expected, 'pill-quiet'));
+      if (info.isSubset) pills.append(pill('Subset ' + info.denom + '/' + info.expected + ' expected', 'pill-quiet'));
+      else if (info.isPartialAuto) pills.append(pill('Provisional · ' + info.denom + ' of ' + info.expected + ' expected', 'pill-provisional'));
       head.append(mh, pills);
       card.append(head);
 
@@ -911,12 +945,13 @@
       } else {
         const pct = Math.round((info.passed / info.denom) * 100);
         hero.append(node('div', 'score-number', pct + '%'),
-          node('div', 'score-frac', info.passed + ' / ' + info.denom + ' full pass'));
+          node('div', 'score-frac', info.passed + ' / ' + info.denom + (info.isPartialAuto ? ' scored (auto)' : ' full pass')));
         card.append(hero);
-        if (info.finished !== null && info.finished > 0 && info.finished < info.denom) {
-          const finPct = Math.round((info.passed / info.finished) * 100);
-          card.append(node('div', 'score-alt', 'Finished only: ' + info.passed + '/' + info.finished + ' (' + finPct + '%) · ' + (info.denom - info.finished) + ' unfinished'));
+        if (info.expected !== null && info.denom !== info.expected) {
+          card.append(node('div', 'score-alt', 'Expected suite size: ' + info.expected + ' items · scored denominator: ' + info.denom));
         }
+        const finLine = finishedOnlyText(info);
+        if (finLine) card.append(node('div', 'score-alt', finLine));
         if (rev && isKnownNum(rev.numeric_pass) && Number(rev.numeric_pass) !== info.passed) {
           card.append(node('div', 'score-alt', 'Underlying numeric accuracy: ' + rev.numeric_pass + '/' + info.denom + ' (formatting errors kept in strict score)'));
         }

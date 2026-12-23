@@ -44,3 +44,17 @@ polling changes, no new dependencies, and no Toronado access.
 - Verified in Chromium on Windows with synthetic `/api/arena` fixtures only;
   Firefox ESR and real Toronado `/api/arena` logs have not been checked.
 - Next: Codex review before any push or static hot-deploy.
+
+## Review corrections
+- Tightened `isKnownNum()` to reject blank strings, arrays, booleans, and
+  non-finite values.
+- Aligned `runDenominator()` with `runPassInfo().denom` (actual scored
+  denominator rather than expected total), keeping expected count distinct
+  and marking partial automatic runs provisional in matrix cells, suite
+  summary rows, and cards.
+- Updated `summarizeFailurePatterns()` so partial technical reporting (e.g.
+  `timeouts: 0` with other metrics unknown, or zero core issues with
+  unknown overlaps) never displays `None`.
+- Guarded `finishedOnlyText()` so `passed > finished` omits a misleading
+  >100% finished-only percentage.
+- Added regression tests in `tests/test-arena-ui.mjs` and browser checks.
