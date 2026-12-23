@@ -3,14 +3,19 @@
   const $ = id => document.getElementById(id);
   const token = document.querySelector('meta[name="argos-token"]')?.content || '';
   const navKeys = new Set(['home', 'watch', 'arena', 'evolution', 'lab', 'library', 'chat', 'practice', 'mission', 'settings']);
+  function withNavHash(key, hash, fallback) {
+    const base = window.argosWorkspace?.href ? window.argosWorkspace.href(key) : fallback;
+    return hash ? `${base.split('#')[0]}${hash}` : base;
+  }
   document.querySelectorAll('[data-nav]').forEach(link => {
     const key = link.dataset.nav;
-    if (navKeys.has(key) && window.argosWorkspace?.href) link.href = window.argosWorkspace.href(key);
+    const hash = link.dataset.navHash || '';
+    if (navKeys.has(key) && window.argosWorkspace?.href) link.href = withNavHash(key, hash, link.getAttribute('href') || '/');
     link.addEventListener('click', event => {
       const k = link.dataset.nav;
       if (!navKeys.has(k) || !window.argosWorkspace?.href) return;
       event.preventDefault();
-      window.location.assign(window.argosWorkspace.href(k));
+      window.location.assign(withNavHash(k, link.dataset.navHash || '', link.getAttribute('href') || '/'));
     });
   });
 
@@ -98,6 +103,10 @@
   let arenaData = null;
   let atlasData = null;
   let telemetryData = null;
+  let watchInsightsData = null;
+  let watchInsightsFetchedAt = 0;
+  let watchInsightsError = false;
+  const INSIGHTS_CACHE_MS = 60000;
   let lastActivity = null;
   let lastRuns = [];
   let reviewed = [];
@@ -354,7 +363,7 @@
   $('deck-refresh')?.addEventListener('click', () => {
     const btn = $('deck-refresh');
     btn.classList.add('is-spinning');
-    load().finally(() => window.setTimeout(() => btn.classList.remove('is-spinning'), 350));
+    load({forceInsights: true}).finally(() => window.setTimeout(() => btn.classList.remove('is-spinning'), 350));
   });
 
   function buildStations(data, runs) {
@@ -948,6 +957,127 @@
     });
   }
 
+  function summarizeWatchInsights(watch) {
+    if (!watch || typeof watch !== 'object') return null;
+    const latestRes = Array.isArray(watch.recent_results) && watch.recent_results[0] ? watch.recent_results[0] : null;
+    const groups = Array.isArray(watch.comparison?.groups) ? watch.comparison.groups : [];
+    const suiteCount = groups.length;
+    if (!suiteCount) {
+      return {
+        latestResult: latestRes,
+        suiteCount: 0,
+        headline: watch.comparison ? 'No matched suites yet' : 'Open Watch for live details',
+        detail: watch.comparison
+          ? 'Complete two validated runs on the same suite to unlock trends and comparisons.'
+          : 'Detailed insights require the updated monitor backend.',
+      };
+    }
+    const newest = groups[0];
+    const verParts = String(newest.suite_version || '').split('/').filter(Boolean);
+    const sName = newest.suite ? String(newest.suite).replace(/^openclaw-/, '') : (verParts.at(-2) || 'Suite');
+    const runs = Array.isArray(newest.runs) ? newest.runs : [];
+    const distinct = [...new Set(runs.map(r => r?.model).filter(Boolean))];
+    let headline = `${suiteCount} matched suite${suiteCount === 1 ? '' : 's'} ready`;
+    let detail = `Inspect report cards, trends, and practice misses in Watch.`;
+    if (distinct.length >= 2) {
+      const rA = runs[0];
+      const rB = runs.find(r => r.model !== rA.model);
+      const settingsDiff = rA?.settings_tag && rB?.settings_tag && rA.settings_tag !== rB.settings_tag;
+      const instDiff = rA?.instructions_tag && rB?.instructions_tag && rA.instructions_tag !== rB.instructions_tag;
+      if (rA.correct === rB.correct) {
+        headline = `${sName} tied ${rA.correct}/${rA.scored_total}`;
+      } else {
+        headline = `${sName} · ${rA.correct} vs ${rB.correct}/${rA.scored_total}`;
+      }
+      detail = (settingsDiff || instDiff)
+        ? `Settings differ between models · ${suiteCount} matched suite${suiteCount === 1 ? '' : 's'} in Watch.`
+        : `${distinct.length} models · ${suiteCount} matched suite${suiteCount === 1 ? '' : 's'} with trends and misses.`;
+    } else if (runs[0]) {
+      headline = `${sName} · ${runs[0].correct}/${runs[0].scored_total}`;
+      detail = `${runs.length} run${runs.length === 1 ? '' : 's'} · open Watch to check repeats and misses.`;
+    }
+    return {latestResult: latestRes, suiteCount, headline, detail};
+  }
+
+  function renderPriorityDeck(data, runs) {
+    const actCard = $('pri-activity-card');
+    const actTitle = $('pri-activity-title');
+    const actSub = $('pri-activity-sub');
+    const actProg = $('pri-activity-progress');
+    const actLink = $('pri-activity-link');
+    const resTitle = $('pri-result-title');
+    const resSub = $('pri-result-sub');
+    const insTitle = $('pri-insights-title');
+    const insSub = $('pri-insights-sub');
+    const insLink = $('pri-insights-link');
+    if (!actCard || !resTitle || !insTitle) return;
+
+    const active = runs.filter(r => r.status === 'running');
+    const wAct = watchInsightsData?.activity || null;
+    const wConflicts = Array.isArray(watchInsightsData?.concurrent) ? watchInsightsData.concurrent : [];
+    const latest = runs[0] || null;
+    if (wConflicts.length) {
+      actCard.dataset.tone = 'warn';
+      actTitle.textContent = 'Conflict reported';
+      actSub.textContent = 'Multiple active workloads reported. Review Watch before starting another.';
+      actProg.hidden = true;
+      actLink.textContent = 'Review Live feed →';
+    } else if (wAct) {
+      actCard.dataset.tone = 'live';
+      const label = [wAct.label, wAct.title].filter(Boolean).join(' · ') || 'Evaluation running';
+      actTitle.textContent = label;
+      const prog = Number.isInteger(wAct.completed) && Number.isInteger(wAct.total) && wAct.total > 0
+        ? ` · ${wAct.completed}/${wAct.total}` : '';
+      actSub.textContent = `${wAct.model || 'Model pending'}${prog}`;
+      actProg.hidden = !(Number.isInteger(wAct.total) && wAct.total > 0 && Number.isInteger(wAct.completed));
+      if (!actProg.hidden) { actProg.max = wAct.total; actProg.value = Math.min(wAct.completed, wAct.total); }
+      actLink.textContent = 'Follow live run →';
+    } else if (active.length) {
+      const a0 = active[0];
+      actCard.dataset.tone = 'live';
+      actTitle.textContent = humanRunTitle(a0.title);
+      actSub.textContent = `${modelLabel(a0.model) || 'Model pending'}${a0.total ? ` · ${a0.completed}/${a0.total}` : ''}`;
+      actProg.hidden = !a0.total;
+      if (a0.total) { actProg.max = a0.total; actProg.value = Math.min(a0.completed || 0, a0.total); }
+      actLink.textContent = 'Follow live run →';
+    } else {
+      actCard.dataset.tone = data.assistantReady ? 'idle' : 'warn';
+      actTitle.textContent = data.assistantReady ? 'Assistant ready' : 'No monitored run';
+      actSub.textContent = data.assistantReady
+        ? `${modelLabel(data.assistant) || 'Assistant'} idle · ready for chat or review.`
+        : 'Readiness unconfirmed in this view.';
+      actProg.hidden = true;
+      actLink.textContent = 'Open Live feed →';
+    }
+
+    const insightSummary = summarizeWatchInsights(watchInsightsData);
+    const wr = insightSummary?.latestResult || null;
+    if (wr && Number.isInteger(wr.correct) && Number.isInteger(wr.scored_total) && wr.scored_total > 0) {
+      const parts = String(wr.suite_version || '').split('/').filter(Boolean);
+      const sName = wr.suite ? String(wr.suite).replace(/^openclaw-/, '') : (parts.at(-2) || 'Evaluation');
+      resTitle.textContent = `${wr.correct} / ${wr.scored_total} · ${sName}`;
+      resSub.textContent = [wr.model || 'Model unavailable', wr.complete ? 'complete' : 'partial', wr.created ? relative(dateValue(wr.created)) : ''].filter(Boolean).join(' · ');
+    } else if (latest) {
+      resTitle.textContent = humanRunTitle(latest.title);
+      resSub.textContent = [modelLabel(latest.model) || 'Model not recorded', latest.score || statusLabel(latest.status)].filter(Boolean).join(' · ');
+    } else {
+      resTitle.textContent = 'No saved results yet';
+      resSub.textContent = 'Completed evaluations will appear here.';
+    }
+
+    if (insightSummary) {
+      insTitle.textContent = insightSummary.headline;
+      insSub.textContent = watchInsightsError ? `${insightSummary.detail} (Showing cached copy.)` : insightSummary.detail;
+    } else if (watchInsightsError) {
+      insTitle.textContent = 'Insights unavailable';
+      insSub.textContent = 'Could not reach the Watch feed right now.';
+    } else {
+      insTitle.textContent = 'Explore trends & misses';
+      insSub.textContent = 'Open Watch for report cards, trends, and failure explorer.';
+    }
+    insLink.href = withNavHash('watch', '#insights-section', '/watch#insights-section');
+  }
+
   function showNow(data, runs) {
     const active = runs.filter(r => r.status === 'running');
     const latest = runs[0];
@@ -973,13 +1103,14 @@
     $('test-note').textContent = latest ? humanRunTitle(latest.title) + ' · ' + statusLabel(latest.status).toLowerCase() : 'No recorded queue tests';
     $('model-name').textContent = latest?.model?.split(', ').map(modelLabel).join(' + ') || 'See Arena';
     const actions = active.length || uncertain
-      ? [[review ? 'practice' : 'watch', 'Follow evaluation →'], ['evolution', 'Evolution →'], ['arena', 'Model Arena →']]
-      : [['evolution', 'Open Evolution →'], ['arena', 'Model Arena →'], ['practice', 'Practice results →']];
+      ? [[review ? 'practice' : 'watch', '', 'Follow evaluation →'], ['watch', '#insights-section', 'Watch insights →'], ['arena', '', 'Model Arena →']]
+      : [['watch', '#insights-section', 'Open Watch insights →'], ['evolution', '', 'Evolution →'], ['arena', '', 'Model Arena →']];
     document.querySelectorAll('.hero-actions a').forEach((link, i) => {
       if (!actions[i]) return;
-      const [key, label] = actions[i];
+      const [key, hash, label] = actions[i];
       link.dataset.nav = key;
-      link.href = window.argosWorkspace?.href ? window.argosWorkspace.href(key) : '/' + key;
+      link.dataset.navHash = hash;
+      link.href = withNavHash(key, hash, '/' + key + hash);
       link.textContent = label;
     });
     $('access-note').textContent = token ? 'Private desktop session · offline local storage' : 'Private read-only view. Chat and run controls require desktop approval.';
@@ -1084,6 +1215,7 @@
     $('host-label').textContent = data.host ? `· ${data.host}` : '';
     $('assistant-state').textContent = data.assistantReady === true ? 'ONLINE' : (data.assistant && data.assistantReady === false) ? 'CHECK' : 'LOCAL';
     showNow(data, runs);
+    renderPriorityDeck(data, runs);
     renderSystemMap(data, runs);
     renderHardware();
     renderStandings();
@@ -1520,16 +1652,20 @@
   }
 
   let loading = false;
-  async function load() {
+  async function load({forceInsights = false} = {}) {
     if (loading) return;
     loading = true;
     try {
       const headers = token && token !== '__SESSION_TOKEN__' ? {'X-Argos-Token': token} : {};
-      const [actResp, arenaResp, atlasResp, telResp] = await Promise.all([
+      const shouldFetchWatch = !document.hidden && (forceInsights || !watchInsightsFetchedAt || (Date.now() - watchInsightsFetchedAt >= INSIGHTS_CACHE_MS));
+      const [actResp, arenaResp, atlasResp, telResp, watchResp] = await Promise.all([
         fetch('/api/activity', {headers, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000)}),
         fetch('/api/arena', {headers, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000)}).catch(() => null),
         fetch('/api/atlas', {headers, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000)}).catch(() => null),
         fetch('/api/telemetry', {headers, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000)}).catch(() => null),
+        shouldFetchWatch
+          ? fetch('/api/monitor/watch', {headers, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000)}).catch(() => null)
+          : Promise.resolve(null),
       ]);
       if (!actResp.ok) throw new Error(actResp.status === 403 ? 'Session expired · reload from Argos' : `Activity unavailable · ${actResp.status}`);
       const data = await actResp.json();
@@ -1550,6 +1686,24 @@
           const parsedTel = await telResp.json();
           if (parsedTel && typeof parsedTel === 'object') telemetryData = parsedTel;
         } catch (_) { /* ignore malformed telemetry payload */ }
+      }
+      if (shouldFetchWatch) {
+        if (watchResp && watchResp.ok) {
+          try {
+            const parsedWatch = await watchResp.json();
+            if (parsedWatch && typeof parsedWatch === 'object') {
+              watchInsightsData = parsedWatch;
+              watchInsightsFetchedAt = Date.now();
+              watchInsightsError = false;
+            } else {
+              watchInsightsError = true;
+            }
+          } catch (_) {
+            watchInsightsError = true;
+          }
+        } else {
+          watchInsightsError = true;
+        }
       }
       let queues = [];
       try {

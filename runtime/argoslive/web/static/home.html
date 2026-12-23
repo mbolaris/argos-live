@@ -39,12 +39,35 @@
       <div class="hero-right">
         <a id="mission-return" class="mission-return-link" href="/?token=__SESSION_TOKEN__#mission" data-nav="mission" hidden>← Mission control</a>
         <div class="hero-actions">
-          <a class="button button-primary" href="/evolution" data-nav="evolution">Open Evolution →</a>
+          <a class="button button-primary" href="/watch#insights-section" data-nav="watch" data-nav-hash="#insights-section">Open Watch insights →</a>
+          <a class="text-link" href="/evolution" data-nav="evolution">Evolution <span>→</span></a>
           <a class="text-link" href="/arena" data-nav="arena">Model Arena <span>→</span></a>
-          <a class="text-link" href="/practice" data-nav="practice">Practice <span>→</span></a>
         </div>
         <p id="access-note" class="access-note"></p>
       </div>
+    </section>
+
+    <!-- Pass 8 Priority Hierarchy: Current Activity, Latest Result, Next Action → Watch Insights -->
+    <section class="priority-deck" aria-label="At-a-glance priorities">
+      <article class="panel priority-card" id="pri-activity-card" data-tone="idle">
+        <div class="eyebrow small-eyebrow">CURRENT ACTIVITY</div>
+        <strong class="pri-value" id="pri-activity-title">Checking…</strong>
+        <p class="pri-sub" id="pri-activity-sub">Reading live status.</p>
+        <progress id="pri-activity-progress" class="pass-meter" hidden></progress>
+        <a id="pri-activity-link" class="pri-link" href="/watch" data-nav="watch">Open Live feed →</a>
+      </article>
+      <article class="panel priority-card" id="pri-result-card" data-tone="idle">
+        <div class="eyebrow small-eyebrow">LATEST RESULT</div>
+        <strong class="pri-value" id="pri-result-title">—</strong>
+        <p class="pri-sub" id="pri-result-sub">Checking saved rounds.</p>
+        <a id="pri-result-link" class="pri-link" href="/watch#recent-title" data-nav="watch" data-nav-hash="#recent-title">Inspect results →</a>
+      </article>
+      <article class="panel priority-card priority-insights" id="pri-insights-card" data-tone="accent">
+        <div class="eyebrow small-eyebrow">WATCH INSIGHTS · NEXT ACTION</div>
+        <strong class="pri-value" id="pri-insights-title">Checking insights…</strong>
+        <p class="pri-sub" id="pri-insights-sub">Cached from the Watch feed (every 60 s).</p>
+        <a id="pri-insights-link" class="pri-link pri-link-primary" href="/watch#insights-section" data-nav="watch" data-nav-hash="#insights-section">Open Watch insights →</a>
+      </article>
     </section>
 
     <!-- Interactive High-Level System Map + Live Station Readout -->

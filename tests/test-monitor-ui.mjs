@@ -8,7 +8,7 @@ const helpers = [
   source.slice(source.indexOf('const safe ='), source.indexOf('const byId =')),
   source.slice(source.indexOf('const clockScopes ='), source.indexOf('async function api(')),
 ].join('\n');
-const api = runInNewContext(`${helpers}\n({ safe, safeId, createEtaTracker, resetEtaTracker, markEtaHidden, updateEtaTracker, formatScoreFields, sanitizeMissedItems, sanitizeCompareData, defaultComparePair, compareSettingsFlags, computePairComparison, buildLegacyComparison, extractRunMissDetail, summarizeTroubleSpots })`);
+const api = runInNewContext(`${helpers}\n({ safe, safeId, createEtaTracker, resetEtaTracker, markEtaHidden, updateEtaTracker, formatScoreFields, sanitizeMissedItems, sanitizeCompareData, defaultComparePair, compareSettingsFlags, computePairComparison, groupRunsBySeries, sectionScoresForRun, buildModelReportCard, buildFailureExplorer, buildComparisonConfidence, buildLegacyComparison, extractRunMissDetail, summarizeTroubleSpots })`);
 
 test('updateEtaTracker estimates conservatively for current stage only and uses plain language', () => {
   const tracker = api.createEtaTracker();
@@ -498,6 +498,128 @@ test('sanitizeCompareData keeps up to 12 matched suites sorted with distinct-mod
   assert.equal(ids[11], 'older-3model');
   assert.ok(!ids.includes('cutoff-13th'));
   assert.ok(!ids.includes('same-model-newest'));
+});
+
+test('Pass 8 report card, chronological trend series separation, failure explorer, and confidence', () => {
+  // Real Toronado-shaped documents-long evidence (synthetic IDs):
+  // 4 categories (10 items each = 40), 0 skills, practice + heldout.
+  // Qwen3.8 newest-first: [27, 24, 26, 25, 27] -> chronological [27, 25, 26, 24, 27] (delta +3, range 24-27).
+  // Qwen4 newest-first: [21, 23] -> chronological [23, 21] (delta -2, range 21-23).
+  const docIds = [
+    ...Array.from({length: 30}, (_, i) => `doc-p-${String(i + 1).padStart(2, '0')}`),
+    ...Array(10).fill(''),
+  ];
+  const docCats = [
+    ...Array(10).fill('lookup'),
+    ...Array(10).fill('synthesis'),
+    ...Array(10).fill('timeline'),
+    ...Array(10).fill('citation'),
+  ];
+  const docParts = [...Array(30).fill('practice'), ...Array(10).fill('heldout')];
+  const mkScores = n => '1'.repeat(n) + '0'.repeat(40 - n);
+  const s27a = '1'.repeat(27) + '0'.repeat(13);
+  const s25 = '1'.repeat(25) + '0'.repeat(15);
+  const s26 = '1'.repeat(26) + '0'.repeat(14);
+  const s24 = '1'.repeat(24) + '0'.repeat(16);
+  const s27b = '1'.repeat(27) + '0'.repeat(13);
+  // Make doc-p-28 pass on run 1 and miss on runs 2..5 (changed item), doc-p-30 miss all 5 (recurring).
+  const oWrongFmt = n => 'p'.repeat(n) + 'w'.repeat(Math.min(6, 40 - n)) + 'f'.repeat(Math.max(0, 40 - n - 6));
+
+  const parsed = api.sanitizeCompareData({
+    groups: [
+      {
+        id: 'dl-100',
+        suite: 'openclaw-documents-long',
+        suite_version: 'argos-openclaw-ability/documents-long/1.0.0',
+        item_ids: docIds,
+        item_categories: docCats,
+        item_partitions: docParts,
+        skills: [],
+        runs: [
+          {run_id: 'q38-5', model: 'qwen3.8:27b', created: '2026-12-23T12:00:00Z', scores: s27b, outcomes: oWrongFmt(27), settings_tag: 'set-a', instructions_tag: 'inst-a', settings: {context_window: 32768, configured_generation: {model_params: {temperature: 0}}}},
+          {run_id: 'q38-4', model: 'qwen3.8:27b', created: '2026-12-22T12:00:00Z', scores: s24, outcomes: oWrongFmt(24), settings_tag: 'set-a', instructions_tag: 'inst-a', settings: {context_window: 32768, configured_generation: {model_params: {temperature: 0}}}},
+          {run_id: 'q38-3', model: 'qwen3.8:27b', created: '2026-12-21T12:00:00Z', scores: s26, outcomes: oWrongFmt(26), settings_tag: 'set-a', instructions_tag: 'inst-a', settings: {context_window: 32768, configured_generation: {model_params: {temperature: 0}}}},
+          {run_id: 'q38-2', model: 'qwen3.8:27b', created: '2026-12-20T12:00:00Z', scores: s25, outcomes: oWrongFmt(25), settings_tag: 'set-a', instructions_tag: 'inst-a', settings: {context_window: 32768, configured_generation: {model_params: {temperature: 0}}}},
+          {run_id: 'q38-1', model: 'qwen3.8:27b', created: '2026-12-19T12:00:00Z', scores: s27a, outcomes: oWrongFmt(27), settings_tag: 'set-a', instructions_tag: 'inst-a', settings: {context_window: 32768, configured_generation: {model_params: {temperature: 0}}}},
+          // Changed-settings run for qwen3.8 must NOT blend into set-a trend.
+          {run_id: 'q38-var', model: 'qwen3.8:27b', created: '2026-12-18T12:00:00Z', scores: mkScores(19), outcomes: oWrongFmt(19), settings_tag: 'set-diff', instructions_tag: 'inst-a', settings: {context_window: 16384, configured_generation: {model_params: {temperature: 0.6}}}},
+          // Unknown-settings run must stay isolated.
+          {run_id: 'q38-unk', model: 'qwen3.8:27b', created: '2026-12-17T12:00:00Z', scores: mkScores(15), outcomes: '-'.repeat(40), settings_tag: '', instructions_tag: '', settings: null},
+          {run_id: 'q4-2', model: 'qwen4:35b', created: '2026-12-23T11:00:00Z', scores: mkScores(21), outcomes: oWrongFmt(21), settings_tag: 'set-a', instructions_tag: 'inst-a', settings: {context_window: 32768, configured_generation: {model_params: {temperature: 0}}}},
+          {run_id: 'q4-1', model: 'qwen4:35b', created: '2026-12-22T11:00:00Z', scores: mkScores(23), outcomes: oWrongFmt(23), settings_tag: 'set-a', instructions_tag: 'inst-a', settings: {context_window: 32768, configured_generation: {model_params: {temperature: 0}}}},
+        ],
+      },
+      {
+        id: 'mb-101',
+        suite: 'openclaw-mission-budget',
+        suite_version: 'argos-openclaw-ability/mission-budget/1.0.1',
+        item_ids: ['mb-p1', ''],
+        item_categories: ['json', 'json'],
+        item_partitions: ['practice', 'heldout'],
+        skills: [],
+        runs: [
+          {run_id: 'mb-q38', model: 'qwen3.8:27b', created: '2026-12-23T10:00:00Z', scores: '10', outcomes: 'pw', settings_tag: 's1', instructions_tag: 'i1', settings: {context_window: 32768, configured_generation: {model_params: {temperature: 0}}}},
+          {run_id: 'mb-q4', model: 'qwen4:35b', created: '2026-12-23T09:00:00Z', scores: '01', outcomes: 'fp', settings_tag: 's2', instructions_tag: 'i2', settings: {context_window: 16384, configured_generation: {model_params: {temperature: 0.6}}}},
+        ],
+      },
+    ],
+  });
+
+  // 1. Report card across matched suites (qwen3.8).
+  const card = api.buildModelReportCard(parsed, 'qwen3.8:27b');
+  assert.equal(card.suites.length, 2);
+  const dlCard = card.suites.find(s => s.id === 'dl-100');
+  assert.equal(dlCard.latestRun.correct, 27);
+  assert.equal(dlCard.sections.length, 4);
+  assert.equal(dlCard.seriesCount, 3); // set-a (5 runs), set-diff (1 run), unknown (1 run)
+  assert.deepEqual([...dlCard.primarySeries.runs.map(r => r.correct)], [27, 25, 26, 24, 27]);
+  assert.equal(dlCard.primarySeries.delta, 3);
+  assert.equal(dlCard.primarySeries.min, 24);
+  assert.equal(dlCard.primarySeries.max, 27);
+  assert.match(card.recommendation, /matched settings/i); // mission-budget settings differ
+  assert.ok(!/winner|beats|strongest|weakest|significant/i.test(JSON.stringify(card.recommendation)));
+
+  // 2. Unknown & changed settings stay separated in groupRunsBySeries.
+  const dlGroup = parsed.groups.find(g => g.id === 'dl-100');
+  const q38Series = api.groupRunsBySeries(dlGroup.runs.filter(r => r.model === 'qwen3.8:27b'));
+  assert.equal(q38Series.length, 3);
+  assert.equal(q38Series[0].status, 'matched');
+  assert.equal(q38Series[0].runs.length, 5);
+  assert.equal(q38Series[1].status, 'matched');
+  assert.equal(q38Series[1].runs.length, 1);
+  assert.equal(q38Series[2].status, 'unknown');
+  assert.equal(q38Series[2].delta, null);
+
+  // 3. Failure explorer: recurring vs changed, category + outcome filters, ZERO heldout IDs.
+  const expAll = api.buildFailureExplorer(dlGroup, 'qwen3.8:27b', {category: 'all', outcome: 'all'});
+  assert.equal(expAll.mode, 'series');
+  assert.equal(expAll.runCount, 5);
+  assert.equal(expAll.recurring.length, 3); // doc-p-28, doc-p-29, doc-p-30
+  assert.ok(expAll.recurring.every(i => i.direction === ''));
+  assert.equal(expAll.changed.length, 3);   // doc-p-25, doc-p-26, doc-p-27
+  assert.ok(expAll.changed.every(i => i.direction === 'varied'));
+  assert.equal(expAll.heldout.recurring, 10);
+  const expTimelineWrong = api.buildFailureExplorer(dlGroup, 'qwen3.8:27b', {category: 'timeline', outcome: 'wrong_answer'});
+  assert.ok(expTimelineWrong.recurring.every(i => i.category === 'timeline' && i.outcomeKey === 'wrong_answer'));
+  assert.ok(expTimelineWrong.changed.every(i => i.category === 'timeline' && i.outcomeKey === 'wrong_answer'));
+  const expFmt = api.buildFailureExplorer(dlGroup, 'qwen3.8:27b', {category: 'all', outcome: 'format_error'});
+  assert.equal(expFmt.recurring.length, 0);
+  assert.equal(expFmt.heldout.recurring, 7); // 7 heldout misses observed as format_error (IDs hidden)
+
+  // 4. Comparison confidence: separated ranges on documents-long (24-27 vs 21-23), limited repeats + settings diff on mission-budget.
+  const dlPair = api.computePairComparison(dlGroup, 'q38-5', 'q4-2');
+  const dlConf = api.buildComparisonConfidence(dlPair, dlGroup);
+  assert.equal(dlConf.badge, 'Ranges separated');
+  assert.match(dlConf.text, /24–27\/40/);
+  assert.match(dlConf.text, /21–23\/40/);
+  assert.match(dlConf.text, /Not a significance test/i);
+  assert.match(dlConf.text, /Bounded recent sample/i);
+
+  const mbGroup = parsed.groups.find(g => g.id === 'mb-101');
+  const mbPair = api.computePairComparison(mbGroup, 'mb-q38', 'mb-q4');
+  const mbConf = api.buildComparisonConfidence(mbPair, mbGroup);
+  assert.equal(mbConf.badge, 'Limited repeats');
+  assert.match(mbConf.text, /differ/i);
 });
 
 test('safe preserves full 256-char model tags without silent truncation at 160 chars', () => {

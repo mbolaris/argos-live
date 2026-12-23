@@ -98,3 +98,34 @@ test('modelLabel maps only exact own MODEL_META keys and preserves tags and comm
   assert.equal(modelKey('ollama/qwen4:9b-q8_0'), 'q4');
   assert.equal(modelColor('ollama/qwen4:9b-q8_0'), 'var(--model-q4, #58e1cc)');
 });
+
+test('summarizeWatchInsights reports matched tie with differing settings and handles absent data', () => {
+  const slice = source.slice(source.indexOf('  function summarizeWatchInsights('), source.indexOf('  function renderPriorityDeck('));
+  const summarizeWatchInsights = runInNewContext(`${slice}\nsummarizeWatchInsights`);
+
+  const tie = summarizeWatchInsights({
+    recent_results: [{correct: 10, scored_total: 30, suite: 'openclaw-mission-budget', model: 'qwen3.8:27b', complete: true}],
+    comparison: {
+      groups: [{
+        suite: 'openclaw-mission-budget',
+        suite_version: 'argos-openclaw-ability/mission-budget/1.0.1',
+        runs: [
+          {model: 'qwen3.8:27b', correct: 10, scored_total: 30, settings_tag: 's1', instructions_tag: 'i1'},
+          {model: 'qwen4:35b', correct: 10, scored_total: 30, settings_tag: 's2', instructions_tag: 'i2'},
+        ],
+      }],
+    },
+  });
+  assert.equal(tie.suiteCount, 1);
+  assert.equal(tie.headline, 'mission-budget tied 10/30');
+  assert.match(tie.detail, /Settings differ/i);
+
+  const empty = summarizeWatchInsights({recent_results: [], comparison: {groups: []}});
+  assert.equal(empty.suiteCount, 0);
+  assert.match(empty.headline, /No matched suites/i);
+
+  const oldBackend = summarizeWatchInsights({recent_results: []});
+  assert.equal(oldBackend.suiteCount, 0);
+  assert.match(oldBackend.detail, /updated monitor backend/i);
+  assert.equal(summarizeWatchInsights(null), null);
+});

@@ -426,6 +426,7 @@ function sanitizeCompareData(raw) {
         scored_total: ids.length,
         scores,
         outcomes,
+        settings_tag: typeof row.settings_tag === 'string' ? safeId(row.settings_tag, 32, false) : '',
         settings: row.settings && typeof row.settings === 'object' ? row.settings : null,
         instructions_tag: typeof row.instructions_tag === 'string' ? safeId(row.instructions_tag, 32, false) : '',
       });
@@ -596,6 +597,286 @@ function computePairComparison(group, runIdA, runIdB) {
     categorySections,
     settingsFlag: compareSettingsFlags(runA, runB),
   };
+}
+
+function shortSettingsSummary(settings) {
+  const flat = flattenSafeSettings(settings);
+  if (!flat) return '';
+  const bits = [];
+  if (flat['context window']) bits.push(`ctx ${flat['context window']}`);
+  for (const [k, v] of Object.entries(flat)) {
+    if (k.endsWith('.temperature')) { bits.push(`temp ${v}`); break; }
+  }
+  if (!bits.length) {
+    const first = Object.entries(flat)[0];
+    if (first) bits.push(`${first[0].split('.').pop()} ${first[1]}`);
+  }
+  return bits.slice(0, 2).join(', ');
+}
+
+function compareRunTime(run) {
+  const ms = Date.parse(run?.created || '');
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function groupRunsBySeries(runs) {
+  const list = Array.isArray(runs) ? [...runs] : [];
+  list.sort((a, b) => compareRunTime(a) - compareRunTime(b) || String(a.created).localeCompare(String(b.created)));
+  const matchedMap = new Map();
+  const unknownRuns = [];
+  for (const run of list) {
+    const sTag = typeof run?.settings_tag === 'string' ? safeId(run.settings_tag, 32, false) : '';
+    const iTag = typeof run?.instructions_tag === 'string' ? safeId(run.instructions_tag, 32, false) : '';
+    if (sTag && iTag) {
+      const key = `${sTag}|${iTag}`;
+      if (!matchedMap.has(key)) matchedMap.set(key, []);
+      matchedMap.get(key).push(run);
+    } else {
+      unknownRuns.push(run);
+    }
+  }
+  const series = [];
+  let idx = 1;
+  for (const [key, sRuns] of matchedMap.entries()) {
+    const latest = sRuns.at(-1);
+    const previous = sRuns.length >= 2 ? sRuns.at(-2) : null;
+    const vals = sRuns.map(r => r.correct);
+    const desc = shortSettingsSummary(latest.settings);
+    series.push({
+      key: `matched:${key}`,
+      status: 'matched',
+      label: desc ? `Series ${idx} (${desc})` : `Series ${idx} (matched settings)`,
+      runs: sRuns,
+      latest,
+      previous,
+      delta: previous ? latest.correct - previous.correct : null,
+      min: Math.min(...vals),
+      max: Math.max(...vals),
+      total: latest.scored_total,
+    });
+    idx++;
+  }
+  // Never pool runs with unknown settings/instructions into a matched trend series.
+  for (const run of unknownRuns) {
+    const desc = shortSettingsSummary(run.settings);
+    series.push({
+      key: `unknown:${run.run_id}`,
+      status: 'unknown',
+      label: desc ? `Unverified (${desc})` : 'Unverified settings/instructions',
+      runs: [run],
+      latest: run,
+      previous: null,
+      delta: null,
+      min: null,
+      max: null,
+      total: run.scored_total,
+    });
+  }
+  // Put the series containing the most recent run first.
+  series.sort((a, b) => compareRunTime(b.latest) - compareRunTime(a.latest));
+  return series;
+}
+
+function sectionScoresForRun(group, run) {
+  const map = new Map();
+  const useSkills = Array.isArray(group.skills) && group.skills.length > 0;
+  if (useSkills) {
+    for (const skill of group.skills) {
+      let correct = 0;
+      for (const i of skill.indices) if (run.scores[i] === '1') correct++;
+      map.set(skill.label, {label: skill.label, correct, total: skill.indices.length, missed: skill.indices.length - correct, kind: 'skill'});
+    }
+    return [...map.values()];
+  }
+  for (let i = 0; i < group.item_ids.length; i++) {
+    const cat = group.item_categories[i] || '';
+    if (!cat) continue;
+    if (!map.has(cat)) map.set(cat, {label: cat, correct: 0, total: 0, missed: 0, kind: 'category'});
+    const b = map.get(cat);
+    b.total++;
+    if (run.scores[i] === '1') b.correct++;
+    else b.missed++;
+  }
+  return [...map.values()].sort((a, b) => a.label.localeCompare(b.label));
+}
+
+function suiteDisplayName(group) {
+  const verParts = String(group.suite_version || '').split('/').filter(Boolean);
+  return group.suite ? group.suite.replace(/^openclaw-/, '') : (verParts.length >= 2 ? verParts.at(-2) : verParts[0] || 'Suite');
+}
+
+function buildModelReportCard(compareData, requestedModel = '') {
+  const groups = compareData?.groups || [];
+  if (!groups.length) return {models: [], selectedModel: '', suites: [], recommendation: ''};
+  const modelLatest = new Map();
+  for (const g of groups) {
+    for (const r of g.runs) {
+      const t = compareRunTime(r);
+      if (!modelLatest.has(r.model) || t > modelLatest.get(r.model)) modelLatest.set(r.model, t);
+    }
+  }
+  const models = [...modelLatest.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([m]) => m);
+  const selectedModel = models.includes(requestedModel) ? requestedModel : models[0];
+
+  const suites = [];
+  for (const g of groups) {
+    const ownRuns = g.runs.filter(r => r.model === selectedModel);
+    if (!ownRuns.length) continue;
+    ownRuns.sort((a, b) => compareRunTime(b) - compareRunTime(a));
+    const latestRun = ownRuns[0];
+    const seriesList = groupRunsBySeries(ownRuns);
+    const primarySeries = seriesList[0];
+    const sections = sectionScoresForRun(g, latestRun);
+    const strength = sections.length
+      ? [...sections].sort((a, b) => (b.correct / b.total) - (a.correct / a.total) || b.correct - a.correct || a.label.localeCompare(b.label))[0]
+      : null;
+    const missedSections = sections.filter(s => s.missed > 0)
+      .sort((a, b) => (b.missed / b.total) - (a.missed / a.total) || b.missed - a.missed || a.label.localeCompare(b.label));
+    const weakness = missedSections[0] || null;
+    const otherRun = g.runs.find(r => r.model !== selectedModel);
+    const settingsDiffOther = otherRun ? compareSettingsFlags(latestRun, otherRun).level === 'diff' : false;
+    const suiteName = suiteDisplayName(g);
+    let rec;
+    if (settingsDiffOther) {
+      rec = `Re-run ${suiteName} with matched settings before comparing totals.`;
+    } else if (primarySeries.status === 'unknown') {
+      rec = `Record full settings and instructions on ${suiteName} to enable repeat trend checks.`;
+    } else if (primarySeries.runs.length < 2) {
+      rec = `Repeat ${suiteName} under the same settings to check consistency (1 run in this sample).`;
+    } else if (weakness) {
+      rec = `Inspect ${weakness.label} misses in ${suiteName} (${weakness.missed}/${weakness.total} missed in latest run).`;
+    } else if (latestRun.correct < latestRun.scored_total) {
+      rec = `Inspect ${latestRun.scored_total - latestRun.correct} missed item${latestRun.scored_total - latestRun.correct === 1 ? '' : 's'} in ${suiteName}.`;
+    } else {
+      rec = `No misses in latest ${suiteName} run.`;
+    }
+    suites.push({
+      id: g.id,
+      suiteName,
+      suiteVersion: g.suite_version,
+      itemCount: g.item_count,
+      latestRun,
+      runCount: ownRuns.length,
+      seriesCount: seriesList.length,
+      primarySeries,
+      seriesList,
+      sections,
+      strength,
+      weakness,
+      settingsDiffOther,
+      recommendation: rec,
+    });
+  }
+  const topRec = suites.find(s => s.settingsDiffOther)?.recommendation
+    || suites.find(s => s.weakness && s.primarySeries.status === 'matched' && s.primarySeries.runs.length >= 2)?.recommendation
+    || suites[0]?.recommendation
+    || '';
+  return {models, selectedModel, suites, recommendation: topRec};
+}
+
+function normalizeOutcomeFilterKey(code) {
+  if (code === 'w') return 'wrong_answer';
+  if (code === 'f') return 'format_error';
+  return 'unclassified';
+}
+
+function buildFailureExplorer(group, model, {category = 'all', outcome = 'all'} = {}) {
+  const empty = {mode: 'empty', seriesNote: '', categories: [], recurring: [], changed: [], latestMisses: [], heldout: {recurring: 0, changed: 0, latest: 0}, runCount: 0};
+  if (!group || !model) return empty;
+  const ownRuns = group.runs.filter(r => r.model === model);
+  if (!ownRuns.length) return empty;
+  const seriesList = groupRunsBySeries(ownRuns);
+  const primary = seriesList[0];
+  const cats = [...new Set(group.item_categories.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const useSeries = primary.status === 'matched' && primary.runs.length >= 2;
+  const runs = useSeries ? primary.runs : [primary.latest];
+  const n = runs.length;
+  const recurring = [];
+  const changed = [];
+  const latestMisses = [];
+  const heldout = {recurring: 0, changed: 0, latest: 0};
+
+  for (let i = 0; i < group.item_ids.length; i++) {
+    const isHeldout = group.item_partitions[i] === 'heldout' || !group.item_ids[i];
+    const itemCat = group.item_categories[i] || '';
+    const scores = runs.map(r => r.scores[i] === '1' ? 1 : 0);
+    const missCount = scores.reduce((acc, s) => acc + (1 - s), 0);
+    if (missCount === 0) continue;
+    // Use latest miss outcome when available; otherwise most recent missed run's observed outcome.
+    let obsCode = '-';
+    for (let j = n - 1; j >= 0; j--) {
+      if (scores[j] === 0) {
+        obsCode = (runs[j].outcomes || '')[i] || '-';
+        break;
+      }
+    }
+    const obsKey = normalizeOutcomeFilterKey(obsCode);
+    if (category !== 'all' && itemCat !== category) continue;
+    if (outcome !== 'all' && obsKey !== outcome) continue;
+
+    if (isHeldout) {
+      if (!useSeries) heldout.latest++;
+      else if (missCount === n) heldout.recurring++;
+      else heldout.changed++;
+      continue;
+    }
+
+    const entry = {
+      item_id: group.item_ids[i],
+      category: itemCat,
+      outcomeKey: obsKey,
+      outcomeText: obsKey === 'wrong_answer' ? 'wrong answer' : obsKey === 'format_error' ? 'format error' : 'unclassified',
+      missCount,
+      runCount: n,
+      pattern: scores.map(s => (s ? '✓' : '×')).join(''),
+      direction: (!useSeries || missCount === n) ? '' : (scores[0] === 1 && scores[n - 1] === 0 ? 'pass → miss' : (scores[0] === 0 && scores[n - 1] === 1 ? 'miss → pass' : 'varied')),
+    };
+    if (!useSeries) latestMisses.push(entry);
+    else if (missCount === n) recurring.push(entry);
+    else changed.push(entry);
+  }
+
+  let seriesNote;
+  if (useSeries) {
+    seriesNote = `${primary.label}: ${n} matched runs (oldest → newest). Bounded recent sample.`;
+  } else if (primary.status === 'unknown') {
+    seriesNote = 'Settings or instructions are unknown for the latest run — showing single-run misses only (no repeat pooling).';
+  } else {
+    seriesNote = 'Only 1 matched run in this sample — showing single-run misses (no recurring/changed classification yet).';
+  }
+  return {mode: useSeries ? 'series' : 'single', seriesNote, categories: cats, recurring, changed, latestMisses, heldout, runCount: n};
+}
+
+function buildComparisonConfidence(pair, group) {
+  if (!pair || !group) return null;
+  const findSeries = run => groupRunsBySeries(group.runs.filter(r => r.model === run.model))
+    .find(s => s.runs.some(r => r.run_id === run.run_id)) || null;
+  const serA = findSeries(pair.runA);
+  const serB = findSeries(pair.runB);
+  const matchedA = serA && serA.status === 'matched' ? serA : null;
+  const matchedB = serB && serB.status === 'matched' ? serB : null;
+  const repA = matchedA ? matchedA.runs.length : 1;
+  const repB = matchedB ? matchedB.runs.length : 1;
+  const rangeText = s => s && s.runs.length >= 2 ? `${s.min}–${s.max}/${s.total}` : 'single run';
+  let badge = 'Limited repeats';
+  let overlapText = 'Too few matched repeat runs to check whether score ranges overlap.';
+  if (repA >= 2 && repB >= 2) {
+    const overlaps = matchedA.min <= matchedB.max && matchedB.min <= matchedA.max;
+    if (overlaps) {
+      badge = 'Ranges overlap';
+      overlapText = `Observed ranges overlap (A: ${rangeText(matchedA)} across ${repA} runs, B: ${rangeText(matchedB)} across ${repB} runs).`;
+    } else {
+      badge = 'Ranges separated';
+      overlapText = `Observed ranges do not overlap in this bounded sample (A: ${rangeText(matchedA)} across ${repA} runs, B: ${rangeText(matchedB)} across ${repB} runs). Not a significance test.`;
+    }
+  } else {
+    overlapText = `A: ${rangeText(matchedA)} (${repA} matched run${repA === 1 ? '' : 's'}) · B: ${rangeText(matchedB)} (${repB} matched run${repB === 1 ? '' : 's'}). Too few matched repeats to compare score ranges.`;
+  }
+  const extra = [];
+  if (pair.settingsFlag.level === 'diff') extra.push('Settings or instructions differ between the selected runs.');
+  else if (pair.settingsFlag.level === 'unknown') extra.push('Settings or instructions are incomplete; repeats cannot be pooled safely.');
+  extra.push('Bounded recent sample (up to 8 runs per suite).');
+  return {badge, text: [overlapText, ...extra].join(' ')};
 }
 
 function buildLegacyComparison(matchPayloads) {
@@ -1095,10 +1376,370 @@ function showWatch(data, nowMs = Date.now()) {
     const bar = byId('run-progress'); bar.max = 1; bar.value = 0; bar.removeAttribute('aria-valuetext');
   }
   showSkills(data?.profile, data?.exams);
+  showInsights(data?.comparison);
   showComparison(data?.comparison, data?.recent_results);
   showRecent(data?.recent_results);
   showBests(data?.personal_bests);
 }
+
+let insightsState = {signature: '', model: '', suiteId: '', failCategory: 'all', failOutcome: 'all', data: null};
+const SERIES_COLORS = ['#63f5df', '#b2a6ff', '#f0ba73', '#8cc5ff', '#ff9db2'];
+const SERIES_DASHES = ['', '6 4', '2 3', '8 3 2 3'];
+
+function formatShortDate(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? 'Unknown' : d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+}
+
+function renderTrendChart(svgHost, legendHost, listHost, suiteEntry) {
+  svgHost.replaceChildren();
+  legendHost.replaceChildren();
+  listHost.replaceChildren();
+  const seriesList = suiteEntry.seriesList;
+  const total = suiteEntry.itemCount || 1;
+  const allPoints = seriesList.flatMap(s => s.runs.map((r, i) => ({
+    run: r,
+    series: s,
+    delta: s.status === 'matched' && i > 0 ? r.correct - s.runs[i - 1].correct : null,
+  })));
+  allPoints.sort((a, b) => compareRunTime(a.run) - compareRunTime(b.run));
+
+  const primary = seriesList[0];
+  if (primary.status === 'matched' && primary.runs.length >= 2) {
+    const dText = primary.delta >= 0 ? `+${primary.delta}` : `${primary.delta}`;
+    put('trend-summary', `${primary.latest.correct}/${total} · Δ ${dText} · range ${primary.min}–${primary.max}`);
+  } else if (primary.status === 'unknown') {
+    put('trend-summary', `${primary.latest.correct}/${total} · unverified settings`);
+  } else {
+    put('trend-summary', `${primary.latest.correct}/${total} · single run`);
+  }
+  const hasMultiple = seriesList.length > 1;
+  put('trend-note', hasMultiple
+    ? `${seriesList.length} separate series shown (changed or unknown settings are never blended). Bounded recent sample.`
+    : (primary.status === 'matched'
+      ? `${primary.label} · ${primary.runs.length} run${primary.runs.length === 1 ? '' : 's'} oldest → newest. Bounded recent sample.`
+      : 'Settings or instructions unknown — shown as separate point(s), no trend line pooled.'));
+
+  const W = 560, H = 136, PL = 34, PR = 14, PT = 14, PB = 24;
+  const pw = W - PL - PR, ph = H - PT - PB;
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('class', 'trend-svg');
+  svg.setAttribute('role', 'img');
+  const ariaPts = allPoints.map(p => `${formatShortDate(p.run.created)}: ${p.run.correct}/${total}`).join(', ');
+  svg.setAttribute('aria-label', `${suiteEntry.suiteName} chronological scores for ${suiteEntry.latestRun.model}: ${ariaPts}`);
+
+  for (const frac of [0, 0.5, 1]) {
+    const y = PT + ph * (1 - frac);
+    const grid = document.createElementNS(svgNS, 'line');
+    grid.setAttribute('x1', String(PL));
+    grid.setAttribute('x2', String(W - PR));
+    grid.setAttribute('y1', y.toFixed(1));
+    grid.setAttribute('y2', y.toFixed(1));
+    grid.setAttribute('class', 'trend-grid');
+    svg.append(grid);
+    const lbl = document.createElementNS(svgNS, 'text');
+    lbl.setAttribute('x', String(PL - 6));
+    lbl.setAttribute('y', (y + 3).toFixed(1));
+    lbl.setAttribute('text-anchor', 'end');
+    lbl.setAttribute('class', 'trend-axis');
+    lbl.textContent = String(Math.round(total * frac));
+    svg.append(lbl);
+  }
+
+  const indexOfRun = new Map(allPoints.map((p, idx) => [p.run.run_id, idx]));
+  const xFor = idx => allPoints.length <= 1 ? PL + pw / 2 : PL + (idx / (allPoints.length - 1)) * pw;
+  const yFor = val => PT + ph * (1 - Math.max(0, Math.min(total, val)) / total);
+
+  seriesList.forEach((s, si) => {
+    const color = s.status === 'unknown' ? '#f0ba73' : SERIES_COLORS[si % SERIES_COLORS.length];
+    const dash = s.status === 'unknown' ? '2 3' : SERIES_DASHES[si % SERIES_DASHES.length];
+    const chip = document.createElement('span');
+    chip.className = 'trend-chip';
+    const sw = document.createElement('i');
+    sw.style.background = color;
+    chip.append(sw, s.label);
+    legendHost.append(chip);
+
+    if (s.status === 'matched' && s.runs.length >= 2) {
+      const d = s.runs.map((r, ri) => `${ri ? 'L' : 'M'}${xFor(indexOfRun.get(r.run_id)).toFixed(1)} ${yFor(r.correct).toFixed(1)}`).join(' ');
+      const path = document.createElementNS(svgNS, 'path');
+      path.setAttribute('d', d);
+      path.setAttribute('class', 'trend-line');
+      path.setAttribute('stroke', color);
+      if (dash) path.setAttribute('stroke-dasharray', dash);
+      svg.append(path);
+    }
+    for (const r of s.runs) {
+      const cx = xFor(indexOfRun.get(r.run_id));
+      const cy = yFor(r.correct);
+      const dot = document.createElementNS(svgNS, 'circle');
+      dot.setAttribute('cx', cx.toFixed(1));
+      dot.setAttribute('cy', cy.toFixed(1));
+      dot.setAttribute('r', '4.2');
+      dot.setAttribute('fill', color);
+      dot.setAttribute('stroke', '#070d15');
+      dot.setAttribute('stroke-width', '1.4');
+      svg.append(dot);
+    }
+  });
+  if (allPoints.length) {
+    const firstLbl = document.createElementNS(svgNS, 'text');
+    firstLbl.setAttribute('x', String(PL));
+    firstLbl.setAttribute('y', String(H - 6));
+    firstLbl.setAttribute('class', 'trend-axis');
+    firstLbl.textContent = formatShortDate(allPoints[0].run.created);
+    svg.append(firstLbl);
+    if (allPoints.length > 1) {
+      const lastLbl = document.createElementNS(svgNS, 'text');
+      lastLbl.setAttribute('x', String(W - PR));
+      lastLbl.setAttribute('y', String(H - 6));
+      lastLbl.setAttribute('text-anchor', 'end');
+      lastLbl.setAttribute('class', 'trend-axis');
+      lastLbl.textContent = formatShortDate(allPoints.at(-1).run.created);
+      svg.append(lastLbl);
+    }
+  }
+  svgHost.append(svg);
+  legendHost.hidden = seriesList.length === 0;
+
+  for (const pt of allPoints) {
+    const li = document.createElement('li');
+    const dateEl = document.createElement('span');
+    dateEl.className = 't-date';
+    dateEl.textContent = formatShortDate(pt.run.created);
+    const serEl = document.createElement('span');
+    serEl.className = 't-series';
+    serEl.textContent = pt.series.label;
+    const scoreEl = document.createElement('span');
+    scoreEl.className = 't-score';
+    const dStr = pt.delta === null ? '' : (pt.delta >= 0 ? ` (+${pt.delta})` : ` (${pt.delta})`);
+    scoreEl.textContent = `${pt.run.correct}/${total}${dStr}`;
+    li.append(dateEl, serEl, scoreEl);
+    listHost.append(li);
+  }
+}
+
+function renderExplorer(group, model) {
+  const catSel = byId('explorer-category');
+  const outSel = byId('explorer-outcome');
+  const resEl = byId('explorer-results');
+  const cats = [...new Set((group?.item_categories || []).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const wantedCat = cats.includes(insightsState.failCategory) ? insightsState.failCategory : 'all';
+  insightsState.failCategory = wantedCat;
+  catSel.replaceChildren();
+  const allOpt = document.createElement('option');
+  allOpt.value = 'all';
+  allOpt.textContent = 'All categories';
+  catSel.append(allOpt);
+  for (const c of cats) {
+    const opt = document.createElement('option');
+    opt.value = c;
+    opt.textContent = c;
+    catSel.append(opt);
+  }
+  catSel.value = wantedCat;
+  outSel.value = insightsState.failOutcome;
+
+  const data = buildFailureExplorer(group, model, {category: insightsState.failCategory, outcome: insightsState.failOutcome});
+  put('explorer-note', data.seriesNote);
+  const shownPractice = data.mode === 'series'
+    ? data.recurring.length + data.changed.length
+    : data.latestMisses.length;
+  const shownHeldout = data.heldout.recurring + data.heldout.changed + data.heldout.latest;
+  put('explorer-summary', `${shownPractice} practice · ${shownHeldout} heldout hidden`);
+  resEl.replaceChildren();
+
+  const appendGroup = (title, items, extraNote = '', chipClass = '') => {
+    const box = document.createElement('div');
+    box.className = 'explorer-group';
+    const heading = document.createElement('strong');
+    heading.textContent = title;
+    box.append(heading);
+    if (items.length) {
+      const ul = document.createElement('ul');
+      ul.className = chipClass ? `miss-chips ${chipClass}` : 'miss-chips';
+      for (const item of items) {
+        const li = document.createElement('li');
+        const bits = [item.item_id];
+        if (item.category) bits.push(item.category);
+        bits.push(item.outcomeText);
+        if (data.mode === 'series') bits.push(`${item.missCount}/${item.runCount} missed`);
+        if (item.direction) bits.push(item.direction);
+        li.textContent = bits.join(' · ');
+        ul.append(li);
+      }
+      box.append(ul);
+    } else if (!extraNote) {
+      const empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.textContent = 'No matching practice misses.';
+      box.append(empty);
+    }
+    if (extraNote) {
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.textContent = extraNote;
+      box.append(p);
+    }
+    resEl.append(box);
+  };
+
+  if (data.mode === 'series') {
+    appendGroup(
+      `Recurring misses (missed all ${data.runCount}/${data.runCount} matched runs)`,
+      data.recurring,
+      data.heldout.recurring ? `${data.heldout.recurring} heldout recurring miss${data.heldout.recurring === 1 ? '' : 'es'} (IDs and text hidden).` : '',
+      'shared',
+    );
+    appendGroup(
+      `Changed items (passed and missed across ${data.runCount} matched runs)`,
+      data.changed,
+      data.heldout.changed ? `${data.heldout.changed} heldout changed item${data.heldout.changed === 1 ? '' : 's'} (IDs and text hidden).` : '',
+      '',
+    );
+  } else if (data.mode === 'single') {
+    appendGroup(
+      'Latest run misses (single run)',
+      data.latestMisses,
+      data.heldout.latest ? `${data.heldout.latest} heldout miss${data.heldout.latest === 1 ? '' : 'es'} (IDs and text hidden).` : '',
+      '',
+    );
+  } else {
+    appendGroup('Missed items', [], 'No validated runs for this selection.');
+  }
+}
+
+function renderInsightsSelection() {
+  const parsed = insightsState.data;
+  if (!parsed || !parsed.groups.length) return;
+  const card = buildModelReportCard(parsed, insightsState.model);
+  insightsState.model = card.selectedModel;
+
+  const modelSel = byId('insights-model');
+  const prevModelOpts = [...modelSel.options].map(o => o.value).join('|');
+  const nextModelOpts = card.models.join('|');
+  if (prevModelOpts !== nextModelOpts) {
+    modelSel.replaceChildren();
+    for (const m of card.models) {
+      const opt = document.createElement('option');
+      opt.value = m;
+      opt.textContent = m;
+      modelSel.append(opt);
+    }
+  }
+  modelSel.value = card.selectedModel;
+
+  put('insights-sample-note', `${card.suites.length} matched suite${card.suites.length === 1 ? '' : 's'} in sample`);
+  put('insights-rec', `Next step: ${card.recommendation}`);
+
+  const cardsHost = byId('insights-report-cards');
+  cardsHost.replaceChildren();
+  for (const s of card.suites) {
+    const el = document.createElement('div');
+    el.className = 'report-suite-card';
+    const head = document.createElement('div');
+    head.className = 'report-suite-head';
+    const name = document.createElement('strong');
+    name.textContent = `${s.suiteName}`;
+    const score = document.createElement('span');
+    score.className = 'report-suite-score';
+    score.textContent = `${s.latestRun.correct}/${s.itemCount}`;
+    head.append(name, score);
+    const meta = document.createElement('p');
+    meta.className = 'report-suite-meta';
+    meta.textContent = `${s.suiteVersion.split('/').at(-1)} · ${s.runCount} run${s.runCount === 1 ? '' : 's'} (${s.seriesCount} series)${s.settingsDiffOther ? ' · settings differ across models' : ''}`;
+    el.append(head, meta);
+    if (s.strength || s.weakness) {
+      const sw = document.createElement('p');
+      sw.className = 'report-suite-sw';
+      const parts = [];
+      if (s.strength) parts.push(`Highest: ${s.strength.label} (${s.strength.correct}/${s.strength.total})`);
+      if (s.weakness && s.weakness.label !== s.strength?.label) parts.push(`Most missed: ${s.weakness.label} (${s.weakness.missed}/${s.weakness.total} missed)`);
+      else if (s.weakness) parts.push(`Misses: ${s.weakness.missed}/${s.weakness.total} in ${s.weakness.label}`);
+      sw.textContent = parts.join(' · ');
+      el.append(sw);
+    }
+    const rec = document.createElement('p');
+    rec.className = 'report-suite-rec';
+    rec.textContent = s.recommendation;
+    el.append(rec);
+    cardsHost.append(el);
+  }
+
+  const suiteSel = byId('insights-suite');
+  const nextSuiteOpts = card.suites.map(s => s.id).join('|');
+  const prevSuiteOpts = [...suiteSel.options].map(o => o.value).join('|');
+  if (prevSuiteOpts !== nextSuiteOpts) {
+    suiteSel.replaceChildren();
+    for (const s of card.suites) {
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.textContent = `${s.suiteName} · ${s.suiteVersion.split('/').at(-1)} · ${s.runCount} run${s.runCount === 1 ? '' : 's'}`;
+      suiteSel.append(opt);
+    }
+  }
+  const suiteEntry = card.suites.find(s => s.id === insightsState.suiteId) || card.suites[0];
+  if (!suiteEntry) return;
+  insightsState.suiteId = suiteEntry.id;
+  suiteSel.value = suiteEntry.id;
+
+  renderTrendChart(byId('trend-chart-wrap'), byId('trend-legend'), byId('trend-list'), suiteEntry);
+  const rawGroup = parsed.groups.find(g => g.id === suiteEntry.id);
+  renderExplorer(rawGroup, card.selectedModel);
+}
+
+function showInsights(rawComparison) {
+  const statusEl = byId('insights-status');
+  const bodyEl = byId('insights-body');
+  if (rawComparison === undefined || rawComparison === null) {
+    insightsState.data = null;
+    insightsState.signature = '';
+    bodyEl.hidden = true;
+    statusEl.hidden = false;
+    statusEl.textContent = phone
+      ? 'Model insights require the updated monitor backend.'
+      : 'Model insights metadata is not included by this backend.';
+    return;
+  }
+  const parsed = sanitizeCompareData(rawComparison);
+  if (!parsed || !parsed.groups.length) {
+    insightsState.data = null;
+    insightsState.signature = '';
+    bodyEl.hidden = true;
+    statusEl.hidden = false;
+    statusEl.textContent = 'No complete matched suites are available yet for model insights.';
+    return;
+  }
+  const sig = JSON.stringify(parsed);
+  if (sig === insightsState.signature && !bodyEl.hidden) return;
+  insightsState.signature = sig;
+  insightsState.data = parsed;
+  statusEl.hidden = true;
+  bodyEl.hidden = false;
+  renderInsightsSelection();
+}
+
+byId('insights-model').addEventListener('change', event => {
+  insightsState.model = event.target.value;
+  renderInsightsSelection();
+});
+byId('insights-suite').addEventListener('change', event => {
+  insightsState.suiteId = event.target.value;
+  insightsState.failCategory = 'all';
+  renderInsightsSelection();
+});
+byId('explorer-category').addEventListener('change', event => {
+  insightsState.failCategory = event.target.value;
+  const rawGroup = insightsState.data?.groups.find(g => g.id === insightsState.suiteId);
+  renderExplorer(rawGroup, insightsState.model);
+});
+byId('explorer-outcome').addEventListener('change', event => {
+  insightsState.failOutcome = event.target.value;
+  const rawGroup = insightsState.data?.groups.find(g => g.id === insightsState.suiteId);
+  renderExplorer(rawGroup, insightsState.model);
+});
 
 let compareState = {data: null, legacy: false, signature: '', groupId: '', runA: '', runB: ''};
 let latestRecentRuns = [];
@@ -1141,6 +1782,13 @@ function renderComparePair() {
   flagEl.hidden = false;
   flagEl.dataset.level = pair.settingsFlag.level;
   flagEl.textContent = pair.settingsFlag.text;
+  const conf = buildComparisonConfidence(pair, group);
+  const confBox = byId('compare-confidence');
+  confBox.hidden = !conf;
+  if (conf) {
+    put('compare-conf-badge', conf.badge);
+    put('compare-conf-text', conf.text);
+  }
   resultsEl.hidden = false;
 
   const summaryEl = byId('compare-summary');
@@ -1830,6 +2478,13 @@ async function refresh() {
     byId('running-details').hidden = true;
     byId('trouble-spots').hidden = true;
     byId('concurrent-alert').hidden = true;
+    byId('insights-body').hidden = true;
+    byId('insights-status').hidden = false;
+    put('insights-status', 'Watch insights unavailable — retrying automatically.');
+    byId('compare-body').hidden = true;
+    byId('compare-load-legacy').hidden = true;
+    byId('compare-status').hidden = false;
+    put('compare-status', 'Model comparison unavailable — retrying automatically.');
     byId('watch-state').className = 'pill warning';
     put('updated', 'Snapshot unavailable');
     put('watch-state', 'Unavailable');

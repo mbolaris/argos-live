@@ -1,4 +1,89 @@
-# Live feed `/monitor` and `/watch` UI handoff (Pass 7)
+# Live feed `/monitor`, `/watch`, and Flight Deck UI handoff (Pass 8)
+
+Branch `codex/argos-ui-quality` builds on `3164a69` (`origin/main`). Local
+commit only — awaiting Codex review before push or Toronado deployment.
+Implemented by Helium (Antigravity) per Mike's Pass 8 approval. Static UI,
+focused tests, and handoff only: no backend edits, no new routes, no new
+dependencies, no Toronado interaction, no workload changes. Consumes existing
+sanitized `/api/monitor/watch` `comparison.groups` only.
+
+## Changed paths
+- `runtime/argoslive/web/static/monitor.html`, `monitor.css`, `monitor.js`:
+  - Preserved `settings_tag` inside `sanitizeCompareData`.
+  - Added pure helpers (exported for tests): `shortSettingsSummary`,
+    `compareRunTime`, `groupRunsBySeries`, `sectionScoresForRun`,
+    `suiteDisplayName`, `buildModelReportCard`, `normalizeOutcomeFilterKey`,
+    `buildFailureExplorer`, `buildComparisonConfidence`.
+  - Added `#insights-section` (`#insights-model`, `#insights-suite`,
+    `#insights-report-cards`, `#insights-rec`, `#trend-chart-wrap`,
+    `#trend-legend`, `#trend-list`, `#explorer-category`, `#explorer-outcome`,
+    `#explorer-results`):
+    1. Selectable model report card across recent matched suites with exact
+       latest scores, category/skill strength and weakness, and evidence-backed
+       next-task recommendation (no universal ranking).
+    2. Chronological trend chart + accessible value/date list for selected
+       model + suite, latest delta and range, comparing repeated runs strictly
+       within identical `(group, model, settings_tag, instructions_tag)` when
+       known; changed or unknown settings stay separated and the bounded recent
+       sample (up to 8 runs per suite) is labeled.
+    3. Filterable failure explorer by category and observed outcome
+       (`wrong_answer`, `format_error`, `unclassified`), separating recurring
+       misses from changed items, practice IDs only (no guessed causes, heldout
+       IDs, prompts, or outputs). Recurring misses (`missCount === n`) omit any
+       change-direction tag; only changed items show `pass → miss`,
+       `miss → pass`, or `varied`.
+  - Added `#compare-confidence` inside `#compare-section` explaining repeats per
+    model, score ranges, overlap, and settings/instructions warnings in plain
+    language (no significance or winner claims).
+  - Preserved all Pass 7 features, selection/focus during 5 s polls, keyboard
+    behavior, and empty/error hiding (`#insights-body`, `#compare-body`).
+- `runtime/argoslive/web/static/home.html`, `home.css`, `home.js`:
+  - Reworked Flight Deck hero/top hierarchy around `.priority-deck` (current
+    activity, latest result, and Watch insights / next action linking straight
+    to `#insights-section` via `data-nav="watch"` + `data-nav-hash`).
+  - Kept active run priority (`Follow evaluation →` first, `Watch insights →`
+    second when running; `Open Watch insights →` first when idle).
+  - Added 60 s cached `/api/monitor/watch` fetch (`INSIGHTS_CACHE_MS = 60000`,
+    skipped while hidden, refreshed on `#deck-refresh`) rather than fetching on
+    every poll.
+- `tests/test-monitor-ui.mjs`, `tests/test-home-reviews.mjs`:
+  - Added Pass 8 unit coverage for `documents-long` `5+1+1` series separation
+    (chronological `27, 25, 26, 24, 27`, Δ `+3`, range `24–27`), report card,
+    `mission-budget` tied `10/30` with differing settings, failure explorer
+    filters + heldout redaction + empty `direction` on recurring misses,
+    comparison confidence, and `summarizeWatchInsights`.
+
+## Checks (Windows, local synthetic fixtures only)
+- `node --check runtime/argoslive/web/static/monitor.js` and `home.js`: pass.
+- `node --test tests/test-monitor-ui.mjs tests/test-home-reviews.mjs tests/test-archive-atlas-ui.mjs tests/test-assistant-ui.mjs tests/test-arena-ui.mjs tests/test-workspace-format.mjs`: 38/38 pass.
+- `py -3 -m unittest tests/test_remote_monitor.py tests/test_proctor_match.py tests/test_workspace.py`: 32/32 pass (run before the final `monitor.js` direction-label tweak; no Python files changed in Pass 8).
+- Playwright Chromium (`verify-pass8.mjs`, synthetic fixtures): `ALL PASS 8 PLAYWRIGHT CHECKS PASSED` (desktop + phone, 320/390/1200 px overflow clean, selection preserved across 5.4 s poll, varied settings/single/absent/error/active states, heldout redaction, zero page/console errors).
+- Previews inspected under gitignored `output/playwright/`:
+  `monitor-insights-1200.png`, `monitor-insights-390.png`,
+  `monitor-compare-1200.png`, `monitor-compare-390.png`,
+  `monitor-active-390.png`, `home-pass8-1200.png`, `home-pass8-390.png`,
+  `home-active-390.png`.
+
+## Deployment strategy (after Codex review)
+1. Fast-forward push `codex/argos-ui-quality` to `origin/main` only if unchanged from `3164a69`.
+2. Static-only hot deploy of LF git blobs (scripts/CSS before HTML, preserving owners/modes, root-only `/var/backups/...` backup with `SHA256SUMS`, verify pre-deploy hashes match `3164a69`; no process restart required):
+   - Desktop install: `/usr/local/lib/argos-live/argoslive/web/static/` (`monitor.{js,css,html}`, `home.{js,css,html}`).
+   - Phone preview (`argos-mission-arena.service`): `/home/argos/.local/state/argos-live/mission-arena-20261219/preview/static/` (`monitor.{js,css,html}`; verify whether `home.{js,css,html}` exists/is served there before copying).
+3. Verify loopback GETs for updated static assets and rendered HTML plus `403` without auth.
+
+## Remaining uncertainty & next ready item
+- Tested in Chromium on Windows with synthetic fixtures only; Firefox ESR,
+  Toronado Pass 8 deployment, and authenticated real Tailscale phone `/watch`
+  remain untested.
+- Minor note: trend series numbers (`Series 1`, `Series 2`) follow discovery
+  order while the legend lists the primary (newest) series first; labels are
+  accurate and distinct.
+- Next ready item: Codex review of the local Pass 8 commit, then fast-forward
+  push and static-only deployment if approved.
+
+---
+
+# Prior Pass 7 summary (`3164a69`)
 
 Branch `codex/argos-ui-quality` builds on `ec0649f` (local commit only;
 awaiting review before push or Toronado deployment). No new dependencies, no

@@ -99,6 +99,61 @@
         </details>
       </article>
     </section>
+    <section aria-labelledby="insights-title" id="insights-section">
+      <div class="section-heading"><h2 id="insights-title">Model insights</h2><span class="muted">Bounded recent sample</span></div>
+      <article class="card insights-card">
+        <p id="insights-status" class="muted">Checking matched suite records…</p>
+        <div id="insights-body" hidden>
+          <div class="insights-controls">
+            <div class="compare-field">
+              <label for="insights-model">Model</label>
+              <select id="insights-model"></select>
+            </div>
+            <div class="compare-field">
+              <label for="insights-suite">Suite for trend &amp; misses</label>
+              <select id="insights-suite"></select>
+            </div>
+          </div>
+
+          <div class="insights-block">
+            <div class="insights-head"><strong>Report card</strong><span id="insights-sample-note" class="muted"></span></div>
+            <p id="insights-rec" class="insights-rec" role="status"></p>
+            <div id="insights-report-cards" class="report-card-grid"></div>
+          </div>
+
+          <div class="insights-block">
+            <div class="insights-head"><strong>Chronological trend</strong><span id="trend-summary" class="insights-mono"></span></div>
+            <p id="trend-note" class="muted"></p>
+            <div id="trend-chart-wrap" class="trend-chart-wrap"></div>
+            <div id="trend-legend" class="trend-legend" hidden></div>
+            <ol id="trend-list" class="trend-list"></ol>
+          </div>
+
+          <div class="insights-block">
+            <div class="insights-head"><strong>Failure explorer</strong><span id="explorer-summary" class="insights-mono"></span></div>
+            <p id="explorer-note" class="muted"></p>
+            <div class="explorer-filters">
+              <div class="compare-field">
+                <label for="explorer-category">Category</label>
+                <select id="explorer-category"></select>
+              </div>
+              <div class="compare-field">
+                <label for="explorer-outcome">Observed outcome</label>
+                <select id="explorer-outcome">
+                  <option value="all">All outcomes</option>
+                  <option value="wrong_answer">Wrong answer</option>
+                  <option value="format_error">Format error</option>
+                  <option value="unclassified">Unclassified</option>
+                </select>
+              </div>
+            </div>
+            <div id="explorer-results" class="explorer-results"></div>
+          </div>
+          <p class="footnote">Derived strictly from validated complete runs in the bounded watch sample (up to 8 runs per suite). Practice item IDs only; heldout IDs, prompts, and outputs stay hidden. No universal ranking or guessed causes.</p>
+        </div>
+      </article>
+    </section>
+
     <section aria-labelledby="compare-title" id="compare-section">
       <div class="section-heading"><h2 id="compare-title">Model comparison</h2><span class="muted">Matching complete runs</span></div>
       <article class="card compare-card">
@@ -123,6 +178,10 @@
             </div>
           </div>
           <p id="compare-settings-flag" class="compare-flag" role="status" hidden></p>
+          <div id="compare-confidence" class="compare-confidence" hidden>
+            <div class="compare-conf-head"><strong>Comparison confidence</strong><span id="compare-conf-badge" class="compare-badge"></span></div>
+            <p id="compare-conf-text" class="muted"></p>
+          </div>
           <p id="compare-pair-note" class="muted" hidden></p>
           <div id="compare-results" hidden>
             <div id="compare-summary" class="compare-summary"></div>
