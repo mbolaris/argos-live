@@ -38,5 +38,6 @@ isolation, network/process/x32/kernel denials, wall timeout, cancellation, outpu
 and memory bounds, and wrong/malformed code. Its launcher runs as root to avoid
 Ubuntu's host-specific unprivileged namespace policy; sandbox capabilities are
 still dropped. This proves those tested boundaries, not unprivileged Debian Live
-availability. That probe and code-category activation remain required before
-claiming full B4/B5 acceptance. No host security policy is disabled.
+availability. The image includes bubblewrap, and `scripts/qemu-guest-check.py` runs
+the sandbox as the ordinary Live user. The next image build must pass that check
+before claiming it. No host security policy is disabled.

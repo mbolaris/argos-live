@@ -431,8 +431,9 @@ Depends on: B4a, B4b1, C3.
   when isolation is unavailable; use distinct suite identities for differing coverage.
 - Done: the `coding` 1.0.0 assistant suite, its scorer and its refusal to run without
   the sandbox. The tests pass in a Debian 13 container as root and as an ordinary user.
-- Left: the Live image does not include `bubblewrap`, so the suite reports
-  `unavailable` there. Add the package, then run the suite on real hardware.
+- Done: the image package list includes `bubblewrap`, and guest acceptance runs the
+  sandbox as the ordinary user. The suite ran once on Toronado (`fb82b0a7`, 14/16).
+- Left: no image has been built with the package yet. Calibrate the suite.
 
 ### B5 Ability runner — `split into B5a and B5b`
 Depends on: B2, B4.

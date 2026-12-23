@@ -225,8 +225,8 @@ approved a one-time workload reset, which passed its process, GPU and lock check
 A retry can hit the same guard.
 
 `bubblewrap` 0.12.0-1~deb13u1 was installed on Toronado with the owner's approval.
-It lives in the persistent overlay and is not in the image package list, so a new
-image needs it added there, which is an owner decision.
+It lives in the persistent overlay. The owner then approved adding it to the image
+package list, so images built after that change include it. Image 004 does not.
 
 Runtime `8536fbb` was then installed through the hands-off updater, stamp
 `u20261223a`. The installed tree matched the bundle and the health check passed.

@@ -17,6 +17,23 @@ sys.path.insert(0, '/usr/local/lib/argos-live')
 SCREENSAVER_DELAY_MINUTES = 60
 
 
+def code_sandbox_check():
+    """The coding suite needs working isolation as the ordinary user, not just the package."""
+    from argoslive import code_sandbox
+    if os.geteuid() == 0:
+        raise ValueError('Code sandbox must be checked as the ordinary user')
+    source = ('import os, socket\n'
+              'try:\n    socket.socket()\n    network = "open"\nexcept OSError:\n    network = "blocked"\n'
+              'print(network, os.path.exists("/home"))\n')
+    # Emulated guests are slow, so a timeout alone gets two more attempts.
+    for _attempt in range(3):
+        result = code_sandbox.run(source, timeout=10)
+        if result['state'] != 'timeout':
+            break
+    if result['state'] != 'completed' or result['stdout'] != 'blocked False\n':
+        raise ValueError(f"Code sandbox is not working in the image ({result['state']})")
+
+
 def main():
     started = time.monotonic()
     if os.environ.get('USER') != 'argos' or Path.home() != Path('/home/argos'):
@@ -240,6 +257,8 @@ def main():
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if subprocess.check_output(['ip', 'route'], text=True).strip():
         raise ValueError('Test guest unexpectedly has a network route')
+    stage('code-sandbox')
+    code_sandbox_check()
     if setup_mode == 'managed':
         managed_check(started, desktop_seconds)
         return

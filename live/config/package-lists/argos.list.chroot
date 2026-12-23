@@ -24,6 +24,7 @@ ca-certificates
 git
 python3
 python3-tk
+bubblewrap
 openssl
 sudo
 nvme-cli
