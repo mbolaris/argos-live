@@ -4,8 +4,8 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 
 const source = readFileSync(new URL('../runtime/argoslive/web/static/workspace.js', import.meta.url), 'utf8');
-const helpersSlice = source.slice(source.indexOf('  const MODEL_LABELS = {'), source.indexOf('  function withToken('));
-const helpers = runInNewContext(`${helpersSlice}\n({ formatModelLabel, formatSuiteTitle, formatRunStatus, formatRunScore, formatRunProgress })`);
+const helpersSlice = source.slice(source.indexOf('  function parseCount('), source.indexOf('  function withToken('));
+const helpers = runInNewContext(`${helpersSlice}\n({ parseCount, formatModelLabel, formatSuiteTitle, formatRunStatus, formatRunScore, formatRunProgress })`);
 
 const activeSlice = source.slice(source.indexOf('  function activeKey()'), source.indexOf('  function makeLink('));
 function getActiveKey(pathname, hash, desktopMode) {
@@ -27,24 +27,39 @@ test('formatSuiteTitle replaces raw suite identifiers with readable labels', () 
   assert.equal(helpers.formatSuiteTitle(''), 'Recorded run');
 });
 
-test('formatModelLabel humanizes known tags and fixtures without dropping unknown names', () => {
-  assert.equal(helpers.formatModelLabel('ollama/qwen3.8:27b'), 'Qwen3.8 27B');
-  assert.equal(helpers.formatModelLabel('fixture:latest'), 'Fixture model');
+test('formatModelLabel preserves real tags, sizes, quantization and unknown variants without guessing', () => {
+  assert.equal(helpers.formatModelLabel('ollama/qwen4:35b-a3b-q4_K_M'), 'qwen4:35b-a3b-q4_K_M');
+  assert.equal(helpers.formatModelLabel('ollama/qwen4:9b-q8_0'), 'qwen4:9b-q8_0');
+  assert.notEqual(
+    helpers.formatModelLabel('ollama/qwen4:35b-a3b-q4_K_M'),
+    helpers.formatModelLabel('ollama/qwen4:9b-q8_0'),
+  );
+  assert.equal(helpers.formatModelLabel('ollama/qwen4-unbound:27b-q5_K_M'), 'qwen4-unbound:27b-q5_K_M');
+  assert.equal(helpers.formatModelLabel('fixture:latest'), 'fixture:latest');
+  assert.equal(helpers.formatModelLabel('vendor/custom-model:7b-iq4_xs'), 'vendor/custom-model:7b-iq4_xs');
   assert.equal(helpers.formatModelLabel('Unknown'), 'Model pending');
-  assert.equal(helpers.formatModelLabel('model-a, ollama/gemma4:31b'), 'model-a, Gemma 4 31B');
+  assert.equal(helpers.formatModelLabel('model-a, ollama/gemma4:31b-q4_K_M'), 'model-a, gemma4:31b-q4_K_M');
 });
 
-test('formatRunProgress distinguishes completion from scored accuracy', () => {
+test('formatRunProgress distinguishes completion from scored accuracy and avoids turning null into 0', () => {
   assert.equal(helpers.formatRunProgress({ status: 'complete', completed: 20, total: 20 }), '20/20 completed');
   assert.equal(helpers.formatRunProgress({ status: 'running', completed: 3, total: 8 }), '3/8 done');
+  assert.equal(helpers.formatRunProgress({ status: 'running', completed: 0, total: 8 }), '0/8 done');
+  assert.equal(helpers.formatRunProgress({ status: 'running', completed: null, total: 8 }), '');
+  assert.equal(helpers.formatRunProgress({ status: 'running', completed: null, total: null }), '');
   assert.equal(helpers.formatRunProgress({ status: 'stale', completed: 4, total: 10 }), '4/10 recorded');
+  assert.equal(helpers.parseCount(null), null);
+  assert.equal(helpers.parseCount(undefined), null);
+  assert.equal(helpers.parseCount(''), null);
+  assert.equal(helpers.parseCount(false), null);
+  assert.equal(helpers.parseCount(0), 0);
   assert.equal(
     helpers.formatRunProgress({ status: 'complete', completed: 20, total: 20, score: '18 of 20 correct · Personal best' }),
     '18 of 20 correct · Personal best',
   );
   assert.equal(
-    helpers.formatRunScore('ollama/qwen3.8:27b (human) · 2 passed, 0 partial, 0 failed, 0 critical'),
-    'Qwen3.8 27B (human) · 2 passed, 0 partial, 0 failed, 0 critical',
+    helpers.formatRunScore('ollama/qwen3.8:27b-q4_K_M (human) · 2 passed, 0 partial, 0 failed, 0 critical'),
+    'qwen3.8:27b-q4_K_M (human) · 2 passed, 0 partial, 0 failed, 0 critical',
   );
 });
 

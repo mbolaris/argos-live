@@ -84,3 +84,14 @@ and no host/model/service interaction.
   states have not been verified yet.
 - Next ready item: Codex review of the local commit on
   `codex/argos-ui-quality` before any push or deployment.
+
+### Pass 2 review fix
+- Removed substring model-family guessing (`MODEL_LABELS`) in `workspace.js`
+  so real tags, sizes, quantization, fixture labels and unknown variants stay
+  verbatim (only a leading `ollama/` prefix is stripped).
+- Added `parseCount()` in `workspace.js` so `null`, `undefined`, empty string
+  and booleans do not coerce to `0` in `formatRunProgress` or the `Details`
+  count readout (while genuine numeric `0` still renders).
+- Expanded `tests/test-workspace-format.mjs` to cover two distinct Qwen4
+  variants, unknown/quantized tags, and `null` vs `0` progress; updated the
+  banner model assertion in `scripts/smoke-dashboard-browser.mjs`.

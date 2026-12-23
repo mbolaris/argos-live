@@ -29,29 +29,14 @@
   const primaryKeys = ['home', 'mission', 'watch', 'evaluate', 'arena', 'library', 'books', 'chat'];
   const secondaryKeys = ['evolution', 'lab', 'practice', 'modelArena', 'settings'];
 
-  const MODEL_LABELS = {
-    muse: 'Muse Glimmer 1.5',
-    q4: 'Qwen4 35B-A3B',
-    q38: 'Qwen3.8 27B',
-    gptoss: 'GPT-OSS 120B',
-    nemotron: 'Nemotron 3.5 Super 120B',
-    gemma: 'Gemma 4 31B',
-    unbound: 'Qwen4 Unbound'
-  };
+  function parseCount(value) {
+    if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
+    const num = Number(value);
+    return Number.isFinite(num) && num >= 0 ? num : null;
+  }
   function formatModelItem(raw) {
     const clean = String(raw || '').replace(/^ollama\//i, '').trim();
-    if (!clean) return 'Model pending';
-    const low = clean.toLowerCase();
-    if (low === 'unknown') return 'Model pending';
-    if (low.startsWith('fixture:')) return 'Fixture model';
-    if (low in MODEL_LABELS) return MODEL_LABELS[low];
-    if (low.includes('muse')) return MODEL_LABELS.muse;
-    if (low.includes('unbound')) return MODEL_LABELS.unbound;
-    if (low.includes('qwen4')) return MODEL_LABELS.q4;
-    if (low.includes('qwen3.8') || low.includes('qwen38')) return MODEL_LABELS.q38;
-    if (low.includes('gpt-oss') || low.includes('gptoss')) return MODEL_LABELS.gptoss;
-    if (low.includes('nemotron')) return MODEL_LABELS.nemotron;
-    if (low.includes('gemma')) return MODEL_LABELS.gemma;
+    if (!clean || clean.toLowerCase() === 'unknown') return 'Model pending';
     return clean;
   }
   function formatModelLabel(raw) {
@@ -99,14 +84,13 @@
     if (!row) return '';
     const score = formatRunScore(row.score);
     if (score) return score;
-    const total = Number(row.total);
-    const completed = Number(row.completed);
-    const hasCompleted = Number.isFinite(completed) && completed >= 0;
-    if (Number.isFinite(total) && total > 0 && hasCompleted) {
+    const total = parseCount(row.total);
+    const completed = parseCount(row.completed);
+    if (total !== null && total > 0 && completed !== null) {
       const verb = row.status === 'running' ? 'done' : row.status === 'complete' ? 'completed' : 'recorded';
       return completed + '/' + total + ' ' + verb;
     }
-    if (hasCompleted && completed > 0) return completed + ' recorded';
+    if (completed !== null && completed > 0) return completed + ' recorded';
     return '';
   }
   function formatRunTime(value) {
@@ -366,7 +350,7 @@
             return;
           }
           const stateKey = ['running', 'complete', 'incomplete', 'stale'].includes(row.status) ? row.status : 'recorded';
-          const issueCount = Number.isFinite(Number(row.issues)) && Number(row.issues) > 0 ? Number(row.issues) : 0;
+          const issueCount = parseCount(row.issues) || 0;
           banner.dataset.state = stateKey;
           banner.dataset.hasIssues = String(issueCount > 0);
           statusText.textContent = formatRunStatus(row.status);
@@ -391,10 +375,15 @@
           detailFields.id.node.textContent = row.id || 'Not recorded';
           detailFields.suite.node.textContent = row.title || 'Not recorded';
           detailFields.model.node.textContent = row.model || 'Not recorded';
-          const hasTotal = Number.isFinite(Number(row.total)) && Number(row.total) > 0;
-          detailFields.progress.node.textContent = hasTotal
-            ? (Number(row.completed) || 0) + ' / ' + Number(row.total)
-            : Number.isFinite(Number(row.completed)) ? String(Number(row.completed)) + ' recorded' : 'Not reported';
+          const totalCount = parseCount(row.total);
+          const completedCount = parseCount(row.completed);
+          detailFields.progress.node.textContent = totalCount !== null && totalCount > 0 && completedCount !== null
+            ? completedCount + ' / ' + totalCount
+            : totalCount !== null && totalCount > 0
+              ? 'Pending / ' + totalCount
+              : completedCount !== null
+                ? completedCount + ' recorded'
+                : 'Not reported';
           detailFields.updated.node.textContent = formatRunTime(row.updated);
           detailFields.issues.node.textContent = issueCount ? String(issueCount) : 'None reported';
         } catch {

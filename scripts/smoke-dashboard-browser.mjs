@@ -607,7 +607,7 @@ try {
     document.querySelector('.workspace-activity')?.dataset.state === 'complete');
   const activityRowText = await page.locator('.workspace-activity-row').textContent();
   if (!activityRowText.includes('Complete') || !activityRowText.includes('Quick check') ||
-      !activityRowText.includes('Qwen3.8 27B') || !activityRowText.includes('20/20 completed') ||
+      !activityRowText.includes('qwen3.8:27b') || !activityRowText.includes('20/20 completed') ||
       activityRowText.includes('ability/quick/1.0.0') || activityRowText.includes('synth-run-0123456789abcdef')) {
     throw new Error('Activity banner did not present readable summary: ' + activityRowText);
   }
