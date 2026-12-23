@@ -19,6 +19,7 @@ function inventoryHarness() {
     }},
     card: (parent, title, text) => parent.children.push({title, text}),
     selectionButton: () => {},
+    syncAssistantPanel: () => {},
   });
   vm.runInContext(source.slice(source.indexOf('async function refreshModels()'),
                               source.indexOf('async function refresh()')), context);
