@@ -199,6 +199,7 @@ body:has(.watch-section) {
   background-size:100% 820px,36px 36px,36px 36px;
   background-repeat:no-repeat,repeat,repeat;
 }
+body[data-watch-only]:has(.watch-section) .workspace-activity[data-state="empty"] { display: none; }
 .watch-section~section .card,.watch-section .card {
   background:linear-gradient(120deg,#102437f7,#0b1626fa);
   border-color:#25445a;
