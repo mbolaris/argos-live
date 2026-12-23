@@ -69,13 +69,19 @@ function formatRecoveryStatus(recovery) {
 
 let lastLiveStatus = null;
 let lastLiveError = false;
+let lastStartupError = false;
 let lastModelsView = null;
+let lastModelsError = false;
+let lastDownloadError = false;
+let lastLabError = false;
 let lastSelectionState = null;
 let lastSelectionError = false;
 let lastLabActive = false;
 let selectionSubmitting = false;
 let selectionCancelling = false;
 let selectionIsRestore = false;
+let selectionReviewSnapshot = null;
+let selectionSubmitError = '';
 let selectionSourceMap = new Map();
 
 function modelSourceLabel(source, tag) {
@@ -84,26 +90,70 @@ function modelSourceLabel(source, tag) {
   return tag ? 'Source unconfirmed' : 'None selected';
 }
 
-function deriveAssistantState({live, liveError, startup, selection, models, commandModel, downloadActive: dlActive, labActive: lbActive}) {
-  const selectedTag = models?.selected_model || selection?.model || commandModel || null;
-  const rawSource = models?.selected_source || (models?.selected_model ? null : (selection?.source || null));
-  const selectedSource = modelSourceLabel(rawSource, selectedTag);
-  const selectedSummary = selectedTag ? `${selectedTag} · ${selectedSource}` : 'None selected';
-  const switching = Boolean(selection?.active);
+function deriveAssistantState({
+  live,
+  liveError,
+  startup,
+  startupError,
+  selection,
+  selectionError,
+  selectionPending,
+  selectionActive: selActiveFlag,
+  models,
+  modelsError,
+  downloadActive: dlActive,
+  labActive: lbActive,
+}) {
+  // Authoritative selected model/source comes only from fresh /api/models evidence.
+  // Never fall back to selection.model (the switch target) or command-center report data.
+  let selectedTag = null;
+  let selectedSource = 'Checking…';
+  let selectedSummary = 'Checking…';
+  if (modelsError) {
+    selectedSource = 'Unavailable (model inventory check failed)';
+    selectedSummary = selectedSource;
+  } else if (models) {
+    const rawTag = typeof models.selected_model === 'string' && models.selected_model.trim()
+      ? models.selected_model
+      : null;
+    if (!rawTag && models.storage_state === 'needs-attention') {
+      selectedSource = 'Unavailable (storage needs attention)';
+      selectedSummary = selectedSource;
+    } else {
+      selectedTag = rawTag;
+      const rawSource = selectedTag ? (models.selected_source || null) : null;
+      selectedSource = modelSourceLabel(rawSource, selectedTag);
+      selectedSummary = selectedTag ? `${selectedTag} · ${selectedSource}` : 'None selected';
+    }
+  }
+
+  const switching = Boolean(selection?.active || selectionPending || (selectionError && selActiveFlag));
   const downloading = Boolean(dlActive);
   const benchmarking = Boolean(lbActive);
-  const managed = startup?.managed === true;
+  const managed = !startupError && startup?.managed === true;
   const loaded = Array.isArray(live?.ollama?.loaded_models) ? live.ollama.loaded_models : null;
 
   let runningText = 'Not verified';
-  if (switching) runningText = 'Paused while switching model';
-  else if (downloading) runningText = 'Paused while downloading model';
-  else if (benchmarking) runningText = 'Paused for benchmark';
-  else if (liveError && !(managed && startup?.phase === 'ready' && startup?.model_reply_verified)) runningText = 'Unavailable (status check failed)';
-  else if (managed && startup?.phase === 'ready' && startup?.model_reply_verified && startup?.model) {
+  if (switching) {
+    if (selectionError && !selection?.active && !selectionPending) {
+      runningText = 'Switch status unavailable';
+    } else if (selectionPending && !selection?.active && selection?.phase === 'completed') {
+      runningText = 'Verifying selected model identity';
+    } else {
+      runningText = 'Paused while switching model';
+    }
+  } else if (benchmarking) {
+    runningText = 'Paused for benchmark';
+  } else if (liveError && !(managed && startup?.phase === 'ready' && startup?.model_reply_verified)) {
+    runningText = 'Unavailable (status check failed)';
+  } else if (managed && startup?.phase === 'ready' && startup?.model_reply_verified && startup?.model) {
     runningText = `${startup.model} · warm-up reply verified`;
   } else if (loaded && loaded.length) {
-    runningText = `${loaded.map(m => m.name).join(', ')} · loaded (reply not verified)`;
+    runningText = startupError
+      ? `${loaded.map(m => m.name).join(', ')} · loaded (startup status unavailable; reply not verified)`
+      : `${loaded.map(m => m.name).join(', ')} · loaded (reply not verified)`;
+  } else if (startupError) {
+    runningText = 'Not verified (startup status unavailable)';
   } else if (managed && startup?.phase === 'stopped') {
     runningText = 'Stopped';
   } else if (managed && (startup?.active || ['setup', 'verify-starter', 'verify-model', 'model-service', 'first-reply', 'gateway', 'reconnecting', 'stopping'].includes(startup?.phase))) {
@@ -116,23 +166,30 @@ function deriveAssistantState({live, liveError, startup, selection, models, comm
   let chatReady = false;
   let assistantTitle = 'Checking your workspace…';
   let guidance = 'This page checks your workspace and manages the local assistant service.';
+  let hasWarning = false;
 
-  if (liveError) {
-    chatBadge = 'Chat status unavailable';
-    assistantTitle = 'Assistant status unavailable';
-    guidance = 'Could not reach live status. Refresh using your current session link before starting chat or switching models.';
-  } else if (switching) {
-    chatBadge = 'Chat paused · switching';
-    assistantTitle = 'Model switch in progress';
-    guidance = 'Chat is paused while local files are verified and startup is tested. Wait for completion or cancel below.';
-  } else if (downloading) {
-    chatBadge = 'Chat paused · downloading';
-    assistantTitle = 'Model download in progress';
-    guidance = 'Chat is paused while a local model downloads and verifies. Controls appear under Upgrade your model.';
+  if (switching) {
+    if (selectionError && !selection?.active) {
+      chatBadge = 'Chat paused · switch status unavailable';
+      assistantTitle = 'Model switch status unavailable';
+      guidance = 'Could not reach the model selection controller while a switch is pending. Reconnecting; chat stays paused until switch status is confirmed.';
+    } else if (selectionPending && !selection?.active && selection?.phase === 'completed') {
+      chatBadge = 'Chat paused · verifying switch';
+      assistantTitle = 'Verifying model switch';
+      guidance = 'Confirming the selected model and manifest before resuming chat.';
+    } else {
+      chatBadge = 'Chat paused · switching';
+      assistantTitle = 'Model switch in progress';
+      guidance = 'Chat is paused while local files are verified and startup is tested. Wait for completion or cancel below.';
+    }
   } else if (benchmarking) {
     chatBadge = 'Chat paused · benchmark running';
     assistantTitle = 'Benchmark in progress';
     guidance = 'Chat is paused during the local evaluation run. Watch progress above or stop the test when ready.';
+  } else if (liveError) {
+    chatBadge = 'Chat status unavailable';
+    assistantTitle = 'Assistant status unavailable';
+    guidance = 'Could not reach live status. Refresh using your current session link before starting chat or switching models.';
   } else if (live?.chat_available === true) {
     chatBadge = 'Chat ready';
     chatReady = true;
@@ -141,7 +198,9 @@ function deriveAssistantState({live, liveError, startup, selection, models, comm
       guidance = 'Warm-up confirms one local reply. Run a systems trial below to measure speed and tested ability.';
     } else {
       assistantTitle = 'Assistant gateway ready';
-      guidance = 'Open your existing conversation. A ready gateway does not yet verify a model reply.';
+      guidance = startupError
+        ? 'Open your existing conversation. Startup status check failed — warm-up reply is not currently verified.'
+        : 'Open your existing conversation. A ready gateway does not yet verify a model reply.';
     }
   } else if (live?.assistant === 'not-configured') {
     chatBadge = 'Chat setup needed';
@@ -162,14 +221,92 @@ function deriveAssistantState({live, liveError, startup, selection, models, comm
   } else if (live !== null) {
     chatBadge = 'Chat not ready';
     assistantTitle = 'Assistant is not ready';
-    guidance = managed ? 'Start the assistant below or review local model status before opening chat.'
-      : 'Use Start Assistant in the welcome window. This dashboard does not start a second assistant.';
+    guidance = startupError
+      ? 'Startup status check failed. Refresh status before opening chat.'
+      : managed
+        ? 'Start the assistant below or review local model status before opening chat.'
+        : 'Use Start Assistant in the welcome window. This dashboard does not start a second assistant.';
   }
 
-  return {selectedTag, selectedSource, selectedSummary, runningText, chatBadge, chatReady, assistantTitle, guidance};
+  const notes = [];
+  if (downloading && !switching && !benchmarking) {
+    notes.push('A model download is active; chat availability follows live status.');
+    if (chatReady) chatBadge = 'Chat ready · download active';
+    hasWarning = true;
+  }
+  if (selectionError && !switching) {
+    notes.push('Model switch status check failed; switching is disabled until it recovers.');
+    hasWarning = true;
+  }
+  if (modelsError) {
+    notes.push('Model inventory check failed; selected model is unavailable.');
+    hasWarning = true;
+  }
+  if (startupError && !switching && !benchmarking) {
+    notes.push('Startup status check failed; previous warm-up state is not shown as current.');
+    hasWarning = true;
+  }
+  if (notes.length) {
+    guidance = `${guidance} ${notes.join(' ')}`.trim();
+  }
+
+  return {selectedTag, selectedSource, selectedSummary, runningText, chatBadge, chatReady, assistantTitle, guidance, hasWarning};
 }
 
-function formatSelectionDialogContent({currentTag, currentSource, proposedTag, proposedSource, modelEntry, isRestore}) {
+function checkSelectionConfirmGuard({
+  snapshot,
+  models,
+  modelsError,
+  selectionAvailable: selAvail,
+  selectionActive: selActive,
+  selectionError: selError,
+  selectionPending,
+  downloadActive: dlActive,
+  downloadError: dlError,
+  labActive: lbActive,
+  labError: lbError,
+  liveError,
+  startupError,
+  submitting,
+}) {
+  if (submitting) return {allowed: false, reason: 'Switch request already in progress.'};
+  if (!snapshot?.proposedTag) return {allowed: false, reason: 'No target model selected.'};
+  if (selError || !selAvail) {
+    return {allowed: false, reason: 'Model selection is unavailable or its status could not be checked. Close this dialog and refresh before switching.'};
+  }
+  if (selActive || selectionPending) {
+    return {allowed: false, reason: 'Another model switch is already in progress.'};
+  }
+  if (dlActive || lbActive) {
+    return {allowed: false, reason: 'Another workload (download or benchmark) is active. Wait for it to finish or cancel it before switching.'};
+  }
+  if (dlError || lbError) {
+    return {allowed: false, reason: 'Active workload status could not be confirmed. Close this dialog and refresh before switching.'};
+  }
+  if (liveError || startupError) {
+    return {allowed: false, reason: 'Assistant status could not be confirmed. Close this dialog and refresh before switching.'};
+  }
+  if (modelsError || !models) {
+    return {allowed: false, reason: 'Current model inventory could not be confirmed. Close this dialog and refresh before switching.'};
+  }
+  if (models.storage_state === 'needs-attention') {
+    return {allowed: false, reason: 'Model storage needs attention. Review storage before switching.'};
+  }
+  const freshTag = typeof models.selected_model === 'string' && models.selected_model.trim() ? models.selected_model : null;
+  const freshSource = freshTag ? (models.selected_source || null) : null;
+  if (freshTag !== (snapshot.expectedCurrentTag || null)) {
+    return {allowed: false, reason: 'The selected model changed while this dialog was open. Close this dialog and review the updated selection.'};
+  }
+  if (freshSource !== (snapshot.expectedCurrentSource || null)) {
+    return {allowed: false, reason: 'The selected model source changed while this dialog was open. Close this dialog and review the updated selection.'};
+  }
+  if (freshTag === snapshot.proposedTag) {
+    return {allowed: false, reason: 'This model is already the current selection.'};
+  }
+  return {allowed: true, reason: ''};
+}
+
+function formatSelectionDialogContent({currentTag, currentSource, currentUnavailable, proposedTag, proposedSource, modelEntry, isRestore}) {
   const fitText = modelEntry
     ? `CPU: ${modelEntry.cpu_fit?.status || 'unknown'} · GPU: ${modelEntry.gpu_fit?.status || 'unknown'} (advisory estimates)`
     : 'Unavailable for this tag (advisory unknown)';
@@ -179,8 +316,10 @@ function formatSelectionDialogContent({currentTag, currentSource, proposedTag, p
     lead: isRestore
       ? 'Restoring uses existing verified local files. No download is started.'
       : 'Switching uses existing verified local files. No download is started.',
-    currentTag: currentTag || 'None selected',
-    currentSource: modelSourceLabel(currentSource, currentTag),
+    currentTag: currentUnavailable ? 'Unavailable' : (currentTag || 'None selected'),
+    currentSource: currentUnavailable
+      ? 'Model inventory unavailable'
+      : modelSourceLabel(currentSource, currentTag),
     proposedTag: proposedTag || 'Unknown',
     proposedSource: modelSourceLabel(proposedSource, proposedTag),
     fitText,
@@ -188,14 +327,58 @@ function formatSelectionDialogContent({currentTag, currentSource, proposedTag, p
   };
 }
 
+function currentSelectionPending() {
+  return Boolean(selectionSubmitting || getPendingModelAction());
+}
+
+function syncSelectionDialogGuard() {
+  const dialog = document.getElementById('selection-review');
+  if (!dialog || !dialog.open) return;
+  const confirmBtn = document.getElementById('selection-confirm');
+  const errEl = document.getElementById('selection-error');
+  const guard = checkSelectionConfirmGuard({
+    snapshot: selectionReviewSnapshot,
+    models: lastModelsView,
+    modelsError: lastModelsError,
+    selectionAvailable,
+    selectionActive,
+    selectionError: lastSelectionError,
+    selectionPending: currentSelectionPending(),
+    downloadActive,
+    downloadError: lastDownloadError,
+    labActive: lastLabActive,
+    labError: lastLabError,
+    liveError: lastLiveError,
+    startupError: lastStartupError,
+    submitting: selectionSubmitting,
+  });
+  if (confirmBtn) confirmBtn.disabled = !guard.allowed;
+  if (errEl) {
+    if (!guard.allowed && !selectionSubmitting) {
+      errEl.textContent = guard.reason;
+      errEl.hidden = false;
+    } else if (selectionSubmitError) {
+      errEl.textContent = selectionSubmitError;
+      errEl.hidden = false;
+    } else {
+      errEl.textContent = '';
+      errEl.hidden = true;
+    }
+  }
+}
+
 function syncAssistantPanel() {
   const view = deriveAssistantState({
     live: lastLiveStatus,
     liveError: lastLiveError,
     startup: lastStartupStatus,
+    startupError: lastStartupError,
     selection: lastSelectionState,
+    selectionError: lastSelectionError,
+    selectionPending: currentSelectionPending(),
+    selectionActive,
     models: lastModelsView,
-    commandModel: commandModelName,
+    modelsError: lastModelsError,
     downloadActive,
     labActive: lastLabActive,
   });
@@ -204,7 +387,7 @@ function syncAssistantPanel() {
     const isFixture = (view.selectedTag || '').startsWith('fixture:');
     heroModel.textContent = view.selectedTag
       ? view.selectedTag + (isFixture ? ' (simulated fixture)' : '')
-      : 'None selected';
+      : (lastModelsError ? 'Unavailable' : lastModelsView ? 'None selected' : 'Checking…');
   }
   const heroSource = document.getElementById('cc-hero-model-source');
   if (heroSource) heroSource.textContent = view.selectedSource;
@@ -214,7 +397,7 @@ function syncAssistantPanel() {
   if (chatReadiness) chatReadiness.textContent = view.chatBadge;
   const chatGuidance = document.getElementById('cc-chat-guidance');
   if (chatGuidance) {
-    const showGuidance = !view.chatReady && view.chatBadge !== 'Checking chat readiness…';
+    const showGuidance = (!view.chatReady && view.chatBadge !== 'Checking chat readiness…') || view.hasWarning;
     chatGuidance.textContent = showGuidance ? view.guidance : '';
     chatGuidance.hidden = !showGuidance;
   }
@@ -233,6 +416,7 @@ function syncAssistantPanel() {
   if (runModelEl) runModelEl.textContent = view.runningText;
   const chatStateEl = document.getElementById('assistant-chat-state');
   if (chatStateEl) chatStateEl.textContent = view.chatBadge;
+  syncSelectionDialogGuard();
 }
 
 let liveRefreshing = false;
@@ -278,6 +462,7 @@ async function refreshStartup() {
       return;
     }
 
+    lastStartupError = false;
     lastStartupStatus = value;
     lastStartupStatusTime = Date.now();
     const arenaBanner = document.getElementById('arena-summary-banner');
@@ -292,7 +477,10 @@ async function refreshStartup() {
     }
     managedStartup = value.managed === true;
     document.getElementById('startup-controls').hidden = !managedStartup;
-    if (!managedStartup) return;
+    if (!managedStartup) {
+      syncAssistantPanel();
+      return;
+    }
     document.getElementById('startup-status').textContent = value.message +
       (Number.isFinite(value.elapsed_seconds) ? ` · ${value.elapsed_seconds.toFixed(1)} s since starting` : '');
     document.getElementById('startup-progress').value = startupSteps[value.phase] ?? 0;
@@ -308,7 +496,15 @@ async function refreshStartup() {
       'The model check runs locally. Optional capabilities have their own setup and tests.';
     syncAssistantPanel();
   } catch (_) {
-    if (managedStartup) document.getElementById('startup-status').textContent = 'Startup status unavailable. Retry with the current session link.';
+    if (reqId < lastStartupReqId) return;
+    lastStartupStatus = null;
+    lastStartupStatusTime = 0;
+    lastStartupError = true;
+    if (managedStartup) {
+      document.getElementById('startup-status').textContent = 'Startup status unavailable. Retry with the current session link.';
+      document.getElementById('startup-metrics').textContent = 'Warmup reply unavailable (startup status check failed).';
+    }
+    syncAssistantPanel();
   } finally {
     startupRefreshing = false;
   }
@@ -400,6 +596,7 @@ async function refreshModels() {
     // an older response must neither append duplicates nor undo newer status.
     if (generation !== modelsRefreshGeneration) return;
     clear();
+    lastModelsError = false;
     lastModelsView = result;
     selectionSourceMap = new Map();
     catalogPreview = new Map(result.catalog.map(model => [model.tag, model]));
@@ -481,7 +678,12 @@ async function refreshModels() {
   } catch (_) {
     if (generation !== modelsRefreshGeneration) return;
     clear();
+    lastModelsView = null;
+    lastModelsError = true;
+    selectionSourceMap = new Map();
+    catalogPreview = new Map();
     status.textContent = 'Model inventory unavailable. Refresh status to retry.';
+    syncAssistantPanel();
   }
 }
 async function refresh() {
@@ -1291,6 +1493,7 @@ async function refreshLab() {
   labRefreshing = true;
   try {
     const value = await api('/api/lab');
+    lastLabError = false;
     lastLabActive = value.active === true;
     lastLabRecovery = value.recovery;
     if (!value.active && (value.phase === 'cancelled' || value.phase === 'failed') && value.recovery) {
@@ -1355,10 +1558,12 @@ async function refreshLab() {
       }
     }
   } catch (_) {
+    lastLabError = true;
     document.getElementById('lab-start').disabled = true;
     document.getElementById('lab-start-documents').disabled = true;
     document.getElementById('lab-cancel').disabled = true;
     document.getElementById('lab-status').textContent = 'Test status unavailable. Refresh to retry.';
+    syncAssistantPanel();
   } finally { labRefreshing = false; }
 }
 for (const [id, route] of [['lab-start', 'start'], ['lab-start-documents', 'start-documents'], ['lab-cancel', 'cancel']]) document.getElementById(id).addEventListener('click', async () => {
@@ -1708,6 +1913,7 @@ async function refreshModelControls() {
   downloadRefreshing = true;
   try {
     const value = await api('/api/models/control');
+    lastDownloadError = false;
     downloadAvailable = value.available === true;
     downloadActive = value.active === true;
     syncAssistantPanel();
@@ -1748,7 +1954,9 @@ async function refreshModelControls() {
     lastDownloadPhase = value.phase;
     if (changed && value.available) await refreshModels();
   } catch (_) {
+    lastDownloadError = true;
     document.getElementById('download-status').textContent = 'Download status unavailable. Refresh before taking another action.';
+    syncAssistantPanel();
   } finally { downloadRefreshing = false; }
 }
 document.getElementById('download-dismiss').addEventListener('click', () => document.getElementById('download-review').close());
@@ -1773,12 +1981,21 @@ for (const action of ['pause', 'cancel']) document.getElementById('download-' + 
 });
 setInterval(refreshModelControls, 3000);
 
-function openSelectionReview({currentTag, currentSource, proposedTag, proposedSource, isRestore = false}) {
+function openSelectionReview({currentTag, currentSource, currentUnavailable = false, proposedTag, proposedSource, isRestore = false}) {
   selectionTag = proposedTag;
   selectionIsRestore = isRestore;
+  selectionSubmitError = '';
+  selectionReviewSnapshot = {
+    expectedCurrentTag: currentUnavailable ? null : (currentTag || null),
+    expectedCurrentSource: currentUnavailable || !currentTag ? null : (currentSource || null),
+    proposedTag: proposedTag || null,
+    proposedSource: proposedSource || null,
+    isRestore,
+  };
   const content = formatSelectionDialogContent({
     currentTag,
     currentSource,
+    currentUnavailable,
     proposedTag,
     proposedSource,
     modelEntry: catalogPreview.get(proposedTag) || null,
@@ -1797,8 +2014,8 @@ function openSelectionReview({currentTag, currentSource, proposedTag, proposedSo
   errEl.hidden = true;
   const confirmBtn = document.getElementById('selection-confirm');
   confirmBtn.textContent = content.confirmLabel;
-  confirmBtn.disabled = selectionSubmitting || downloadActive || selectionActive || !proposedTag;
   document.getElementById('selection-review').showModal();
+  syncSelectionDialogGuard();
 }
 function selectionButton(parent, tag, selected, proposedSource = null) {
   if (!selectionAvailable) return;
@@ -1806,9 +2023,15 @@ function selectionButton(parent, tag, selected, proposedSource = null) {
   button.textContent = tag === selected ? 'Current selection' : 'Review switch';
   button.disabled = tag === selected || downloadActive || selectionActive;
   button.addEventListener('click', () => {
+    const unavailable = lastModelsError || !lastModelsView || lastModelsView.storage_state === 'needs-attention';
+    const freshTag = !unavailable && typeof lastModelsView?.selected_model === 'string' && lastModelsView.selected_model.trim()
+      ? lastModelsView.selected_model
+      : null;
+    const freshSource = freshTag ? (lastModelsView?.selected_source || null) : null;
     openSelectionReview({
-      currentTag: selected || lastModelsView?.selected_model || currentModelName || null,
-      currentSource: lastModelsView?.selected_source || selectionSourceMap.get(selected) || null,
+      currentTag: freshTag,
+      currentSource: freshSource,
+      currentUnavailable: unavailable,
       proposedTag: tag,
       proposedSource: proposedSource || selectionSourceMap.get(tag) || null,
       isRestore: false,
@@ -1890,8 +2113,15 @@ async function refreshSelection() {
     }
   } catch (_) {
     lastSelectionError = true;
+    lastSelectionState = null;
+    selectionAvailable = false;
     const pending = getPendingModelAction();
-    if (pending) {
+    const progressMeta = document.getElementById('selection-progress-meta');
+    if (progressMeta && !pending) {
+      progressMeta.textContent = '';
+      progressMeta.hidden = true;
+    }
+    if (pending || selectionActive) {
       const selControls = document.getElementById('selection-controls');
       if (selControls) selControls.hidden = false;
       document.getElementById('selection-status').textContent = 'Switch still running—reconnecting';
@@ -1902,18 +2132,46 @@ async function refreshSelection() {
   }
   finally { selectionRefreshing = false; }
 }
+document.getElementById('selection-review').addEventListener('close', () => {
+  selectionReviewSnapshot = null;
+  selectionSubmitError = '';
+});
 document.getElementById('selection-dismiss').addEventListener('click', () => document.getElementById('selection-review').close());
 document.getElementById('selection-confirm').addEventListener('click', async () => {
-  if (selectionSubmitting || !selectionTag) return;
-  selectionSubmitting = true;
   const confirmBtn = document.getElementById('selection-confirm');
   const errEl = document.getElementById('selection-error');
+  const guard = checkSelectionConfirmGuard({
+    snapshot: selectionReviewSnapshot,
+    models: lastModelsView,
+    modelsError: lastModelsError,
+    selectionAvailable,
+    selectionActive,
+    selectionError: lastSelectionError,
+    selectionPending: currentSelectionPending(),
+    downloadActive,
+    downloadError: lastDownloadError,
+    labActive: lastLabActive,
+    labError: lastLabError,
+    liveError: lastLiveError,
+    startupError: lastStartupError,
+    submitting: selectionSubmitting,
+  });
+  if (!guard.allowed) {
+    confirmBtn.disabled = true;
+    errEl.textContent = guard.reason;
+    errEl.hidden = false;
+    return;
+  }
+  const targetTag = selectionReviewSnapshot.proposedTag;
+  selectionSubmitting = true;
+  selectionSubmitError = '';
   confirmBtn.disabled = true;
   errEl.textContent = '';
   errEl.hidden = true;
+  syncAssistantPanel();
   try {
     const response = await fetch('/api/models/select', {method: 'POST', headers: {'X-Argos-Token': token || '',
-      'Content-Type': 'application/json'}, body: JSON.stringify({tag: selectionTag})});
+      'Content-Type': 'application/json'}, body: JSON.stringify({tag: targetTag})});
     if (!response.ok) {
       let msg = 'Switch unavailable. Check local files and active workloads, then review again.';
       try {
@@ -1922,14 +2180,23 @@ document.getElementById('selection-confirm').addEventListener('click', async () 
       } catch (_) {}
       throw new Error(msg);
     }
+    try {
+      const updated = await response.json();
+      if (updated && typeof updated === 'object' && updated.active === true) {
+        lastSelectionState = updated;
+        selectionActive = true;
+        selectionPhase = updated.phase || selectionPhase;
+      }
+    } catch (_) {}
     document.getElementById('selection-review').close();
     await refreshSelection();
   } catch (err) {
-    errEl.textContent = err?.message || 'Switch unavailable. Check local files and active workloads, then review again.';
+    selectionSubmitError = err?.message || 'Switch unavailable. Check local files and active workloads, then review again.';
+    errEl.textContent = selectionSubmitError;
     errEl.hidden = false;
-    confirmBtn.disabled = downloadActive || selectionActive;
   } finally {
     selectionSubmitting = false;
+    syncAssistantPanel();
   }
 });
 document.getElementById('selection-cancel').addEventListener('click', async () => {
@@ -3155,9 +3422,15 @@ const commandActions = {
   },
   restore: () => {
     if (!commandAction?.model) return focusSection('models-title');
+    const unavailable = lastModelsError || !lastModelsView || lastModelsView.storage_state === 'needs-attention';
+    const freshTag = !unavailable && typeof lastModelsView?.selected_model === 'string' && lastModelsView.selected_model.trim()
+      ? lastModelsView.selected_model
+      : null;
+    const freshSource = freshTag ? (lastModelsView?.selected_source || null) : null;
     openSelectionReview({
-      currentTag: lastModelsView?.selected_model || currentModelName || commandModelName || null,
-      currentSource: lastModelsView?.selected_source || selectionSourceMap.get(lastModelsView?.selected_model) || null,
+      currentTag: freshTag,
+      currentSource: freshSource,
+      currentUnavailable: unavailable,
       proposedTag: commandAction.model,
       proposedSource: selectionSourceMap.get(commandAction.model) || null,
       isRestore: true,

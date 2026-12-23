@@ -35,15 +35,41 @@ polling intervals, no new dependencies, and no Toronado access.
 
 ## Checks (Windows, local synthetic fixtures only)
 - `node --check runtime/argoslive/web/static/app.js`: pass.
-- `node --test tests/test-assistant-ui.mjs tests/test-arena-ui.mjs tests/test-home-reviews.mjs tests/test-workspace-format.mjs`: 20/20 pass.
+- `node --test tests/test-assistant-ui.mjs tests/test-arena-ui.mjs tests/test-home-reviews.mjs tests/test-workspace-format.mjs`: 21/21 pass.
 - `scripts/smoke-dashboard-browser.mjs` (Chromium proxy): PASS, no browser script errors.
-- Local desktop/phone previews saved under gitignored `output/playwright/`:
+- Live-DOM review fixture verification (7/7 pass, zero page errors, zero stale POSTs):
+  rollback keeps authoritative `/api/models` selection (ignores `selection.model`
+  and command-center model), failed `/api/startup` invalidates previous warmup
+  metrics/status, active download does not falsely pause chat when live reports
+  `chat_available: true`, open-dialog polling change disables confirm and
+  click-time guard blocks POST, failed `/api/models` invalidates selected model,
+  pending switch plus failed `/api/models/selection` keeps chat paused, and
+  failed idle `/api/models/selection` warns and disables switching.
+- Earlier local desktop/phone previews under gitignored `output/playwright/`:
   `chat-models-1200.png`, `chat-models-dialog-1200.png`,
   `chat-models-390.png`, `chat-models-dialog-320.png`,
-  `chat-models-switching-390.png` (verified keyboard route, long tag wrap,
-  zero overflow at 320/390/1200 px, disabled controls while switching, and
-  synthetic 409 error preserving the dialog comparison; only console error
-  was the intentional synthetic 409 refusal).
+  `chat-models-switching-390.png` (unchanged HTML/CSS).
+
+## Review corrections applied
+- `deriveAssistantState()`, `selectionButton()`, and `commandActions.restore()`
+  use only fresh `/api/models` evidence for selected tag/source (no fallback to
+  `selection.model` switch target or unrelated command-center model);
+  `storage_state: 'needs-attention'` without a selected tag reports unavailable.
+- Failed `/api/models`, `/api/startup`, `/api/models/selection`,
+  `/api/models/control`, and `/api/lab` polls invalidate or explicitly flag
+  stale summaries (`#startup-metrics` no longer keeps previous warm-up output;
+  `refreshStartup()` also syncs when `managed === false`).
+- Wired `lastSelectionError` into `deriveAssistantState()` and
+  `checkSelectionConfirmGuard()` (pauses chat if a switch was active/pending,
+  warns and blocks switching if idle).
+- Added `checkSelectionConfirmGuard()` and `syncSelectionDialogGuard()` using
+  a review-time snapshot, re-evaluated on polls and again at `#selection-confirm`
+  click time before POST (checks selected model/source, selection availability,
+  active/pending workloads, and status errors). Dialog `close` clears snapshot
+  and submission error; `selectionSubmitError` stays intact when retryable.
+- Prevented stale `Chat ready` during pending switches (`selectionSubmitting`,
+  `argos_pending_model_action`, and errored active switches) and stopped
+  inferring chat pause solely from `downloadActive`.
 
 ## Remaining uncertainty & next step
 - Verified in Chromium on Windows with synthetic fixtures only; Firefox ESR
