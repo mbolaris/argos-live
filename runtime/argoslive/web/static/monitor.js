@@ -918,7 +918,17 @@ function normalizeOutcomeFilterKey(code) {
 }
 
 function buildFailureExplorer(group, model, {category = 'all', outcome = 'all'} = {}) {
-  const empty = {mode: 'empty', seriesNote: '', categories: [], recurring: [], changed: [], latestMisses: [], heldout: {recurring: 0, changed: 0, latest: 0}, runCount: 0};
+  const empty = {
+    mode: 'empty',
+    seriesNote: '',
+    categories: [],
+    recurring: [],
+    changed: [],
+    latestMisses: [],
+    heldout: {recurring: 0, changed: 0, latest: 0},
+    unknown: {recurring: 0, changed: 0, latest: 0},
+    runCount: 0,
+  };
   if (!group || !model) return empty;
   const ownRuns = group.runs.filter(r => r.model === model);
   if (!ownRuns.length) return empty;
@@ -932,9 +942,13 @@ function buildFailureExplorer(group, model, {category = 'all', outcome = 'all'} 
   const changed = [];
   const latestMisses = [];
   const heldout = {recurring: 0, changed: 0, latest: 0};
+  const unknown = {recurring: 0, changed: 0, latest: 0};
 
   for (let i = 0; i < group.item_ids.length; i++) {
-    const isHeldout = group.item_partitions[i] === 'heldout' || !group.item_ids[i];
+    const rawPart = Array.isArray(group.item_partitions) ? group.item_partitions[i] : '';
+    const safeItemId = safeId(group.item_ids[i], 64, false);
+    const isVerifiedPractice = rawPart === 'practice' && Boolean(safeItemId);
+    const isHeldout = rawPart === 'heldout';
     const itemCat = group.item_categories[i] || '';
     const scores = runs.map(r => r.scores[i] === '1' ? 1 : 0);
     const missCount = scores.reduce((acc, s) => acc + (1 - s), 0);
@@ -951,15 +965,16 @@ function buildFailureExplorer(group, model, {category = 'all', outcome = 'all'} 
     if (category !== 'all' && itemCat !== category) continue;
     if (outcome !== 'all' && obsKey !== outcome) continue;
 
-    if (isHeldout) {
-      if (!useSeries) heldout.latest++;
-      else if (missCount === n) heldout.recurring++;
-      else heldout.changed++;
+    if (!isVerifiedPractice) {
+      const bucket = isHeldout ? heldout : unknown;
+      if (!useSeries) bucket.latest++;
+      else if (missCount === n) bucket.recurring++;
+      else bucket.changed++;
       continue;
     }
 
     const entry = {
-      item_id: group.item_ids[i],
+      item_id: safeItemId,
       category: itemCat,
       outcomeKey: obsKey,
       outcomeText: obsKey === 'wrong_answer' ? 'wrong answer' : obsKey === 'format_error' ? 'format error' : 'unclassified',
@@ -981,7 +996,7 @@ function buildFailureExplorer(group, model, {category = 'all', outcome = 'all'} 
   } else {
     seriesNote = 'Only 1 matched run in this sample — showing single-run misses (no recurring/changed classification yet).';
   }
-  return {mode: useSeries ? 'series' : 'single', seriesNote, categories: cats, recurring, changed, latestMisses, heldout, runCount: n};
+  return {mode: useSeries ? 'series' : 'single', seriesNote, categories: cats, recurring, changed, latestMisses, heldout, unknown, runCount: n};
 }
 
 function buildComparisonConfidence(pair, group) {
@@ -1718,8 +1733,20 @@ function renderExplorer(group, model) {
     ? data.recurring.length + data.changed.length
     : data.latestMisses.length;
   const shownHeldout = data.heldout.recurring + data.heldout.changed + data.heldout.latest;
-  put('explorer-summary', `${shownPractice} practice · ${shownHeldout} heldout hidden`);
+  const shownUnknown = data.unknown.recurring + data.unknown.changed + data.unknown.latest;
+  const summaryParts = [`${shownPractice} practice`];
+  if (shownHeldout > 0) summaryParts.push(`${shownHeldout} heldout hidden`);
+  if (shownUnknown > 0) summaryParts.push(`${shownUnknown} unverified partition hidden`);
+  if (shownHeldout === 0 && shownUnknown === 0) summaryParts.push('0 heldout hidden');
+  put('explorer-summary', summaryParts.join(' · '));
   resEl.replaceChildren();
+
+  const hiddenAggregateNote = (heldCount, unkCount, singular, plural) => {
+    const bits = [];
+    if (heldCount > 0) bits.push(`${heldCount} heldout ${heldCount === 1 ? singular : plural} (IDs and text hidden).`);
+    if (unkCount > 0) bits.push(`${unkCount} ${unkCount === 1 ? singular : plural} with unverified partition (IDs hidden).`);
+    return bits.join(' ');
+  };
 
   const appendGroup = (title, items, extraNote = '', chipClass = '') => {
     const box = document.createElement('div');
@@ -1760,20 +1787,20 @@ function renderExplorer(group, model) {
     appendGroup(
       `Recurring misses (missed all ${data.runCount}/${data.runCount} matched runs)`,
       data.recurring,
-      data.heldout.recurring ? `${data.heldout.recurring} heldout recurring miss${data.heldout.recurring === 1 ? '' : 'es'} (IDs and text hidden).` : '',
+      hiddenAggregateNote(data.heldout.recurring, data.unknown.recurring, 'recurring miss', 'recurring misses'),
       'shared',
     );
     appendGroup(
       `Changed items (passed and missed across ${data.runCount} matched runs)`,
       data.changed,
-      data.heldout.changed ? `${data.heldout.changed} heldout changed item${data.heldout.changed === 1 ? '' : 's'} (IDs and text hidden).` : '',
+      hiddenAggregateNote(data.heldout.changed, data.unknown.changed, 'changed item', 'changed items'),
       '',
     );
   } else if (data.mode === 'single') {
     appendGroup(
       'Latest run misses (single run)',
       data.latestMisses,
-      data.heldout.latest ? `${data.heldout.latest} heldout miss${data.heldout.latest === 1 ? '' : 'es'} (IDs and text hidden).` : '',
+      hiddenAggregateNote(data.heldout.latest, data.unknown.latest, 'miss', 'misses'),
       '',
     );
   } else {

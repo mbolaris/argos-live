@@ -813,6 +813,81 @@ test('buildModelReportCard distinguishes category vs suite-wide recurring practi
   );
 });
 
+test('buildFailureExplorer and recommendations never list or count unknown partitions as practice', () => {
+  // 1. Live quick/challenge/standard/owner-recovery-decision shape: empty item_partitions.
+  const emptyPartGroup = api.sanitizeCompareData({
+    groups: [{
+      id: 'quick-empty-part',
+      suite: 'openclaw-quick',
+      suite_version: 'argos-openclaw-ability/quick/1.0.0',
+      item_ids: ['qk-unk-01', 'qk-unk-02', 'qk-unk-03', 'qk-unk-04'],
+      item_categories: ['logic', 'logic', 'json', 'json'],
+      item_partitions: ['', '', '', ''],
+      skills: [],
+      runs: [
+        {run_id: 'qk-2', model: 'qwen3.8:27b', created: '2026-12-23T12:00:00Z', scores: '0010', outcomes: 'wwpw', settings_tag: 's1', instructions_tag: 'i1'},
+        {run_id: 'qk-1', model: 'qwen3.8:27b', created: '2026-12-22T12:00:00Z', scores: '0110', outcomes: 'wppw', settings_tag: 's1', instructions_tag: 'i1'},
+      ],
+    }],
+  });
+  const expEmpty = api.buildFailureExplorer(emptyPartGroup.groups[0], 'qwen3.8:27b');
+  assert.equal(expEmpty.mode, 'series');
+  assert.equal(expEmpty.recurring.length, 0);
+  assert.equal(expEmpty.changed.length, 0);
+  assert.deepEqual({...expEmpty.heldout}, {recurring: 0, changed: 0, latest: 0});
+  assert.deepEqual({...expEmpty.unknown}, {recurring: 2, changed: 1, latest: 0}); // qk-unk-01,04 recurring; qk-unk-02 changed
+  const serializedEmpty = JSON.stringify(expEmpty);
+  for (const hiddenId of ['qk-unk-01', 'qk-unk-02', 'qk-unk-03', 'qk-unk-04']) {
+    assert.ok(!serializedEmpty.includes(hiddenId), `unknown-partition ID leaked: ${hiddenId}`);
+  }
+  const cardEmpty = api.buildModelReportCard(emptyPartGroup, 'qwen3.8:27b');
+  assert.equal(cardEmpty.suites[0].recurringPracticeCount, 0);
+  assert.doesNotMatch(cardEmpty.suites[0].recommendation, /recurring practice/i);
+
+  // 2. Mixed practice + heldout + empty + other partition through sanitizeCompareData.
+  const mixedPartGroup = api.sanitizeCompareData({
+    groups: [{
+      id: 'mixed-part',
+      suite: 'openclaw-challenge',
+      suite_version: 'argos-openclaw-ability/challenge/1.0.0',
+      item_ids: ['pr-ok-1', 'pr-ok-2', '', 'unk-empty-1', 'unk-other-1'],
+      item_categories: ['logic', 'logic', 'logic', 'logic', 'logic'],
+      item_partitions: ['practice', 'practice', 'heldout', '', 'staging'],
+      skills: [],
+      runs: [
+        {run_id: 'mp-2', model: 'qwen4:35b', created: '2026-12-23T12:00:00Z', scores: '00000', outcomes: 'wwwww', settings_tag: 's1', instructions_tag: 'i1'},
+        {run_id: 'mp-1', model: 'qwen4:35b', created: '2026-12-22T12:00:00Z', scores: '01000', outcomes: 'wpwww', settings_tag: 's1', instructions_tag: 'i1'},
+      ],
+    }],
+  });
+  const expMixed = api.buildFailureExplorer(mixedPartGroup.groups[0], 'qwen4:35b');
+  assert.deepEqual([...expMixed.recurring.map(i => i.item_id)], ['pr-ok-1']);
+  assert.deepEqual([...expMixed.changed.map(i => i.item_id)], ['pr-ok-2']);
+  assert.deepEqual({...expMixed.heldout}, {recurring: 1, changed: 0, latest: 0});
+  assert.deepEqual({...expMixed.unknown}, {recurring: 2, changed: 0, latest: 0}); // empty, staging
+  const serializedMixed = JSON.stringify(expMixed);
+  for (const leaked of ['unk-empty-1', 'unk-other-1']) {
+    assert.ok(!serializedMixed.includes(leaked), `unverified ID leaked: ${leaked}`);
+  }
+  const cardMixed = api.buildModelReportCard(mixedPartGroup, 'qwen4:35b');
+  assert.equal(cardMixed.suites[0].recurringPracticeCount, 1);
+  assert.match(cardMixed.suites[0].recommendation, /1 recurring practice miss in logic/);
+
+  // 3. Defense-in-depth directly on buildFailureExplorer: practice with empty or unsafe ID stays aggregate-only.
+  const directExp = api.buildFailureExplorer({
+    id: 'direct-unsafe',
+    item_ids: ['', 'bad id!', 'pr-safe'],
+    item_categories: ['logic', 'logic', 'logic'],
+    item_partitions: ['practice', 'practice', 'practice'],
+    runs: [
+      {run_id: 'd-1', model: 'qwen4:35b', created: '2026-12-23T12:00:00Z', scores: '000', outcomes: 'www', settings_tag: 's1', instructions_tag: 'i1'},
+    ],
+  }, 'qwen4:35b');
+  assert.deepEqual([...directExp.latestMisses.map(i => i.item_id)], ['pr-safe']);
+  assert.deepEqual({...directExp.unknown}, {recurring: 0, changed: 0, latest: 2});
+  assert.ok(!JSON.stringify(directExp).includes('bad id!'));
+});
+
 test('safe preserves full 256-char model tags without silent truncation at 160 chars', () => {
   const longTag = 'community/' + 'a'.repeat(180) + ':35b-a3b-q4_K_M';
   assert.equal(api.safe(longTag), longTag);

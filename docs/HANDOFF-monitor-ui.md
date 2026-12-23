@@ -87,6 +87,24 @@ sanitized `/api/monitor/watch` `comparison.groups` only.
   - Replaced user-facing `"bounded"` / `"bounded recent sample"` phrasing with
     plain language (`Recent runs`, `up to 8 recent runs per suite`,
     `list truncated`).
+  - **Category vs suite-wide recurring count (`a11680d`):**
+    `buildModelReportCard()` distinguishes single-category recurring practice
+    misses from suite-wide recurring practice counts (never implying all
+    suite-wide recurring misses belong to the weakest category).
+  - **System Map container fallback (`2e9e6cc`):** added
+    `container-type: inline-size; container-name: sysmap;` on `.map-panel` in
+    `home.css` with `@container sysmap (max-width: 580px)` falling back to the
+    2-column grid before nodes clip or overlap (`1024`, `1120`, `1121`, `1200`,
+    `1440`, `390` verified).
+  - **Deployment gate — strict practice partition in Pass 8 explorer &
+    recommendations only:** `buildFailureExplorer()` requires
+    `partition === 'practice'` AND a valid nonempty `safeId()` before listing
+    any individual miss or counting it as practice (`buildModelReportCard()`
+    therefore excludes unknown partitions too). `heldout` stays in `heldout`
+    aggregates, and empty/unverified partitions (e.g. `quick`, `challenge`,
+    `standard`, `owner-recovery-decision`) stay strictly in `unknown`
+    aggregates (`unverified partition hidden`) with zero IDs exposed. No API
+    changes.
 - `tests/test-monitor-ui.mjs`, `tests/test-home-reviews.mjs`:
   - Added Pass 8 unit coverage for `documents-long` `5+1+1` series separation
     (chronological `27, 25, 26, 24, 27`, Δ `+3`, range `24–27`), report card,
@@ -96,23 +114,29 @@ sanitized `/api/monitor/watch` `comparison.groups` only.
     12-suite review scenario (`computeCategoryDeltas` `24→27` with
     `not_stated 4→6`, `quote 0→1`, `answer, summary unchanged`; single/all-tied
     categories; separated caveats vs next actions), `formatTrendPointLabels()`
-    same-day times, `summarizeWatchInsights()`, and `resolveHeroState()`
-    (`active → finished` stale-cache guard, conflict, recovery, idle, single
-    direct Watch insights CTA flag).
+    same-day times, category vs suite-wide recurring miss scope, strict
+    `practice` partition filtering (empty partition, mixed
+    practice/heldout/empty/staging, and direct unsafe/empty-ID defense),
+    `summarizeWatchInsights()`, and `resolveHeroState()` (`active → finished`
+    stale-cache guard, conflict, recovery, idle, single direct Watch insights
+    CTA flag).
 
 ## Checks (Windows, local synthetic fixtures only)
 - `node --check runtime/argoslive/web/static/monitor.js` and `home.js`: pass.
-- `node --test tests/test-monitor-ui.mjs tests/test-home-reviews.mjs tests/test-archive-atlas-ui.mjs tests/test-assistant-ui.mjs tests/test-arena-ui.mjs tests/test-workspace-format.mjs`: 41/41 pass.
+- `node --test tests/test-monitor-ui.mjs tests/test-home-reviews.mjs tests/test-archive-atlas-ui.mjs tests/test-assistant-ui.mjs tests/test-arena-ui.mjs tests/test-workspace-format.mjs`: 43/43 pass.
 - `py -3 -m unittest tests/test_remote_monitor.py tests/test_proctor_match.py tests/test_workspace.py`: 32/32 pass (run before the final JS-only edits; no Python files changed in Pass 8).
 - Playwright Chromium:
   - `verify-pass8-review.mjs`: `ALL PASS 8 REVIEW PLAYWRIGHT CHECKS PASSED` (12-suite `1200`/`390`/`320`, `Other suites (11)`, model switch run-count sync on matching IDs, poll focus preservation, `ae1a1ac` `workspace.js`/`workspace.css` compatibility on `/watch` and `/`).
   - `verify-pass8-final.mjs`: `ALL FINAL VISUAL PLAYWRIGHT CHECKS PASSED` (`home-active-390` deduplicated hero + single `14 of 40` + single Watch insights CTA, live 15.5 s `active → finished` poll while watch cache stays stale, `conflict` hero + single CTA, phone trend axis `10.1px` with same-day times `Dec 23, 7:00 AM` / `Dec 23, 10:30 AM`, zero `"bounded"` copy).
+  - `verify-sysmap-bounds.mjs`: `ALL SYSMAP BOUNDS CHECKS PASSED` (`1024`, `1120`, `1121`, `1200`, `1440`, `390` on `/` and `/home`).
+  - `verify-pass8-partitions.mjs`: empty-partition suite renders `0 practice · 2 unverified partition hidden` with zero unknown-partition IDs in DOM; mixed suite distinguishes `heldout hidden` vs `unverified partition hidden` and lists only verified `practice` IDs.
 - Previews inspected under gitignored `output/playwright/`:
   `home-active-390.png`, `home-idle-390.png`, `home-idle-1200.png`,
-  `home-conflict-390.png`, `monitor-trend-390.png`, `monitor-trend-1200.png`,
-  `monitor-insights-12suite-1200.png`, `monitor-insights-12suite-390.png`,
-  `monitor-insights-12suite-open-390.png`, `monitor-insights-ae1a1ac-390.png`,
-  `home-pass8-review-1200.png`, `home-pass8-review-390.png`.
+  `home-desktop-1200.png`, `home-conflict-390.png`, `monitor-trend-390.png`,
+  `monitor-trend-1200.png`, `monitor-insights-12suite-1200.png`,
+  `monitor-insights-12suite-390.png`, `monitor-insights-12suite-open-390.png`,
+  `monitor-insights-ae1a1ac-390.png`, `home-pass8-review-1200.png`,
+  `home-pass8-review-390.png`.
 
 ## Deployment strategy (after Codex review)
 1. Fast-forward push `codex/argos-ui-quality` to `origin/main` only if unchanged from `3164a69`.
