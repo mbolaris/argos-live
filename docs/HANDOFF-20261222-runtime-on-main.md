@@ -169,5 +169,35 @@ hand on December 20. It now has a permanent user service,
 through the phone address.
 
 Open: neither the new default nor the Model Arena service has been exercised by a
-restart. No evaluation has run on this image, and Qwen3.8 has no baselines at its
-new 65,536-token context. The physical display timers are untested.
+restart. The physical display timers are untested. The long-documents drop below
+is unexplained.
+
+## Qwen3.8 27B baselines at 64K, December 22
+
+All 16 assistant-path runs completed on image 004 with OpenClaw 2026.12.17 and
+Ollama 0.40.25, evaluation configuration `1ba472b22c0e`, instructions
+`a361c58774c8` and temperature 0. The earlier column is the latest full run under
+configuration `d6d85313` at 32K, on older OpenClaw and Ollama versions.
+
+| Suite | Earlier | 64K | Result ids |
+| --- | --- | --- | --- |
+| quick 1.0.0 | 20/20 | 20/20 | 2076ab30 |
+| standard 1.0.0 | 70/70 | 70/70 | 0f8ab500 |
+| challenge 1.3.1 | 39/40 | 39/40 | 8e31b8ab |
+| challenge-hard 1.0.0 | 80/80 | 77/80 | 528c7d4a |
+| documents-short 1.2.0 | 32/32 | 32/32 | 2b273b6b |
+| documents-long 1.0.0 | 36/40, 35/40 | 27/40, 27/40 | d8313012, 23651867 |
+| tool-schema 1.2.0 | 40/40 | 40/40 | 1cb03c2c |
+| tool-plan 1.1.0 | 40/40 | 40/40 | 130ba1ab |
+| tool-sequence 1.0.0 | 40/40 | 40/40 | c1b16c72 |
+| mission-ops 1.0.3 | 39/40 | 39/40, 39/40 | b6e86518, bdf76003 |
+| mission-budget 1.0.1 | 11/30 | 10/30, 10/30 | f2a916a5, c05ab326 |
+| owner-recovery-decision 0.5.0 | 3/8 | 3/8, 4/8 | dfbe2908, f59913cf |
+
+Equal totals hide item-level variation. Between the two runs, 8 of 40
+documents-long items and 12 of 30 mission-budget items changed score.
+
+In documents-long, quote fell to 3/10 and not_stated to 4/10 in both runs, from
+5-6/10 and 10/10. Answer and summary stayed at 10/10. The context size and both
+runtime versions changed together, so the cause is not established. Two runs at
+32K on the current versions would separate them.
