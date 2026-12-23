@@ -460,6 +460,46 @@ test('30-item mission-budget tie reproduces exact aggregate and partition counts
   assert.equal(pair.sharedMissOutcomeDiffs.length, 9);
 });
 
+test('sanitizeCompareData keeps up to 12 matched suites sorted with distinct-model newest first', () => {
+  const names = [
+    ['cutoff-13th', '2026-12-20T08:00:00Z', 2],
+    ['older-3model', '2026-12-21T08:00:00Z', 3],
+    ['same-model-newest', '2026-12-23T14:00:00Z', 1],
+    ['coding', '2026-12-23T06:00:00Z', 2],
+    ['documents-long', '2026-12-23T07:00:00Z', 2],
+    ['mission-budget', '2026-12-23T08:00:00Z', 2],
+    ['mission-ops', '2026-12-23T09:00:00Z', 2],
+    ['challenge', '2026-12-23T10:00:00Z', 2],
+    ['standard', '2026-12-23T11:00:00Z', 2],
+    ['quick', '2026-12-23T12:00:00Z', 2],
+    ['tool-schema', '2026-12-22T12:00:00Z', 2],
+    ['tool-plan', '2026-12-22T11:00:00Z', 2],
+    ['tool-sequence', '2026-12-22T10:00:00Z', 2],
+    ['documents-short', '2026-12-22T09:00:00Z', 2],
+  ];
+  const groups = names.map(([name, stamp, modelCount]) => ({
+    id: name,
+    suite: `openclaw-${name}`,
+    suite_version: `argos-openclaw-ability/${name}/1.0.0`,
+    item_ids: [`${name}-01`, `${name}-02`],
+    runs: modelCount === 1
+      ? [
+          {run_id: `${name}-1`, model: 'qwen4:35b', created: stamp, scores: '10'},
+          {run_id: `${name}-2`, model: 'qwen4:35b', created: stamp, scores: '11'},
+        ]
+      : Array.from({length: modelCount}, (_, i) => ({
+          run_id: `${name}-${i + 1}`, model: `model-${i + 1}`, created: stamp, scores: i % 2 ? '10' : '01',
+        })),
+  }));
+  const parsed = api.sanitizeCompareData({groups});
+  const ids = [...parsed.groups.map(g => g.id)];
+  assert.equal(ids.length, 12);
+  assert.deepEqual(ids.slice(0, 7), ['quick', 'standard', 'challenge', 'mission-ops', 'mission-budget', 'documents-long', 'coding']);
+  assert.equal(ids[11], 'older-3model');
+  assert.ok(!ids.includes('cutoff-13th'));
+  assert.ok(!ids.includes('same-model-newest'));
+});
+
 test('safe preserves full 256-char model tags without silent truncation at 160 chars', () => {
   const longTag = 'community/' + 'a'.repeat(180) + ':35b-a3b-q4_K_M';
   assert.equal(api.safe(longTag), longTag);

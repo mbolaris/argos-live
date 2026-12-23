@@ -374,10 +374,12 @@ function buildSectionStats(label, indices, itemIds, itemCats, scoresA, scoresB) 
   };
 }
 
+const MAX_COMPARE_SUITES = 12;
+
 function sanitizeCompareData(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.groups)) return null;
   const groups = [];
-  for (const group of raw.groups.slice(0, 8)) {
+  for (const group of raw.groups) {
     if (!group || typeof group !== 'object') continue;
     const version = safe(group.suite_version, 160);
     const rawIds = Array.isArray(group.item_ids) ? group.item_ids : [];
@@ -449,9 +451,20 @@ function sanitizeCompareData(raw) {
       skills,
       runs,
       distinct_models: new Set(runs.map(r => r.model)).size,
+      newest_created: runs.reduce((latest, r) => (r.created > latest ? r.created : latest), ''),
     });
   }
-  return {groups};
+  groups.sort((a, b) => {
+    const aMulti = a.distinct_models >= 2 ? 1 : 0;
+    const bMulti = b.distinct_models >= 2 ? 1 : 0;
+    if (aMulti !== bMulti) return bMulti - aMulti;
+    const aTime = Date.parse(a.newest_created) || 0;
+    const bTime = Date.parse(b.newest_created) || 0;
+    if (aTime !== bTime) return bTime - aTime;
+    if (a.newest_created !== b.newest_created) return b.newest_created.localeCompare(a.newest_created);
+    return b.distinct_models - a.distinct_models;
+  });
+  return {groups: groups.slice(0, MAX_COMPARE_SUITES)};
 }
 
 function defaultComparePair(group) {
@@ -1091,14 +1104,10 @@ let compareState = {data: null, legacy: false, signature: '', groupId: '', runA:
 let latestRecentRuns = [];
 
 function compareGroupLabel(group) {
-  const parts = [];
-  const suiteLabel = group.suite ? group.suite.replace(/^openclaw-/, '') : '';
-  const versionTail = group.suite_version.split('/').slice(-2).join(' · ');
-  parts.push(suiteLabel || versionTail);
-  if (versionTail && suiteLabel && !versionTail.includes(suiteLabel)) parts.push(versionTail);
-  else if (group.suite_version.split('/').at(-1)) parts.push(group.suite_version.split('/').at(-1));
-  parts.push(`${group.item_count} matching items`);
-  return parts.join(' · ');
+  const verParts = group.suite_version.split('/').filter(Boolean);
+  const suiteLabel = group.suite ? group.suite.replace(/^openclaw-/, '') : (verParts.length >= 2 ? verParts.at(-2) : verParts[0] || 'Suite');
+  const versionNum = verParts.length >= 2 ? verParts.at(-1) : '';
+  return [suiteLabel, versionNum, `${group.item_count} matching items`].filter(Boolean).join(' · ');
 }
 
 function compareRunOptionLabel(run) {

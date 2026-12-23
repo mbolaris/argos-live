@@ -26,7 +26,7 @@ _OUTCOME_CODES = {'pass': 'p', 'wrong_answer': 'w', 'format_error': 'f', 'unscor
 _HELDOUT_CACHE = {}
 MAX_MISSED_ITEMS = 64
 MAX_RUN_MISSED_ITEMS = 200
-MAX_COMPARE_SUITES = 4
+MAX_COMPARE_SUITES = 12
 MAX_COMPARE_RUNS_PER_SUITE = 8
 MAX_COMPARE_ITEMS = 200
 MAX_COMPARE_CATEGORIES = 16
@@ -525,7 +525,7 @@ def _history_and_comparison(store, versions, include_comparison=False):
             group['distinct_models'] = len({r['model'] for r in chosen})
             selected_groups.append(group)
         selected_groups.sort(
-            key=lambda g: (g['distinct_models'] >= 2, g['distinct_models'], g['runs'][0]['created']),
+            key=lambda g: (g['distinct_models'] >= 2, g['runs'][0]['created'], g['distinct_models']),
             reverse=True,
         )
         selected_groups = selected_groups[:MAX_COMPARE_SUITES]

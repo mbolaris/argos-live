@@ -490,6 +490,79 @@ class MonitorProjectionTests(unittest.TestCase):
         self.assertEqual(rejected.exception.code, 404)
         rejected.exception.close()
 
+    def test_comparison_keeps_up_to_12_recent_distinct_model_suites_by_newest_timestamp(self):
+        from argoslive.web.remote_monitor import _history_and_comparison, MAX_COMPARE_SUITES
+        self.assertEqual(MAX_COMPARE_SUITES, 12)
+        suite_specs = [
+            ('quick', '2026-12-23T12:00:00Z'),
+            ('standard', '2026-12-23T11:00:00Z'),
+            ('challenge', '2026-12-23T10:00:00Z'),
+            ('mission-ops', '2026-12-23T09:00:00Z'),
+            ('mission-budget', '2026-12-23T08:00:00Z'),
+            ('documents-long', '2026-12-23T07:00:00Z'),
+            ('coding', '2026-12-23T06:00:00Z'),
+            ('tool-schema', '2026-12-22T12:00:00Z'),
+            ('tool-plan', '2026-12-22T11:00:00Z'),
+            ('tool-sequence', '2026-12-22T10:00:00Z'),
+            ('documents-short', '2026-12-22T09:00:00Z'),
+            ('older-3model', '2026-12-21T08:00:00Z'),
+            ('cutoff-13th', '2026-12-20T08:00:00Z'),
+        ]
+        runs = {}
+        idx = 0
+        for name, stamp in suite_specs:
+            models = ['m1', 'm2', 'm3'] if name == 'older-3model' else ['qwen3.8:27b', 'qwen4:35b']
+            for offset, model in enumerate(models):
+                idx += 1
+                rid = f'{idx:032x}'
+                created = stamp if offset == 0 else stamp[:-1] + '.5Z'
+                runs[rid] = {
+                    'id': rid, 'kind': 'ability', 'state': 'completed',
+                    'suite': f'openclaw-{name}',
+                    'suite_version': f'argos-openclaw-ability/{name}/1.0.0',
+                    'model': model, 'created': created,
+                    'manifest_digest': f'sha256:{model}',
+                    'coverage': {'complete': True, 'completed': 2, 'total': 2},
+                    'settings': {'suite_sha256': f'sha-{name}'},
+                    'items': [
+                        {'item_id': f'{name}-01', 'category': 'json', 'score': 1},
+                        {'item_id': f'{name}-02', 'category': 'json', 'score': offset % 2},
+                    ],
+                }
+        # Add one recent same-model-only suite: must rank AFTER all distinct-model suites.
+        for offset in (0, 1):
+            idx += 1
+            rid = f'{idx:032x}'
+            runs[rid] = {
+                'id': rid, 'kind': 'ability', 'state': 'completed',
+                'suite': 'openclaw-same-model-only',
+                'suite_version': 'argos-openclaw-ability/same-model-only/1.0.0',
+                'model': 'qwen4:35b', 'created': f'2026-12-23T13:0{offset}:00Z',
+                'manifest_digest': 'sha256:qwen4',
+                'coverage': {'complete': True, 'completed': 2, 'total': 2},
+                'settings': {'suite_sha256': 'sha-same'},
+                'items': [
+                    {'item_id': 'same-01', 'category': 'json', 'score': 1},
+                    {'item_id': 'same-02', 'category': 'json', 'score': offset},
+                ],
+            }
+
+        class Store:
+            def list(self):
+                return {'runs': [{'id': k, 'kind': v['kind'], 'state': v['state'], 'suite_version': v['suite_version']}
+                                 for k, v in runs.items()]}
+
+            def load(self, rid):
+                return runs[rid]
+
+        _rows, comparison = _history_and_comparison(Store(), set(), include_comparison=True)
+        got = [g['suite'].removeprefix('openclaw-') for g in comparison['groups']]
+        self.assertEqual(len(got), 12)
+        self.assertEqual(got[:7], ['quick', 'standard', 'challenge', 'mission-ops', 'mission-budget', 'documents-long', 'coding'])
+        self.assertEqual(got[-1], 'older-3model')
+        self.assertNotIn('cutoff-13th', got)
+        self.assertNotIn('same-model-only', got)
+
 
 if __name__ == '__main__':
     unittest.main()
