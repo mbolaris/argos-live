@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('package_cli', ROOT / 'runtime/argos.py')
@@ -13,6 +14,32 @@ spec.loader.exec_module(cli)
 
 
 class RuntimePackageTests(unittest.TestCase):
+    def test_image_includes_and_proves_the_code_sandbox(self):
+        packages = (ROOT / 'live/config/package-lists/argos.list.chroot').read_text()
+        self.assertIn('\nbubblewrap\n', '\n' + packages)
+        spec = importlib.util.spec_from_file_location('guest_check', ROOT / 'scripts/qemu-guest-check.py')
+        guest = importlib.util.module_from_spec(spec)
+        with patch.object(sys, 'path', list(sys.path)):
+            spec.loader.exec_module(guest)
+        from argoslive import code_sandbox
+        good = {'state': 'completed', 'stdout': 'blocked False\n'}
+        slow = {'state': 'timeout', 'stdout': ''}
+        with patch.object(guest.os, 'geteuid', return_value=1000, create=True), \
+             patch.object(code_sandbox, 'run') as run:
+            run.side_effect = [slow, good]
+            guest.code_sandbox_check()
+            for bad in ({'state': 'error', 'stdout': ''}, {'state': 'completed', 'stdout': 'open False\n'},
+                        {'state': 'completed', 'stdout': 'blocked True\n'}):
+                run.side_effect = [bad]
+                with self.assertRaises(ValueError):
+                    guest.code_sandbox_check()
+            run.side_effect = [slow, slow, slow]
+            with self.assertRaises(ValueError):
+                guest.code_sandbox_check()
+            run.side_effect = code_sandbox.Unavailable('missing')
+            with self.assertRaises(code_sandbox.Unavailable):
+                guest.code_sandbox_check()
+
     def test_image_installs_and_enables_non_blocking_network_time_sync(self):
         packages = (ROOT / 'live/config/package-lists/argos.list.chroot').read_text()
         self.assertIn('\nsystemd-timesyncd\n', '\n' + packages)
