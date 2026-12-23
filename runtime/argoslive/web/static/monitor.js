@@ -24,11 +24,13 @@ const fmtElapsed = seconds => {
 const byId = id => document.getElementById(id);
 
 const clockScopes = {
-  campaign: 'Full campaign clock (not this round only)',
-  'auto-climb': 'Full session clock (not this step only)',
-  lap: 'Full lap clock (not this stage only)',
-  queue: 'Full queue clock (not this step only)',
+  campaign: 'Full campaign clock (not this stage)',
+  'auto-climb': 'Full session clock (not this stage)',
+  lap: 'Full lap clock (not this stage)',
+  queue: 'Full queue clock (not this stage)',
 };
+
+const blockedPhasePattern = /(?:^|[\s:_\-/])(paused?|waiting|wait|cancel(?:l?ing|l?ed)?|blocked|failed|recovery|stalled|stopp(?:ed|ing)|idle|held)(?:$|[\s:_\-/])/i;
 
 function isSpeedActivity(activity) {
   const stage = typeof activity?.stage === 'string' ? activity.stage : '';
@@ -51,10 +53,17 @@ function activityScopeKey(activity) {
 }
 
 function isBlockedPhase(activity) {
-  const state = String(activity?.state || '').toLowerCase();
-  const stage = String(activity?.stage || '').toLowerCase();
-  return ['paused', 'cancelling', 'cancelled', 'blocked', 'failed', 'waiting', 'recovery', 'stalled']
-    .some(word => state.includes(word) || stage === word);
+  const state = String(activity?.state || '');
+  const stage = String(activity?.stage || '');
+  return blockedPhasePattern.test(state) || blockedPhasePattern.test(stage);
+}
+
+function blockedReason(activity) {
+  const text = `${activity?.state || ''} ${activity?.stage || ''}`.toLowerCase();
+  if (/wait/.test(text)) return 'Waiting — pace will reset when active';
+  if (/pause|held/.test(text)) return 'Paused — pace will reset when resumed';
+  if (/cancel|stop/.test(text)) return 'Stopping — no estimate';
+  return 'Paused — no estimate';
 }
 
 function formatApproxRange(lowSec, highSec) {
@@ -66,86 +75,144 @@ function formatApproxRange(lowSec, highSec) {
   return `~${lowMin}–${highMin} min (est.)`;
 }
 
-// Conservative same-scope estimator. Never divides remote_monitor.py's full-workload
+// Conservative current-stage estimator. Never divides remote_monitor.py's full-workload
 // elapsed_seconds by current-stage completed count.
 function createEtaTracker() {
-  return {scopeKey: '', samples: [], lastPollTs: 0, lastAdvanceTs: 0};
+  return {
+    scopeKey: '',
+    samples: [],
+    lastPollTs: 0,
+    lastAdvanceTs: 0,
+    lastElapsed: null,
+    lastDone: null,
+    stalled: false,
+    hiddenStale: false,
+  };
 }
 
-function updateEtaTracker(tracker, activity, nowMs, {hasConflict = false, recovery = false} = {}) {
-  const reset = reason => {
-    tracker.scopeKey = '';
-    tracker.samples = [];
-    tracker.lastPollTs = 0;
-    tracker.lastAdvanceTs = 0;
+function resetEtaTracker(tracker) {
+  tracker.scopeKey = '';
+  tracker.samples = [];
+  tracker.lastPollTs = 0;
+  tracker.lastAdvanceTs = 0;
+  tracker.lastElapsed = null;
+  tracker.lastDone = null;
+  tracker.stalled = false;
+}
+
+function markEtaHidden(tracker) {
+  resetEtaTracker(tracker);
+  tracker.hiddenStale = true;
+}
+
+function sampleMedianRate(samples) {
+  const advances = [];
+  for (let i = 1; i < samples.length; i++) {
+    const dt = (samples[i].ts - samples[i - 1].ts) / 1000;
+    const dd = samples[i].done - samples[i - 1].done;
+    if (dt > 0 && dd > 0) advances.push(dt / dd);
+  }
+  if (!advances.length) return {advances, medianRate: null, minRate: null, maxRate: null};
+  const sorted = [...advances].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const medianRate = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return {advances, medianRate, minRate: sorted[0], maxRate: sorted[sorted.length - 1]};
+}
+
+function updateEtaTracker(tracker, activity, nowMs, {hasConflict = false, recovery = false, hiddenResume = false} = {}) {
+  const clearWith = reason => {
+    resetEtaTracker(tracker);
+    tracker.hiddenStale = false;
     return {text: '—', note: reason};
   };
-  if (hasConflict) return reset('Withheld — conflicting activity');
-  if (recovery) return reset('Withheld — recovery required');
-  if (!activity) return reset('');
-  if (isBlockedPhase(activity)) return reset('Withheld — paused or stopping');
-  if (isSpeedActivity(activity)) return reset('Not estimated for speed steps');
-
-  const done = isCount(activity.completed) ? activity.completed : null;
-  const total = isCount(activity.total) && activity.total > 0 ? activity.total : null;
-  if (done === null || total === null) return reset('Needs reported count and total');
-  if (done >= total) return reset('Finalizing current scope');
-  if (total < 4) return reset('Too few items to estimate');
-
-  const key = activityScopeKey(activity);
-  if (!tracker.scopeKey || tracker.scopeKey !== key) {
+  const startFresh = (key, done, elapsed, note) => {
     tracker.scopeKey = key;
     tracker.samples = [{ts: nowMs, done}];
     tracker.lastPollTs = nowMs;
     tracker.lastAdvanceTs = nowMs;
-    return {text: '—', note: 'Gathering same-scope pace samples'};
+    tracker.lastElapsed = elapsed;
+    tracker.lastDone = done;
+    tracker.stalled = false;
+    tracker.hiddenStale = false;
+    return {text: '—', note};
+  };
+
+  if (hasConflict) return clearWith('Paused during conflicting status');
+  if (recovery) return clearWith('Waiting for lap recovery');
+  if (!activity) return clearWith('');
+  if (isBlockedPhase(activity)) return clearWith(blockedReason(activity));
+  if (isSpeedActivity(activity)) return clearWith('Not estimated for speed steps');
+
+  const done = isCount(activity.completed) ? activity.completed : null;
+  const total = isCount(activity.total) && activity.total > 0 ? activity.total : null;
+  const elapsed = Number.isFinite(activity.elapsed_seconds) && activity.elapsed_seconds >= 0 ? activity.elapsed_seconds : null;
+  if (done === null || total === null) return clearWith('Waiting for item count and total');
+  if (done >= total) return clearWith('Finishing this stage');
+  if (total < 4) return clearWith('Too few items to estimate');
+
+  const key = activityScopeKey(activity);
+  if (hiddenResume || tracker.hiddenStale) {
+    return startFresh(key, done, elapsed, 'Back in tab — learning this stage’s pace');
+  }
+  if (!tracker.scopeKey || tracker.scopeKey !== key) {
+    return startFresh(key, done, elapsed, 'Learning this stage’s pace');
+  }
+  if (tracker.lastElapsed !== null && elapsed !== null && elapsed < tracker.lastElapsed) {
+    return startFresh(key, done, elapsed, 'Timer reset — learning this stage’s pace');
   }
   const prevPollGap = nowMs - tracker.lastPollTs;
   if (prevPollGap > 20000 || prevPollGap < 0) {
-    tracker.samples = [{ts: nowMs, done}];
-    tracker.lastPollTs = nowMs;
-    tracker.lastAdvanceTs = nowMs;
-    return {text: '—', note: 'Stale gap — resetting pace samples'};
+    return startFresh(key, done, elapsed, 'Refreshed after a pause — relearning pace');
   }
   tracker.lastPollTs = nowMs;
+  if (elapsed !== null) tracker.lastElapsed = elapsed;
+
+  if (tracker.lastDone !== null && done < tracker.lastDone) {
+    return startFresh(key, done, elapsed, 'Count reset — learning this stage’s pace');
+  }
+
+  // Handle stall recovery before recording any new sample so a stall gap can never
+  // enter tracker.samples and poison subsequent estimates.
+  const priorStats = sampleMedianRate(tracker.samples);
+  const stallMs = Math.max(90000, (priorStats.medianRate || 0) * 3000);
+  if (tracker.stalled) {
+    if (done > (tracker.lastDone ?? done)) {
+      return startFresh(key, done, elapsed, 'Progress resumed — learning this stage’s pace');
+    }
+    return {text: '—', note: 'No recent progress — estimate paused'};
+  }
+  if (nowMs - tracker.lastAdvanceTs > stallMs) {
+    if (done > (tracker.lastDone ?? done)) {
+      return startFresh(key, done, elapsed, 'Progress resumed — learning this stage’s pace');
+    }
+    tracker.samples = [];
+    tracker.lastDone = done;
+    tracker.stalled = true;
+    return {text: '—', note: 'No recent progress — estimate paused'};
+  }
 
   const last = tracker.samples[tracker.samples.length - 1];
-  if (done < last.done) {
-    tracker.samples = [{ts: nowMs, done}];
-    tracker.lastAdvanceTs = nowMs;
-    return {text: '—', note: 'Count reset — gathering fresh samples'};
+  if (!last) {
+    return startFresh(key, done, elapsed, 'Learning this stage’s pace');
   }
   if (done > last.done) {
     tracker.samples.push({ts: nowMs, done});
     if (tracker.samples.length > 10) tracker.samples.shift();
     tracker.lastAdvanceTs = nowMs;
+    tracker.lastDone = done;
   }
 
-  const advances = [];
-  for (let i = 1; i < tracker.samples.length; i++) {
-    const dt = (tracker.samples[i].ts - tracker.samples[i - 1].ts) / 1000;
-    const dd = tracker.samples[i].done - tracker.samples[i - 1].done;
-    if (dt > 0 && dd > 0) advances.push(dt / dd);
-  }
+  const {advances, medianRate, minRate, maxRate} = sampleMedianRate(tracker.samples);
   const spanSec = (tracker.samples[tracker.samples.length - 1].ts - tracker.samples[0].ts) / 1000;
   if (advances.length < 2 || spanSec < 15) {
-    return {text: '—', note: 'Gathering same-scope pace samples'};
+    return {text: '—', note: 'Learning this stage’s pace'};
   }
 
-  const sorted = [...advances].sort((a, b) => a - b);
-  const minRate = sorted[0];
-  const maxRate = sorted[sorted.length - 1];
-  const mid = Math.floor(sorted.length / 2);
-  const medianRate = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
   const totalDelta = tracker.samples[tracker.samples.length - 1].done - tracker.samples[0].done;
   const overallRate = totalDelta > 0 ? spanSec / totalDelta : medianRate;
 
-  const stallMs = Math.max(90000, medianRate * 3000);
-  if (nowMs - tracker.lastAdvanceTs > stallMs) {
-    return {text: '—', note: 'No recent progress — estimate withheld'};
-  }
   if (minRate > 0 && maxRate / minRate > 2.5) {
-    return {text: '—', note: 'Pace varied — estimate withheld'};
+    return {text: '—', note: 'Pace varies too much to estimate'};
   }
 
   const remaining = total - done;
@@ -153,8 +220,8 @@ function updateEtaTracker(tracker, activity, nowMs, {hasConflict = false, recove
   const highSec = remaining * Math.max(medianRate, overallRate, maxRate);
   const text = formatApproxRange(lowSec, highSec);
   return text
-    ? {text, note: 'Approx. from recent same-scope pace'}
-    : {text: '—', note: 'Insufficient pace evidence'};
+    ? {text, note: 'Current stage only · recent pace'}
+    : {text: '—', note: 'Learning this stage’s pace'};
 }
 
 function formatScoreFields(activity) {
@@ -169,7 +236,7 @@ function formatScoreFields(activity) {
     : (total !== null ? `${done} / ${total} ${unit}` : `${done} ${unit} (total n/a)`);
   const barText = total !== null && done !== null
     ? `${done} / ${total} ${unit}`
-    : (done !== null ? `${done} ${unit}` : '—');
+    : (done !== null ? `${done} ${unit} (total n/a)` : 'Not reported');
 
   if (isSpeedActivity(activity)) {
     return {
@@ -189,69 +256,96 @@ function formatScoreFields(activity) {
   return {unit, done, total, graded, correct, completedText, barText, gradedText, correctText};
 }
 
-// Extract only evidenced non-text miss IDs/categories/aggregates. Never surface prompts or answers.
-function summarizeTroubleSpots(activity) {
+// Summarize only fields actually sent by remote_monitor.py watch: live aggregate
+// graded/correct counts, reported miss streak, and last saved skill misses.
+// Never infer individual missed items or categories.
+function summarizeTroubleSpots(activity, profile = null) {
   if (!activity || isSpeedActivity(activity)) return {visible: false};
-  const graded = isCount(activity.scored_total) ? activity.scored_total : null;
+  const graded = isCount(activity.scored_total) && activity.scored_total > 0 ? activity.scored_total : null;
   const correct = isCount(activity.correct) ? activity.correct : null;
   const missedCount = graded !== null && correct !== null && correct <= graded ? graded - correct : null;
+  const missStreak = isCount(activity.miss_streak) ? activity.miss_streak : null;
 
-  const rawItems = Array.isArray(activity.missed_items) ? activity.missed_items : [];
-  const items = [];
-  const derivedCats = new Map();
-  for (const row of rawItems) {
-    const id = typeof row === 'string' ? safeId(row, 64, false) : safeId(row?.item_id || row?.id, 64, false);
-    const cat = typeof row === 'object' && row ? safeId(row.category || row.kind, 40, true) : '';
-    if (id) items.push(cat ? `${id} · ${cat}` : id);
-    if (cat) derivedCats.set(cat, (derivedCats.get(cat) || 0) + 1);
-  }
-
-  const categories = [];
-  if (activity.missed_categories && typeof activity.missed_categories === 'object' && !Array.isArray(activity.missed_categories)) {
-    for (const [rawCat, rawCount] of Object.entries(activity.missed_categories)) {
-      const cat = safeId(rawCat, 40, true);
-      if (cat && isCount(rawCount) && rawCount > 0) categories.push({category: cat, count: rawCount});
+  const savedSkills = [];
+  if (Array.isArray(profile?.skills)) {
+    for (const skill of profile.skills) {
+      if (!isCount(skill?.correct) || !isCount(skill?.answered) || skill.correct >= skill.answered) continue;
+      const label = safe(skill.label, 120);
+      if (!label) continue;
+      savedSkills.push({
+        label,
+        missed: skill.answered - skill.correct,
+        correct: skill.correct,
+        answered: skill.answered,
+        form: safe(skill.form, 40),
+        partial: Boolean(skill.partial),
+      });
     }
-  } else {
-    for (const [category, count] of derivedCats.entries()) categories.push({category, count});
+    savedSkills.sort((a, b) => b.missed - a.missed || a.label.localeCompare(b.label));
   }
-  categories.sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
 
-  if (missedCount === 0 && !items.length && !categories.length) {
-    return graded !== null && graded > 0
-      ? {
-        visible: true,
-        state: 'clean',
-        summary: `0 missed of ${graded} graded`,
-        categories: [],
-        items: [],
-        overflow: 0,
-        note: 'No missed items recorded in graded items so far.',
-      }
-      : {visible: false};
-  }
-  if ((missedCount === null || missedCount === 0) && !items.length && !categories.length) {
+  const profileModel = safe(profile?.model, 256);
+  const activeModel = safe(activity.model, 256);
+  const savedLabel = profileModel && profileModel !== activeModel
+    ? `Last saved round · ${profileModel}`
+    : 'Last saved round (not this run)';
+
+  if (missedCount === null && (missStreak === null || missStreak === 0) && !savedSkills.length) {
     return {visible: false};
   }
-  const reportedTotal = items.length || categories.reduce((n, c) => n + c.count, 0);
-  const summary = missedCount !== null
-    ? `${missedCount} missed of ${graded} graded`
-    : `${reportedTotal} missed item${reportedTotal === 1 ? '' : 's'} reported`;
-  const overflow = items.length > 12 ? items.length - 12 : 0;
-  let note = '';
-  if (!items.length && !categories.length && missedCount > 0) {
-    note = 'Item IDs and categories are not included in this watch snapshot.';
-  } else if (overflow > 0) {
-    note = `Showing first 12 of ${items.length} evidenced missed items.`;
+
+  if (missedCount === 0) {
+    return {
+      visible: true,
+      state: 'clean',
+      summary: `0 missed of ${graded} graded`,
+      missedCount: 0,
+      graded,
+      missStreak,
+      note: 'No misses in graded items so far.',
+      savedLabel: savedSkills.length ? savedLabel : '',
+      savedSkills: savedSkills.slice(0, 6),
+    };
   }
+
+  if (missedCount > 0) {
+    return {
+      visible: true,
+      state: 'misses',
+      summary: `${missedCount} missed of ${graded} graded`,
+      missedCount,
+      graded,
+      missStreak,
+      note: 'Individual missed items are not sent by this feed.',
+      savedLabel: savedSkills.length ? savedLabel : '',
+      savedSkills: savedSkills.slice(0, 6),
+    };
+  }
+
+  if (missStreak !== null && missStreak > 0) {
+    return {
+      visible: true,
+      state: 'misses',
+      summary: `Miss streak: ${missStreak} reported`,
+      missedCount: null,
+      graded,
+      missStreak,
+      note: 'Aggregate graded count not reported yet.',
+      savedLabel: savedSkills.length ? savedLabel : '',
+      savedSkills: savedSkills.slice(0, 6),
+    };
+  }
+
   return {
     visible: true,
-    state: 'misses',
-    summary,
-    categories: categories.slice(0, 8),
-    items: items.slice(0, 12),
-    overflow,
-    note,
+    state: 'clean',
+    summary: 'No live graded count yet',
+    missedCount: null,
+    graded,
+    missStreak,
+    note: '',
+    savedLabel,
+    savedSkills: savedSkills.slice(0, 6),
   };
 }
 
@@ -288,17 +382,19 @@ function overview(row, live, profile) {
   const saved = !live && profile && profile.model === row.model && profile.form === row.suite_version;
   const total = live ? row.total : saved ? profile.total : row.complete ? row.scored_total : null;
   const done = live ? row.completed : saved ? profile.completed : row.scored_total;
-  const valid = Number.isInteger(total) && total > 0 && Number.isInteger(done) && done >= 0 && done <= total;
+  const valid = !live && Number.isInteger(total) && total > 0 && Number.isInteger(done) && done >= 0 && done <= total;
   ring.toggleAttribute('hidden', !valid);
   if (valid) {
     const ratio = done / total * 100;
     byId('coverage-arc').setAttribute('stroke-dasharray', ratio + ' 100');
-    ring.classList.toggle('partial', !live && !row.complete);
-    ring.setAttribute('aria-label', `${done} of ${total} ${live ? progressUnit(row) : 'items'} completed`);
+    ring.classList.toggle('partial', !row.complete);
+    ring.setAttribute('aria-label', `${done} of ${total} items attempted`);
     put('ring-value', String(`${done}/${total}`).length > 7 ? `${Math.floor(ratio)}%` : `${done}/${total}`);
-    put('ring-label', live ? 'DONE' : 'ATTEMPTED');
+    put('ring-label', 'ATTEMPTED');
   }
-  put('form-label', live ? safe(row.title || row.label, 160) : formName(row) || 'Saved evaluation');
+  const formLabel = byId('form-label');
+  formLabel.hidden = live;
+  put('form-label', live ? '' : formName(row) || 'Saved evaluation');
   summary.replaceChildren();
   const hasValidScores = isCount(row.scored_total) && row.scored_total > 0 && isCount(row.correct) && row.correct <= row.scored_total;
   summary.hidden = live || !hasValidScores;
@@ -320,7 +416,11 @@ if (location.hash === '#machine') byId('machine').open = true;
 function showDuel(row, live, profile) {
   const panel = byId('duel');
   panel.hidden = !row;
-  if (!row) return;
+  panel.classList.toggle('live-compact', Boolean(live && row));
+  if (!row) {
+    byId('unmatched').hidden = true;
+    return;
+  }
   overview(row, live, profile);
   put('model-role', live ? (row.model ? 'MODEL UNDER TEST' : 'CURRENT MODEL NOT REPORTED') : 'LAST SAVED ROUND');
   put('tested-model', safe(row.model, 256) || (row.last_step_model ? `Last lap step · ${safe(row.last_step_model, 256)}` : 'Model not reported'));
@@ -343,36 +443,38 @@ function showDuel(row, live, profile) {
   put('margin', `${gap} on the first ${best.count} matching questions · ${best.runs} earlier ${best.runs === 1 ? 'run' : 'runs'}`);
 }
 
-function renderTroubleSpots(activity) {
+function renderTroubleSpots(activity, profile) {
   const box = byId('trouble-spots');
-  const info = summarizeTroubleSpots(activity);
+  const info = summarizeTroubleSpots(activity, profile);
   box.hidden = !info.visible;
   if (!info.visible) return;
   box.dataset.state = info.state;
   put('trouble-summary', info.summary);
-  const catEl = byId('trouble-categories');
-  catEl.replaceChildren();
-  catEl.hidden = !info.categories.length;
-  for (const entry of info.categories) {
-    const chip = document.createElement('span');
-    chip.className = 'trouble-chip';
-    chip.textContent = `${entry.category} ×${entry.count}`;
-    catEl.append(chip);
-  }
-  const itemsEl = byId('trouble-items');
-  itemsEl.replaceChildren();
-  itemsEl.hidden = !info.items.length;
-  for (const label of info.items) {
-    const li = document.createElement('li');
-    li.textContent = label;
-    itemsEl.append(li);
-  }
   const noteEl = byId('trouble-note');
   noteEl.hidden = !info.note;
   noteEl.textContent = info.note;
+  const savedBox = byId('trouble-saved');
+  const savedList = byId('trouble-saved-skills');
+  savedList.replaceChildren();
+  savedBox.hidden = !info.savedSkills.length;
+  if (info.savedSkills.length) {
+    put('trouble-saved-label', info.savedLabel);
+    for (const skill of info.savedSkills) {
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.textContent = skill.label + (skill.partial ? ' (partial)' : '');
+      const count = document.createElement('strong');
+      count.textContent = `${skill.missed} missed (${skill.correct}/${skill.answered})`;
+      li.append(name, count);
+      savedList.append(li);
+    }
+  }
 }
 
 const etaTracker = createEtaTracker();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) markEtaHidden(etaTracker);
+});
 
 function showWatch(data, nowMs = Date.now()) {
   const activity = data?.activity || null;
@@ -381,11 +483,13 @@ function showWatch(data, nowMs = Date.now()) {
   const state = byId('watch-state');
   const recovery = data?.recovery_required === true && !activity && !conflicts.length;
 
-  const isCancelling = Boolean(activity && String(activity.state || '').toLowerCase().includes('cancel'));
-  const isPaused = Boolean(activity && String(activity.state || '').toLowerCase().includes('pause'));
+  const activityState = String(activity?.state || '');
+  const isCancelling = Boolean(activity && /cancel/i.test(activityState));
+  const isWaiting = Boolean(activity && /(?:^|[\s:_\-/])wait(?:ing)?(?:$|[\s:_\-/])/i.test(activityState));
+  const isPaused = Boolean(activity && /(?:^|[\s:_\-/])(?:paused?|held)(?:$|[\s:_\-/])/i.test(activityState));
   state.textContent = recovery ? 'Recovery' : conflicts.length ? 'Conflict'
-    : isCancelling ? 'Cancelling' : isPaused ? 'Paused' : activity ? 'Running' : 'None monitored';
-  state.className = recovery || conflicts.length || isCancelling || isPaused ? 'pill warning' : activity ? 'pill active' : 'pill';
+    : isCancelling ? 'Cancelling' : isWaiting ? 'Waiting' : isPaused ? 'Paused' : activity ? 'Running' : 'None monitored';
+  state.className = recovery || conflicts.length || isCancelling || isWaiting || isPaused ? 'pill warning' : activity ? 'pill active' : 'pill';
 
   alert.hidden = !conflicts.length;
   alert.textContent = conflicts.length
@@ -406,8 +510,8 @@ function showWatch(data, nowMs = Date.now()) {
     put('activity-stage', recovery
       ? 'Review the interrupted lap on the desktop before starting another.'
       : 'Other host jobs (CLI runs, chat, downloads, or Lab trials) are not reported here.');
+    put('run-progress-label', 'Completed');
     put('run-count', '—');
-    put('live-completed', '—');
     put('live-graded', '—');
     put('live-score', '—');
     put('live-item', '—');
@@ -416,11 +520,10 @@ function showWatch(data, nowMs = Date.now()) {
     put('live-eta', '—');
     put('live-eta-note', '');
     put('live-phase', recovery ? 'Blocked' : 'None monitored');
-    put('live-model', '—');
     put('pass-streak', '—');
     put('miss-streak', '—');
     byId('trouble-spots').hidden = true;
-    const bar = byId('run-progress'); bar.max = 1; bar.value = 0;
+    const bar = byId('run-progress'); bar.max = 1; bar.value = 0; bar.removeAttribute('aria-valuetext');
   } else if (activity) {
     const scores = formatScoreFields(activity);
     put('activity-title', `${safe(activity.label, 80)} · ${safe(activity.title, 160)}`);
@@ -430,26 +533,25 @@ function showWatch(data, nowMs = Date.now()) {
     put('live-clock-scope', clockScopes[activity.kind] || 'Reported workload clock');
     put('live-eta', eta.text);
     put('live-eta-note', eta.note);
-    put('live-model', safe(activity.model, 256) || (activity.last_step_model ? `Last lap step · ${safe(activity.last_step_model, 256)}` : 'Not reported'));
     const current = activity.current || {};
     const curParts = [safeId(current.item_id, 64, false), safeId(current.category, 40, true), safeId(current.state, 32, false)].filter(Boolean);
     put('live-item', curParts.join(' · ') || 'Between items');
-    put('live-completed', scores.completedText);
     put('live-graded', scores.gradedText);
     put('live-score', scores.correctText);
     put('pass-streak', isCount(activity.pass_streak) ? activity.pass_streak : '—');
     put('miss-streak', isCount(activity.miss_streak) ? activity.miss_streak : '—');
+    put('run-progress-label', 'Completed');
     put('run-count', scores.barText);
     const bar = byId('run-progress');
     bar.max = scores.total || 1;
     bar.value = scores.total && scores.done !== null ? Math.min(scores.done, scores.total) : 0;
-    bar.setAttribute('aria-label', `Current progress in ${scores.unit}`);
-    renderTroubleSpots(activity);
+    bar.setAttribute('aria-valuetext', scores.completedText);
+    renderTroubleSpots(activity, data?.profile);
   } else {
     put('activity-title', 'Multiple active workloads reported');
     put('activity-stage', 'The host reported concurrent activity.');
+    put('run-progress-label', 'Completed');
     put('run-count', '—');
-    put('live-completed', 'Withheld');
     put('live-graded', 'Withheld');
     put('live-score', 'Withheld');
     put('live-item', 'Withheld');
@@ -458,11 +560,10 @@ function showWatch(data, nowMs = Date.now()) {
     put('live-eta', eta.text);
     put('live-eta-note', eta.note);
     put('live-phase', 'Needs review');
-    put('live-model', 'Withheld');
     put('pass-streak', '—');
     put('miss-streak', '—');
     byId('trouble-spots').hidden = true;
-    const bar = byId('run-progress'); bar.max = 1; bar.value = 0;
+    const bar = byId('run-progress'); bar.max = 1; bar.value = 0; bar.removeAttribute('aria-valuetext');
   }
   showSkills(data?.profile, data?.exams);
   showRecent(data?.recent_results);

@@ -47,31 +47,34 @@
             <div><span id="best-count"></span><progress id="best-bar"></progress></div>
             <p id="margin"></p>
           </div>
-          <p id="unmatched"></p>
         </div>
         <div id="activity-title" class="run-name">Checking for monitored work…</div>
         <div id="activity-stage" class="muted">Waiting for the host snapshot.</div>
         <div id="concurrent-alert" class="alert" role="alert" hidden></div>
         <div id="running-details" hidden>
-          <div class="progress-row"><progress id="run-progress" max="1" value="0" aria-label="Current progress"></progress><strong id="run-count">—</strong></div>
+          <div class="progress-block">
+            <div class="progress-meta"><span id="run-progress-label">Completed</span><strong id="run-count">—</strong></div>
+            <progress id="run-progress" max="1" value="0" aria-labelledby="run-progress-label" aria-describedby="run-count"></progress>
+          </div>
+          <div id="trouble-spots" class="trouble-spots" hidden>
+            <div class="trouble-head"><strong>Trouble spots</strong><span id="trouble-summary"></span></div>
+            <p id="trouble-note" class="trouble-note" hidden></p>
+            <div id="trouble-saved" class="trouble-saved" hidden>
+              <small id="trouble-saved-label"></small>
+              <ul id="trouble-saved-skills" class="trouble-saved-skills"></ul>
+            </div>
+          </div>
+          <div class="streaks"><span>Pass streak <strong id="pass-streak">—</strong></span><span>Miss streak <strong id="miss-streak">—</strong></span></div>
           <div class="facts">
-            <div><span>Completed</span><strong id="live-completed">—</strong></div>
             <div><span>Graded</span><strong id="live-graded">—</strong></div>
             <div><span>Correct</span><strong id="live-score">—</strong></div>
             <div><span>Current item</span><strong id="live-item">—</strong></div>
-            <div><span id="live-clock-label">Workload clock</span><strong id="live-clock">—</strong><small id="live-clock-scope" class="fact-sub"></small></div>
-            <div><span>Est. remaining</span><strong id="live-eta">—</strong><small id="live-eta-note" class="fact-sub"></small></div>
             <div><span>Phase</span><strong id="live-phase">—</strong></div>
-            <div><span>Model</span><strong id="live-model">—</strong></div>
-          </div>
-          <div class="streaks"><span>Pass streak <strong id="pass-streak">—</strong></span><span>Miss streak <strong id="miss-streak">—</strong></span></div>
-          <div id="trouble-spots" class="trouble-spots" hidden>
-            <div class="trouble-head"><strong>Trouble spots</strong><span id="trouble-summary"></span></div>
-            <div id="trouble-categories" class="trouble-chips" hidden></div>
-            <ul id="trouble-items" class="trouble-items" hidden></ul>
-            <p id="trouble-note" class="trouble-note" hidden></p>
+            <div><span id="live-clock-label">Workload clock</span><strong id="live-clock">—</strong><small id="live-clock-scope" class="fact-sub"></small></div>
+            <div><span id="live-eta-label">Est. remaining (this stage)</span><strong id="live-eta">—</strong><small id="live-eta-note" class="fact-sub"></small></div>
           </div>
         </div>
+        <p id="unmatched" class="comparison-note"></p>
         <p id="watch-note" class="note">Only monitored workloads appear here. Prompts and answers stay on the host.</p>
       </article>
     </section>
