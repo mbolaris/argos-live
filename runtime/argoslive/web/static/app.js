@@ -180,7 +180,7 @@ function deriveAssistantState({
     } else {
       chatBadge = 'Chat paused · switching';
       assistantTitle = 'Model switch in progress';
-      guidance = 'Chat is paused while local files are verified and startup is tested. Wait for completion or cancel below.';
+      guidance = 'Chat is paused while local files are checked and startup is tested. Wait for completion or cancel below.';
     }
   } else if (benchmarking) {
     chatBadge = 'Chat paused · benchmark running';
@@ -314,8 +314,8 @@ function formatSelectionDialogContent({currentTag, currentSource, currentUnavail
     kicker: isRestore ? 'Restore local model' : 'Local model switch',
     title: isRestore ? 'Restore previous model' : 'Review model switch',
     lead: isRestore
-      ? 'Restoring uses existing verified local files. No download is started.'
-      : 'Switching uses existing verified local files. No download is started.',
+      ? 'Local files are checked during the restore. No download starts.'
+      : 'Local files are checked during the switch. No download starts.',
     currentTag: currentUnavailable ? 'Unavailable' : (currentTag || 'None selected'),
     currentSource: currentUnavailable
       ? 'Model inventory unavailable'

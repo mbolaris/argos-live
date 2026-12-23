@@ -933,7 +933,7 @@
         <div class="modal-sticky-header">
           <span id="selection-kicker" class="domain-tag">Local model switch</span>
           <h3 id="selection-title">Review model switch</h3>
-          <p id="selection-details">Uses existing verified local files; no download is started.</p>
+          <p id="selection-details">Local files are checked during the switch. No download starts.</p>
         </div>
         <div class="modal-scroll-body">
           <div class="switch-compare" aria-label="Current and proposed models">
@@ -949,13 +949,13 @@
             </div>
           </div>
           <dl class="switch-facts">
-            <div><dt>Interruption</dt><dd>Chat pauses while files are reverified and startup is tested.</dd></div>
-            <div><dt>Download</dt><dd>None — uses verified local files only.</dd></div>
+            <div><dt>Interruption</dt><dd>Chat pauses while local files are checked and startup is tested.</dd></div>
+            <div><dt>Download</dt><dd>None — uses local files only; no download starts.</dd></div>
             <div><dt>Fit estimate (advisory)</dt><dd id="selection-fit">Unavailable for this tag</dd></div>
           </dl>
           <div class="modal-info-block">
-            <strong>Safe rollback transaction</strong>
-            <p>Your previous selection is restored automatically if startup fails. Your personality, skills and permissions are preserved. Run the same baseline afterward to compare measured speed and tested ability.</p>
+            <strong>If startup fails</strong>
+            <p>Argos tries to restore your previous selection automatically. If configuration edits or a stop/restore failure block rollback, the assistant stays stopped with the recovery record kept for review. Your personality, skills and permissions are preserved. Run the same baseline afterward to compare measured speed and tested ability.</p>
           </div>
           <p id="selection-error" class="selection-error" role="alert" hidden></p>
         </div>

@@ -292,6 +292,8 @@ test('formatSelectionDialogContent keeps exact tags, sources, unavailable state,
   assert.equal(withFit.proposedTag, 'community/long-variant-name:35b-a3b-q4_K_M');
   assert.equal(withFit.proposedSource, 'Downloaded (local storage)');
   assert.equal(withFit.fitText, 'CPU: tight · GPU: fits (advisory estimates)');
+  assert.equal(withFit.lead, 'Local files are checked during the switch. No download starts.');
+  assert.ok(!withFit.lead.toLowerCase().includes('verified local files'));
   assert.equal(withFit.confirmLabel, 'Switch and test startup');
 
   const missingFit = api.formatSelectionDialogContent({
@@ -307,5 +309,7 @@ test('formatSelectionDialogContent keeps exact tags, sources, unavailable state,
   assert.equal(missingFit.currentSource, 'Model inventory unavailable');
   assert.equal(missingFit.proposedSource, 'Source unconfirmed');
   assert.equal(missingFit.fitText, 'Unavailable for this tag (advisory unknown)');
+  assert.equal(missingFit.lead, 'Local files are checked during the restore. No download starts.');
+  assert.ok(!missingFit.lead.toLowerCase().includes('verified local files'));
   assert.equal(missingFit.confirmLabel, 'Restore and test startup');
 });

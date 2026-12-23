@@ -71,6 +71,12 @@ polling intervals, no new dependencies, and no Toronado access.
   `argos_pending_model_action`, and errored active switches) and stopped
   inferring chat pause solely from `downloadActive`.
 
+- Replaced switch/restore dialog promises of already-verified local files with
+  plain wording stating local files are checked during the switch/restore and
+  no download starts (in both `index.html` and `app.js`), and renamed
+  `Safe rollback transaction` to `If startup fails` with accurate recovery
+  limits when configuration edits or stop/restore failures block rollback.
+
 ## Remaining uncertainty & next step
 - Verified in Chromium on Windows with synthetic fixtures only; Firefox ESR
   and real Toronado model-switching/startup transitions are untested.
