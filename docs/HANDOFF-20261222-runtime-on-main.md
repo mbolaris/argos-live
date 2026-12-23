@@ -253,3 +253,40 @@ All 14 submitted functions passed every case. Neither miss was a wrong function:
 The saved result shows 7/7 held out because a silent reply lost its partition
 label. The total was unaffected. The runner now keeps the label. This is one run of
 an uncalibrated suite, so it is not a ranking or a baseline for keep decisions.
+
+## Qwen4 35B against Qwen3.8 27B, December 23
+
+Runtime `aeddb1c` was installed first, stamp `u20261223b`, and passed its health
+check. All 12 assistant-path runs then completed on one configuration per model:
+`cdcf023fcb5e` for Qwen4 (`UD-Q4_K_M`, digest `6f1218027725`) and `1ba472b22c0e` for
+Qwen3.8 27B, both with 64K context, 4,096 output tokens and thinking on.
+Instructions were `a361c58774c8`. The models were tested as configured, which is not
+fully matched: Qwen3.8 has temperature 0 and Qwen4 has no temperature set. The
+`--recipe` option was not usable because it limits context to 2,048 and output to
+128 tokens.
+
+| Suite | Qwen4 35B | Qwen3.8 27B |
+| --- | --- | --- |
+| coding 1.0.0 | 15/16 `ffe7a0c0`, 14/16 `c5c7451b` | 16/16 `93aa0bf0`, 16/16 `3df45cd5` |
+| documents-long 1.0.0 | 23/40 `41dbb4bf`, 21/40 `f6ea31e1` | 24/40 `bcbade17`, 27/40 `ed80b5b5` |
+| mission-budget 1.0.1 | 9/30 `8a41b5c4`, 10/30 `e206c1dc` | 16/30 `6dfcb1b0`, 10/30 `e73ec94a` |
+
+Typical suite times were similar: about 6 minutes for coding, 9 to 11 for
+documents-long and 20 to 22 for mission-budget.
+
+- Coding is close. Qwen3.8 also scored 14/16 (`fb82b0a7`) with the same
+  configuration, so a two-point difference is within its own variation. Every
+  Qwen4 miss was a reply with no usable code.
+- Mission-budget is close. Qwen3.8 has scored 10, 10, 16 and 10. Most misses are
+  replies that used the whole output budget: 17 and 19 for Qwen4, 10 and 14 for
+  Qwen3.8.
+- The documents-long scorer requires exact wording. A date answered as
+  `16 June (2026)` or `not stated` written in the answer field counts as wrong. One
+  reviewer reading every miss, not blinded, found the right information in 38 and 37
+  of 40 Qwen4 replies, against 31 and 31 for Qwen3.8. These are not official scores.
+- The remaining Qwen3.8 misses are nearly all `quote` items. It quotes a readiness
+  review or design limit instead of the stated exception. The question asks which
+  "exact condition" applies, so its wording may contribute.
+
+A campaign on documents-long would therefore mostly reward output format. Tool use
+was not compared, so these runs do not support changing the default model.
