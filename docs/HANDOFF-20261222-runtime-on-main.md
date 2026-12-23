@@ -163,6 +163,11 @@ from this work, and that image 002 is the default.
   as `grub.cfg.before-default-b1fe3a5-20261222.bak` and on the models volume.
   Image 002 is the recovery entry.
 
-Open: the default has not been exercised by a restart. Model Arena does not start
-at boot. No evaluation has run on this image, and Qwen3.8 has no baselines at its
+Model Arena was down after the restart because its viewer had only been started by
+hand on December 20. It now has a permanent user service,
+`scripts/model-arena/argos-model-arena.service`, enabled on Toronado and tested
+through the phone address.
+
+Open: neither the new default nor the Model Arena service has been exercised by a
+restart. No evaluation has run on this image, and Qwen3.8 has no baselines at its
 new 65,536-token context. The physical display timers are untested.

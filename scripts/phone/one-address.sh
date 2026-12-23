@@ -35,7 +35,11 @@ sudo tailscale serve status
 #    - Copy scripts/offline_archive/library/ to /mnt/argos-archive/software/library/,
 #      keeping a backup of the replaced files, and update SHA256SUMS.
 #    - Copy scripts/model-arena/phone-server.py and index.html beside the existing
-#      reviewed.json (keep a backup first) and restart the viewer service on 127.0.0.1:8787.
+#      reviewed.json (keep a backup first).
+#    - Copy scripts/model-arena/argos-model-arena.service to ~/.config/systemd/user/, then:
+systemctl --user daemon-reload
+systemctl --user enable argos-model-arena.service
+systemctl --user restart argos-model-arena.service
 
 ## 2. Add the /library and /model-arena mounts beside Argos on port 443.
 #    Argos at / is untouched.
