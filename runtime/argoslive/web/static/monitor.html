@@ -58,6 +58,13 @@
           </div>
           <div id="trouble-spots" class="trouble-spots" hidden>
             <div class="trouble-head"><strong>Trouble spots</strong><span id="trouble-summary"></span></div>
+            <div id="trouble-live-misses" class="trouble-live-misses" hidden>
+              <ul id="trouble-miss-list" class="miss-chips"></ul>
+              <details id="trouble-miss-more" class="miss-more" hidden>
+                <summary id="trouble-miss-more-summary"></summary>
+                <ul id="trouble-miss-more-list" class="miss-chips"></ul>
+              </details>
+            </div>
             <p id="trouble-note" class="trouble-note" hidden></p>
             <div id="trouble-saved" class="trouble-saved" hidden>
               <small id="trouble-saved-label"></small>
@@ -92,6 +99,41 @@
         </details>
       </article>
     </section>
+    <section aria-labelledby="compare-title" id="compare-section">
+      <div class="section-heading"><h2 id="compare-title">Model comparison</h2><span class="muted">Matching complete runs</span></div>
+      <article class="card compare-card">
+        <p id="compare-status" class="muted">Checking saved comparable runs…</p>
+        <button id="compare-load-legacy" type="button" class="compare-btn" hidden>Load from saved rounds</button>
+        <div id="compare-body" hidden>
+          <div class="compare-controls">
+            <div id="compare-suite-wrap" class="compare-field" hidden>
+              <label for="compare-suite">Test and version</label>
+              <select id="compare-suite"></select>
+            </div>
+            <p id="compare-suite-caption" class="compare-caption"></p>
+            <div class="compare-pair">
+              <div class="compare-field">
+                <label for="compare-a">Model A</label>
+                <select id="compare-a"></select>
+              </div>
+              <div class="compare-field">
+                <label for="compare-b">Model B</label>
+                <select id="compare-b"></select>
+              </div>
+            </div>
+          </div>
+          <p id="compare-settings-flag" class="compare-flag" role="status" hidden></p>
+          <p id="compare-pair-note" class="muted" hidden></p>
+          <div id="compare-results" hidden>
+            <div id="compare-summary" class="compare-summary"></div>
+            <div id="compare-breakdown" class="compare-breakdown"></div>
+            <div id="compare-miss-groups" class="compare-miss-groups"></div>
+          </div>
+          <p class="footnote">Complete validated runs with identical suite version and item order only. Descriptive comparison — no winner or ranking claim.</p>
+        </div>
+      </article>
+    </section>
+
     <section aria-labelledby="recent-title">
       <div class="section-heading"><h2 id="recent-title">Last five results</h2><span class="muted">Select a run to explore</span></div>
       <ul id="recent-results" class="result-list card"><li>Loading saved results…</li></ul>
@@ -153,6 +195,11 @@
       <div id="sheet-chart"></div>
       <p id="sheet-takeaway" aria-live="polite"></p>
       <p id="sheet-context"></p>
+      <div id="sheet-misses" class="sheet-misses" hidden>
+        <div class="sheet-misses-head"><strong>Missed questions</strong><span id="sheet-misses-summary"></span></div>
+        <p id="sheet-misses-note" class="muted"></p>
+        <ul id="sheet-misses-list" class="miss-chips" hidden></ul>
+      </div>
       <div class="sheet-actions">
         <button id="sheet-newer">Newer</button>
         <button id="sheet-older">Older</button>

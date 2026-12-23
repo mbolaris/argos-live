@@ -8,7 +8,7 @@ const helpers = [
   source.slice(source.indexOf('const safe ='), source.indexOf('const byId =')),
   source.slice(source.indexOf('const clockScopes ='), source.indexOf('async function api(')),
 ].join('\n');
-const api = runInNewContext(`${helpers}\n({ safe, safeId, createEtaTracker, resetEtaTracker, markEtaHidden, updateEtaTracker, formatScoreFields, summarizeTroubleSpots })`);
+const api = runInNewContext(`${helpers}\n({ safe, safeId, createEtaTracker, resetEtaTracker, markEtaHidden, updateEtaTracker, formatScoreFields, sanitizeMissedItems, sanitizeCompareData, defaultComparePair, compareSettingsFlags, computePairComparison, buildLegacyComparison, extractRunMissDetail, summarizeTroubleSpots })`);
 
 test('updateEtaTracker estimates conservatively for current stage only and uses plain language', () => {
   const tracker = api.createEtaTracker();
@@ -191,7 +191,7 @@ test('formatScoreFields separates completed, graded, and correct and distinguish
   assert.equal(speed.correctText, 'No accuracy score');
 });
 
-test('summarizeTroubleSpots uses only real watch fields (aggregate misses, reported streak, saved skill misses)', () => {
+test('summarizeTroubleSpots renders evidenced misses only, redacts heldout IDs, and falls back honestly', () => {
   const profile = {
     model: 'community/qwen4-long-variant-tag:35b-a3b-instruct-q4_K_M',
     skills: [
@@ -199,37 +199,62 @@ test('summarizeTroubleSpots uses only real watch fields (aggregate misses, repor
       {label: 'Apply a logical rule', correct: 8, answered: 8, total: 8, form: 'challenge', partial: false},
     ],
   };
-  const aggregate = api.summarizeTroubleSpots({
+
+  // Active campaign with real evidenced misses (including heldout item dropped client-side too).
+  const evidenced = api.summarizeTroubleSpots({
+    kind: 'campaign',
     stage: 'evaluation-question',
     model: profile.model,
     scored_total: 12,
-    correct: 10,
+    correct: 9,
     miss_streak: 1,
+    missed_items_evidenced: true,
+    missed_items_total: 2,
+    heldout_missed_count: 1,
+    missed_items: [
+      {item_id: 'calc-03', category: 'numeric', outcome: 'wrong_answer', prompt: 'SECRET PROMPT', answer: 'SECRET ANSWER'},
+      {item_id: 'logic-02', category: 'logic', outcome: 'format_error'},
+      {item_id: 'secret-heldout-99', category: 'json', partition: 'heldout'},
+      {item_id: 'this is definitely a raw prompt sentence with spaces', category: 'numeric'},
+    ],
     current: {item_id: 'calc-04', category: 'numeric', state: 'thinking'},
   }, profile);
-  assert.equal(aggregate.visible, true);
-  assert.equal(aggregate.state, 'misses');
-  assert.equal(aggregate.summary, '2 missed of 12 graded');
-  assert.equal(aggregate.missStreak, 1);
-  assert.match(aggregate.note, /not sent by this feed/i);
-  assert.equal(aggregate.savedLabel, 'Last saved round (not this run)');
-  assert.equal(aggregate.savedSkills.length, 1);
-  assert.equal(aggregate.savedSkills[0].label, 'Grade 7 · Multistep percentages');
-  assert.equal(aggregate.savedSkills[0].missed, 2);
-  // Must never infer individual misses from current item.
-  assert.ok(!JSON.stringify(aggregate).includes('calc-04'));
+  assert.equal(evidenced.visible, true);
+  assert.equal(evidenced.state, 'misses');
+  assert.equal(evidenced.summary, '3 missed of 12 graded');
+  assert.equal(evidenced.missedEvidenced, true);
+  assert.deepEqual(
+    [...evidenced.missedItems.map(r => `${r.item_id}:${r.category}:${r.outcome}`)],
+    ['calc-03:numeric:wrong_answer', 'logic-02:logic:format_error'],
+  );
+  assert.equal(evidenced.heldoutMissedCount, 1);
+  assert.match(evidenced.note, /1 heldout miss/i);
+  assert.ok(!JSON.stringify(evidenced).includes('SECRET'));
+  assert.ok(!JSON.stringify(evidenced).includes('secret-heldout-99'));
+  assert.ok(!JSON.stringify(evidenced).includes('calc-04'));
+  assert.equal(evidenced.savedLabel, 'Last saved round (not this run)');
+  assert.equal(evidenced.savedSkills.length, 1);
 
-  // Different saved profile model names that model explicitly.
-  const differentModel = api.summarizeTroubleSpots({
+  // Older backend without missed_items_evidenced reports honestly without inventing IDs.
+  const older = api.summarizeTroubleSpots({
+    kind: 'campaign',
     stage: 'evaluation-question',
     model: 'qwen4:9b-q8_0',
-    scored_total: 5,
-    correct: 5,
+    scored_total: 12,
+    correct: 10,
     miss_streak: 0,
+    missed_items: [{item_id: 'should-ignore'}],
   }, profile);
-  assert.equal(differentModel.state, 'clean');
-  assert.equal(differentModel.summary, '0 missed of 5 graded');
-  assert.equal(differentModel.savedLabel, `Last saved round · ${profile.model}`);
+  assert.equal(older.missedItems.length, 0);
+  assert.match(older.note, /not included by this backend snapshot/i);
+  assert.equal(older.savedLabel, `Last saved round · ${profile.model}`);
+
+  // Shakedown lap without per-item evidence explains plainly.
+  const lap = api.summarizeTroubleSpots({
+    kind: 'lap', stage: 'ability:quick', scored_total: 6, correct: 4, miss_streak: 1,
+  }, null);
+  assert.equal(lap.missedItems.length, 0);
+  assert.match(lap.note, /not reported live for this workload/i);
 
   // Streak reported without aggregate graded count shows streak only, never invents total misses.
   const streakOnly = api.summarizeTroubleSpots({
@@ -242,10 +267,186 @@ test('summarizeTroubleSpots uses only real watch fields (aggregate misses, repor
   // Missing counts and zero/null streak without saved skill misses stay hidden.
   assert.equal(api.summarizeTroubleSpots({stage: 'evaluation-question', scored_total: null, correct: null}, null).visible, false);
   assert.equal(api.summarizeTroubleSpots({stage: 'speed:short', scored_total: 5, correct: 3}, profile).visible, false);
+});
 
-  // Confirm speculative watch fields are completely gone from monitor.js.
-  assert.ok(!source.includes('missed_items'));
-  assert.ok(!source.includes('missed_categories'));
+test('comparison helpers validate matching sets, flag settings diffs, show tied outcome diffs, and redact heldout IDs', () => {
+  const parsed = api.sanitizeCompareData({
+    groups: [
+      {
+        id: 'g1',
+        suite: 'mission-budget',
+        suite_version: 'argos-openclaw-ability/mission-budget/1.0.1',
+        item_ids: ['budget-01', 'budget-02', '', ''],
+        item_categories: ['json', 'json', 'json', 'json'],
+        item_partitions: ['practice', 'practice', 'heldout', 'heldout'],
+        skills: [{label: 'Budget JSON', indices: [0, 1]}],
+        runs: [
+          {
+            run_id: 'run-a', model: 'qwen3.8:27b', created: '2026-12-23T10:00:00Z',
+            scores: '1010', outcomes: 'pwpf',
+            settings: {context_window: 32768, configured_generation: {model_params: {temperature: 0}}},
+            instructions_tag: 'aaaa1111bbbb',
+          },
+          {
+            run_id: 'run-b', model: 'qwen4:35b', created: '2026-12-23T11:00:00Z',
+            scores: '0110', outcomes: 'fpwp',
+            settings: {context_window: 16384, configured_generation: {model_params: {temperature: 0.6}}},
+            instructions_tag: 'cccc2222dddd',
+          },
+        ],
+      },
+      // Malformed group (score length mismatch) must be dropped.
+      {
+        id: 'bad', suite_version: 'v1', item_ids: ['a', 'b'],
+        runs: [{run_id: 'r1', model: 'm1', scores: '1'}, {run_id: 'r2', model: 'm2', scores: '10'}],
+      },
+    ],
+  });
+  assert.equal(parsed.groups.length, 1);
+  const group = parsed.groups[0];
+  const [defA, defB] = api.defaultComparePair(group);
+  const pair = api.computePairComparison(group, defA, defB);
+  assert.equal(pair.tied, true);
+  assert.equal(pair.correctA, 2);
+  assert.equal(pair.correctB, 2);
+  assert.equal(pair.bothCorrect, 1);
+  assert.equal(pair.sharedMissCount, 1);
+  assert.equal(pair.heldoutSharedMissCount, 1);
+  assert.equal(pair.sharedMisses.length, 0);
+  assert.equal(pair.sharedMissOutcomeDiffCount, 1);
+  assert.equal(pair.heldoutSharedMissOutcomeDiffCount, 1);
+  assert.equal(pair.differingOutcomeCount, 4);
+  assert.equal(pair.uniqueMissesA.length, 1);
+  assert.equal(pair.uniqueMissesA[0].item_id, 'budget-02');
+  assert.equal(pair.uniqueMissesB.length, 1);
+  assert.equal(pair.uniqueMissesB[0].item_id, 'budget-01');
+  assert.equal(pair.partitionSections.length, 2);
+  assert.equal(pair.settingsFlag.level, 'diff');
+  assert.match(pair.settingsFlag.text, /context window/i);
+  assert.match(pair.settingsFlag.text, /temperature/i);
+  assert.match(pair.settingsFlag.text, /instructions/i);
+  assert.ok(!/winner|beats|strongest|weakest/i.test(JSON.stringify(pair.settingsFlag)));
+
+  // Legacy desktop fallback reaches matching mission-budget pair, redacts heldout IDs, and keeps outcome diffs.
+  const legacy = api.buildLegacyComparison([
+    {
+      schema: 'argos-proctor-match/1',
+      round: {
+        run_id: 'row5', suite: 'openclaw-mission-budget', suite_version: 'argos-openclaw-ability/mission-budget/1.0.1',
+        model: 'qwen3.8:27b', state: 'completed', complete: true, created: '2026-12-23T09:00:00Z',
+        items: [
+          {item_id: 'mb-p1', category: 'json', partition: 'practice', score: 0, outcome: 'wrong_answer', question: 'SECRET_Q', answer: 'SECRET_A'},
+          {item_id: 'mb-p2', category: 'json', partition: 'practice', score: 1, outcome: 'pass'},
+          {item_id: 'mb-h1-secret', category: 'json', partition: 'heldout', score: 0, outcome: 'format_error', question: 'SEALED_Q'},
+        ],
+      },
+    },
+    {
+      schema: 'argos-proctor-match/1',
+      round: {
+        run_id: 'row6', suite: 'openclaw-mission-budget', suite_version: 'argos-openclaw-ability/mission-budget/1.0.1',
+        model: 'qwen4:35b', state: 'completed', complete: true, created: '2026-12-23T09:30:00Z',
+        items: [
+          {item_id: 'mb-p1', category: 'json', partition: 'practice', score: 0, outcome: 'format_error'},
+          {item_id: 'mb-p2', category: 'json', partition: 'practice', score: 1, outcome: 'pass'},
+          {item_id: 'mb-h1-secret', category: 'json', partition: 'heldout', score: 0, outcome: 'wrong_answer'},
+        ],
+      },
+    },
+    // Partial round must be ignored.
+    {
+      schema: 'argos-proctor-match/1',
+      round: {
+        run_id: 'partial', suite_version: 'argos-openclaw-ability/mission-budget/1.0.1',
+        model: 'other', state: 'cancelled', complete: false,
+        items: [{item_id: 'mb-p1', score: 1}],
+      },
+    },
+  ]);
+  assert.equal(legacy.groups.length, 1);
+  assert.ok(!JSON.stringify(legacy).includes('mb-h1-secret'));
+  assert.ok(!JSON.stringify(legacy).includes('SECRET_'));
+  assert.ok(!JSON.stringify(legacy).includes('SEALED_'));
+  const legacyPair = api.computePairComparison(legacy.groups[0], 'row5', 'row6');
+  assert.equal(legacyPair.tied, true);
+  assert.equal(legacyPair.sharedMissOutcomeDiffCount, 2);
+  assert.equal(legacyPair.heldoutSharedMissOutcomeDiffCount, 1);
+  assert.equal(legacyPair.practiceOutcomeDiffs.length, 1);
+  assert.equal(legacyPair.practiceOutcomeDiffs[0].item_id, 'mb-p1');
+  assert.equal(legacyPair.settingsFlag.level, 'unknown');
+
+  // Run detail extractor strips heldout IDs and prompts for both new and legacy endpoints.
+  const detailNew = api.extractRunMissDetail({
+    schema: 'argos-monitor-run/1', complete: true, scored_total: 3, missed_count: 2,
+    heldout_missed_count: 1,
+    missed_items: [{item_id: 'mb-p1', category: 'json', outcome: 'wrong_answer', prompt: 'SECRET_P'}],
+  }, {legacy: false});
+  assert.equal(detailNew.missedItems.length, 1);
+  assert.equal(detailNew.heldoutMissedCount, 1);
+  assert.ok(!JSON.stringify(detailNew).includes('SECRET_P'));
+
+  const detailOld = api.extractRunMissDetail({
+    schema: 'argos-proctor-match/1',
+    round: {
+      complete: true,
+      items: [
+        {item_id: 'mb-p1', category: 'json', partition: 'practice', score: 0, outcome: 'format_error', question: 'SECRET_Q'},
+        {item_id: 'mb-h1-secret', category: 'json', partition: 'heldout', score: 0, outcome: 'wrong_answer'},
+      ],
+    },
+  }, {legacy: true});
+  assert.equal(detailOld.missedItems.length, 1);
+  assert.equal(detailOld.heldoutMissedCount, 1);
+  assert.ok(!JSON.stringify(detailOld).includes('mb-h1-secret'));
+  assert.ok(!JSON.stringify(detailOld).includes('SECRET_Q'));
+});
+
+test('30-item mission-budget tie reproduces exact aggregate and partition counts with zero heldout IDs', () => {
+  // Practice (18): both correct 5, only Qwen3.8 3, only Qwen4 1, both missed 9
+  // Heldout (12):  both correct 0, only Qwen3.8 2, only Qwen4 4, both missed 6
+  // Total (30):    both correct 5, unique 5 each, both missed 15 (both 10/30)
+  const itemIds = [
+    ...Array.from({length: 18}, (_, i) => `mb-p-${String(i + 1).padStart(2, '0')}`),
+    ...Array(12).fill(''),
+  ];
+  const itemParts = [...Array(18).fill('practice'), ...Array(12).fill('heldout')];
+  const itemCats = Array(30).fill('json');
+  const q38Scores = '11111' + '111' + '0' + '000000000' + '11' + '0000' + '000000';
+  const q4Scores  = '11111' + '000' + '1' + '000000000' + '00' + '1111' + '000000';
+  const q38Out    = 'ppppp' + 'ppp' + 'w' + 'wwwwfffff' + 'pp' + 'wwww' + 'wwwfff';
+  const q4Out     = 'ppppp' + 'www' + 'p' + 'ffffwwwww' + 'ww' + 'pppp' + 'fffwww';
+  const parsed = api.sanitizeCompareData({
+    groups: [{
+      id: 'mb-101', suite: 'openclaw-mission-budget',
+      suite_version: 'argos-openclaw-ability/mission-budget/1.0.1',
+      item_ids: itemIds, item_categories: itemCats, item_partitions: itemParts, skills: [],
+      runs: [
+        {run_id: 'q38', model: 'qwen3.8:27b', created: '2026-12-23T09:00:00Z', scores: q38Scores, outcomes: q38Out, settings: null},
+        {run_id: 'q4', model: 'qwen4:35b', created: '2026-12-23T09:30:00Z', scores: q4Scores, outcomes: q4Out, settings: null},
+      ],
+    }],
+  });
+  const pair = api.computePairComparison(parsed.groups[0], 'q38', 'q4');
+  assert.equal(pair.total, 30);
+  assert.equal(pair.correctA, 10);
+  assert.equal(pair.correctB, 10);
+  assert.equal(pair.tied, true);
+  assert.equal(pair.bothCorrect, 5);
+  assert.equal(pair.uniqueMissCountA, 5); // only Qwen4 correct
+  assert.equal(pair.uniqueMissCountB, 5); // only Qwen3.8 correct
+  assert.equal(pair.sharedMissCount, 15);
+  assert.equal(pair.heldoutSharedMissCount, 6);
+  assert.equal(pair.sharedMisses.length, 9);
+  assert.equal(pair.uniqueMissesA.length, 1); // practice only Qwen4
+  assert.equal(pair.uniqueMissesB.length, 3); // practice only Qwen3.8
+  assert.equal(pair.heldoutUniqueMissCountA, 4);
+  assert.equal(pair.heldoutUniqueMissCountB, 2);
+  const practice = pair.partitionSections.find(s => s.label === 'Practice');
+  const heldout = pair.partitionSections.find(s => s.label === 'Held out');
+  assert.deepEqual({t: practice.total, a: practice.correctA, b: practice.correctB, sm: practice.sharedMiss}, {t: 18, a: 8, b: 6, sm: 9});
+  assert.deepEqual({t: heldout.total, a: heldout.correctA, b: heldout.correctB, sm: heldout.sharedMiss}, {t: 12, a: 2, b: 4, sm: 6});
+  assert.equal(pair.sharedMissOutcomeDiffCount, 15);
+  assert.equal(pair.heldoutSharedMissOutcomeDiffCount, 6);
 });
 
 test('safe preserves full 256-char model tags without silent truncation at 160 chars', () => {

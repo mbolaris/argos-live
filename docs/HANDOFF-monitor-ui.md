@@ -1,79 +1,107 @@
-# Live feed `/monitor` UI handoff (Pass 6 followup)
+# Live feed `/monitor` and `/watch` UI handoff (Pass 7)
 
-Branch `codex/argos-ui-quality` builds on `1483618` (from `d53c66a`; local
-commit only, awaiting Codex review before push or deploy). Static
-`monitor.html`, `monitor.css`, and `monitor.js` only — no backend, API,
-polling-cadence, or dependency changes.
-
-## Key findings from `remote_monitor.py`
-- `elapsed_seconds` reflects the **full workload** (`campaign.elapsed_seconds`,
-  `auto_climb.session_started_at`, `lap.started_at`, `queue.started_at`), not
-  the current round/stage/step, so dividing `elapsed_seconds / completed` is
-  invalid.
-- `_activity_snapshot()` reports only Campaign, Auto Climb, Shakedown lap, and
-  Shakedown queue; unmonitored host jobs are not included.
-- `/api/monitor/watch` never sends `missed_items` or `missed_categories`. It
-  sends aggregate `scored_total`/`correct`, reported `pass_streak`/`miss_streak`,
-  and `profile.skills` from the last saved lap or round.
-- Model names are capped at 256 characters in `remote_monitor.py`.
+Branch `codex/argos-ui-quality` builds on `ec0649f` (local commit only;
+awaiting review before push or Toronado deployment). No new dependencies, no
+Toronado interaction, no workload changes.
 
 ## Changed paths
+- `runtime/argoslive/web/remote_monitor.py`:
+  - Added bounded allowlisted sanitizers (`_safe_id`, `_safe_cat`,
+    `_binary_score` rejecting booleans, `_miss_outcome`, `_heldout_item_ids`).
+  - Extended `_activity_snapshot()` for live evidenced misses (`score == 0` on
+    `campaign`, `passed is False` on `auto_climb`, capped at 64 items with
+    `missed_items_evidenced`, `missed_items_total`, `missed_items_truncated`,
+    `missed_items_omitted`, `heldout_missed_count`). `lap`/`queue` omit
+    `missed_items` because they lack per-item scores in progress. Any item
+    marked `heldout` or listed as `heldout` in the bundled suite manifest is
+    excluded from `missed_items` and `activity.current.item_id`.
+  - Added `run_detail_payload(store, run_id)` and `GET /api/monitor/run/<id>`
+    (Tailscale-authorized on `RemoteMonitorServer`, delegates from
+    `phone_workspace.py`): bounded sanitized misses (`<= 200`), category/skill/
+    partition/outcome aggregates, and safe `recorded_settings`. Rejects
+    non-ability runs and invalid IDs with `404`. Heldout IDs stay hidden.
+  - Extended `_history_and_comparison()` (reusing the single `store.list()`
+    pass inside the existing 10 s `watch_cache`) to emit `watch.comparison`
+    (`argos-monitor-compare/1`). Groups **strictly by `(suite_version,
+    settings.suite_sha256, ordered item_ids, ordered partitions, ordered
+    categories)` — never by model `manifest_digest`** (which differs per model
+    build). Exports `''` for heldout `item_ids`, compact `scores` (`0`/`1`),
+    compact `outcomes` (`p`/`w`/`f`/`u`/`-`), and opaque hashed
+    `settings_tag`/`instructions_tag` + allowlisted `settings` controls.
+- `runtime/argoslive/web/server.py`:
+  - Added `GET /api/monitor/run/<id>` under existing `X-Argos-Token` auth.
+    (`/api/monitor/watch` already calls `remote_monitor.watch_payload`.)
 - `runtime/argoslive/web/static/monitor.html`, `monitor.css`, `monitor.js`:
-  - Preserved literal `<body>`, `navigation.*` tags, 5-second polling cadence,
-    `data-watch-only` token guard, `#run-sheet` dialog focus restore,
-    `#skills`, `#recent-results`, `#personal-bests`, and `#machine`.
-  - Compacted live hero layout to **one visible progress count** (`#run-count`
-    paired with accessible `<progress id="run-progress">` using
-    `aria-labelledby`, `aria-describedby`, and `aria-valuetext`; `#coverage-ring`
-    and `#form-label` stay hidden during live runs, idle saved rounds keep the
-    ring) and **one visible model** (`#tested-model`; removed duplicate
-    `Completed` and `Model` tiles from `.facts`).
-  - Brought `#trouble-spots` and streaks up right below the progress bar so
-    they fit cleanly on a 390×844 phone screen; moved `#unmatched` below
-    `#running-details`; balanced `.facts` to 3×2 on desktop (`>= 680px`) and
-    2×3 on phone.
-  - Removed speculative `missed_items` and `missed_categories` parsing,
-    DOM nodes (`#trouble-categories`, `#trouble-items`), and CSS.
-    `summarizeTroubleSpots(activity, profile)` now shows only real
-    `/api/monitor/watch` fields: live aggregate misses (`scored_total - correct`),
-    reported `miss_streak` when available (without inferring total misses), and
-    `profile.skills` misses explicitly labeled as `Last saved round (not this run)`
-    (naming `profile.model` only when it differs from `activity.model`). Never
-    infers individual missed items from `current`.
-  - Reworded ETA label to `Est. remaining (this stage)` with plain-language
-    status notes (`Learning this stage’s pace`, `Current stage only · recent pace`,
-    `Timer reset — learning this stage’s pace`, `Back in tab — learning this stage’s pace`,
-    `Progress resumed — learning this stage’s pace`, etc.), and matched clock
-    scope notes to `(not this stage)`.
-  - Hardened `updateEtaTracker()` to reset on:
-    - `elapsed_seconds` decreasing even with identical `(kind, title, stage, model, total, completed)`;
-    - waiting/paused/cancelling/blocked states (including word-delimited `waiting:*` / `paused-*` states and `Waiting` `#watch-state` pill);
-    - stale return from a hidden tab via `visibilitychange` + `markEtaHidden()` even when the wall-clock gap is under 20s (plus existing >20s gap check);
-    - stalls clearing `tracker.samples` and setting `stalled = true` before recording any subsequent advance, preventing stall intervals from poisoning later estimates (including when progress resumes on the poll crossing `stallMs`).
-- `tests/test-monitor-ui.mjs`: updated tests for plain language and
-  current-stage labeling, `elapsed_seconds` decrease reset, waiting/paused/hidden-tab/gap
-  resets, stall non-poisoning (both steady-stall and edge-resume cases), real
-  aggregate/streak/saved-skill trouble spots, assertion that `missed_items` and
-  `missed_categories` are absent from `monitor.js`, and 256-char model tags.
+  - Live `#trouble-spots` renders real evidenced missed IDs/categories/outcomes
+    (4 inline, overflow behind `<details>`) plus heldout-hidden counts; shows
+    plain unavailable wording for `lap`/`queue` or older backends.
+  - Added `#compare-section` (`Model comparison`): accessible `<select>` pair
+    (defaults to two distinct models), suite selector, settings/instructions
+    difference flag, neutral side-by-side bars (`By skill`, `By partition`,
+    `By category`), miss outcome breakdown (`wrong`/`format`/`unscored`),
+    collapsible `Shared misses`, `Unique misses · Model A/B`, and `Differing
+    outcomes` (surfaces outcome differences even on tied totals such as `10/30`
+    vs `10/30`). Never emits heldout IDs or winner/ranking claims. Preserves
+    dropdown state across 5 s polls.
+  - Added on-demand `#sheet-misses` inside `#run-sheet`: queries
+    `/api/monitor/run/<id>` when opened/navigated (zero polling).
+  - Older-backend fallback:
+    - Desktop `/monitor` only (`!phone`): `#compare-load-legacy` fetches
+      `/api/monitor/results` (6 rounds without `model` field, reaching rows 5–6
+      beyond `watch.recent_results`'s 5-row cap) then `/api/proctor-match/run/<id>`
+      `.round` on demand (max 6 requests); `#sheet-misses` falls back on demand
+      to `/api/proctor-match/run/<id>`. Strips prompts/answers/reasons/decisions
+      and drops all `heldout` IDs client-side too.
+    - Phone `/watch` (`data-watch-only`): never calls `/api/proctor-match/*` or
+      `/api/monitor/results`; shows clear unavailable states.
+  - Preserved empty `.workspace-activity[data-state="empty"]` hiding on
+    watch-only monitor, `data-watch-only` token guard, keyboard focus restore,
+    single live progress count/model, and ETA reset/stall protections.
+- `tests/test_remote_monitor.py`, `tests/test-monitor-ui.mjs`: tests for live
+  `campaign`/`auto_climb`/`lap` miss projection, heldout redaction (item and
+  manifest), `run_detail_payload` auth/404/sanitization, distinct model
+  `manifest_digest` grouping with `settings.suite_sha256` + partition/category
+  integrity, 30-item `mission-budget/1.0.1` tie counts (`both correct 5,
+  unique 5 each, both missed 15`; practice `18: 5/3/1/9`; heldout `12: 0/2/4/6`),
+  malformed/partial exclusion, settings flags, and older-backend fallback.
 
 ## Checks (Windows, local synthetic fixtures only)
 - `node --check runtime/argoslive/web/static/monitor.js`: pass.
-- `node --test tests/test-monitor-ui.mjs tests/test-archive-atlas-ui.mjs tests/test-assistant-ui.mjs tests/test-arena-ui.mjs tests/test-home-reviews.mjs tests/test-workspace-format.mjs`: 33/33 pass.
-- `py -3 -m unittest tests/test_remote_monitor.py tests/test_workspace.py`: 17/17 pass.
-- Playwright Chromium verification (zero page errors, zero console errors,
-  zero overflow at 320/390/1200 px, zero tokens on `data-watch-only` `/watch`
-  and phone views, single `14 / 40` and single long model in live hero,
-  trouble spots at y=394–523 and ETA bottom at y=735 above 777 px bottom nav
-  on 390×844 phone, `None monitored` idle state, conflict alert withholding
-  progress, null counts staying `Not reported`/`—`, API 503 hiding stale panels,
-  and keyboard `#run-sheet` `Escape` restoring focus): pass.
-- Note: `phone_workspace.py` serves `/watch` with `workspace.js`'s
-  `.workspace-activity` banner above `<main>` (outside `monitor.*`, left
-  untouched). Phone previews match Pass 6 framing via `data-watch-only`.
-- Refreshed gitignored `output/playwright/`: `monitor-running-1200.png`,
-  `monitor-running-390.png`, `monitor-idle-390.png`, `monitor-conflict-390.png`.
+- `py -3 -m py_compile runtime/argoslive/web/remote_monitor.py runtime/argoslive/web/server.py`: pass.
+- `node --test tests/test-monitor-ui.mjs tests/test-archive-atlas-ui.mjs tests/test-assistant-ui.mjs tests/test-arena-ui.mjs tests/test-home-reviews.mjs tests/test-workspace-format.mjs`: 35/35 pass.
+- `py -3 -m unittest tests/test_remote_monitor.py tests/test_proctor_match.py tests/test_workspace.py`: 31/31 pass.
+- Playwright Chromium verification (zero page/console errors, zero overflow at
+  320/390/1200 px, zero tokens or forbidden `/api/proctor-match` /
+  `/api/monitor/results` requests on `data-watch-only` `/watch`, empty
+  `.workspace-activity` hidden on `/watch`, heldout secret IDs and prompt/answer
+  text absent across DOM, desktop older-backend fallback reaches rows 5 & 6 via
+  `/api/monitor/results` + `/api/proctor-match/run/<id>`, `#run-sheet` on-demand
+  miss loading + `Escape` focus restore, neutral copy): pass.
+- Previews refreshed under gitignored `output/playwright/`:
+  `monitor-running-1200.png`, `monitor-running-390.png`,
+  `monitor-compare-1200.png`, `monitor-compare-390.png`,
+  `monitor-idle-390.png`, `monitor-conflict-390.png`.
 
-## Remaining uncertainty & next step
-- Tested in Chromium on Windows with synthetic fixtures only; Firefox ESR and
-  live Tailscale phone monitoring on Toronado are untested.
-- Next: Codex review before push or static hot-deploy.
+## Deployment strategy (after review)
+1. Fast-forward push `codex/argos-ui-quality` to `origin/main` only if unchanged from `ec0649f`.
+2. Back up all 5 target files on Toronado (`remote_monitor.py`, `server.py`,
+   `monitor.js`, `monitor.css`, `monitor.html`) under a root-only
+   `/var/backups/...` directory with `SHA256SUMS` after verifying pre-deploy
+   hashes match `ec0649f`.
+3. Stage LF git blobs outside target dirs and atomically replace static assets
+   (`monitor.js`, `monitor.css`, `monitor.html`) and backend modules
+   (`remote_monitor.py`, `server.py`), keeping modes/owners.
+   - Note: static-only deploy works safely against the current running backend
+     (via desktop on-demand fallback + phone unavailable notices); full
+     `/watch` comparison, live per-item misses, and `/api/monitor/run/<id>`
+     activate once the dashboard and phone monitor services load the updated
+     `remote_monitor.py` and `server.py` (during an idle window with owner
+     approval).
+4. Verify loopback GET `/monitor`, `/monitor.js`, `/monitor.css`,
+   `/api/monitor/watch` (`comparison` schema, zero heldout IDs), and
+   `/api/monitor/run/<id>` (auth + sanitized schema), plus `403` without auth.
+
+## Remaining uncertainty
+- Tested in Chromium on Windows with synthetic fixtures only; Firefox ESR, live
+  Toronado backend restart, and real Tailscale phone `/watch` remain untested.
+- Paused before push/deploy for Codex review.

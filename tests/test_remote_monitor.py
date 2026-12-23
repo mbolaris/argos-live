@@ -323,6 +323,173 @@ class MonitorProjectionTests(unittest.TestCase):
         self.assertEqual(data['activity']['kind'], 'campaign')
         self.assertNotIn('secret', json.dumps(data))
 
+    def test_pass7_missed_items_heldout_redaction_run_detail_and_comparison(self):
+        from argoslive.web.remote_monitor import run_detail_payload, _history_and_comparison
+        from argoslive import bench_openclaw
+        _, mb_items, *_ = bench_openclaw.suite_content('mission-budget')
+        practice_item = next(i for i in mb_items if i.get('scorer', {}).get('partition') == 'practice')
+        heldout_item = next(i for i in mb_items if i.get('scorer', {}).get('partition') == 'heldout')
+
+        # 1. Live campaign missed_items redacts heldout IDs (even via manifest) and strips prompts/answers.
+        campaign = {'active': True, 'phase': 'campaign', 'measurement_suite': 'mission-budget',
+                    'model': 'qwen3.8:27b', 'elapsed_seconds': 50,
+                    'progress': {'stage': 'evaluation-question',
+                                 'current': {'item_id': heldout_item['id'], 'category': 'json', 'state': 'thinking'},
+                                 'evaluation_runs': [{
+                                     'suite_version': 'argos-openclaw-ability/mission-budget/1.0.1',
+                                     'completed': 4, 'total': 30, 'correct': 1, 'scored_total': 4,
+                                     'items': [
+                                         {'item_id': practice_item['id'], 'category': 'json', 'partition': 'practice',
+                                          'score': 0, 'outcome': 'wrong_answer', 'question': 'SECRET_Q', 'answer': 'SECRET_A'},
+                                         {'item_id': heldout_item['id'], 'category': 'json',
+                                          'score': 0, 'outcome': 'format_error', 'question': 'HELDOUT_SECRET'},
+                                         {'item_id': 'raw sentence with spaces', 'category': 'json', 'score': 0},
+                                         {'item_id': 'bad-bool', 'category': 'json', 'score': False},
+                                     ]}]}}
+        server = type('Server', (), {})()
+        server.proctor_campaign = self.controller(campaign)
+        server.auto_climb = None
+        server.lap_controller = self.controller({'state': 'idle'})
+        server.queue_controller = self.controller({'state': 'idle'})
+        activity, _ = _activity_snapshot(server)
+        self.assertTrue(activity['missed_items_evidenced'])
+        self.assertEqual(activity['missed_items'], [{'item_id': practice_item['id'], 'category': 'json', 'outcome': 'wrong_answer'}])
+        self.assertEqual(activity['heldout_missed_count'], 1)
+        self.assertEqual(activity['missed_items_omitted'], 1)
+        self.assertNotIn('item_id', activity['current'])
+        self.assertEqual(activity['current']['partition'], 'heldout')
+        serialized = json.dumps(activity)
+        for hidden in ('SECRET_Q', 'SECRET_A', 'HELDOUT_SECRET', heldout_item['id'], 'raw sentence'):
+            self.assertNotIn(hidden, serialized)
+
+        # 2. Live auto-climb projects missed receipts without reply/question/checks.
+        server.proctor_campaign = None
+        server.auto_climb = self.controller({
+            'active': True, 'phase': 'evaluation', 'session_started_at': '2026-11-30T11:59:00Z',
+            'active_model': {'model': 'qwen4:35b'},
+            'receipts': [{'id': 'task-01', 'kind': 'format', 'passed': False,
+                          'question': 'SECRET_TASK', 'checks': {'secret_check': False},
+                          'reply': {'text': 'SECRET_REPLY', 'session_id': 'priv-sess'}},
+                         {'id': 'task-02', 'kind': 'format', 'passed': True}],
+            'progress': {'label': 'baseline', 'done': 2, 'total': 4},
+        })
+        ac, _ = _activity_snapshot(server)
+        self.assertEqual(ac['missed_items'], [{'item_id': 'task-01', 'category': 'format'}])
+        self.assertNotIn('SECRET', json.dumps(ac))
+        self.assertNotIn('priv-sess', json.dumps(ac))
+
+        # 3. Lap/queue omit missed_items (never invent per-question misses).
+        server.auto_climb = None
+        server.lap_controller = self.controller({'state': 'running', 'stage': 'ability:quick',
+            'progress': {'completed': 3, 'total': 10, 'correct': 1, 'scored_total': 3}})
+        lap_act, _ = _activity_snapshot(server)
+        self.assertNotIn('missed_items', lap_act)
+
+        # 4. Comparison + run_detail_payload validate matching complete sets, redact heldout IDs,
+        # reject non-ability runs and bad IDs, and flag settings/instructions safely.
+        def mk_run(rid, model, created, items, *, complete=True, digest='sha256:model-a', suite_sha='s1', temp=0, inst='a' * 64, kind='ability'):
+            return {
+                'id': rid, 'kind': kind, 'state': 'completed' if complete else 'cancelled',
+                'suite': 'openclaw-mission-budget',
+                'suite_version': 'argos-openclaw-ability/mission-budget/1.0.1',
+                'model': model, 'created': created, 'manifest_digest': digest,
+                'coverage': {'complete': complete, 'completed': len(items), 'total': len(items)},
+                'settings': {'suite_sha256': suite_sha,
+                             'configured_generation': {'model_params': {'temperature': temp, 'apiKey': 'SECRET_KEY'}}},
+                'prompt_fingerprint': {'workspace_agents_sha256': inst},
+                'items': items,
+            }
+
+        items_a = [
+            {'item_id': practice_item['id'], 'category': 'json', 'partition': 'practice',
+             'score': 0, 'outcome': 'wrong_answer', 'question': 'PRIV_Q', 'output': 'PRIV_A'},
+            {'item_id': heldout_item['id'], 'category': 'json', 'partition': 'heldout',
+             'score': 0, 'outcome': 'format_error', 'question': 'PRIV_HO'},
+        ]
+        items_b = [
+            {'item_id': practice_item['id'], 'category': 'json', 'partition': 'practice',
+             'score': 0, 'outcome': 'format_error'},
+            {'item_id': heldout_item['id'], 'category': 'json', 'partition': 'heldout',
+             'score': 0, 'outcome': 'wrong_answer'},
+        ]
+        items_diff_cat = [
+            {'item_id': practice_item['id'], 'category': 'numeric', 'partition': 'practice', 'score': 1},
+            {'item_id': heldout_item['id'], 'category': 'json', 'partition': 'heldout', 'score': 1},
+        ]
+        items_diff_part = [
+            {'item_id': practice_item['id'], 'category': 'json', 'partition': 'heldout', 'score': 1},
+            {'item_id': heldout_item['id'], 'category': 'json', 'partition': 'heldout', 'score': 1},
+        ]
+        runs = {
+            # Distinct model manifest_digest values MUST still compare when suite_sha256/items/partitions/categories match.
+            '1' * 32: mk_run('1' * 32, 'qwen3.8:27b', '2026-12-23T10:00:00Z', items_a, digest='sha256:qwen38', suite_sha='suite-101', temp=0, inst='a' * 64),
+            '2' * 32: mk_run('2' * 32, 'qwen4:35b', '2026-12-23T11:00:00Z', items_b, digest='sha256:qwen4', suite_sha='suite-101', temp=0.6, inst='b' * 64),
+            '3' * 32: mk_run('3' * 32, 'partial-model', '2026-12-23T12:00:00Z', items_a, complete=False, digest='sha256:p', suite_sha='suite-101'),
+            '4' * 32: mk_run('4' * 32, 'diff-suite-sha', '2026-12-23T12:05:00Z', items_a, digest='sha256:d', suite_sha='suite-OTHER'),
+            '5' * 32: mk_run('5' * 32, 'non-ability', '2026-12-23T12:10:00Z', items_a, kind='owner_recovery', suite_sha='suite-101'),
+            '6' * 32: mk_run('6' * 32, 'diff-category', '2026-12-23T12:15:00Z', items_diff_cat, digest='sha256:c', suite_sha='suite-101'),
+            '7' * 32: mk_run('7' * 32, 'diff-partition', '2026-12-23T12:20:00Z', items_diff_part, digest='sha256:pt', suite_sha='suite-101'),
+        }
+
+        class Store:
+            def list(self):
+                return {'runs': [{'id': k, 'kind': v['kind'], 'state': v['state'], 'suite_version': v['suite_version']}
+                                 for k, v in runs.items()]}
+
+            def load(self, rid):
+                if rid not in runs:
+                    raise ValueError('not found')
+                return runs[rid]
+
+        store = Store()
+        detail = run_detail_payload(store, '1' * 32)
+        self.assertEqual(detail['missed_count'], 2)
+        self.assertEqual(detail['heldout_missed_count'], 1)
+        self.assertEqual(detail['missed_items'], [{'item_id': practice_item['id'], 'category': 'json', 'outcome': 'wrong_answer'}])
+        self.assertNotIn(heldout_item['id'], json.dumps(detail))
+        self.assertNotIn('PRIV_', json.dumps(detail))
+        self.assertNotIn('SECRET_KEY', json.dumps(detail))
+        with self.assertRaises(ValueError):
+            run_detail_payload(store, '5' * 32)
+        with self.assertRaises(ValueError):
+            run_detail_payload(store, '../escape')
+
+        _rows, comparison = _history_and_comparison(store, set(), include_comparison=True)
+        self.assertEqual(len(comparison['groups']), 1)
+        group = comparison['groups'][0]
+        self.assertEqual([r['model'] for r in group['runs']], ['qwen4:35b', 'qwen3.8:27b'])
+        self.assertEqual(group['item_ids'], [practice_item['id'], ''])
+        self.assertEqual(group['item_partitions'], ['practice', 'heldout'])
+        self.assertEqual(group['runs'][0]['outcomes'], 'fw')
+        self.assertEqual(group['runs'][1]['outcomes'], 'wf')
+        self.assertNotEqual(group['runs'][0]['settings_tag'], group['runs'][1]['settings_tag'])
+        self.assertNotEqual(group['runs'][0]['instructions_tag'], group['runs'][1]['instructions_tag'])
+        comp_json = json.dumps(comparison)
+        for leak in (heldout_item['id'], 'PRIV_', 'SECRET_KEY', 'a' * 64, 'b' * 64):
+            self.assertNotIn(leak, comp_json)
+
+        # HTTP auth check on /api/monitor/run/<id> via RemoteMonitorServer.
+        http_server = RemoteMonitorServer(proctor_campaign=None, store=store, port=0, allowed_login='owner@example.test')
+        worker = threading.Thread(target=http_server.serve_forever, daemon=True)
+        worker.start()
+        self.addCleanup(http_server.server_close)
+        self.addCleanup(worker.join, 3)
+        self.addCleanup(http_server.shutdown)
+        base = f'http://127.0.0.1:{http_server.server_port}'
+        headers = {'Tailscale-User-Login': 'owner@example.test', 'X-Forwarded-Proto': 'https'}
+        with self.assertRaises(HTTPError) as denied:
+            urlopen(base + '/api/monitor/run/' + '1' * 32, timeout=3)
+        self.assertEqual(denied.exception.code, 403)
+        denied.exception.close()
+        with urlopen(Request(base + '/api/monitor/run/' + '1' * 32, headers=headers), timeout=3) as resp:
+            body = json.load(resp)
+        self.assertEqual(body['schema'], 'argos-monitor-run/1')
+        self.assertNotIn(heldout_item['id'], json.dumps(body))
+        with self.assertRaises(HTTPError) as rejected:
+            urlopen(Request(base + '/api/monitor/run/' + '5' * 32, headers=headers), timeout=3)
+        self.assertEqual(rejected.exception.code, 404)
+        rejected.exception.close()
+
 
 if __name__ == '__main__':
     unittest.main()

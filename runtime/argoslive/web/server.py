@@ -544,6 +544,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, payload, head=head)
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 self.reply(503, {'error': 'Campaign status unavailable'}, head=head)
+        elif path.startswith('/api/monitor/run/'):
+            try:
+                from .remote_monitor import run_detail_payload
+                self.reply(200, run_detail_payload(
+                    self.server.benchmarks.store, path.removeprefix('/api/monitor/run/')), head=head)
+            except ValueError:
+                self.reply(404, {'error': 'Saved ability run unavailable'}, head=head)
+            except (OSError, TypeError, KeyError, AttributeError):
+                self.reply(503, {'error': 'Saved run details unavailable'}, head=head)
         elif path == '/api/monitor/results':
             try:
                 from argoslive import proctor_match

@@ -256,15 +256,476 @@ function formatScoreFields(activity) {
   return {unit, done, total, graded, correct, completedText, barText, gradedText, correctText};
 }
 
-// Summarize only fields actually sent by remote_monitor.py watch: live aggregate
-// graded/correct counts, reported miss streak, and last saved skill misses.
-// Never infer individual missed items or categories.
+const missOutcomes = {
+  wrong_answer: 'wrong answer',
+  format_error: 'format error',
+  unscored: 'unscored',
+};
+const outcomeCodeMap = {p: 'pass', w: 'wrong_answer', f: 'format_error', u: 'unscored'};
+const outcomeToCode = {pass: 'p', wrong_answer: 'w', format_error: 'f', unscored: 'u'};
+const outcomeLabel = code => ({p: 'pass', w: 'wrong answer', f: 'format error', u: 'unscored'})[code] || '';
+
+function sanitizeMissedItems(rawItems, limit = 64) {
+  if (!Array.isArray(rawItems)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const row of rawItems) {
+    if (!row || typeof row !== 'object') continue;
+    if (row.partition === 'heldout') continue;
+    const itemId = safeId(row.item_id, 64, false);
+    if (!itemId || seen.has(itemId)) continue;
+    seen.add(itemId);
+    const category = safeId(row.category, 40, true);
+    const outcome = typeof row.outcome === 'string' && Object.hasOwn(missOutcomes, row.outcome) ? row.outcome : '';
+    out.push({item_id: itemId, category, outcome});
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function formatMissChip(entry) {
+  const parts = [entry.item_id];
+  if (entry.category) parts.push(entry.category);
+  if (entry.outcome && Object.hasOwn(missOutcomes, entry.outcome)) parts.push(missOutcomes[entry.outcome]);
+  return parts.join(' · ');
+}
+
+function flattenSafeSettings(settings) {
+  if (!settings || typeof settings !== 'object') return null;
+  const flat = {};
+  if (Number.isInteger(settings.context_window)) flat['context window'] = String(settings.context_window);
+  if (Number.isInteger(settings.max_tokens)) flat['max tokens'] = String(settings.max_tokens);
+  const allowedKeys = new Set([
+    'temperature', 'topP', 'maxTokens', 'seed', 'num_ctx', 'num_predict',
+    'think', 'thinking', 'contextTokens', 'thinkingDefault', 'top_k', 'top_p', 'min_p',
+  ]);
+  const scopes = ['defaults', 'default_params', 'model_params', 'agent_params', 'agent_model_params', 'provider_model_params'];
+  const gen = settings.configured_generation;
+  if (gen && typeof gen === 'object' && !Array.isArray(gen)) {
+    for (const scope of scopes) {
+      const vals = gen[scope];
+      if (!vals || typeof vals !== 'object' || Array.isArray(vals)) continue;
+      for (const [key, value] of Object.entries(vals)) {
+        if (!allowedKeys.has(key)) continue;
+        if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)) ||
+            (typeof value === 'string' && safeId(value, 24, false))) {
+          flat[`${scope}.${key}`] = String(value);
+        }
+      }
+    }
+  }
+  return Object.keys(flat).length ? flat : null;
+}
+
+function compareSettingsFlags(runA, runB) {
+  const flatA = flattenSafeSettings(runA?.settings);
+  const flatB = flattenSafeSettings(runB?.settings);
+  const instA = typeof runA?.instructions_tag === 'string' ? safeId(runA.instructions_tag, 32, false) : '';
+  const instB = typeof runB?.instructions_tag === 'string' ? safeId(runB.instructions_tag, 32, false) : '';
+  const instDiff = Boolean(instA && instB && instA !== instB);
+  const instUnknown = !instA || !instB;
+  if (!flatA || !flatB) {
+    return {
+      level: 'unknown',
+      text: instDiff
+        ? 'Settings incomplete and instructions differ between runs.'
+        : 'Settings incomplete — cannot confirm identical settings.',
+    };
+  }
+  const diffs = [];
+  const keys = [...new Set([...Object.keys(flatA), ...Object.keys(flatB)])].sort();
+  for (const key of keys) {
+    const valA = Object.hasOwn(flatA, key) ? flatA[key] : 'unset';
+    const valB = Object.hasOwn(flatB, key) ? flatB[key] : 'unset';
+    if (valA !== valB) diffs.push(`${key} (${valA} vs ${valB})`);
+  }
+  if (instDiff) diffs.push('instructions');
+  if (diffs.length) {
+    const shown = diffs.slice(0, 6).join(', ');
+    const more = diffs.length > 6 ? `, +${diffs.length - 6} more` : '';
+    return {level: 'diff', text: `Settings differ: ${shown}${more}.`};
+  }
+  if (instUnknown) {
+    return {level: 'unknown', text: 'Recorded settings match; instructions could not be compared.'};
+  }
+  return {level: 'match', text: 'Recorded settings and instructions match.'};
+}
+
+function buildSectionStats(label, indices, itemIds, itemCats, scoresA, scoresB) {
+  let correctA = 0, correctB = 0, sharedMiss = 0, uniqueA = 0, uniqueB = 0;
+  for (const idx of indices) {
+    const a = scoresA[idx] === '1' ? 1 : 0;
+    const b = scoresB[idx] === '1' ? 1 : 0;
+    correctA += a;
+    correctB += b;
+    if (a === 0 && b === 0) sharedMiss++;
+    else if (a === 0 && b === 1) uniqueA++;
+    else if (a === 1 && b === 0) uniqueB++;
+  }
+  return {
+    label,
+    total: indices.length,
+    correctA,
+    correctB,
+    tied: correctA === correctB,
+    sharedMiss,
+    uniqueA,
+    uniqueB,
+  };
+}
+
+function sanitizeCompareData(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.groups)) return null;
+  const groups = [];
+  for (const group of raw.groups.slice(0, 8)) {
+    if (!group || typeof group !== 'object') continue;
+    const version = safe(group.suite_version, 160);
+    const rawIds = Array.isArray(group.item_ids) ? group.item_ids : [];
+    if (!version || !rawIds.length || rawIds.length > 200) continue;
+    const parts = Array.isArray(group.item_partitions) && group.item_partitions.length === rawIds.length
+      ? group.item_partitions.map(v => (v === 'heldout' || v === 'practice') ? v : '')
+      : rawIds.map(() => '');
+    const ids = [];
+    const nonHeldoutSeen = new Set();
+    let validIds = true;
+    for (let i = 0; i < rawIds.length; i++) {
+      if (parts[i] === 'heldout') {
+        ids.push('');
+        continue;
+      }
+      const cleaned = rawIds[i] === '' ? '' : safeId(rawIds[i], 64, false);
+      if (rawIds[i] !== '' && !cleaned) { validIds = false; break; }
+      if (cleaned && nonHeldoutSeen.has(cleaned)) { validIds = false; break; }
+      if (cleaned) nonHeldoutSeen.add(cleaned);
+      ids.push(cleaned);
+    }
+    if (!validIds) continue;
+    const cats = Array.isArray(group.item_categories) && group.item_categories.length === ids.length
+      ? group.item_categories.map(v => safeId(v, 40, true))
+      : ids.map(() => '');
+    const runs = [];
+    const seenRunIds = new Set();
+    for (const row of Array.isArray(group.runs) ? group.runs.slice(0, 12) : []) {
+      if (!row || typeof row !== 'object') continue;
+      const runId = safeId(row.run_id, 64, false);
+      const model = safe(row.model, 256);
+      const scores = typeof row.scores === 'string' ? row.scores : '';
+      if (!runId || seenRunIds.has(runId) || !model || scores.length !== ids.length || !/^[01]+$/.test(scores)) continue;
+      const outcomes = typeof row.outcomes === 'string' && row.outcomes.length === ids.length && /^[pwfu-]+$/.test(row.outcomes)
+        ? row.outcomes
+        : '-'.repeat(ids.length);
+      seenRunIds.add(runId);
+      const correct = [...scores].filter(ch => ch === '1').length;
+      runs.push({
+        run_id: runId,
+        model,
+        created: safe(row.created, 64),
+        correct,
+        scored_total: ids.length,
+        scores,
+        outcomes,
+        settings: row.settings && typeof row.settings === 'object' ? row.settings : null,
+        instructions_tag: typeof row.instructions_tag === 'string' ? safeId(row.instructions_tag, 32, false) : '',
+      });
+    }
+    if (runs.length < 2) continue;
+    const skills = [];
+    for (const skill of Array.isArray(group.skills) ? group.skills.slice(0, 16) : []) {
+      if (!skill || typeof skill !== 'object') continue;
+      const label = safe(skill.label, 120);
+      const indices = Array.isArray(skill.indices)
+        ? [...new Set(skill.indices.filter(idx => Number.isInteger(idx) && idx >= 0 && idx < ids.length))]
+        : [];
+      if (label && indices.length) skills.push({label, indices});
+    }
+    groups.push({
+      id: safeId(group.id, 32, false) || version,
+      suite: safe(group.suite, 80),
+      suite_version: version,
+      item_count: ids.length,
+      item_ids: ids,
+      item_categories: cats,
+      item_partitions: parts,
+      skills,
+      runs,
+      distinct_models: new Set(runs.map(r => r.model)).size,
+    });
+  }
+  return {groups};
+}
+
+function defaultComparePair(group) {
+  if (!group || group.runs.length < 2) return ['', ''];
+  const first = group.runs[0];
+  const distinct = group.runs.find(r => r.model !== first.model);
+  return [first.run_id, (distinct || group.runs[1]).run_id];
+}
+
+function countOutcomeCodes(outcomeStr) {
+  const counts = {pass: 0, wrong_answer: 0, format_error: 0, unscored: 0};
+  for (const ch of outcomeStr || '') {
+    const key = outcomeCodeMap[ch];
+    if (key) counts[key]++;
+  }
+  return counts;
+}
+
+function computePairComparison(group, runIdA, runIdB) {
+  if (!group || !runIdA || !runIdB || runIdA === runIdB) return null;
+  const runA = group.runs.find(r => r.run_id === runIdA);
+  const runB = group.runs.find(r => r.run_id === runIdB);
+  if (!runA || !runB) return null;
+  const ids = group.item_ids;
+  const cats = group.item_categories;
+  const parts = Array.isArray(group.item_partitions) && group.item_partitions.length === ids.length
+    ? group.item_partitions
+    : ids.map(() => '');
+  if (runA.scores.length !== ids.length || runB.scores.length !== ids.length) return null;
+  const outA = runA.outcomes || '-'.repeat(ids.length);
+  const outB = runB.outcomes || '-'.repeat(ids.length);
+
+  let bothCorrect = 0;
+  let sharedMissCount = 0;
+  let uniqueMissCountA = 0;
+  let uniqueMissCountB = 0;
+  let heldoutSharedMissCount = 0;
+  let heldoutUniqueMissCountA = 0;
+  let heldoutUniqueMissCountB = 0;
+  let differingOutcomeCount = 0;
+  let sharedMissOutcomeDiffCount = 0;
+  let heldoutSharedMissOutcomeDiffCount = 0;
+  const sharedMisses = [];
+  const uniqueMissesA = [];
+  const uniqueMissesB = [];
+  const practiceOutcomeDiffs = [];
+
+  for (let i = 0; i < ids.length; i++) {
+    const a = runA.scores[i] === '1';
+    const b = runB.scores[i] === '1';
+    const oA = outA[i];
+    const oB = outB[i];
+    const isHeldout = parts[i] === 'heldout' || !ids[i];
+    const diffOutcome = oA !== '-' && oB !== '-' && oA !== oB;
+    if (diffOutcome) differingOutcomeCount++;
+
+    if (a && b) {
+      bothCorrect++;
+      if (diffOutcome && !isHeldout) {
+        practiceOutcomeDiffs.push({item_id: ids[i], category: cats[i] || '', outcomeA: outcomeLabel(oA), outcomeB: outcomeLabel(oB)});
+      }
+    } else if (!a && !b) {
+      sharedMissCount++;
+      if (diffOutcome) {
+        sharedMissOutcomeDiffCount++;
+        if (isHeldout) heldoutSharedMissOutcomeDiffCount++;
+        else practiceOutcomeDiffs.push({item_id: ids[i], category: cats[i] || '', outcomeA: outcomeLabel(oA), outcomeB: outcomeLabel(oB)});
+      }
+      if (isHeldout) heldoutSharedMissCount++;
+      else sharedMisses.push({item_id: ids[i], category: cats[i] || '', outcome: ''});
+    } else if (!a && b) {
+      uniqueMissCountA++;
+      if (isHeldout) heldoutUniqueMissCountA++;
+      else {
+        uniqueMissesA.push({item_id: ids[i], category: cats[i] || '', outcome: outcomeCodeMap[oA] || ''});
+        if (diffOutcome) practiceOutcomeDiffs.push({item_id: ids[i], category: cats[i] || '', outcomeA: outcomeLabel(oA), outcomeB: outcomeLabel(oB)});
+      }
+    } else {
+      uniqueMissCountB++;
+      if (isHeldout) heldoutUniqueMissCountB++;
+      else {
+        uniqueMissesB.push({item_id: ids[i], category: cats[i] || '', outcome: outcomeCodeMap[oB] || ''});
+        if (diffOutcome) practiceOutcomeDiffs.push({item_id: ids[i], category: cats[i] || '', outcomeA: outcomeLabel(oA), outcomeB: outcomeLabel(oB)});
+      }
+    }
+  }
+
+  const partitionSections = [];
+  for (const [key, label] of [['practice', 'Practice'], ['heldout', 'Held out']]) {
+    const indices = [];
+    for (let i = 0; i < ids.length; i++) if (parts[i] === key) indices.push(i);
+    if (indices.length) partitionSections.push(buildSectionStats(label, indices, ids, cats, runA.scores, runB.scores));
+  }
+  const skillSections = group.skills.map(skill =>
+    buildSectionStats(skill.label, skill.indices, ids, cats, runA.scores, runB.scores)
+  );
+  const catMap = new Map();
+  for (let i = 0; i < ids.length; i++) {
+    if (!cats[i]) continue;
+    if (!catMap.has(cats[i])) catMap.set(cats[i], []);
+    catMap.get(cats[i]).push(i);
+  }
+  const categorySections = [...catMap.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(0, 16)
+    .map(([cat, indices]) => buildSectionStats(cat, indices, ids, cats, runA.scores, runB.scores));
+
+  return {
+    total: ids.length,
+    runA,
+    runB,
+    sameModel: runA.model === runB.model,
+    correctA: runA.correct,
+    correctB: runB.correct,
+    bothCorrect,
+    tied: runA.correct === runB.correct,
+    sharedMissCount,
+    uniqueMissCountA,
+    uniqueMissCountB,
+    heldoutSharedMissCount,
+    heldoutUniqueMissCountA,
+    heldoutUniqueMissCountB,
+    differingOutcomeCount,
+    sharedMissOutcomeDiffCount,
+    heldoutSharedMissOutcomeDiffCount,
+    outcomesA: countOutcomeCodes(outA),
+    outcomesB: countOutcomeCodes(outB),
+    sharedMisses,
+    uniqueMissesA,
+    uniqueMissesB,
+    practiceOutcomeDiffs,
+    partitionSections,
+    skillSections,
+    categorySections,
+    settingsFlag: compareSettingsFlags(runA, runB),
+  };
+}
+
+function buildLegacyComparison(matchPayloads) {
+  const byKey = new Map();
+  for (const payload of Array.isArray(matchPayloads) ? matchPayloads : []) {
+    const round = payload?.round;
+    if (!round || typeof round !== 'object' || round.complete !== true || round.state !== 'completed') continue;
+    const version = safe(round.suite_version, 160);
+    const runId = safeId(round.run_id, 64, false);
+    const model = safe(round.model, 256);
+    const items = Array.isArray(round.items) ? round.items : [];
+    if (!version || !runId || !model || !items.length || items.length > 200) continue;
+    const matchIds = [];
+    const exportedIds = [];
+    const cats = [];
+    const parts = [];
+    let scoreStr = '';
+    let outcomeStr = '';
+    let valid = true;
+    for (const item of items) {
+      const rawId = safeId(item?.item_id, 64, false);
+      const score = item?.score === 0 || item?.score === 1 ? item.score : null;
+      if (!rawId || score === null) { valid = false; break; }
+      const part = item?.partition === 'heldout' ? 'heldout' : (item?.partition === 'practice' ? 'practice' : '');
+      matchIds.push(rawId);
+      // Never retain heldout item IDs in client comparison state or DOM.
+      exportedIds.push(part === 'heldout' ? '' : rawId);
+      cats.push(safeId(item?.category, 40, true));
+      parts.push(part);
+      scoreStr += String(score);
+      outcomeStr += Object.hasOwn(outcomeToCode, item?.outcome) ? outcomeToCode[item.outcome] : '-';
+    }
+    if (!valid || new Set(matchIds).size !== matchIds.length) continue;
+    const key = `${version}|${matchIds.join(',')}|${parts.join(',')}|${cats.join(',')}`;
+    if (!byKey.has(key)) {
+      byKey.set(key, {
+        id: `legacy-${byKey.size + 1}`,
+        suite: safe(round.suite, 80),
+        suite_version: version,
+        item_count: matchIds.length,
+        item_ids: exportedIds,
+        item_categories: cats,
+        item_partitions: parts,
+        skills: [],
+        runs: [],
+      });
+    }
+    const group = byKey.get(key);
+    if (!group.runs.some(r => r.run_id === runId)) {
+      group.runs.push({
+        run_id: runId,
+        model,
+        created: safe(round.created, 64),
+        correct: [...scoreStr].filter(ch => ch === '1').length,
+        scored_total: matchIds.length,
+        scores: scoreStr,
+        outcomes: outcomeStr,
+        settings: null,
+        instructions_tag: '',
+      });
+    }
+  }
+  return sanitizeCompareData({groups: [...byKey.values()]});
+}
+
+function extractRunMissDetail(payload, {legacy = false} = {}) {
+  if (!payload || typeof payload !== 'object') return null;
+  if (!legacy && payload.schema === 'argos-monitor-run/1') {
+    const missedItems = sanitizeMissedItems(payload.missed_items, 200);
+    const scoredTotal = isCount(payload.scored_total) ? payload.scored_total : null;
+    const missedCount = isCount(payload.missed_count) ? payload.missed_count : null;
+    const heldoutMissedCount = isCount(payload.heldout_missed_count) ? payload.heldout_missed_count : 0;
+    const truncated = payload.missed_items_truncated === true;
+    const omitted = isCount(payload.missed_items_omitted) ? payload.missed_items_omitted : 0;
+    return {
+      source: 'monitor',
+      complete: payload.complete === true,
+      scoredTotal,
+      missedCount,
+      heldoutMissedCount,
+      missedItems,
+      truncated,
+      omitted,
+    };
+  }
+  if (legacy && payload.schema === 'argos-proctor-match/1' && payload.round && Array.isArray(payload.round.items)) {
+    const rawItems = payload.round.items;
+    let scoredTotal = 0;
+    let totalMisses = 0;
+    let heldoutMissedCount = 0;
+    const missedRaw = [];
+    for (const item of rawItems) {
+      if (!item || typeof item !== 'object') continue;
+      if (item.score === 0 || item.score === 1) {
+        scoredTotal++;
+        if (item.score === 0) {
+          totalMisses++;
+          if (item.partition === 'heldout') heldoutMissedCount++;
+          else missedRaw.push({item_id: item.item_id, category: item.category, outcome: item.outcome});
+        }
+      }
+    }
+    const missedItems = sanitizeMissedItems(missedRaw, 200);
+    return {
+      source: 'legacy',
+      complete: payload.round.complete === true,
+      scoredTotal,
+      missedCount: totalMisses,
+      heldoutMissedCount,
+      missedItems,
+      truncated: missedRaw.length > missedItems.length,
+      omitted: Math.max(0, missedRaw.length - missedItems.length),
+    };
+  }
+  return null;
+}
+
+// Summarize fields actually sent by /api/monitor/watch: aggregate graded/correct counts,
+// evidenced individual misses (campaign/auto-climb), reported miss streak, and saved skill misses.
+// Never infer individual misses from current item or streak.
 function summarizeTroubleSpots(activity, profile = null) {
   if (!activity || isSpeedActivity(activity)) return {visible: false};
   const graded = isCount(activity.scored_total) && activity.scored_total > 0 ? activity.scored_total : null;
   const correct = isCount(activity.correct) ? activity.correct : null;
   const missedCount = graded !== null && correct !== null && correct <= graded ? graded - correct : null;
   const missStreak = isCount(activity.miss_streak) ? activity.miss_streak : null;
+
+  const missedEvidenced = activity.missed_items_evidenced === true && Array.isArray(activity.missed_items);
+  const missedItems = missedEvidenced ? sanitizeMissedItems(activity.missed_items, 64) : [];
+  const heldoutMissedCount = missedEvidenced && isCount(activity.heldout_missed_count) ? activity.heldout_missed_count : 0;
+  const reportedMissedTotal = missedEvidenced && isCount(activity.missed_items_total)
+    ? Math.max(missedItems.length, activity.missed_items_total) : missedItems.length;
+  const missedOmitted = missedEvidenced && isCount(activity.missed_items_omitted) ? activity.missed_items_omitted : 0;
+  const missedPartial = missedEvidenced && (
+    activity.missed_items_truncated === true
+    || missedOmitted > 0
+    || (missedCount !== null && reportedMissedTotal + heldoutMissedCount < missedCount)
+  );
 
   const savedSkills = [];
   if (Array.isArray(profile?.skills)) {
@@ -290,11 +751,11 @@ function summarizeTroubleSpots(activity, profile = null) {
     ? `Last saved round · ${profileModel}`
     : 'Last saved round (not this run)';
 
-  if (missedCount === null && (missStreak === null || missStreak === 0) && !savedSkills.length) {
+  if (missedCount === null && !missedItems.length && (missStreak === null || missStreak === 0) && !savedSkills.length) {
     return {visible: false};
   }
 
-  if (missedCount === 0) {
+  if (missedCount === 0 && !missedItems.length) {
     return {
       visible: true,
       state: 'clean',
@@ -302,21 +763,40 @@ function summarizeTroubleSpots(activity, profile = null) {
       missedCount: 0,
       graded,
       missStreak,
+      missedEvidenced,
+      missedItems: [],
+      missedPartial: false,
       note: 'No misses in graded items so far.',
       savedLabel: savedSkills.length ? savedLabel : '',
       savedSkills: savedSkills.slice(0, 6),
     };
   }
 
-  if (missedCount > 0) {
+  if (missedCount > 0 || missedItems.length > 0 || heldoutMissedCount > 0) {
+    const isLapOrQueue = activity.kind === 'lap' || activity.kind === 'queue';
+    const noteParts = [];
+    if (!missedEvidenced) {
+      noteParts.push(isLapOrQueue
+        ? 'Per-question misses are not reported live for this workload.'
+        : 'Per-question misses are not included by this backend snapshot.');
+    } else {
+      if (heldoutMissedCount > 0) noteParts.push(`${heldoutMissedCount} heldout miss${heldoutMissedCount === 1 ? '' : 'es'} (IDs hidden).`);
+      if (missedPartial) noteParts.push(`Showing ${missedItems.length} of ${missedCount ?? reportedMissedTotal} evidenced misses.`);
+    }
     return {
       visible: true,
       state: 'misses',
-      summary: `${missedCount} missed of ${graded} graded`,
+      summary: missedCount !== null
+        ? `${missedCount} missed of ${graded} graded`
+        : `${reportedMissedTotal + heldoutMissedCount} missed reported`,
       missedCount,
       graded,
       missStreak,
-      note: 'Individual missed items are not sent by this feed.',
+      missedEvidenced,
+      missedItems,
+      heldoutMissedCount,
+      missedPartial,
+      note: noteParts.join(' '),
       savedLabel: savedSkills.length ? savedLabel : '',
       savedSkills: savedSkills.slice(0, 6),
     };
@@ -330,6 +810,9 @@ function summarizeTroubleSpots(activity, profile = null) {
       missedCount: null,
       graded,
       missStreak,
+      missedEvidenced,
+      missedItems: [],
+      missedPartial: false,
       note: 'Aggregate graded count not reported yet.',
       savedLabel: savedSkills.length ? savedLabel : '',
       savedSkills: savedSkills.slice(0, 6),
@@ -343,6 +826,9 @@ function summarizeTroubleSpots(activity, profile = null) {
     missedCount: null,
     graded,
     missStreak,
+    missedEvidenced,
+    missedItems: [],
+    missedPartial: false,
     note: '',
     savedLabel,
     savedSkills: savedSkills.slice(0, 6),
@@ -443,6 +929,16 @@ function showDuel(row, live, profile) {
   put('margin', `${gap} on the first ${best.count} matching questions · ${best.runs} earlier ${best.runs === 1 ? 'run' : 'runs'}`);
 }
 
+function fillMissList(ul, items, cssClass = '') {
+  ul.replaceChildren();
+  ul.className = cssClass ? `miss-chips ${cssClass}` : 'miss-chips';
+  for (const entry of items) {
+    const li = document.createElement('li');
+    li.textContent = formatMissChip(entry);
+    ul.append(li);
+  }
+}
+
 function renderTroubleSpots(activity, profile) {
   const box = byId('trouble-spots');
   const info = summarizeTroubleSpots(activity, profile);
@@ -450,6 +946,29 @@ function renderTroubleSpots(activity, profile) {
   if (!info.visible) return;
   box.dataset.state = info.state;
   put('trouble-summary', info.summary);
+  const liveWrap = byId('trouble-live-misses');
+  const liveList = byId('trouble-miss-list');
+  const moreWrap = byId('trouble-miss-more');
+  const moreList = byId('trouble-miss-more-list');
+  liveWrap.hidden = !info.missedItems.length;
+  if (info.missedItems.length) {
+    const inline = info.missedItems.slice(0, 4);
+    const overflow = info.missedItems.slice(4);
+    fillMissList(liveList, inline);
+    moreWrap.hidden = !overflow.length;
+    if (overflow.length) {
+      put('trouble-miss-more-summary', `Show ${overflow.length} more missed question${overflow.length === 1 ? '' : 's'}`);
+      fillMissList(moreList, overflow);
+    } else {
+      moreWrap.open = false;
+      moreList.replaceChildren();
+    }
+  } else {
+    liveList.replaceChildren();
+    moreWrap.hidden = true;
+    moreWrap.open = false;
+    moreList.replaceChildren();
+  }
   const noteEl = byId('trouble-note');
   noteEl.hidden = !info.note;
   noteEl.textContent = info.note;
@@ -534,7 +1053,9 @@ function showWatch(data, nowMs = Date.now()) {
     put('live-eta', eta.text);
     put('live-eta-note', eta.note);
     const current = activity.current || {};
-    const curParts = [safeId(current.item_id, 64, false), safeId(current.category, 40, true), safeId(current.state, 32, false)].filter(Boolean);
+    const curParts = current.partition === 'heldout'
+      ? ['heldout item', safeId(current.category, 40, true), safeId(current.state, 32, false)].filter(Boolean)
+      : [safeId(current.item_id, 64, false), safeId(current.category, 40, true), safeId(current.state, 32, false)].filter(Boolean);
     put('live-item', curParts.join(' · ') || 'Between items');
     put('live-graded', scores.gradedText);
     put('live-score', scores.correctText);
@@ -566,9 +1087,360 @@ function showWatch(data, nowMs = Date.now()) {
     const bar = byId('run-progress'); bar.max = 1; bar.value = 0; bar.removeAttribute('aria-valuetext');
   }
   showSkills(data?.profile, data?.exams);
+  showComparison(data?.comparison, data?.recent_results);
   showRecent(data?.recent_results);
   showBests(data?.personal_bests);
 }
+
+let compareState = {data: null, legacy: false, signature: '', groupId: '', runA: '', runB: ''};
+let latestRecentRuns = [];
+
+function compareGroupLabel(group) {
+  const parts = [];
+  const suiteLabel = group.suite ? group.suite.replace(/^openclaw-/, '') : '';
+  const versionTail = group.suite_version.split('/').slice(-2).join(' · ');
+  parts.push(suiteLabel || versionTail);
+  if (versionTail && suiteLabel && !versionTail.includes(suiteLabel)) parts.push(versionTail);
+  else if (group.suite_version.split('/').at(-1)) parts.push(group.suite_version.split('/').at(-1));
+  parts.push(`${group.item_count} matching items`);
+  return parts.join(' · ');
+}
+
+function compareRunOptionLabel(run) {
+  const dateText = run.created ? new Date(run.created).toLocaleDateString() : '';
+  return [run.model, `${run.correct}/${run.scored_total}`, dateText].filter(Boolean).join(' · ');
+}
+
+function renderComparePair() {
+  const group = compareState.data?.groups.find(g => g.id === compareState.groupId);
+  const resultsEl = byId('compare-results');
+  const flagEl = byId('compare-settings-flag');
+  const pairNote = byId('compare-pair-note');
+  if (!group) {
+    resultsEl.hidden = true;
+    flagEl.hidden = true;
+    pairNote.hidden = true;
+    return;
+  }
+  const pair = computePairComparison(group, compareState.runA, compareState.runB);
+  if (!pair) {
+    resultsEl.hidden = true;
+    flagEl.hidden = true;
+    pairNote.hidden = false;
+    pairNote.textContent = 'Select two different complete runs to compare.';
+    return;
+  }
+  pairNote.hidden = !pair.sameModel;
+  pairNote.textContent = pair.sameModel
+    ? 'Same model selected on two different runs. Choose a second distinct model when available.'
+    : '';
+  flagEl.hidden = false;
+  flagEl.dataset.level = pair.settingsFlag.level;
+  flagEl.textContent = pair.settingsFlag.text;
+  resultsEl.hidden = false;
+
+  const summaryEl = byId('compare-summary');
+  summaryEl.replaceChildren();
+  const outcomeSummary = counts => [
+    counts.wrong_answer ? `${counts.wrong_answer} wrong` : '',
+    counts.format_error ? `${counts.format_error} format` : '',
+    counts.unscored ? `${counts.unscored} unscored` : '',
+  ].filter(Boolean).join(' · ') || 'No outcome tags';
+  const stats = [
+    ['Model A', `${pair.correctA} / ${pair.total}`, pair.runA.model, 'model-a'],
+    ['Model B', `${pair.correctB} / ${pair.total}`, pair.runB.model, 'model-b'],
+    ['Both correct', `${pair.bothCorrect} / ${pair.total}`, pair.tied ? 'Same total count' : `Count diff ${pair.correctB - pair.correctA > 0 ? '+' : ''}${pair.correctB - pair.correctA} (B − A)`, ''],
+    ['Differing outcomes', String(pair.differingOutcomeCount), pair.sharedMissOutcomeDiffCount > 0 ? `${pair.sharedMissOutcomeDiffCount} on shared misses` : `Shared misses: ${pair.sharedMissCount}`, ''],
+  ];
+  for (const [label, value, sub, cls] of stats) {
+    const cell = document.createElement('div');
+    cell.className = cls ? `compare-stat ${cls}` : 'compare-stat';
+    const title = document.createElement('span');
+    title.textContent = label;
+    const num = document.createElement('strong');
+    num.textContent = value;
+    const detail = document.createElement('small');
+    detail.textContent = sub;
+    cell.append(title, num, detail);
+    summaryEl.append(cell);
+  }
+
+  const breakdownEl = byId('compare-breakdown');
+  breakdownEl.replaceChildren();
+  const renderSectionGroup = (headingText, sections) => {
+    if (!sections.length) return;
+    const heading = document.createElement('p');
+    heading.className = 'compare-group-heading';
+    heading.textContent = headingText;
+    breakdownEl.append(heading);
+    for (const sec of sections) {
+      const row = document.createElement('div');
+      row.className = 'compare-row';
+      const head = document.createElement('div');
+      head.className = 'compare-row-head';
+      const name = document.createElement('strong');
+      name.textContent = sec.label;
+      const badge = document.createElement('span');
+      badge.className = sec.tied ? 'compare-badge tied' : 'compare-badge';
+      badge.textContent = sec.tied
+        ? `Tied ${sec.correctA}/${sec.total}`
+        : `A ${sec.correctA} · B ${sec.correctB} / ${sec.total}`;
+      head.append(name, badge);
+      row.append(head);
+      for (const [cls, who, modelName, val] of [
+        ['model-a', 'A', pair.runA.model, sec.correctA],
+        ['model-b', 'B', pair.runB.model, sec.correctB],
+      ]) {
+        const line = document.createElement('div');
+        line.className = `compare-bar-line ${cls}`;
+        const label = document.createElement('span');
+        label.textContent = `${who} · ${modelName}`;
+        const bar = document.createElement('progress');
+        bar.max = sec.total;
+        bar.value = val;
+        bar.setAttribute('aria-label', `${sec.label}, ${who} ${modelName}, ${val} of ${sec.total} correct`);
+        const score = document.createElement('strong');
+        score.textContent = `${val}/${sec.total}`;
+        line.append(label, bar, score);
+        row.append(line);
+      }
+      breakdownEl.append(row);
+    }
+  };
+  renderSectionGroup('By skill', pair.skillSections);
+  renderSectionGroup('By partition', pair.partitionSections);
+  renderSectionGroup('By category', pair.categorySections);
+
+  const hasOutcomes = (pair.outcomesA.wrong_answer + pair.outcomesA.format_error + pair.outcomesA.unscored
+    + pair.outcomesB.wrong_answer + pair.outcomesB.format_error + pair.outcomesB.unscored) > 0;
+  if (hasOutcomes) {
+    const outHeading = document.createElement('p');
+    outHeading.className = 'compare-group-heading';
+    outHeading.textContent = 'Miss outcome breakdown';
+    breakdownEl.append(outHeading);
+    const outRow = document.createElement('div');
+    outRow.className = 'compare-row';
+    for (const [who, modelName, counts] of [['A', pair.runA.model, pair.outcomesA], ['B', pair.runB.model, pair.outcomesB]]) {
+      const line = document.createElement('small');
+      line.className = 'muted';
+      line.textContent = `${who} · ${modelName}: ${outcomeSummary(counts)}`;
+      outRow.append(line);
+    }
+    breakdownEl.append(outRow);
+  }
+
+  const missGroupsEl = byId('compare-miss-groups');
+  missGroupsEl.replaceChildren();
+  const missSets = [
+    [`Shared misses (${pair.sharedMissCount}${pair.heldoutSharedMissCount ? ` · ${pair.heldoutSharedMissCount} heldout hidden` : ''})`, pair.sharedMisses, 'shared', pair.heldoutSharedMissCount],
+    [`Unique misses · Model A (${pair.uniqueMissCountA}${pair.heldoutUniqueMissCountA ? ` · ${pair.heldoutUniqueMissCountA} heldout hidden` : ''})`, pair.uniqueMissesA, 'model-a', pair.heldoutUniqueMissCountA],
+    [`Unique misses · Model B (${pair.uniqueMissCountB}${pair.heldoutUniqueMissCountB ? ` · ${pair.heldoutUniqueMissCountB} heldout hidden` : ''})`, pair.uniqueMissesB, 'model-b', pair.heldoutUniqueMissCountB],
+  ];
+  for (const [title, items, cls, hiddenCount] of missSets) {
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = title;
+    details.append(summary);
+    if (items.length) {
+      const ul = document.createElement('ul');
+      fillMissList(ul, items, cls);
+      details.append(ul);
+    } else if (!hiddenCount) {
+      const empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.textContent = 'None in this matching set.';
+      details.append(empty);
+    }
+    if (hiddenCount > 0) {
+      const note = document.createElement('p');
+      note.className = 'muted';
+      note.textContent = `${hiddenCount} heldout item ID${hiddenCount === 1 ? '' : 's'} and text stay hidden.`;
+      details.append(note);
+    }
+    missGroupsEl.append(details);
+  }
+  if (pair.differingOutcomeCount > 0) {
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = `Differing outcomes (${pair.differingOutcomeCount}${pair.heldoutSharedMissOutcomeDiffCount ? ` · ${pair.heldoutSharedMissOutcomeDiffCount} heldout shared` : ''})`;
+    details.append(summary);
+    if (pair.practiceOutcomeDiffs.length) {
+      const ul = document.createElement('ul');
+      ul.className = 'miss-chips';
+      for (const d of pair.practiceOutcomeDiffs) {
+        const li = document.createElement('li');
+        li.textContent = `${d.item_id}${d.category ? ` · ${d.category}` : ''} · A: ${d.outcomeA} / B: ${d.outcomeB}`;
+        ul.append(li);
+      }
+      details.append(ul);
+    }
+    if (pair.heldoutSharedMissOutcomeDiffCount > 0) {
+      const note = document.createElement('p');
+      note.className = 'muted';
+      note.textContent = `${pair.heldoutSharedMissOutcomeDiffCount} heldout shared miss${pair.heldoutSharedMissOutcomeDiffCount === 1 ? '' : 'es'} had differing outcomes (IDs and text stay hidden).`;
+      details.append(note);
+    }
+    missGroupsEl.append(details);
+  }
+}
+
+function populateCompareRuns(group) {
+  const selA = byId('compare-a');
+  const selB = byId('compare-b');
+  selA.replaceChildren();
+  selB.replaceChildren();
+  for (const run of group.runs) {
+    const optA = document.createElement('option');
+    optA.value = run.run_id;
+    optA.textContent = compareRunOptionLabel(run);
+    const optB = optA.cloneNode(true);
+    selA.append(optA);
+    selB.append(optB);
+  }
+  const [defA, defB] = defaultComparePair(group);
+  const validA = group.runs.some(r => r.run_id === compareState.runA);
+  const validB = group.runs.some(r => r.run_id === compareState.runB);
+  compareState.runA = validA ? compareState.runA : defA;
+  compareState.runB = validB ? compareState.runB : defB;
+  selA.value = compareState.runA;
+  selB.value = compareState.runB;
+  put('compare-suite-caption', compareGroupLabel(group));
+}
+
+function showComparison(rawComparison, recentRows) {
+  latestRecentRuns = Array.isArray(recentRows) ? recentRows : [];
+  const statusEl = byId('compare-status');
+  const bodyEl = byId('compare-body');
+  const legacyBtn = byId('compare-load-legacy');
+
+  if (rawComparison === undefined || rawComparison === null) {
+    if (compareState.legacy && compareState.data?.groups.length) return;
+    bodyEl.hidden = true;
+    statusEl.hidden = false;
+    if (phone) {
+      legacyBtn.hidden = true;
+      statusEl.textContent = 'Model comparison requires the updated monitor backend.';
+    } else {
+      legacyBtn.hidden = false;
+      statusEl.textContent = 'Comparison metadata is not sent by this older backend. Load complete saved rounds on demand (checks up to 6 recent rounds).';
+    }
+    return;
+  }
+
+  legacyBtn.hidden = true;
+  compareState.legacy = false;
+  const parsed = sanitizeCompareData(rawComparison);
+  if (!parsed || !parsed.groups.length) {
+    compareState.data = null;
+    compareState.signature = '';
+    bodyEl.hidden = true;
+    statusEl.hidden = false;
+    statusEl.textContent = 'Need at least two complete validated runs on the same suite version and item order to compare models.';
+    return;
+  }
+
+  const sig = JSON.stringify(parsed);
+  if (sig === compareState.signature && !bodyEl.hidden) return;
+  compareState.signature = sig;
+  compareState.data = parsed;
+  statusEl.hidden = true;
+  bodyEl.hidden = false;
+
+  const suiteWrap = byId('compare-suite-wrap');
+  const suiteSel = byId('compare-suite');
+  suiteWrap.hidden = parsed.groups.length <= 1;
+  suiteSel.replaceChildren();
+  for (const group of parsed.groups) {
+    const opt = document.createElement('option');
+    opt.value = group.id;
+    opt.textContent = compareGroupLabel(group);
+    suiteSel.append(opt);
+  }
+  const hasPrevGroup = parsed.groups.some(g => g.id === compareState.groupId);
+  if (!hasPrevGroup) {
+    compareState.groupId = parsed.groups[0].id;
+    compareState.runA = '';
+    compareState.runB = '';
+  }
+  suiteSel.value = compareState.groupId;
+  populateCompareRuns(parsed.groups.find(g => g.id === compareState.groupId));
+  renderComparePair();
+}
+
+byId('compare-suite').addEventListener('change', event => {
+  const group = compareState.data?.groups.find(g => g.id === event.target.value);
+  if (!group) return;
+  compareState.groupId = group.id;
+  compareState.runA = '';
+  compareState.runB = '';
+  populateCompareRuns(group);
+  renderComparePair();
+});
+byId('compare-a').addEventListener('change', event => {
+  compareState.runA = event.target.value;
+  renderComparePair();
+});
+byId('compare-b').addEventListener('change', event => {
+  compareState.runB = event.target.value;
+  renderComparePair();
+});
+byId('compare-load-legacy').addEventListener('click', async () => {
+  if (phone) return;
+  const btn = byId('compare-load-legacy');
+  const statusEl = byId('compare-status');
+  btn.disabled = true;
+  statusEl.textContent = 'Loading complete saved rounds…';
+  try {
+    // Older desktop /api/monitor/watch only keeps 5 recent_results; /api/monitor/results
+    // lists 6 rounds (without a model field), so fetch it first on demand.
+    let candidateRows = latestRecentRuns;
+    try {
+      const resultsRes = await api('/api/monitor/results');
+      if (resultsRes && Array.isArray(resultsRes.rounds) && resultsRes.rounds.length) {
+        candidateRows = [...resultsRes.rounds, ...latestRecentRuns];
+      }
+    } catch {
+      candidateRows = latestRecentRuns;
+    }
+    const ids = [...new Set(candidateRows
+      .filter(r => r && r.complete === true)
+      .map(r => safeId(r.run_id, 64, false))
+      .filter(Boolean))].slice(0, 6);
+    const settled = await Promise.allSettled(ids.map(id => api(`/api/proctor-match/run/${encodeURIComponent(id)}`)));
+    const ok = settled.filter(s => s.status === 'fulfilled').map(s => s.value);
+    const built = buildLegacyComparison(ok);
+    if (!built || !built.groups.length) {
+      btn.hidden = true;
+      statusEl.textContent = 'No two complete saved rounds share the same suite version and item order.';
+      return;
+    }
+    compareState.legacy = true;
+    compareState.signature = '';
+    compareState.data = built;
+    btn.hidden = true;
+    statusEl.hidden = true;
+    byId('compare-body').hidden = false;
+    const suiteSel = byId('compare-suite');
+    byId('compare-suite-wrap').hidden = built.groups.length <= 1;
+    suiteSel.replaceChildren();
+    for (const group of built.groups) {
+      const opt = document.createElement('option');
+      opt.value = group.id;
+      opt.textContent = compareGroupLabel(group);
+      suiteSel.append(opt);
+    }
+    compareState.groupId = built.groups[0].id;
+    compareState.runA = '';
+    compareState.runB = '';
+    suiteSel.value = compareState.groupId;
+    populateCompareRuns(built.groups[0]);
+    renderComparePair();
+  } catch {
+    statusEl.textContent = 'Saved rounds unavailable on this host.';
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 function showPriorRounds(profile) {
   const panel = byId('prior-rounds');
@@ -646,6 +1518,85 @@ let recentSnapshot = '';
 let openRuns = [];
 let selectedRun = 0;
 let lastSheetTrigger = null;
+let sheetRequestSeq = 0;
+
+function renderSheetMisses(detail) {
+  const box = byId('sheet-misses');
+  const list = byId('sheet-misses-list');
+  const note = byId('sheet-misses-note');
+  box.hidden = false;
+  list.replaceChildren();
+  if (!detail) {
+    put('sheet-misses-summary', 'Unavailable');
+    list.hidden = true;
+    note.hidden = false;
+    note.textContent = phone
+      ? 'Question-level misses for saved runs require the updated monitor backend.'
+      : 'Saved question-level miss details are unavailable for this run.';
+    return;
+  }
+  if (detail.missedCount === 0 && !detail.missedItems.length) {
+    put('sheet-misses-summary', detail.scoredTotal !== null ? `0 of ${detail.scoredTotal}` : '0 missed');
+    list.hidden = true;
+    note.hidden = false;
+    note.textContent = detail.scoredTotal === 0
+      ? 'No scored items recorded in this run.'
+      : 'No missed items in the scored answers for this run.';
+    return;
+  }
+  const summaryCount = detail.missedCount !== null
+    ? (detail.scoredTotal !== null ? `${detail.missedCount} of ${detail.scoredTotal}` : `${detail.missedCount} missed`)
+    : `${detail.missedItems.length} listed`;
+  put('sheet-misses-summary', summaryCount);
+  list.hidden = !detail.missedItems.length;
+  if (detail.missedItems.length) fillMissList(list, detail.missedItems);
+  const notes = [];
+  if (!detail.complete) notes.push('Incomplete run — only scored answers are shown.');
+  if (detail.heldoutMissedCount > 0) notes.push(`${detail.heldoutMissedCount} heldout miss${detail.heldoutMissedCount === 1 ? '' : 'es'} (IDs and text stay hidden).`);
+  if (detail.truncated || detail.omitted > 0) notes.push(`Showing ${detail.missedItems.length} valid missed IDs (bounded list).`);
+  if (detail.source === 'legacy') notes.push('Loaded from saved round record (older backend).');
+  note.hidden = !notes.length;
+  note.textContent = notes.join(' ');
+}
+
+async function loadSheetMisses(runId, seq) {
+  const box = byId('sheet-misses');
+  const list = byId('sheet-misses-list');
+  const note = byId('sheet-misses-note');
+  const safeRunId = safeId(runId, 64, false);
+  box.hidden = false;
+  list.replaceChildren();
+  list.hidden = true;
+  if (!safeRunId) {
+    renderSheetMisses(null);
+    return;
+  }
+  put('sheet-misses-summary', 'Loading…');
+  note.hidden = false;
+  note.textContent = 'Fetching missed question IDs on demand.';
+  try {
+    const data = await api(`/api/monitor/run/${encodeURIComponent(safeRunId)}`);
+    if (seq !== sheetRequestSeq) return;
+    const detail = extractRunMissDetail(data, {legacy: false});
+    if (detail) {
+      renderSheetMisses(detail);
+      return;
+    }
+  } catch {
+    if (seq !== sheetRequestSeq) return;
+  }
+  if (!phone) {
+    try {
+      const legacyData = await api(`/api/proctor-match/run/${encodeURIComponent(safeRunId)}`);
+      if (seq !== sheetRequestSeq) return;
+      renderSheetMisses(extractRunMissDetail(legacyData, {legacy: true}));
+      return;
+    } catch {
+      if (seq !== sheetRequestSeq) return;
+    }
+  }
+  renderSheetMisses(null);
+}
 
 function comparisonBar(label, model, correct, total, style) {
   const group = document.createElement('div');
@@ -703,11 +1654,14 @@ function review(index) {
   byId('sheet-newer').disabled = index === 0;
   byId('sheet-older').disabled = index === openRuns.length - 1;
   sheet.scrollTop = 0;
+  const seq = ++sheetRequestSeq;
+  loadSheetMisses(row.run_id, seq);
 }
 
 byId('sheet-newer').onclick = () => review(selectedRun - 1);
 byId('sheet-older').onclick = () => review(selectedRun + 1);
 sheet.addEventListener('close', () => {
+  sheetRequestSeq++;
   openRuns = [];
   if (lastSheetTrigger && lastSheetTrigger.isConnected) lastSheetTrigger.focus();
   lastSheetTrigger = null;
