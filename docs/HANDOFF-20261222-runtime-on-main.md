@@ -176,10 +176,15 @@ needs someone at the keyboard. The assistant was ready within 76 seconds of the
 unlock. Model Arena, the phone page and the four data volumes came up by
 themselves, and the instruction audit passed.
 
-Open: the physical display timers are untested, the long-documents drop below is
-unexplained, and `logrotate.service` fails when it runs because
-`/etc/logrotate.d/dpkg` shows the contents of `/etc/machine-id` through the
-persistent overlay.
+`logrotate.service` had been failing because `/etc/logrotate.d/dpkg` showed the
+contents of `/etc/machine-id` through the persistent overlay. Rewriting the saved
+`machine-id` with identical contents separated the two files, and the service now
+succeeds. The backup is in
+`/var/lib/argos-live/overlay-alias-fix-20261222-machine-id`. A new image can bring
+back this kind of alias for other saved files, so check for it after an image change.
+
+Open: the physical display timers are untested and the long-documents drop below is
+unexplained.
 
 ## Qwen3.8 27B baselines at 64K, December 22
 
