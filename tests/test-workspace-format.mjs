@@ -1,0 +1,63 @@
+import { readFileSync } from 'node:fs';
+import { strict as assert } from 'node:assert';
+import { runInNewContext } from 'node:vm';
+import test from 'node:test';
+
+const source = readFileSync(new URL('../runtime/argoslive/web/static/workspace.js', import.meta.url), 'utf8');
+const helpersSlice = source.slice(source.indexOf('  const MODEL_LABELS = {'), source.indexOf('  function withToken('));
+const helpers = runInNewContext(`${helpersSlice}\n({ formatModelLabel, formatSuiteTitle, formatRunStatus, formatRunScore, formatRunProgress })`);
+
+const activeSlice = source.slice(source.indexOf('  function activeKey()'), source.indexOf('  function makeLink('));
+function getActiveKey(pathname, hash, desktopMode) {
+  return runInNewContext(`${activeSlice}\nactiveKey()`, {
+    desktopMode,
+    window: { location: { pathname, hash } },
+  });
+}
+
+test('formatSuiteTitle replaces raw suite identifiers with readable labels', () => {
+  assert.equal(helpers.formatSuiteTitle('ability/quick/1.0.0'), 'Quick check');
+  assert.equal(helpers.formatSuiteTitle('ability/standard/1.0.0'), 'Standard check');
+  assert.equal(helpers.formatSuiteTitle('ability/full/1.0.0'), 'Full check');
+  assert.equal(helpers.formatSuiteTitle('documents/1.0.0'), 'Short document check');
+  assert.equal(helpers.formatSuiteTitle('openclaw-owner-recovery-decision/1'), 'Owner recovery decision');
+  assert.equal(helpers.formatSuiteTitle('Model comparison · field-math'), 'Model comparison · Field math');
+  assert.equal(helpers.formatSuiteTitle('argos-larch-row-ice-storm-v1/1'), 'Larch row ice storm');
+  assert.equal(helpers.formatSuiteTitle('Larch Row Ice Storm V1'), 'Larch Row Ice Storm');
+  assert.equal(helpers.formatSuiteTitle(''), 'Recorded run');
+});
+
+test('formatModelLabel humanizes known tags and fixtures without dropping unknown names', () => {
+  assert.equal(helpers.formatModelLabel('ollama/qwen3.8:27b'), 'Qwen3.8 27B');
+  assert.equal(helpers.formatModelLabel('fixture:latest'), 'Fixture model');
+  assert.equal(helpers.formatModelLabel('Unknown'), 'Model pending');
+  assert.equal(helpers.formatModelLabel('model-a, ollama/gemma4:31b'), 'model-a, Gemma 4 31B');
+});
+
+test('formatRunProgress distinguishes completion from scored accuracy', () => {
+  assert.equal(helpers.formatRunProgress({ status: 'complete', completed: 20, total: 20 }), '20/20 completed');
+  assert.equal(helpers.formatRunProgress({ status: 'running', completed: 3, total: 8 }), '3/8 done');
+  assert.equal(helpers.formatRunProgress({ status: 'stale', completed: 4, total: 10 }), '4/10 recorded');
+  assert.equal(
+    helpers.formatRunProgress({ status: 'complete', completed: 20, total: 20, score: '18 of 20 correct · Personal best' }),
+    '18 of 20 correct · Personal best',
+  );
+  assert.equal(
+    helpers.formatRunScore('ollama/qwen3.8:27b (human) · 2 passed, 0 partial, 0 failed, 0 critical'),
+    'Qwen3.8 27B (human) · 2 passed, 0 partial, 0 failed, 0 critical',
+  );
+});
+
+test('activeKey separates Flight Deck and Mission control on desktop while keeping phone root as Home', () => {
+  assert.equal(getActiveKey('/', '', true), 'mission');
+  assert.equal(getActiveKey('/', '#mission', true), 'mission');
+  assert.equal(getActiveKey('/home', '', true), 'home');
+  assert.equal(getActiveKey('/home.html', '', true), 'home');
+  assert.equal(getActiveKey('/', '#chat', true), 'chat');
+  assert.equal(getActiveKey('/', '#assistant-status', true), 'chat');
+  assert.equal(getActiveKey('/', '#models-title', true), 'settings');
+  assert.equal(getActiveKey('/monitor', '', true), 'watch');
+  assert.equal(getActiveKey('/', '', false), 'home');
+  assert.equal(getActiveKey('/controls', '', false), 'settings');
+  assert.equal(getActiveKey('/controls', '#message', false), 'chat');
+});

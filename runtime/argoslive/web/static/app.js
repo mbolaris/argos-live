@@ -4817,6 +4817,23 @@ function renderProctorCampaignProgress(progress) {
   node.hidden = false;
 }
 
+function humanSuiteLabel(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return 'Fixed suite';
+  if (/owner-recovery-decision/i.test(text)) return 'Owner recovery decision';
+  if (/^ability\/quick(\/|$)/i.test(text)) return 'Quick check';
+  if (/^ability\/standard(\/|$)/i.test(text)) return 'Standard check';
+  if (/^ability\/full(\/|$)/i.test(text)) return 'Full check';
+  if (/^documents(\/|$)/i.test(text)) return 'Short document check';
+  const cleaned = text.split('/', 2)[0].replace(/^(argos|openclaw)-/i, '').replace(/[-_]+/g, ' ').trim();
+  if (!cleaned) return text;
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+function humanCategoryLabel(raw) {
+  const text = String(raw || 'challenge').trim();
+  const cleaned = text.replace(/[-_]+/g, ' ').trim();
+  return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : 'Challenge';
+}
 function renderProctorLiveEvaluation(progress) {
   const panel = document.getElementById('proctor-live-evaluation');
   if (!panel) return;
@@ -4876,9 +4893,20 @@ function renderProctorLiveEvaluation(progress) {
           ? ` · ${step.correct}/${step.total} correct` : '';
         const savedState = step.run_state && step.run_state !== 'completed'
           ? ` (${step.run_state})` : '';
-        detail.textContent = step.result_id
-          ? `Saved run ${step.result_id}${savedState}${scoreText}${step.coverage_complete ? ' · full coverage' : ''}`
-          : `${step.step_status === 'running' ? 'Running' : 'Evaluation requested'}${progressText}`;
+        if (step.result_id) {
+          detail.textContent = `Saved result${savedState}${scoreText}${step.coverage_complete ? ' · full coverage' : ''}`;
+          const idWrap = document.createElement('details');
+          idWrap.className = 'proctor-live-id-details';
+          const idSummary = document.createElement('summary');
+          idSummary.textContent = 'Run ID';
+          const idCode = document.createElement('code');
+          idCode.className = 'proctor-live-id-code';
+          idCode.textContent = step.result_id;
+          idWrap.append(idSummary, idCode);
+          item.append(heading, detail, idWrap);
+          return item;
+        }
+        detail.textContent = `${step.step_status === 'running' ? 'Running' : 'Evaluation requested'}${progressText}`;
       } else if (step.step_status === 'changed') detail.textContent = 'Change applied · snapshot saved';
       else if (step.step_status === 'adopted') detail.textContent = 'Change recorded · not a qualified experiment';
       else detail.textContent = step.status === 'completed' ? 'Recorded' : 'In progress';
@@ -4923,19 +4951,31 @@ function renderProctorLiveEvaluation(progress) {
       const card = document.createElement('article');
       card.className = 'proctor-live-round';
       const title = document.createElement('strong');
-      title.textContent = `Round ${run.round_number || index + 1} · ${run.suite || 'fixed suite'}`;
+      title.textContent = `Round ${run.round_number || index + 1} · ${humanSuiteLabel(run.suite)}`;
+      if (run.suite_version || run.suite) title.title = run.suite_version || run.suite;
       const score = document.createElement('span');
       score.textContent = `${correct}/${scored.length} correct` +
         (delta === null ? '' : ` · ${delta > 0 ? '+' : ''}${delta.toFixed(0)} pp vs same test`);
       const model = document.createElement('small');
-      model.textContent = (run.model && run.model !== 'identity pending first OpenClaw turn' ? run.model : 'model identity pending') +
+      model.textContent = (run.model && run.model !== 'identity pending first OpenClaw turn' ? run.model.replace(/^ollama\//i, '') : 'model identity pending') +
         (median === null ? '' : ` · median end-to-end reply ${median.toFixed(2)} s`);
       card.append(title, score, model);
       return card;
     }));
   }
   const kind = document.getElementById('proctor-live-kind');
-  if (kind) kind.textContent = current ? `${current.item_id || 'Question'} · ${current.category || 'challenge'}` : 'Between questions';
+  if (kind) {
+    if (current) {
+      const cat = document.createElement('span');
+      cat.textContent = humanCategoryLabel(current.category);
+      const idTag = document.createElement('span');
+      idTag.className = 'proctor-live-id-tag';
+      idTag.textContent = current.item_id || 'Question';
+      kind.replaceChildren(cat, document.createTextNode(' '), idTag);
+    } else {
+      kind.textContent = 'Between questions';
+    }
+  }
   const question = document.getElementById('proctor-live-question');
   if (question) question.textContent = (current?.question || 'Waiting for the next question…') +
     (current?.question_truncated ? '\n[Question excerpt truncated in the live view]' : '');
@@ -4989,8 +5029,14 @@ function renderProctorLiveEvaluation(progress) {
       const heading = document.createElement('div');
       heading.className = 'proctor-live-result-heading';
       const verdictText = ({pass: '✓ Correct', wrong_answer: 'Miss', format_error: 'Format miss', unscored: 'Not scored'})[item.outcome] || 'Result';
-      heading.textContent = `${item.round === 'practice' ? 'Practice' : `Round ${item.round}`} · ${item.item_id} · ${item.category || 'challenge'} · ${item.round === 'practice' ? 'Recorded · pending final feedback' : verdictText}` +
+      const summaryText = document.createElement('span');
+      summaryText.textContent = `${item.round === 'practice' ? 'Practice' : `Round ${item.round}`} · ${humanCategoryLabel(item.category)} · ${item.round === 'practice' ? 'Recorded · pending final feedback' : verdictText}` +
         (Number.isFinite(item.latency_seconds) ? ` · ${item.latency_seconds.toFixed(2)} s` : '');
+      const idBadge = document.createElement('span');
+      idBadge.className = 'proctor-live-id-tag';
+      idBadge.textContent = item.item_id || '';
+      heading.append(summaryText);
+      if (item.item_id) heading.append(idBadge);
       const prompt = document.createElement('p');
       prompt.className = 'proctor-live-result-question';
       prompt.textContent = (item.question || 'Question unavailable') +
@@ -5160,6 +5206,7 @@ function sshRecoveryReason(code) {
   return sshRecoveryReasons[code] || 'The SSH recovery check did not complete.';
 }
 async function refreshSshRecovery() {
+  const card = document.getElementById('ssh-recovery');
   const statusNode = document.getElementById('ssh-recovery-status');
   const approvalEffectNode = document.getElementById('ssh-recovery-approval-effect');
   const evidenceNode = document.getElementById('ssh-recovery-evidence');
@@ -5172,6 +5219,15 @@ async function refreshSshRecovery() {
     const job = data.job;
     const canApprove = data.available === true && Boolean(status) && data.can_restart === true &&
       data.active !== true && job?.state !== 'running';
+    const isRunning = data.active === true || job?.state === 'running';
+    const isHealthy = Boolean(status?.ssh_active && status?.port22_listening && status?.paired_policy_valid);
+    const isAlert = !canApprove && !isRunning && !isHealthy && Boolean(
+      status?.failure_code || (status?.port22_listening && !status?.ssh_active) ||
+      job?.state === 'failed' || job?.state === 'refused'
+    );
+    if (card) {
+      card.dataset.state = canApprove ? 'approval' : isRunning ? 'active' : isAlert ? 'alert' : 'routine';
+    }
     const jobId = typeof job?.job_id === 'string' && /^[a-f0-9]{32}$/.test(job.job_id) ? job.job_id : null;
     const signedOperation = job?.receipt?.signature_status === 'signed'
       ? job.receipt?.payload?.operation : null;
@@ -5243,6 +5299,7 @@ async function refreshSshRecovery() {
       }
     }
   } catch (_) {
+    if (card) card.dataset.state = 'routine';
     statusNode.textContent = 'Paired SSH status is temporarily unavailable.';
     if (approvalEffectNode) approvalEffectNode.hidden = true;
     if (evidenceNode) evidenceNode.textContent = 'No verified recovery outcome is available.';

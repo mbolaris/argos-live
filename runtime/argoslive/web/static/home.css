@@ -52,7 +52,7 @@ body {
 .wordmark { display: flex; align-items: center; gap: 10px; color: #eef7fa; text-decoration: none; font-size: 12px; font-weight: 800; letter-spacing: .14em; min-height: 44px; }
 .mark { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid rgba(101, 211, 197, .55); border-radius: 7px; color: var(--cyan); font-size: 14px; background: rgba(101, 211, 197, .08); }
 .muted { color: var(--muted); font-weight: 500; }
-.top-state { display: flex; align-items: center; gap: 9px; color: var(--text-2); font-size: 12px; }
+.top-state { display: flex; align-items: center; gap: 9px; color: var(--text-2); font-size: 12px; white-space: nowrap; }
 .icon-refresh {
   min-width: 36px; min-height: 36px; padding: 0; border-radius: 8px;
   border: 1px solid var(--line-strong); background: rgba(18, 32, 48, .85);
@@ -93,6 +93,22 @@ h2 { margin: 2px 0 0; font-size: clamp(17px, 2vw, 20px); letter-spacing: -.025em
 .lede { color: var(--text-2); line-height: 1.45; margin: 0; font-size: 13.5px; max-width: 64ch; }
 .hero-copy .pass-meter { margin-top: 10px; max-width: 560px; }
 .hero-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.mission-return-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 184, 212, .26);
+  background: rgba(16, 30, 44, .78);
+  color: var(--text);
+  font: 650 12.5px/1 var(--sans);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.mission-return-link:hover, .mission-return-link:focus-visible { border-color: var(--cyan); color: #fff; background: rgba(20, 42, 60, .92); }
+.compare-id-tag { font: 500 11px/1.2 var(--mono); color: var(--muted); padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--inset); overflow-wrap: anywhere; }
+@media (max-width: 760px) { .mission-return-link { min-height: 44px; padding: 0 14px; } }
 .hero-actions { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
 .access-note { margin: 0; font-size: 11.5px; color: var(--muted); }
 

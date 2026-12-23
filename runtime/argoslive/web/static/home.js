@@ -37,8 +37,25 @@
   }
   function modelLabel(raw) {
     const name = String(raw || '').replace(/^ollama\//, '');
+    if (name.toLowerCase().startsWith('fixture:')) return 'Fixture model';
     const k = modelKey(name);
     return k ? MODEL_META[k].label : name;
+  }
+  function humanRunTitle(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return 'Untitled run';
+    if (text.toLowerCase().startsWith('model comparison · ')) {
+      return 'Model comparison · ' + humanRunTitle(text.slice('model comparison · '.length));
+    }
+    if (/^ability\/quick(\/|$)/i.test(text)) return 'Quick check';
+    if (/^ability\/standard(\/|$)/i.test(text) || /^standard$/i.test(text)) return 'Standard check';
+    if (/^ability\/full(\/|$)/i.test(text)) return 'Full check';
+    if (/^documents(\/|$)/i.test(text)) return 'Short document check';
+    if (/owner-recovery-decision/i.test(text)) return 'Owner recovery decision';
+    const stripped = text.split('/', 2)[0].replace(/^(argos|openclaw)-/i, '').replace(/[\s_-]*v\d+(?:\.\d+)*$/i, '').replace(/[-_]+/g, ' ').trim();
+    if (!stripped) return text;
+    if (/[A-Z]/.test(stripped) && /\s/.test(stripped)) return stripped;
+    return stripped.charAt(0).toUpperCase() + stripped.slice(1);
   }
   function modelColor(raw) {
     const k = modelKey(raw);
@@ -264,7 +281,13 @@
     const host = $('launchpad-grid');
     if (!host) return;
     const isDesktop = Boolean(token && token !== '__SESSION_TOKEN__');
+    const missionReturn = $('mission-return');
+    if (missionReturn) {
+      missionReturn.hidden = !isDesktop;
+      if (isDesktop) missionReturn.href = navHref('mission', '/#mission');
+    }
     const items = [
+      ...(isDesktop ? [{key: 'mission', icon: '✦', title: 'Mission control', desc: 'Next mission, practice trials, assistant setup, and paired remote access.', tags: 'mission control setup ssh trial home next'}] : []),
       {key: 'watch', icon: '◉', title: 'Watch · Live feed', desc: 'Follow running evaluations, GPU sensors, speed, and scores.', tags: 'live monitor gpu vram telemetry speed machine'},
       ...(isDesktop ? [{key: 'evaluate', icon: '▣', title: 'Evaluate (Shakedown)', desc: 'Start a benchmark lap, queue builds, and inspect scorecards.', tags: 'shakedown benchmark lap exam room packs'}] : []),
       {key: 'arena', icon: '▥', title: 'Model Arena', desc: 'Compare matched local models side by side across suites.', tags: 'models matrix compare leaderboard scores'},
@@ -364,8 +387,8 @@
     const watchTone = running.length ? 'live' : stale ? 'warn' : latest ? 'ok' : 'idle';
     const watchVal = running.length ? 'In flight' : stale ? 'Stale' : latest ? 'Idle' : 'Standby';
     const watchSub = running.length
-      ? `${running[0].completed || 0}${running[0].total ? ' / ' + running[0].total : ''} · ${running[0].title}`
-      : latest ? `${runs.length} recent · ${latest.title}` : '0 active runs';
+      ? `${running[0].completed || 0}${running[0].total ? ' / ' + running[0].total : ''} · ${humanRunTitle(running[0].title)}`
+      : latest ? `${runs.length} recent · ${humanRunTitle(latest.title)}` : '0 active runs';
 
     // Arena station
     const arenaTone = aSum?.state === 'live' ? 'live' : aSum?.state === 'stale' ? 'warn' : arenaRuns.length ? 'info' : 'idle';
@@ -416,7 +439,7 @@
       },
       watch: {
         kicker: 'STATION · WATCH & QUEUE',
-        title: running.length ? running[0].title : stale ? 'Runner needs attention' : 'Evaluation queue idle',
+        title: running.length ? humanRunTitle(running[0].title) : stale ? 'Runner needs attention' : 'Evaluation queue idle',
         tone: watchTone,
         pill: running.length ? 'LIVE' : stale ? 'STALE' : 'IDLE',
         pillCls: running.length ? 'status-live' : stale ? 'status-stale' : 'status-ungraded',
@@ -699,7 +722,7 @@
     let evalSub = 'No monitored run active right now.';
     if (running.length) {
       const r = running[0];
-      evalNow = r.title;
+      evalNow = humanRunTitle(r.title);
       evalSub = modelLabel(r.model) + (r.total ? ` · ${r.completed} / ${r.total}` : '');
     } else if (aSum?.state === 'live') {
       evalNow = 'Arena evaluation live';
@@ -881,7 +904,9 @@
       marker.setAttribute('aria-hidden', 'true');
       const body = make('div', 'timeline-body');
       const top = make('div', 'timeline-top');
-      top.append(make('h3', '', run.title || 'Untitled run'));
+      const runHeading = make('h3', '', humanRunTitle(run.title));
+      if (run.title && runHeading.textContent !== run.title) runHeading.title = run.title;
+      top.append(runHeading);
       top.append(make('span', `status-pill status-${run.status || 'unknown'}`, statusLabel(run.status)));
       const info = make('div', 'timeline-info');
       const stamp = dateValue(run.updated);
@@ -892,15 +917,16 @@
       const fill = make('div', 'progress-fill');
       fill.style.width = `${total ? Math.min(100, completed / total * 100) : 0}%`;
       track.append(fill);
-      progress.append(track, make('span', 'timeline-count', total ? `${completed} / ${total} recorded` : `${completed} recorded`));
+      progress.append(track, make('span', 'timeline-count', total ? `${completed} / ${total} ${run.status === 'complete' ? 'completed' : 'recorded'}` : `${completed} recorded`));
       body.append(top, info, progress);
       const toggle = make('button', 'timeline-open', '＋');
       toggle.type = 'button';
-      toggle.setAttribute('aria-label', `Show details for ${run.title || 'run'}`);
+      toggle.setAttribute('aria-label', `Show details for ${humanRunTitle(run.title)}`);
       toggle.setAttribute('aria-expanded', 'false');
       const details = make('div', 'timeline-details');
       details.hidden = true;
       details.append(make('span', '', `Run ID · ${run.id || 'Not recorded'}`));
+      if (run.title && runHeading.textContent !== run.title) details.append(make('span', '', `Suite · ${run.title}`));
       details.append(make('span', '', run.score ? `Recorded grade · ${run.score}` : 'No linked grade yet.'));
       function show(open) {
         details.hidden = !open;
@@ -929,7 +955,7 @@
     $('hero-title').textContent = active.length ? 'Evaluation running' : uncertain ? 'Activity uncertain' :
       ready ? 'Ready to chat' : 'Idle · Records loaded';
     $('hero-summary').textContent = active.length ? active.map(r =>
-      r.title + ' · ' + modelLabel(r.model) + (r.total ? ' · ' + r.completed + ' of ' + r.total + ' complete' : '')).join(' / ') :
+      humanRunTitle(r.title) + ' · ' + modelLabel(r.model) + (r.total ? ' · ' + r.completed + ' of ' + r.total + ' done' : '')).join(' / ') :
       uncertain ? 'The latest status is incomplete. Open Watch to check the system.' :
       (ready ? assistant + ' is available. No evaluation is running in the monitored queues.' :
       'No evaluation is running. Chat readiness is unconfirmed in this view.');
@@ -941,7 +967,7 @@
     $('assistant-name').textContent = assistant || 'Not reported';
     $('chat-note').textContent = ready ? 'Chat ready' : 'Readiness unconfirmed';
     $('test-label').textContent = active.length ? 'UNDER TEST' : 'LAST TESTED';
-    $('test-note').textContent = latest ? latest.title + ' · ' + statusLabel(latest.status).toLowerCase() : 'No recorded queue tests';
+    $('test-note').textContent = latest ? humanRunTitle(latest.title) + ' · ' + statusLabel(latest.status).toLowerCase() : 'No recorded queue tests';
     $('model-name').textContent = latest?.model?.split(', ').map(modelLabel).join(' + ') || 'See Arena';
     const actions = active.length || uncertain
       ? [[review ? 'practice' : 'watch', 'Follow evaluation →'], ['evolution', 'Evolution →'], ['arena', 'Model Arena →']]
@@ -1066,10 +1092,12 @@
       const updated = dateValue(latest.updated), total = safeCount(latest.total), completed = safeCount(latest.completed);
       $('last-update').textContent = relative(updated);
       $('update-note').textContent = updated ? exactTime(updated) : 'Run time not reported';
-      $('latest-title').textContent = latest.title || 'Untitled run';
+      const latestTitle = humanRunTitle(latest.title);
+      $('latest-title').textContent = latestTitle;
+      $('latest-title').title = latest.title && latestTitle !== latest.title ? latest.title : '';
       $('latest-status').textContent = statusLabel(latest.status);
       $('latest-status').className = `status-pill status-${latest.status || 'unknown'}`;
-      $('progress-caption').textContent = 'Progress';
+      $('progress-caption').textContent = latest.status === 'complete' ? 'Completed' : 'Progress';
       $('progress-count').textContent = total ? `${completed} / ${total}` : `${completed} recorded`;
       $('progress-fill').style.width = `${total ? Math.min(100, completed / total * 100) : 0}%`;
       $('latest-id').textContent = latest.id || 'Not recorded';
@@ -1151,10 +1179,15 @@
     }
     const selected = reviewed.filter(group => group.run === run);
     const first = [...selected[0].rows.values()][0];
-    $('comparison-note').textContent = [
-      run, exactTime(new Date(selected[0].time)),
-      first.offline ? 'Network disconnected' : 'Physical offline test unconfirmed',
-    ].join(' · ');
+    const suiteCount = selected.length === 1 ? suiteName(selected[0].suite) : selected.length + ' suites';
+    const noteEl = $('comparison-note');
+    noteEl.replaceChildren(
+      document.createTextNode([
+        suiteCount, exactTime(new Date(selected[0].time)),
+        first.offline ? 'Network disconnected' : 'Physical offline test unconfirmed',
+      ].join(' · ') + ' '),
+      make('code', 'compare-id-tag', run)
+    );
     for (const group of selected) {
       const rows = [...group.rows.values()].sort((a, b) => b.pass - a.pass || a.model.localeCompare(b.model));
       const card = make('article', 'compare-card');

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="argos-token" content="__SESSION_TOKEN__">
   <meta name="theme-color" content="#070d15">
-  <title>Mission Control · Argos Live</title>
+  <title>Flight Deck · Argos Live</title>
   <link rel="icon" href="/favicon.svg?token=__SESSION_TOKEN__">
   <link rel="stylesheet" href="/workspace.css?token=__SESSION_TOKEN__">
   <link rel="stylesheet" href="/home.css?token=__SESSION_TOKEN__">
@@ -14,7 +14,7 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="wordmark" href="/home" data-nav="home" aria-label="Argos Mission Control home">
+    <a class="wordmark" href="/home" data-nav="home" aria-label="Argos Flight Deck">
       <span class="mark" aria-hidden="true">◈</span>
       <span>ARGOS<span class="muted"> / FLIGHT DECK</span></span>
     </a>
@@ -37,6 +37,7 @@
         <progress id="now-progress" class="pass-meter" aria-label="Live evaluation progress" hidden></progress>
       </div>
       <div class="hero-right">
+        <a id="mission-return" class="mission-return-link" href="/?token=__SESSION_TOKEN__#mission" data-nav="mission" hidden>← Mission control</a>
         <div class="hero-actions">
           <a class="button button-primary" href="/evolution" data-nav="evolution">Open Evolution →</a>
           <a class="text-link" href="/arena" data-nav="arena">Model Arena <span>→</span></a>

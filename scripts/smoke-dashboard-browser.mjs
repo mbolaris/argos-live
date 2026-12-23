@@ -433,12 +433,29 @@ try {
   if (!(await page.locator('#ssh-recovery-status').textContent()).includes('SSH is active and listening')) {
     throw new Error('Healthy SSH state was not reported clearly');
   }
+  if (await page.locator('#ssh-recovery').getAttribute('data-state') !== 'routine') {
+    throw new Error('Healthy SSH state did not use routine visual weight');
+  }
+  recovery = {available: true, status: {boot_id: recoveryBoot,
+    persistence_state: 'verified', paired_policy_valid: false, ssh_enabled: true,
+    ssh_active: false, port22_listening: true, restart_eligible: false, failure_code: 'listener-conflict'},
+    receipt: null, can_restart: false, active: false, job: null};
+  await page.reload();
+  await exposeRecoveryCard();
+  await recoveryButton.waitFor({state: 'hidden'});
+  await page.waitForFunction(() => document.getElementById('ssh-recovery')?.getAttribute('data-state') === 'alert');
+  if (!(await page.locator('#ssh-recovery-status').textContent()).includes('Port 22 is listening')) {
+    throw new Error('SSH conflict alert copy was lost');
+  }
   recovery = unavailable;
   await page.reload();
   await exposeRecoveryCard();
   await recoveryButton.waitFor({state: 'hidden'});
   if (!(await page.locator('#ssh-recovery-status').textContent()).includes('status is unavailable')) {
     throw new Error('Unavailable SSH status did not fail closed');
+  }
+  if (await page.locator('#ssh-recovery').getAttribute('data-state') !== 'routine') {
+    throw new Error('Unavailable SSH state did not use routine visual weight');
   }
 
   // Exercise the actual live Proctor watch through its polling API. The first
@@ -571,12 +588,59 @@ try {
     persistence_state: 'verified', paired_policy_valid: true, ssh_enabled: true,
     ssh_active: false, port22_listening: false, restart_eligible: true, failure_code: null},
     receipt: {payload: {receipt_id: recoveryReceipt}}, can_restart: true, active: false, job: null};
+  const activityFixture = {runs: [{
+    id: 'synth-run-0123456789abcdef',
+    title: 'ability/quick/1.0.0',
+    model: 'ollama/qwen3.8:27b',
+    status: 'complete',
+    completed: 20,
+    total: 20,
+    updated: '2026-12-23T15:00:00Z',
+    issues: 0
+  }]};
+  await page.route('**/api/activity', route => route.fulfill({json: activityFixture}));
   await page.setViewportSize({width: 1200, height: 1000});
   await page.goto(url);
   await page.waitForFunction(() => !document.getElementById('command-center')?.hidden &&
     document.getElementById('cc-chat-status')?.textContent === 'Chat ready' &&
-    document.getElementById('ssh-recovery-details')?.open === false);
+    document.getElementById('ssh-recovery-details')?.open === false &&
+    document.querySelector('.workspace-activity')?.dataset.state === 'complete');
+  const activityRowText = await page.locator('.workspace-activity-row').textContent();
+  if (!activityRowText.includes('Complete') || !activityRowText.includes('Quick check') ||
+      !activityRowText.includes('Qwen3.8 27B') || !activityRowText.includes('20/20 completed') ||
+      activityRowText.includes('ability/quick/1.0.0') || activityRowText.includes('synth-run-0123456789abcdef')) {
+    throw new Error('Activity banner did not present readable summary: ' + activityRowText);
+  }
+  await page.locator('.workspace-activity-toggle').click();
+  const activityDetailText = await page.locator('#workspace-activity-details').textContent();
+  if (!activityDetailText.includes('synth-run-0123456789abcdef') ||
+      !activityDetailText.includes('ability/quick/1.0.0') ||
+      !activityDetailText.includes('ollama/qwen3.8:27b')) {
+    throw new Error('Activity details did not preserve raw identifiers: ' + activityDetailText);
+  }
+  await page.locator('.workspace-activity-toggle').click();
   if (await page.locator('#chat').isDisabled()) throw new Error('Ready Home fixture did not enable chat');
+  const desktopActive = await page.locator('#argos-workspace-nav a[aria-current="page"]').evaluateAll(nodes =>
+    nodes.map(node => ({key: node.dataset.workspaceKey, label: node.getAttribute('aria-label') || node.textContent.trim()})));
+  if (desktopActive.length !== 1 || desktopActive[0].key !== 'mission') {
+    throw new Error('Mission control did not mark only Mission control active: ' + JSON.stringify(desktopActive));
+  }
+  if (await page.locator('#curriculum-map').evaluate(node => node.open) ||
+      await page.locator('#cc-diagnostics-disclosure').evaluate(node => node.open)) {
+    throw new Error('Secondary disclosures should start collapsed');
+  }
+  await page.locator('#curriculum-map > summary').focus();
+  await page.locator('#curriculum-map > summary').press('Enter');
+  if (!(await page.locator('#curriculum-map').evaluate(node => node.open))) {
+    throw new Error('Skill ladder did not open from the keyboard');
+  }
+  await page.locator('#curriculum-map > summary').press('Enter');
+  await page.locator('#cc-diagnostics-disclosure > summary').focus();
+  await page.locator('#cc-diagnostics-disclosure > summary').press('Enter');
+  if (!(await page.locator('#cc-diagnostics-disclosure').evaluate(node => node.open))) {
+    throw new Error('Diagnostic panel did not open from the keyboard');
+  }
+  await page.locator('#cc-diagnostics-disclosure > summary').press('Enter');
   for (const [width, device] of [[1200, 'desktop'], [820, 'tablet'], [390, 'phone'], [320, 'narrow']]) {
     await page.setViewportSize({width, height: 844});
     const layout = await page.locator('#cc-next').evaluate(node => {
@@ -597,6 +661,9 @@ try {
   await page.waitForFunction(() => !document.getElementById('ssh-recovery-start')?.hidden &&
     !document.getElementById('ssh-recovery-approval-effect')?.hidden &&
     document.getElementById('ssh-recovery-status')?.textContent.includes('One safe start is available'));
+  if (await page.locator('#ssh-recovery').getAttribute('data-state') !== 'approval') {
+    throw new Error('Eligible SSH approval did not use prominent approval styling');
+  }
   const details = page.locator('#ssh-recovery-details');
   const detailsSummary = details.locator('summary');
   if (await details.evaluate(node => node.open)) throw new Error('Recovery details should start collapsed');
@@ -619,21 +686,40 @@ try {
   await page.locator('#ssh-recovery').screenshot({path: 'work/dashboard-home-approval-phone.png'});
   const phone = await browser.newPage({viewport: {width: 360, height: 780}, hasTouch: true});
   phone.on('pageerror', error => errors.push(error.message));
+  await phone.route('**/api/activity', route => route.fulfill({json: activityFixture}));
   await phone.goto(url);
-  for (const name of ['Evaluate', 'Watch', 'Test lab', 'Chat', 'Settings', 'Archive', 'Home']) {
+  for (const [name, key] of [['Evaluate', 'evaluate'], ['Watch', 'watch'], ['Test lab', 'lab'], ['Chat', 'chat'], ['Settings', 'settings'], ['Archive', 'library'], ['Flight Deck', 'home'], ['Mission control', 'mission']]) {
     const nav = phone.locator('#argos-workspace-nav');
     const link = nav.getByRole('link', {name, exact: true});
     if (!(await link.isVisible())) {
       await nav.locator('.argos-workspace-secondary > summary').tap();
     }
     await link.tap();
-    await nav.locator('a[aria-current="page"]').filter({hasText: name}).waitFor({state: 'attached'});
+    await nav.locator(`a[aria-current="page"][data-workspace-key="${key}"]`).waitFor({state: 'attached'});
+    const activeCount = await nav.locator('a[aria-current="page"]').count();
+    if (activeCount !== 1) throw new Error(`${name} produced ${activeCount} active navigation links`);
+    if (key === 'home') {
+      await phone.locator('#mission-return').waitFor({state: 'visible'});
+    }
     if (await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth))
       throw new Error(name + ' overflows the phone viewport');
     if (['Chat', 'Settings'].includes(name) && !await phone.locator('#workbench').evaluate(node => node.open))
       throw new Error(name + ' landed in a collapsed panel');
   }
   await phone.close();
+  // Verify Flight Deck return path on desktop as well.
+  const deckPage = await browser.newPage({viewport: {width: 1200, height: 900}});
+  deckPage.on('pageerror', error => errors.push(error.message));
+  await deckPage.route('**/api/activity', route => route.fulfill({json: activityFixture}));
+  await deckPage.goto(new URL('/home?token=' + new URL(url).searchParams.get('token'), url).href);
+  await deckPage.locator('#mission-return').waitFor({state: 'visible'});
+  const deckActive = await deckPage.locator('#argos-workspace-nav a[aria-current="page"]').evaluateAll(nodes =>
+    nodes.map(node => node.dataset.workspaceKey));
+  if (deckActive.join(',') !== 'home') throw new Error('Flight Deck did not mark only Flight Deck active: ' + deckActive);
+  await deckPage.locator('#mission-return').click();
+  await deckPage.waitForFunction(() => location.pathname === '/' &&
+    [...document.querySelectorAll('#argos-workspace-nav a[aria-current="page"]')].map(n => n.dataset.workspaceKey).join(',') === 'mission');
+  await deckPage.close();
   if (errors.length) throw new Error('Managed browser script failed');
   console.log('PASS: dashboard cards, explicit chat action, one-click SSH recovery bound to signed status/boot, healthy/unavailable states fail closed, live Proctor question/timer/answer/score/latency, Home ready/approval fixtures, keyboard-operated collapsed recovery disclosure, polling-preserved disclosure and focus, responsive layout, no script errors. Chromium proxy; Firefox/physical acceptance pending.');
 } finally {
