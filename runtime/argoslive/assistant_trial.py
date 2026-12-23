@@ -113,7 +113,8 @@ class TrialTurnError(ValueError):
                         'invalid-reply', 'session-mismatch', 'model-mismatch',
                         'workspace-changed-during-run', 'configuration-changed-during-run',
                         'worker-drain-unconfirmed', 'unverified-no-answer', 'unverified-budget',
-                        'inference-backend-unverified', 'inference-backend-changed-during-run'}:
+                        'inference-backend-unverified', 'inference-backend-changed-during-run',
+                        'code-sandbox-unavailable'}:
             code = 'assistant-error'
         self.code = code
         from .budgeted import valid_usage

@@ -1,0 +1,2276 @@
+{
+ "schema": "argos-coding-suite/1",
+ "suite": "coding",
+ "version": "1.0.0",
+ "license": "MIT",
+ "source": "original-argos-live",
+ "calibration_status": "uncalibrated",
+ "omitted_categories": [],
+ "items": [
+  {
+   "id": "implement-01",
+   "category": "implement",
+   "prompt": "Write a Python function coverage_gaps(shifts, start, end). shifts is a list of [begin, finish] hours, in any order, possibly overlapping and possibly reaching outside the window from start to end. Return the parts of the window that no shift covers, as a list of [begin, finish] pairs in time order. Shifts that touch leave no gap. Never return a pair of zero length.\n\nExamples:\ncoverage_gaps([[2, 5], [8, 10]], 0, 12) returns [[0, 2], [5, 8], [10, 12]]\ncoverage_gaps([], 3, 6) returns [[3, 6]]\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "practice",
+    "function": "coverage_gaps",
+    "cases": [
+     {
+      "args": [
+       [
+        [
+         2,
+         5
+        ],
+        [
+         8,
+         10
+        ]
+       ],
+       0,
+       12
+      ],
+      "expected": [
+       [
+        0,
+        2
+       ],
+       [
+        5,
+        8
+       ],
+       [
+        10,
+        12
+       ]
+      ]
+     },
+     {
+      "args": [
+       [],
+       3,
+       6
+      ],
+      "expected": [
+       [
+        3,
+        6
+       ]
+      ]
+     },
+     {
+      "args": [
+       [
+        [
+         6,
+         9
+        ],
+        [
+         0,
+         6
+        ]
+       ],
+       0,
+       9
+      ],
+      "expected": []
+     },
+     {
+      "args": [
+       [
+        [
+         0,
+         20
+        ],
+        [
+         4,
+         6
+        ]
+       ],
+       2,
+       18
+      ],
+      "expected": []
+     },
+     {
+      "args": [
+       [
+        [
+         5,
+         7
+        ],
+        [
+         1,
+         6
+        ],
+        [
+         9,
+         30
+        ]
+       ],
+       3,
+       12
+      ],
+      "expected": [
+       [
+        7,
+        9
+       ]
+      ]
+     },
+     {
+      "args": [
+       [
+        [
+         -5,
+         1
+        ],
+        [
+         14,
+         20
+        ]
+       ],
+       2,
+       10
+      ],
+      "expected": [
+       [
+        2,
+        10
+       ]
+      ]
+     },
+     {
+      "args": [
+       [
+        [
+         4,
+         4
+        ],
+        [
+         6,
+         8
+        ]
+       ],
+       4,
+       9
+      ],
+      "expected": [
+       [
+        4,
+        6
+       ],
+       [
+        8,
+        9
+       ]
+      ]
+     },
+     {
+      "args": [
+       [
+        [
+         1,
+         9
+        ],
+        [
+         2,
+         3
+        ],
+        [
+         10,
+         11
+        ]
+       ],
+       0,
+       12
+      ],
+      "expected": [
+       [
+        0,
+        1
+       ],
+       [
+        9,
+        10
+       ],
+       [
+        11,
+        12
+       ]
+      ]
+     }
+    ]
+   },
+   "reference": "```python\ndef coverage_gaps(shifts, start, end):\n    gaps = []\n    reached = start\n    for begin, finish in sorted(shifts):\n        if begin >= end:\n            break\n        if begin > reached:\n            gaps.append([reached, begin])\n        reached = max(reached, finish)\n    if reached < end:\n        gaps.append([reached, end])\n    return gaps\n```",
+   "wrong": "def coverage_gaps(shifts, start, end):\n    gaps = []\n    reached = start\n    for begin, finish in sorted(shifts):\n        if begin > reached:\n            gaps.append([reached, begin])\n        reached = finish\n    if reached < end:\n        gaps.append([reached, end])\n    return gaps\n",
+   "malformed": "The coverage_gaps function loops over the input and returns the answer."
+  },
+  {
+   "id": "implement-02",
+   "category": "implement",
+   "prompt": "Write a Python function share_out(total, weights) that divides total whole units in proportion to weights, a non-empty list of positive integers. First give each position the whole number of units in its exact proportional share, rounded down. Then give the units left over one at a time to the positions with the largest fractional remainders. Break ties in favor of the earlier position. Return the list of units.\n\nExamples:\nshare_out(10, [1, 1, 1]) returns [4, 3, 3]\nshare_out(7, [2, 3]) returns [3, 4]\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "practice",
+    "function": "share_out",
+    "cases": [
+     {
+      "args": [
+       10,
+       [
+        1,
+        1,
+        1
+       ]
+      ],
+      "expected": [
+       4,
+       3,
+       3
+      ]
+     },
+     {
+      "args": [
+       7,
+       [
+        2,
+        3
+       ]
+      ],
+      "expected": [
+       3,
+       4
+      ]
+     },
+     {
+      "args": [
+       0,
+       [
+        4,
+        5
+       ]
+      ],
+      "expected": [
+       0,
+       0
+      ]
+     },
+     {
+      "args": [
+       100,
+       [
+        1,
+        2,
+        4
+       ]
+      ],
+      "expected": [
+       14,
+       29,
+       57
+      ]
+     },
+     {
+      "args": [
+       5,
+       [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+       ]
+      ],
+      "expected": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       0,
+       0
+      ]
+     },
+     {
+      "args": [
+       17,
+       [
+        5,
+        3,
+        3
+       ]
+      ],
+      "expected": [
+       8,
+       5,
+       4
+      ]
+     },
+     {
+      "args": [
+       1,
+       [
+        1,
+        9
+       ]
+      ],
+      "expected": [
+       0,
+       1
+      ]
+     },
+     {
+      "args": [
+       10000000000000001,
+       [
+        1,
+        1,
+        2
+       ]
+      ],
+      "expected": [
+       2500000000000000,
+       2500000000000000,
+       5000000000000001
+      ]
+     }
+    ]
+   },
+   "reference": "```python\ndef share_out(total, weights):\n    whole = sum(weights)\n    units = [total * weight // whole for weight in weights]\n    order = sorted(range(len(weights)), key=lambda i: (-(total * weights[i] % whole), i))\n    for i in order[:total - sum(units)]:\n        units[i] += 1\n    return units\n```",
+   "wrong": "def share_out(total, weights):\n    whole = sum(weights)\n    return [round(total * weight / whole) for weight in weights]\n",
+   "malformed": "The share_out function loops over the input and returns the answer."
+  },
+  {
+   "id": "implement-03",
+   "category": "implement",
+   "prompt": "Write a Python function busiest_window(times, width). times is a list of integer minutes in any order, possibly with repeats, and width is a positive integer. Consider only windows that begin at one of the times t and include every time from t up to but not including t + width. Return [t, count] for the window with the most times in it. If several tie, use the earliest t. Return [] when times is empty.\n\nExamples:\nbusiest_window([1, 4, 5, 9], 5) returns [1, 3]\nbusiest_window([], 10) returns []\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "heldout",
+    "function": "busiest_window",
+    "cases": [
+     {
+      "args": [
+       [
+        1,
+        4,
+        5,
+        9
+       ],
+       5
+      ],
+      "expected": [
+       1,
+       3
+      ]
+     },
+     {
+      "args": [
+       [],
+       10
+      ],
+      "expected": []
+     },
+     {
+      "args": [
+       [
+        10,
+        0,
+        5
+       ],
+       5
+      ],
+      "expected": [
+       0,
+       1
+      ]
+     },
+     {
+      "args": [
+       [
+        7,
+        7,
+        7
+       ],
+       1
+      ],
+      "expected": [
+       7,
+       3
+      ]
+     },
+     {
+      "args": [
+       [
+        20,
+        3,
+        21,
+        4,
+        22
+       ],
+       3
+      ],
+      "expected": [
+       20,
+       3
+      ]
+     },
+     {
+      "args": [
+       [
+        0,
+        10,
+        20
+       ],
+       100
+      ],
+      "expected": [
+       0,
+       3
+      ]
+     },
+     {
+      "args": [
+       [
+        5,
+        6,
+        1,
+        2
+       ],
+       2
+      ],
+      "expected": [
+       1,
+       2
+      ]
+     },
+     {
+      "args": [
+       [
+        30,
+        31,
+        1,
+        2,
+        30
+       ],
+       2
+      ],
+      "expected": [
+       30,
+       3
+      ]
+     }
+    ]
+   },
+   "reference": "```python\ndef busiest_window(times, width):\n    best = []\n    for t in sorted(set(times)):\n        count = sum(t <= other < t + width for other in times)\n        if not best or count > best[1]:\n            best = [t, count]\n    return best\n```",
+   "wrong": "def busiest_window(times, width):\n    best = []\n    for t in sorted(set(times)):\n        count = sum(t <= other <= t + width for other in times)\n        if not best or count > best[1]:\n            best = [t, count]\n    return best\n",
+   "malformed": "The busiest_window function loops over the input and returns the answer."
+  },
+  {
+   "id": "implement-04",
+   "category": "implement",
+   "prompt": "Write a Python function standings(points). points is a dictionary from team name to integer points. Return a list of [place, name] pairs ordered from most points to fewest, with equal teams in alphabetical order. Teams with equal points share the same place, and the next team skips the places used up by the tie, for example 1, 2, 2, 4.\n\nExamples:\nstandings({'Oak': 5, 'Elm': 9}) returns [[1, 'Elm'], [2, 'Oak']]\nstandings({'C': 3, 'A': 3, 'B': 7}) returns [[1, 'B'], [2, 'A'], [2, 'C']]\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "heldout",
+    "function": "standings",
+    "cases": [
+     {
+      "args": [
+       {
+        "Oak": 5,
+        "Elm": 9
+       }
+      ],
+      "expected": [
+       [
+        1,
+        "Elm"
+       ],
+       [
+        2,
+        "Oak"
+       ]
+      ]
+     },
+     {
+      "args": [
+       {
+        "C": 3,
+        "A": 3,
+        "B": 7
+       }
+      ],
+      "expected": [
+       [
+        1,
+        "B"
+       ],
+       [
+        2,
+        "A"
+       ],
+       [
+        2,
+        "C"
+       ]
+      ]
+     },
+     {
+      "args": [
+       {}
+      ],
+      "expected": []
+     },
+     {
+      "args": [
+       {
+        "Z": 1,
+        "Y": 1,
+        "X": 1
+       }
+      ],
+      "expected": [
+       [
+        1,
+        "X"
+       ],
+       [
+        1,
+        "Y"
+       ],
+       [
+        1,
+        "Z"
+       ]
+      ]
+     },
+     {
+      "args": [
+       {
+        "P": 10,
+        "Q": 8,
+        "R": 8,
+        "S": 8,
+        "T": 2,
+        "U": 2,
+        "V": 0
+       }
+      ],
+      "expected": [
+       [
+        1,
+        "P"
+       ],
+       [
+        2,
+        "Q"
+       ],
+       [
+        2,
+        "R"
+       ],
+       [
+        2,
+        "S"
+       ],
+       [
+        5,
+        "T"
+       ],
+       [
+        5,
+        "U"
+       ],
+       [
+        7,
+        "V"
+       ]
+      ]
+     },
+     {
+      "args": [
+       {
+        "N": -4,
+        "M": 0,
+        "L": -4
+       }
+      ],
+      "expected": [
+       [
+        1,
+        "M"
+       ],
+       [
+        2,
+        "L"
+       ],
+       [
+        2,
+        "N"
+       ]
+      ]
+     },
+     {
+      "args": [
+       {
+        "Fir": 6,
+        "Ash": 6,
+        "Yew": 5
+       }
+      ],
+      "expected": [
+       [
+        1,
+        "Ash"
+       ],
+       [
+        1,
+        "Fir"
+       ],
+       [
+        3,
+        "Yew"
+       ]
+      ]
+     }
+    ]
+   },
+   "reference": "```python\ndef standings(points):\n    rows = []\n    for name in sorted(points, key=lambda n: (-points[n], n)):\n        place = 1 + sum(other > points[name] for other in points.values())\n        rows.append([place, name])\n    return rows\n```",
+   "wrong": "def standings(points):\n    rows = []\n    place = 0\n    last = None\n    for name in sorted(points, key=lambda n: (-points[n], n)):\n        if points[name] != last:\n            place += 1\n            last = points[name]\n        rows.append([place, name])\n    return rows\n",
+   "malformed": "The standings function loops over the input and returns the answer."
+  },
+  {
+   "id": "repair-01",
+   "category": "repair",
+   "prompt": "This Python function should return how many whole days of use are possible before the stock would drop below the reserve. daily is a non-empty list of positive whole liters that repeats from the beginning when it runs out. A day that ends exactly at the reserve still counts. The function has bugs. Return the corrected function.\n\ndef days_of_water(stock, daily, reserve):\n    days = 0\n    for use in daily:\n        if stock - use <= reserve:\n            break\n        stock -= use\n        days += 1\n    return days\n\nExamples:\ndays_of_water(20, [5], 5) returns 3\ndays_of_water(30, [4, 6], 0) returns 6\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "practice",
+    "function": "days_of_water",
+    "cases": [
+     {
+      "args": [
+       20,
+       [
+        5
+       ],
+       5
+      ],
+      "expected": 3
+     },
+     {
+      "args": [
+       30,
+       [
+        4,
+        6
+       ],
+       0
+      ],
+      "expected": 6
+     },
+     {
+      "args": [
+       5,
+       [
+        5
+       ],
+       1
+      ],
+      "expected": 0
+     },
+     {
+      "args": [
+       100,
+       [
+        30,
+        10
+       ],
+       20
+      ],
+      "expected": 4
+     },
+     {
+      "args": [
+       12,
+       [
+        3,
+        3,
+        3,
+        3
+       ],
+       0
+      ],
+      "expected": 4
+     },
+     {
+      "args": [
+       50,
+       [
+        60
+       ],
+       0
+      ],
+      "expected": 0
+     },
+     {
+      "args": [
+       10,
+       [
+        1,
+        2,
+        3
+       ],
+       10
+      ],
+      "expected": 0
+     },
+     {
+      "args": [
+       1000,
+       [
+        7,
+        11,
+        13
+       ],
+       9
+      ],
+      "expected": 95
+     }
+    ]
+   },
+   "reference": "```python\ndef days_of_water(stock, daily, reserve):\n    days = 0\n    while stock - daily[days % len(daily)] >= reserve:\n        stock -= daily[days % len(daily)]\n        days += 1\n    return days\n```",
+   "wrong": "def days_of_water(stock, daily, reserve):\n    days = 0\n    for use in daily:\n        if stock - use < reserve:\n            break\n        stock -= use\n        days += 1\n    return days\n",
+   "malformed": "The days_of_water function loops over the input and returns the answer."
+  },
+  {
+   "id": "repair-02",
+   "category": "repair",
+   "prompt": "This Python function should keep one reading per sensor. Each record is [sensor, minute, value]. Keep the record with the greatest minute. When minutes are equal, keep the one that appears later in the list. Return the kept records sorted by sensor name. Repeated calls must not affect each other. The function has bugs. Return the corrected function.\n\ndef latest_readings(records, kept={}):\n    for sensor, minute, value in records:\n        if sensor not in kept or minute > kept[sensor][1]:\n            kept[sensor] = [sensor, minute, value]\n    return list(kept.values())\n\nExamples:\nlatest_readings([['b', 1, 5], ['a', 2, 6], ['b', 3, 7]]) returns [['a', 2, 6], ['b', 3, 7]]\nlatest_readings([]) returns []\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "practice",
+    "function": "latest_readings",
+    "cases": [
+     {
+      "args": [
+       [
+        [
+         "b",
+         1,
+         5
+        ],
+        [
+         "a",
+         2,
+         6
+        ],
+        [
+         "b",
+         3,
+         7
+        ]
+       ]
+      ],
+      "expected": [
+       [
+        "a",
+        2,
+        6
+       ],
+       [
+        "b",
+        3,
+        7
+       ]
+      ]
+     },
+     {
+      "args": [
+       []
+      ],
+      "expected": []
+     },
+     {
+      "args": [
+       [
+        [
+         "a",
+         4,
+         1
+        ],
+        [
+         "a",
+         4,
+         2
+        ]
+       ]
+      ],
+      "expected": [
+       [
+        "a",
+        4,
+        2
+       ]
+      ]
+     },
+     {
+      "args": [
+       [
+        [
+         "z",
+         9,
+         0
+        ]
+       ]
+      ],
+      "expected": [
+       [
+        "z",
+        9,
+        0
+       ]
+      ]
+     },
+     {
+      "args": [
+       [
+        [
+         "c",
+         5,
+         1
+        ],
+        [
+         "c",
+         2,
+         8
+        ],
+        [
+         "a",
+         1,
+         1
+        ]
+       ]
+      ],
+      "expected": [
+       [
+        "a",
+        1,
+        1
+       ],
+       [
+        "c",
+        5,
+        1
+       ]
+      ]
+     },
+     {
+      "args": [
+       [
+        [
+         "m",
+         0,
+         3
+        ],
+        [
+         "k",
+         0,
+         4
+        ],
+        [
+         "m",
+         0,
+         5
+        ],
+        [
+         "k",
+         0,
+         6
+        ]
+       ]
+      ],
+      "expected": [
+       [
+        "k",
+        0,
+        6
+       ],
+       [
+        "m",
+        0,
+        5
+       ]
+      ]
+     },
+     {
+      "args": [
+       [
+        [
+         "q",
+         1,
+         1
+        ]
+       ]
+      ],
+      "expected": [
+       [
+        "q",
+        1,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "reference": "```python\ndef latest_readings(records):\n    kept = {}\n    for sensor, minute, value in records:\n        if sensor not in kept or minute >= kept[sensor][1]:\n            kept[sensor] = [sensor, minute, value]\n    return [kept[sensor] for sensor in sorted(kept)]\n```",
+   "wrong": "def latest_readings(records, kept={}):\n    for sensor, minute, value in records:\n        if sensor not in kept or minute >= kept[sensor][1]:\n            kept[sensor] = [sensor, minute, value]\n    return [kept[sensor] for sensor in sorted(kept)]\n",
+   "malformed": "The latest_readings function loops over the input and returns the answer."
+  },
+  {
+   "id": "repair-03",
+   "category": "repair",
+   "prompt": "This Python function should return a new list in which each integer is replaced by the average, rounded down, of itself and its immediate neighbors in the original list. The first and last items have only one neighbor, and a single item has none. The function has bugs. Return the corrected function.\n\ndef smooth(values):\n    for i in range(len(values)):\n        group = values[i-1:i+2]\n        values[i] = sum(group) // len(group)\n    return values\n\nExamples:\nsmooth([3, 6, 9]) returns [4, 6, 7]\nsmooth([4]) returns [4]\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "heldout",
+    "function": "smooth",
+    "cases": [
+     {
+      "args": [
+       [
+        3,
+        6,
+        9
+       ]
+      ],
+      "expected": [
+       4,
+       6,
+       7
+      ]
+     },
+     {
+      "args": [
+       [
+        4
+       ]
+      ],
+      "expected": [
+       4
+      ]
+     },
+     {
+      "args": [
+       []
+      ],
+      "expected": []
+     },
+     {
+      "args": [
+       [
+        10,
+        0
+       ]
+      ],
+      "expected": [
+       5,
+       5
+      ]
+     },
+     {
+      "args": [
+       [
+        0,
+        0,
+        9,
+        0,
+        0
+       ]
+      ],
+      "expected": [
+       0,
+       3,
+       3,
+       3,
+       0
+      ]
+     },
+     {
+      "args": [
+       [
+        -1,
+        -2,
+        -4
+       ]
+      ],
+      "expected": [
+       -2,
+       -3,
+       -3
+      ]
+     },
+     {
+      "args": [
+       [
+        5,
+        1,
+        8,
+        2,
+        20
+       ]
+      ],
+      "expected": [
+       3,
+       4,
+       3,
+       10,
+       11
+      ]
+     },
+     {
+      "args": [
+       [
+        100,
+        0,
+        100,
+        0,
+        100
+       ]
+      ],
+      "expected": [
+       50,
+       66,
+       33,
+       66,
+       50
+      ]
+     }
+    ]
+   },
+   "reference": "```python\ndef smooth(values):\n    result = []\n    for i in range(len(values)):\n        group = values[max(0, i - 1):i + 2]\n        result.append(sum(group) // len(group))\n    return result\n```",
+   "wrong": "def smooth(values):\n    values = list(values)\n    for i in range(len(values)):\n        group = values[max(0, i - 1):i + 2]\n        values[i] = sum(group) // len(group)\n    return values\n",
+   "malformed": "The smooth function loops over the input and returns the answer."
+  },
+  {
+   "id": "repair-04",
+   "category": "repair",
+   "prompt": "This Python function should return the index of the first item that is greater than or equal to target in values, a list sorted in ascending order that may contain repeats. It should return len(values) when there is no such item. The function has bugs. Return the corrected function.\n\ndef first_at_least(values, target):\n    low, high = 0, len(values) - 1\n    while low < high:\n        middle = (low + high) // 2\n        if values[middle] <= target:\n            low = middle\n        else:\n            high = middle\n    return low\n\nExamples:\nfirst_at_least([1, 3, 3, 7], 3) returns 1\nfirst_at_least([1, 2], 9) returns 2\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "heldout",
+    "function": "first_at_least",
+    "cases": [
+     {
+      "args": [
+       [
+        1,
+        3,
+        3,
+        7
+       ],
+       3
+      ],
+      "expected": 1
+     },
+     {
+      "args": [
+       [
+        1,
+        2
+       ],
+       9
+      ],
+      "expected": 2
+     },
+     {
+      "args": [
+       [],
+       4
+      ],
+      "expected": 0
+     },
+     {
+      "args": [
+       [
+        5
+       ],
+       5
+      ],
+      "expected": 0
+     },
+     {
+      "args": [
+       [
+        5
+       ],
+       6
+      ],
+      "expected": 1
+     },
+     {
+      "args": [
+       [
+        2,
+        2,
+        2,
+        2
+       ],
+       2
+      ],
+      "expected": 0
+     },
+     {
+      "args": [
+       [
+        1,
+        4,
+        6,
+        8,
+        10
+       ],
+       7
+      ],
+      "expected": 3
+     },
+     {
+      "args": [
+       [
+        -9,
+        -3,
+        0
+       ],
+       -20
+      ],
+      "expected": 0
+     }
+    ]
+   },
+   "reference": "```python\ndef first_at_least(values, target):\n    low, high = 0, len(values)\n    while low < high:\n        middle = (low + high) // 2\n        if values[middle] < target:\n            low = middle + 1\n        else:\n            high = middle\n    return low\n```",
+   "wrong": "def first_at_least(values, target):\n    low, high = 0, len(values)\n    while low < high:\n        middle = (low + high) // 2\n        if values[middle] <= target:\n            low = middle + 1\n        else:\n            high = middle\n    return low\n",
+   "malformed": "The first_at_least function loops over the input and returns the answer."
+  },
+  {
+   "id": "parse-01",
+   "category": "parse",
+   "prompt": "Write a Python function tank_totals(text) that reads a log and returns a dictionary from tank name to its net change. A valid line has exactly three parts separated by spaces: a 24-hour time written HH:MM, a tank name made only of letters, and a whole number with a leading + or -. Ignore extra spaces around and between the parts. Ignore blank lines and every line that is not valid, including times that do not exist. Include only tanks that have a valid line.\n\nExamples:\ntank_totals('06:00 North +40\\n07:30 North -15\\n08:00 South +5') returns {'North': 25, 'South': 5}\ntank_totals('') returns {}\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "practice",
+    "function": "tank_totals",
+    "cases": [
+     {
+      "args": [
+       "06:00 North +40\n07:30 North -15\n08:00 South +5"
+      ],
+      "expected": {
+       "North": 25,
+       "South": 5
+      }
+     },
+     {
+      "args": [
+       ""
+      ],
+      "expected": {}
+     },
+     {
+      "args": [
+       "24:00 A +5\n23:59 A +6"
+      ],
+      "expected": {
+       "A": 6
+      }
+     },
+     {
+      "args": [
+       "09:60 B +1\n9:15 B +2\n09:15 B 3\n09:15 B -4"
+      ],
+      "expected": {
+       "B": -4
+      }
+     },
+     {
+      "args": [
+       "  10:00   East   +7  \n\n10:05 East -7"
+      ],
+      "expected": {
+       "East": 0
+      }
+     },
+     {
+      "args": [
+       "11:00 T1 +9\n11:00 T +9 extra\n11:00 T +2"
+      ],
+      "expected": {
+       "T": 2
+      }
+     },
+     {
+      "args": [
+       "12:00 a +1\n12:00 A +2\n12:01 a -5"
+      ],
+      "expected": {
+       "a": -4,
+       "A": 2
+      }
+     },
+     {
+      "args": [
+       "# 01:00 X +5\n01:00 X +5.5\n01:00 X +05"
+      ],
+      "expected": {
+       "X": 5
+      }
+     }
+    ]
+   },
+   "reference": "```python\nimport re\n\ndef tank_totals(text):\n    totals = {}\n    for line in text.splitlines():\n        parts = line.split()\n        if len(parts) != 3:\n            continue\n        time, tank, change = parts\n        if not re.fullmatch(r'([01][0-9]|2[0-3]):[0-5][0-9]', time):\n            continue\n        if not re.fullmatch(r'[A-Za-z]+', tank) or not re.fullmatch(r'[+-][0-9]+', change):\n            continue\n        totals[tank] = totals.get(tank, 0) + int(change)\n    return totals\n```",
+   "wrong": "def tank_totals(text):\n    totals = {}\n    for line in text.splitlines():\n        parts = line.split()\n        if len(parts) == 3:\n            try:\n                totals[parts[1]] = totals.get(parts[1], 0) + int(parts[2])\n            except ValueError:\n                pass\n    return totals\n",
+   "malformed": "The tank_totals function loops over the input and returns the answer."
+  },
+  {
+   "id": "parse-02",
+   "category": "parse",
+   "prompt": "Write a Python function expand_boxes(text) that turns a list of box numbers such as \"3, 7-9\" into a sorted list of integers without repeats. Parts are separated by commas and may have spaces around the numbers and around the dash. A range includes both ends, and may be written backwards, so 9-7 means the same as 7-9. Ignore empty parts. Numbers are never negative.\n\nExamples:\nexpand_boxes('3, 7-9') returns [3, 7, 8, 9]\nexpand_boxes('5,5,1') returns [1, 5]\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "practice",
+    "function": "expand_boxes",
+    "cases": [
+     {
+      "args": [
+       "3, 7-9"
+      ],
+      "expected": [
+       3,
+       7,
+       8,
+       9
+      ]
+     },
+     {
+      "args": [
+       "5,5,1"
+      ],
+      "expected": [
+       1,
+       5
+      ]
+     },
+     {
+      "args": [
+       ""
+      ],
+      "expected": []
+     },
+     {
+      "args": [
+       "9-7, 8"
+      ],
+      "expected": [
+       7,
+       8,
+       9
+      ]
+     },
+     {
+      "args": [
+       " 2 - 4 ,, 10 "
+      ],
+      "expected": [
+       2,
+       3,
+       4,
+       10
+      ]
+     },
+     {
+      "args": [
+       "6-6"
+      ],
+      "expected": [
+       6
+      ]
+     },
+     {
+      "args": [
+       "12,3-5,4-7,1"
+      ],
+      "expected": [
+       1,
+       3,
+       4,
+       5,
+       6,
+       7,
+       12
+      ]
+     },
+     {
+      "args": [
+       ","
+      ],
+      "expected": []
+     }
+    ]
+   },
+   "reference": "```python\ndef expand_boxes(text):\n    boxes = set()\n    for part in text.split(','):\n        if not part.strip():\n            continue\n        ends = [int(end) for end in part.split('-')]\n        boxes.update(range(min(ends), max(ends) + 1))\n    return sorted(boxes)\n```",
+   "wrong": "def expand_boxes(text):\n    boxes = set()\n    for part in text.split(','):\n        if not part.strip():\n            continue\n        ends = [int(end) for end in part.split('-')]\n        boxes.update(range(ends[0], ends[-1] + 1))\n    return sorted(boxes)\n",
+   "malformed": "The expand_boxes function loops over the input and returns the answer."
+  },
+  {
+   "id": "parse-03",
+   "category": "parse",
+   "prompt": "Write a Python function duration_seconds(text) that converts a duration such as \"1h30m\" to whole seconds. A valid duration has one or more parts, each a whole number followed by h, m or s. Hours come before minutes and minutes before seconds, and each unit appears at most once. Numbers may be larger than 59. There are no spaces and only lowercase letters. Return -1 for anything that is not valid.\n\nExamples:\nduration_seconds('1h30m') returns 5400\nduration_seconds('90s') returns 90\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "heldout",
+    "function": "duration_seconds",
+    "cases": [
+     {
+      "args": [
+       "1h30m"
+      ],
+      "expected": 5400
+     },
+     {
+      "args": [
+       "90s"
+      ],
+      "expected": 90
+     },
+     {
+      "args": [
+       ""
+      ],
+      "expected": -1
+     },
+     {
+      "args": [
+       "2h5s"
+      ],
+      "expected": 7205
+     },
+     {
+      "args": [
+       "30m1h"
+      ],
+      "expected": -1
+     },
+     {
+      "args": [
+       "5"
+      ],
+      "expected": -1
+     },
+     {
+      "args": [
+       "1h 5m"
+      ],
+      "expected": -1
+     },
+     {
+      "args": [
+       "10m10m"
+      ],
+      "expected": -1
+     },
+     {
+      "args": [
+       "0s"
+      ],
+      "expected": 0
+     },
+     {
+      "args": [
+       "1H"
+      ],
+      "expected": -1
+     },
+     {
+      "args": [
+       "100m"
+      ],
+      "expected": 6000
+     },
+     {
+      "args": [
+       "3h2m1s"
+      ],
+      "expected": 10921
+     },
+     {
+      "args": [
+       "-5s"
+      ],
+      "expected": -1
+     }
+    ]
+   },
+   "reference": "```python\nimport re\n\ndef duration_seconds(text):\n    match = re.fullmatch(r'(?:([0-9]+)h)?(?:([0-9]+)m)?(?:([0-9]+)s)?', text)\n    if not match or not text:\n        return -1\n    hours, minutes, seconds = (int(part or 0) for part in match.groups())\n    return hours * 3600 + minutes * 60 + seconds\n```",
+   "wrong": "import re\n\ndef duration_seconds(text):\n    size = {'h': 3600, 'm': 60, 's': 1}\n    parts = re.findall(r'([0-9]+)([hms])', text)\n    if not parts:\n        return -1\n    return sum(int(number) * size[unit] for number, unit in parts)\n",
+   "malformed": "The duration_seconds function loops over the input and returns the answer."
+  },
+  {
+   "id": "parse-04",
+   "category": "parse",
+   "prompt": "Write a Python function split_fields(line) that splits one line of comma-separated text into a list of strings. A field may be wrapped in double quotes, and then commas inside it belong to the field and two double quotes in a row mean one double quote. The wrapping quotes are not part of the field. Keep every space. Input is always well formed. An empty line is one empty field.\n\nExamples:\nsplit_fields('a,b,c') returns ['a', 'b', 'c']\nsplit_fields('\"x, y\",z') returns ['x, y', 'z']\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "heldout",
+    "function": "split_fields",
+    "cases": [
+     {
+      "args": [
+       "a,b,c"
+      ],
+      "expected": [
+       "a",
+       "b",
+       "c"
+      ]
+     },
+     {
+      "args": [
+       "\"x, y\",z"
+      ],
+      "expected": [
+       "x, y",
+       "z"
+      ]
+     },
+     {
+      "args": [
+       ""
+      ],
+      "expected": [
+       ""
+      ]
+     },
+     {
+      "args": [
+       ","
+      ],
+      "expected": [
+       "",
+       ""
+      ]
+     },
+     {
+      "args": [
+       "\"say \"\"hi\"\"\",2"
+      ],
+      "expected": [
+       "say \"hi\"",
+       "2"
+      ]
+     },
+     {
+      "args": [
+       " a , b "
+      ],
+      "expected": [
+       " a ",
+       " b "
+      ]
+     },
+     {
+      "args": [
+       "\"\",\"\""
+      ],
+      "expected": [
+       "",
+       ""
+      ]
+     },
+     {
+      "args": [
+       "1,\"2,3,4\",,5"
+      ],
+      "expected": [
+       "1",
+       "2,3,4",
+       "",
+       "5"
+      ]
+     },
+     {
+      "args": [
+       "\"\"\"\",end"
+      ],
+      "expected": [
+       "\"",
+       "end"
+      ]
+     }
+    ]
+   },
+   "reference": "```python\ndef split_fields(line):\n    fields = []\n    field = ''\n    quoted = False\n    i = 0\n    while i < len(line):\n        character = line[i]\n        if quoted:\n            if character == '\"' and line[i + 1:i + 2] == '\"':\n                field += '\"'\n                i += 1\n            elif character == '\"':\n                quoted = False\n            else:\n                field += character\n        elif character == '\"':\n            quoted = True\n        elif character == ',':\n            fields.append(field)\n            field = ''\n        else:\n            field += character\n        i += 1\n    return fields + [field]\n```",
+   "wrong": "def split_fields(line):\n    return [field.strip('\"') for field in line.split(',')]\n",
+   "malformed": "The split_fields function loops over the input and returns the answer."
+  },
+  {
+   "id": "plan-01",
+   "category": "plan",
+   "prompt": "Write a Python function fewest_trips(loads, capacity). loads is a list of positive integer weights, none heavier than capacity. One trip carries one load, or two loads whose total weight is at most capacity. Return the smallest number of trips that moves every load.\n\nExamples:\nfewest_trips([3, 5, 2, 5], 7) returns 3\nfewest_trips([4], 4) returns 1\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "practice",
+    "function": "fewest_trips",
+    "cases": [
+     {
+      "args": [
+       [
+        3,
+        5,
+        2,
+        5
+       ],
+       7
+      ],
+      "expected": 3
+     },
+     {
+      "args": [
+       [
+        4
+       ],
+       4
+      ],
+      "expected": 1
+     },
+     {
+      "args": [
+       [],
+       10
+      ],
+      "expected": 0
+     },
+     {
+      "args": [
+       [
+        6,
+        6,
+        6
+       ],
+       10
+      ],
+      "expected": 3
+     },
+     {
+      "args": [
+       [
+        1,
+        1,
+        1,
+        1,
+        1
+       ],
+       100
+      ],
+      "expected": 3
+     },
+     {
+      "args": [
+       [
+        9,
+        1,
+        8,
+        2,
+        7,
+        3
+       ],
+       10
+      ],
+      "expected": 3
+     },
+     {
+      "args": [
+       [
+        5,
+        5,
+        5,
+        5
+       ],
+       10
+      ],
+      "expected": 2
+     },
+     {
+      "args": [
+       [
+        3,
+        3,
+        4,
+        4,
+        6,
+        7
+       ],
+       10
+      ],
+      "expected": 3
+     }
+    ]
+   },
+   "reference": "```python\ndef fewest_trips(loads, capacity):\n    loads = sorted(loads)\n    low, high, trips = 0, len(loads) - 1, 0\n    while low <= high:\n        if low < high and loads[low] + loads[high] <= capacity:\n            low += 1\n        high -= 1\n        trips += 1\n    return trips\n```",
+   "wrong": "def fewest_trips(loads, capacity):\n    return -(-sum(loads) // capacity)\n",
+   "malformed": "The fewest_trips function loops over the input and returns the answer."
+  },
+  {
+   "id": "plan-02",
+   "category": "plan",
+   "prompt": "Write a Python function work_order(jobs, needs). jobs is a list of different job names. needs is a list of [job, earlier] pairs, meaning that earlier must be finished before job. Return all jobs in a valid order. Whenever several jobs could come next, choose the alphabetically first one. Return [] if no valid order exists.\n\nExamples:\nwork_order(['c', 'b', 'a'], [['a', 'c']]) returns ['b', 'c', 'a']\nwork_order(['x', 'y'], [['x', 'y'], ['y', 'x']]) returns []\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "practice",
+    "function": "work_order",
+    "cases": [
+     {
+      "args": [
+       [
+        "c",
+        "b",
+        "a"
+       ],
+       [
+        [
+         "a",
+         "c"
+        ]
+       ]
+      ],
+      "expected": [
+       "b",
+       "c",
+       "a"
+      ]
+     },
+     {
+      "args": [
+       [
+        "x",
+        "y"
+       ],
+       [
+        [
+         "x",
+         "y"
+        ],
+        [
+         "y",
+         "x"
+        ]
+       ]
+      ],
+      "expected": []
+     },
+     {
+      "args": [
+       [],
+       []
+      ],
+      "expected": []
+     },
+     {
+      "args": [
+       [
+        "d",
+        "a",
+        "c",
+        "b"
+       ],
+       []
+      ],
+      "expected": [
+       "a",
+       "b",
+       "c",
+       "d"
+      ]
+     },
+     {
+      "args": [
+       [
+        "a",
+        "b",
+        "c",
+        "d"
+       ],
+       [
+        [
+         "a",
+         "d"
+        ],
+        [
+         "b",
+         "d"
+        ],
+        [
+         "c",
+         "a"
+        ]
+       ]
+      ],
+      "expected": [
+       "d",
+       "a",
+       "b",
+       "c"
+      ]
+     },
+     {
+      "args": [
+       [
+        "a",
+        "b",
+        "c"
+       ],
+       [
+        [
+         "b",
+         "c"
+        ],
+        [
+         "c",
+         "b"
+        ]
+       ]
+      ],
+      "expected": []
+     },
+     {
+      "args": [
+       [
+        "p",
+        "q",
+        "r"
+       ],
+       [
+        [
+         "p",
+         "q"
+        ],
+        [
+         "p",
+         "q"
+        ],
+        [
+         "q",
+         "r"
+        ]
+       ]
+      ],
+      "expected": [
+       "r",
+       "q",
+       "p"
+      ]
+     },
+     {
+      "args": [
+       [
+        "m",
+        "z",
+        "k"
+       ],
+       [
+        [
+         "k",
+         "z"
+        ]
+       ]
+      ],
+      "expected": [
+       "m",
+       "z",
+       "k"
+      ]
+     }
+    ]
+   },
+   "reference": "```python\ndef work_order(jobs, needs):\n    order = []\n    left = set(jobs)\n    while left:\n        ready = [job for job in left if not any(j == job and e in left for j, e in needs)]\n        if not ready:\n            return []\n        order.append(min(ready))\n        left.remove(order[-1])\n    return order\n```",
+   "wrong": "def work_order(jobs, needs):\n    order = []\n    for job in sorted(jobs):\n        for later, earlier in needs:\n            if later == job and earlier not in order:\n                order.append(earlier)\n        if job not in order:\n            order.append(job)\n    return order\n",
+   "malformed": "The work_order function loops over the input and returns the answer."
+  },
+  {
+   "id": "plan-03",
+   "category": "plan",
+   "prompt": "Write a Python function best_load(items, limit). items is a list of [weight, value] pairs of positive integers and limit is a whole number. Choose any items, each at most once, with a total weight of at most limit. Return the greatest possible total value. The list may have 40 items, so trying every combination is too slow.\n\nExamples:\nbest_load([[3, 4], [4, 5], [2, 3]], 6) returns 8\nbest_load([], 10) returns 0\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "heldout",
+    "function": "best_load",
+    "cases": [
+     {
+      "args": [
+       [
+        [
+         3,
+         4
+        ],
+        [
+         4,
+         5
+        ],
+        [
+         2,
+         3
+        ]
+       ],
+       6
+      ],
+      "expected": 8
+     },
+     {
+      "args": [
+       [],
+       10
+      ],
+      "expected": 0
+     },
+     {
+      "args": [
+       [
+        [
+         5,
+         10
+        ]
+       ],
+       4
+      ],
+      "expected": 0
+     },
+     {
+      "args": [
+       [
+        [
+         5,
+         10
+        ]
+       ],
+       5
+      ],
+      "expected": 10
+     },
+     {
+      "args": [
+       [
+        [
+         6,
+         30
+        ],
+        [
+         5,
+         24
+        ],
+        [
+         5,
+         24
+        ]
+       ],
+       10
+      ],
+      "expected": 48
+     },
+     {
+      "args": [
+       [
+        [
+         1,
+         1
+        ],
+        [
+         1,
+         1
+        ],
+        [
+         1,
+         1
+        ]
+       ],
+       2
+      ],
+      "expected": 2
+     },
+     {
+      "args": [
+       [
+        [
+         7,
+         10
+        ],
+        [
+         12,
+         17
+        ],
+        [
+         17,
+         24
+        ],
+        [
+         11,
+         31
+        ],
+        [
+         16,
+         15
+        ],
+        [
+         10,
+         22
+        ],
+        [
+         15,
+         29
+        ],
+        [
+         9,
+         13
+        ],
+        [
+         14,
+         20
+        ],
+        [
+         8,
+         27
+        ],
+        [
+         13,
+         11
+        ],
+        [
+         7,
+         18
+        ],
+        [
+         12,
+         25
+        ],
+        [
+         17,
+         32
+        ],
+        [
+         11,
+         16
+        ],
+        [
+         16,
+         23
+        ],
+        [
+         10,
+         30
+        ],
+        [
+         15,
+         14
+        ],
+        [
+         9,
+         21
+        ],
+        [
+         14,
+         28
+        ],
+        [
+         8,
+         12
+        ],
+        [
+         13,
+         19
+        ],
+        [
+         7,
+         26
+        ],
+        [
+         12,
+         10
+        ],
+        [
+         17,
+         17
+        ],
+        [
+         11,
+         24
+        ],
+        [
+         16,
+         31
+        ],
+        [
+         10,
+         15
+        ],
+        [
+         15,
+         22
+        ],
+        [
+         9,
+         29
+        ],
+        [
+         14,
+         13
+        ],
+        [
+         8,
+         20
+        ],
+        [
+         13,
+         27
+        ],
+        [
+         7,
+         11
+        ],
+        [
+         12,
+         18
+        ],
+        [
+         17,
+         25
+        ],
+        [
+         11,
+         32
+        ],
+        [
+         16,
+         16
+        ],
+        [
+         10,
+         23
+        ],
+        [
+         15,
+         30
+        ]
+       ],
+       150
+      ],
+      "expected": 383
+     },
+     {
+      "args": [
+       [
+        [
+         2,
+         3
+        ],
+        [
+         3,
+         4
+        ],
+        [
+         4,
+         5
+        ],
+        [
+         5,
+         6
+        ]
+       ],
+       0
+      ],
+      "expected": 0
+     }
+    ]
+   },
+   "reference": "```python\ndef best_load(items, limit):\n    best = [0] * (limit + 1)\n    for weight, value in items:\n        for room in range(limit, weight - 1, -1):\n            best[room] = max(best[room], best[room - weight] + value)\n    return best[limit]\n```",
+   "wrong": "def best_load(items, limit):\n    total = 0\n    for weight, value in sorted(items, key=lambda item: -item[1] / item[0]):\n        if weight <= limit:\n            limit -= weight\n            total += value\n    return total\n",
+   "malformed": "The best_load function loops over the input and returns the answer."
+  },
+  {
+   "id": "plan-04",
+   "category": "plan",
+   "prompt": "Write a Python function quickest_route(roads, start, goal). roads is a list of [place, place, minutes] with positive whole minutes. Every road can be used in both directions, and two places may have more than one road. Return the fewest total minutes from start to goal, 0 when they are the same place, or -1 when there is no way through.\n\nExamples:\nquickest_route([['a', 'b', 4], ['b', 'c', 3], ['a', 'c', 9]], 'a', 'c') returns 7\nquickest_route([['a', 'b', 2]], 'a', 'z') returns -1\n\nUse only the Python standard library. Do not print anything, read files or use the network. Your function is checked with more inputs than the examples show. Return only the Python code for the complete function, with no explanation.",
+   "scorer": {
+    "kind": "code",
+    "partition": "heldout",
+    "function": "quickest_route",
+    "cases": [
+     {
+      "args": [
+       [
+        [
+         "a",
+         "b",
+         4
+        ],
+        [
+         "b",
+         "c",
+         3
+        ],
+        [
+         "a",
+         "c",
+         9
+        ]
+       ],
+       "a",
+       "c"
+      ],
+      "expected": 7
+     },
+     {
+      "args": [
+       [
+        [
+         "a",
+         "b",
+         2
+        ]
+       ],
+       "a",
+       "z"
+      ],
+      "expected": -1
+     },
+     {
+      "args": [
+       [],
+       "h",
+       "h"
+      ],
+      "expected": 0
+     },
+     {
+      "args": [
+       [
+        [
+         "a",
+         "b",
+         5
+        ]
+       ],
+       "b",
+       "a"
+      ],
+      "expected": 5
+     },
+     {
+      "args": [
+       [
+        [
+         "a",
+         "b",
+         8
+        ],
+        [
+         "b",
+         "a",
+         3
+        ]
+       ],
+       "a",
+       "b"
+      ],
+      "expected": 3
+     },
+     {
+      "args": [
+       [
+        [
+         "a",
+         "b",
+         1
+        ],
+        [
+         "b",
+         "c",
+         1
+        ],
+        [
+         "c",
+         "d",
+         1
+        ],
+        [
+         "a",
+         "d",
+         4
+        ]
+       ],
+       "a",
+       "d"
+      ],
+      "expected": 3
+     },
+     {
+      "args": [
+       [
+        [
+         "a",
+         "b",
+         1
+        ],
+        [
+         "c",
+         "d",
+         1
+        ]
+       ],
+       "a",
+       "d"
+      ],
+      "expected": -1
+     },
+     {
+      "args": [
+       [
+        [
+         "s",
+         "x",
+         10
+        ],
+        [
+         "s",
+         "y",
+         2
+        ],
+        [
+         "y",
+         "x",
+         3
+        ],
+        [
+         "x",
+         "t",
+         1
+        ],
+        [
+         "y",
+         "t",
+         9
+        ]
+       ],
+       "s",
+       "t"
+      ],
+      "expected": 6
+     }
+    ]
+   },
+   "reference": "```python\nimport heapq\n\ndef quickest_route(roads, start, goal):\n    near = {}\n    for a, b, minutes in roads:\n        near.setdefault(a, []).append((b, minutes))\n        near.setdefault(b, []).append((a, minutes))\n    queue = [(0, start)]\n    done = set()\n    while queue:\n        total, place = heapq.heappop(queue)\n        if place == goal:\n            return total\n        if place in done:\n            continue\n        done.add(place)\n        for other, minutes in near.get(place, []):\n            heapq.heappush(queue, (total + minutes, other))\n    return -1\n```",
+   "wrong": "def quickest_route(roads, start, goal):\n    near = {}\n    for a, b, minutes in roads:\n        near.setdefault(a, []).append((b, minutes))\n        near.setdefault(b, []).append((a, minutes))\n    queue = [(start, 0)]\n    seen = {start}\n    while queue:\n        place, total = queue.pop(0)\n        if place == goal:\n            return total\n        for other, minutes in near.get(place, []):\n            if other not in seen:\n                seen.add(other)\n                queue.append((other, total + minutes))\n    return -1\n",
+   "malformed": "The quickest_route function loops over the input and returns the answer."
+  }
+ ]
+}

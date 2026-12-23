@@ -424,11 +424,15 @@ Depends on: F2.
   ([run](https://github.com/mbolaris/argos-live/actions/runs/37217988219));
   normal Linux/Windows portability tests pass. Code suites remain omitted.
 
-### B4b2 Coding fixtures and Live sandbox acceptance — `todo`
+### B4b2 Coding fixtures and Live sandbox acceptance — `partly done`
 Depends on: B4a, B4b1, C3.
 - Add versioned original code items with passing/wrong/malformed references,
   verified scoring harness and unprivileged Live sandbox probe. Keep code omitted
   when isolation is unavailable; use distinct suite identities for differing coverage.
+- Done: the `coding` 1.0.0 assistant suite, its scorer and its refusal to run without
+  the sandbox. The tests pass in a Debian 13 container as root and as an ordinary user.
+- Left: the Live image does not include `bubblewrap`, so the suite reports
+  `unavailable` there. Add the package, then run the suite on real hardware.
 
 ### B5 Ability runner — `split into B5a and B5b`
 Depends on: B2, B4.

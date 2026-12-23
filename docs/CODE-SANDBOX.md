@@ -1,7 +1,8 @@
 # Code sandbox foundation
 
-B4b1 adds an internal Linux amd64 execution primitive. Ability suites still omit
-generated code; coding fixtures and runner integration remain B4b2/B5b.
+B4b1 adds an internal Linux amd64 execution primitive. The `coding` assistant suite
+uses it (see [ABILITY-BENCHMARK.md](ABILITY-BENCHMARK.md#coding-challenge)). The other
+ability suites still omit generated code.
 
 `code_sandbox.run(source)` executes only through bubblewrap. Unsupported platforms,
 missing binaries or failed namespace setup never fall back to a normal subprocess.

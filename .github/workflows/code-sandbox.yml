@@ -6,6 +6,9 @@ on:
       - 'runtime/argoslive/code_sandbox.py'
       - 'runtime/argoslive/sandbox_limits.py'
       - 'tests/test_code_sandbox.py'
+      - 'runtime/argoslive/coding.py'
+      - 'runtime/argoslive/data/coding/**'
+      - 'tests/test_coding.py'
       - '.github/workflows/code-sandbox.yml'
 permissions:
   contents: read
@@ -23,4 +26,4 @@ jobs:
         # Root avoids Ubuntu's host-specific unprivileged namespace policy.
         # Bubblewrap still drops all sandbox capabilities; seccomp denies forks.
         # This does not establish unprivileged Live acceptance.
-        run: sudo env ARGOS_SANDBOX_REQUIRED=1 python3 -m unittest discover -s tests -p test_code_sandbox.py -v
+        run: sudo env ARGOS_SANDBOX_REQUIRED=1 python3 -m unittest discover -s tests -p 'test_cod*.py' -v
