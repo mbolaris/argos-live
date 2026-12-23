@@ -12,15 +12,28 @@
 </head>
 <body>
 <main>
-<header><div><small>ARGOS &nbsp; / &nbsp; OFFLINE LIBRARY</small><h1>Archive map</h1></div>
-<button id="refresh">Refresh</button></header>
-<p id="status" role="status">Reading the archive SSD...</p>
+<header>
+  <div>
+    <small>ARGOS &nbsp; / &nbsp; OFFLINE LIBRARY</small>
+    <h1>Archive map</h1>
+  </div>
+  <div class="header-actions">
+    <a id="archive-route-link" class="route-link" hidden>← Search archive</a>
+    <button id="refresh" type="button">Refresh</button>
+  </div>
+</header>
+<p id="status" role="status">Reading the archive SSD…</p>
 <div id="inventory" hidden>
+<section class="summary-strip" aria-label="Library overview">
+  <div class="summary-stat"><span class="stat-label">Kiwix books</span><strong id="stat-books">—</strong></div>
+  <div class="summary-stat"><span class="stat-label">Core guides</span><strong id="stat-guides">—</strong></div>
+  <div class="summary-stat"><span class="stat-label">Core index</span><strong id="stat-index">—</strong></div>
+</section>
 <section class="map">
 <div class="plot">
 <div class="switch" role="group" aria-label="Map scale">
-<button id="storage" aria-pressed="true">Storage</button>
-<button id="titles" aria-pressed="false">Titles</button>
+<button id="storage" type="button" aria-pressed="true">Storage</button>
+<button id="titles" type="button" aria-pressed="false">Titles</button>
 </div>
 <svg id="orbit" viewBox="-200 -200 400 400" role="img" aria-label="Kiwix storage by collection. Use the adjacent buttons for details.">
 <circle r="184" stroke="#416181" stroke-width="5" pathLength="240" stroke-dasharray="1 3"/>
@@ -35,7 +48,7 @@
 </svg>
 </div>
 <div class="legend">
-<div class="line"><h2>Collections</h2><button id="all">All topics</button></div>
+<div class="line"><h2>Collections</h2><button id="all" type="button">All topics</button></div>
 <div id="groups"></div>
 <p class="hint" id="hint">Outer arcs show each topic's share of Kiwix storage. Inner arcs show individual books.</p>
 </div>
@@ -48,7 +61,18 @@
 <div id="labels"></div>
 </section>
 <section class="catalog">
-<div class="line"><h2 id="selection">All topics</h2><input type="search" id="filter" aria-label="Filter library titles" placeholder="Find a title or topic"></div>
+<div class="catalog-head">
+  <h2 id="selection">All topics</h2>
+  <div class="type-switch" role="group" aria-label="Filter by source type">
+    <button id="kind-all" type="button" aria-pressed="true">All</button>
+    <button id="kind-guides" type="button" aria-pressed="false">Guides</button>
+    <button id="kind-books" type="button" aria-pressed="false">Kiwix</button>
+  </div>
+</div>
+<div class="filter-bar">
+  <input type="search" id="filter" aria-label="Filter library titles" placeholder="Filter by title, topic, or identifier">
+  <button id="reset-filters" type="button" disabled>Reset filters</button>
+</div>
 <p id="matches" role="status"></p>
 <div id="shelves"></div>
 </section>
