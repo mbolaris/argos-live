@@ -959,6 +959,15 @@
 
   function summarizeWatchInsights(watch) {
     if (!watch || typeof watch !== 'object') return null;
+    const isValidCount = n => Number.isInteger(n) && n >= 0;
+    const hasScore = r => isValidCount(r?.correct) && isValidCount(r?.scored_total) && r.scored_total > 0 && r.correct <= r.scored_total;
+    const runModel = r => (typeof r?.model === 'string' && r.model.trim()) ? r.model.trim() : 'Unknown model';
+    const runScoreText = r => hasScore(r) ? `${r.correct}/${r.scored_total}` : 'score unavailable';
+    const runTime = r => {
+      const ms = Date.parse(r?.created || '');
+      return Number.isFinite(ms) ? ms : 0;
+    };
+
     const latestRes = Array.isArray(watch.recent_results) && watch.recent_results[0] ? watch.recent_results[0] : null;
     const groups = Array.isArray(watch.comparison?.groups) ? watch.comparison.groups : [];
     const suiteCount = groups.length;
@@ -968,33 +977,44 @@
         suiteCount: 0,
         headline: watch.comparison ? 'No matched suites yet' : 'Open Watch for live details',
         detail: watch.comparison
-          ? 'Complete two validated runs on the same suite to unlock trends and comparisons.'
-          : 'Detailed insights require the updated monitor backend.',
+          ? 'Finish two validated runs on the same suite to see trends and comparisons.'
+          : 'Detailed insights need the updated monitor backend.',
       };
     }
     const newest = groups[0];
     const verParts = String(newest.suite_version || '').split('/').filter(Boolean);
     const sName = newest.suite ? String(newest.suite).replace(/^openclaw-/, '') : (verParts.at(-2) || 'Suite');
-    const runs = Array.isArray(newest.runs) ? newest.runs : [];
-    const distinct = [...new Set(runs.map(r => r?.model).filter(Boolean))];
-    let headline = `${suiteCount} matched suite${suiteCount === 1 ? '' : 's'} ready`;
-    let detail = `Inspect report cards, trends, and practice misses in Watch.`;
-    if (distinct.length >= 2) {
+    const runs = (Array.isArray(newest.runs) ? newest.runs.filter(r => r && typeof r === 'object') : [])
+      .slice()
+      .sort((a, b) => runTime(b) - runTime(a));
+    const distinctModels = [...new Set(runs.map(runModel))];
+    const suiteLabel = `${suiteCount} matched suite${suiteCount === 1 ? '' : 's'}`;
+    let headline = `${suiteLabel} ready`;
+    let detail = 'Open Watch for report cards, trends, and missed practice items.';
+    if (distinctModels.length >= 2) {
       const rA = runs[0];
-      const rB = runs.find(r => r.model !== rA.model);
-      const settingsDiff = rA?.settings_tag && rB?.settings_tag && rA.settings_tag !== rB.settings_tag;
-      const instDiff = rA?.instructions_tag && rB?.instructions_tag && rA.instructions_tag !== rB.instructions_tag;
-      if (rA.correct === rB.correct) {
-        headline = `${sName} tied ${rA.correct}/${rA.scored_total}`;
+      const nameA = runModel(rA);
+      const rB = runs.find(r => runModel(r) !== nameA);
+      const nameB = runModel(rB);
+      const settingsKnown = Boolean(rA?.settings_tag && rB?.settings_tag);
+      const instKnown = Boolean(rA?.instructions_tag && rB?.instructions_tag);
+      const settingsDiff = settingsKnown && rA.settings_tag !== rB.settings_tag;
+      const instDiff = instKnown && rA.instructions_tag !== rB.instructions_tag;
+      const caveat = (settingsDiff || instDiff)
+        ? 'Settings differ between runs — compare with caution'
+        : (!settingsKnown || !instKnown)
+          ? 'Settings unconfirmed between runs — compare with caution'
+          : `${distinctModels.length} models matched`;
+      if (hasScore(rA) && hasScore(rB) && rA.scored_total === rB.scored_total && rA.correct === rB.correct) {
+        headline = `${sName} · tied ${rA.correct}/${rA.scored_total}`;
+        detail = `${nameA} and ${nameB} both scored ${rA.correct}/${rA.scored_total} · ${caveat} · ${suiteLabel} in Watch.`;
       } else {
-        headline = `${sName} · ${rA.correct} vs ${rB.correct}/${rA.scored_total}`;
+        headline = `${sName} · ${nameA} ${runScoreText(rA)} vs ${nameB} ${runScoreText(rB)}`;
+        detail = `${caveat} · ${suiteLabel} in Watch.`;
       }
-      detail = (settingsDiff || instDiff)
-        ? `Settings differ between models · ${suiteCount} matched suite${suiteCount === 1 ? '' : 's'} in Watch.`
-        : `${distinct.length} models · ${suiteCount} matched suite${suiteCount === 1 ? '' : 's'} with trends and misses.`;
     } else if (runs[0]) {
-      headline = `${sName} · ${runs[0].correct}/${runs[0].scored_total}`;
-      detail = `${runs.length} run${runs.length === 1 ? '' : 's'} · open Watch to check repeats and misses.`;
+      headline = `${sName} · ${runModel(runs[0])} ${runScoreText(runs[0])}`;
+      detail = `${runs.length} run${runs.length === 1 ? '' : 's'} in sample · open Watch for trends and missed items.`;
     }
     return {latestResult: latestRes, suiteCount, headline, detail};
   }

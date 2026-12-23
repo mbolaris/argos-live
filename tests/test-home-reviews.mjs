@@ -117,8 +117,50 @@ test('summarizeWatchInsights reports matched tie with differing settings and han
     },
   });
   assert.equal(tie.suiteCount, 1);
-  assert.equal(tie.headline, 'mission-budget tied 10/30');
-  assert.match(tie.detail, /Settings differ/i);
+  assert.equal(tie.headline, 'mission-budget · tied 10/30');
+  assert.match(tie.detail, /qwen3\.8:27b and qwen4:35b both scored 10\/30/);
+  assert.match(tie.detail, /Settings differ.*compare with caution/i);
+
+  const unequal = summarizeWatchInsights({
+    comparison: {
+      groups: [{
+        suite: 'openclaw-documents-long',
+        suite_version: 'argos-openclaw-ability/documents-long/1.0.0',
+        runs: [
+          {model: 'qwen4:35b', created: '2026-12-23T11:00:00Z', correct: 39, scored_total: 40, settings_tag: 's2', instructions_tag: 'i1'},
+          {model: 'qwen3.8:27b', created: '2026-12-23T12:00:00Z', correct: 38, scored_total: 40, settings_tag: 's1', instructions_tag: 'i1'},
+        ],
+      }],
+    },
+  });
+  assert.equal(unequal.headline, 'documents-long · qwen3.8:27b 38/40 vs qwen4:35b 39/40');
+  assert.match(unequal.detail, /Settings differ.*compare with caution/i);
+
+  const missing = summarizeWatchInsights({
+    comparison: {
+      groups: [{
+        suite: 'openclaw-coding',
+        suite_version: 'argos-openclaw-ability/coding/1.0.0',
+        runs: [
+          {model: 'qwen3.8:27b', created: '2026-12-23T12:00:00Z', correct: null, scored_total: 40, settings_tag: '', instructions_tag: ''},
+          {model: '', created: '2026-12-23T11:00:00Z', correct: 22, scored_total: 40, settings_tag: '', instructions_tag: ''},
+        ],
+      }],
+    },
+  });
+  assert.equal(missing.headline, 'coding · qwen3.8:27b score unavailable vs Unknown model 22/40');
+  assert.match(missing.detail, /Settings unconfirmed.*compare with caution/i);
+
+  const single = summarizeWatchInsights({
+    comparison: {
+      groups: [{
+        suite: 'openclaw-quick',
+        suite_version: 'argos-openclaw-ability/quick/1.0.0',
+        runs: [{model: 'qwen3.8:27b', correct: 12, scored_total: 15, settings_tag: 's1', instructions_tag: 'i1'}],
+      }],
+    },
+  });
+  assert.equal(single.headline, 'quick · qwen3.8:27b 12/15');
 
   const empty = summarizeWatchInsights({recent_results: [], comparison: {groups: []}});
   assert.equal(empty.suiteCount, 0);

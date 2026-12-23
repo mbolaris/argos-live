@@ -8,7 +8,7 @@ const helpers = [
   source.slice(source.indexOf('const safe ='), source.indexOf('const byId =')),
   source.slice(source.indexOf('const clockScopes ='), source.indexOf('async function api(')),
 ].join('\n');
-const api = runInNewContext(`${helpers}\n({ safe, safeId, createEtaTracker, resetEtaTracker, markEtaHidden, updateEtaTracker, formatScoreFields, sanitizeMissedItems, sanitizeCompareData, defaultComparePair, compareSettingsFlags, computePairComparison, groupRunsBySeries, sectionScoresForRun, buildModelReportCard, buildFailureExplorer, buildComparisonConfidence, buildLegacyComparison, extractRunMissDetail, summarizeTroubleSpots })`);
+const api = runInNewContext(`${helpers}\n({ safe, safeId, createEtaTracker, resetEtaTracker, markEtaHidden, updateEtaTracker, formatScoreFields, sanitizeMissedItems, sanitizeCompareData, defaultComparePair, compareSettingsFlags, computePairComparison, groupRunsBySeries, sectionScoresForRun, computeCategoryDeltas, buildModelReportCard, buildFailureExplorer, buildComparisonConfidence, buildLegacyComparison, extractRunMissDetail, summarizeTroubleSpots })`);
 
 test('updateEtaTracker estimates conservatively for current stage only and uses plain language', () => {
   const tracker = api.createEtaTracker();
@@ -576,7 +576,15 @@ test('Pass 8 report card, chronological trend series separation, failure explore
   assert.equal(dlCard.primarySeries.delta, 3);
   assert.equal(dlCard.primarySeries.min, 24);
   assert.equal(dlCard.primarySeries.max, 27);
-  assert.match(card.recommendation, /matched settings/i); // mission-budget settings differ
+  // Cross-model settings caveat is separate from the model-specific next action.
+  assert.match(card.comparisonCaveat, /settings differ/i);
+  assert.doesNotMatch(card.recommendation, /re-run.*matched settings/i);
+  assert.match(card.recommendation, /citation|review/i);
+  const mbCard = card.suites.find(s => s.id === 'mb-101');
+  assert.equal(mbCard.singleSection, true);
+  assert.doesNotMatch(mbCard.sectionNote, /highest/i);
+  assert.match(mbCard.sectionNote, /single category: json/i);
+  assert.match(mbCard.comparisonCaveat, /settings or instructions differ/i);
   assert.ok(!/winner|beats|strongest|weakest|significant/i.test(JSON.stringify(card.recommendation)));
 
   // 2. Unknown & changed settings stay separated in groupRunsBySeries.
@@ -620,6 +628,116 @@ test('Pass 8 report card, chronological trend series separation, failure explore
   const mbConf = api.buildComparisonConfidence(mbPair, mbGroup);
   assert.equal(mbConf.badge, 'Limited repeats');
   assert.match(mbConf.text, /differ/i);
+});
+
+test('Pass 8 review: 12 suites, category deltas (24→27), single/tied categories, and separate caveats', () => {
+  // Real Toronado-shaped documents-long categories: not_stated 4->6 (+2), quote 0->1 (+1), answer & summary unchanged.
+  const cats = [
+    ...Array(10).fill('answer'),
+    ...Array(10).fill('summary'),
+    ...Array(10).fill('not_stated'),
+    ...Array(10).fill('quote'),
+  ];
+  const ids = [...Array.from({length: 30}, (_, i) => `dl-p-${String(i + 1).padStart(2, '0')}`), ...Array(10).fill('')];
+  const parts = [...Array(30).fill('practice'), ...Array(10).fill('heldout')];
+  const mkDocScores = (ans, sum, ns, q) =>
+    '1'.repeat(ans) + '0'.repeat(10 - ans)
+    + '1'.repeat(sum) + '0'.repeat(10 - sum)
+    + '1'.repeat(ns) + '0'.repeat(10 - ns)
+    + '1'.repeat(q) + '0'.repeat(10 - q);
+  const s24 = mkDocScores(10, 10, 4, 0); // 24/40
+  const s27 = mkDocScores(10, 10, 6, 1); // 27/40
+
+  const groups = [
+    {
+      id: 'documents-long-100',
+      suite: 'openclaw-documents-long',
+      suite_version: 'argos-openclaw-ability/documents-long/1.0.0',
+      item_ids: ids,
+      item_categories: cats,
+      item_partitions: parts,
+      skills: [],
+      runs: [
+        {run_id: 'dl-q38-2', model: 'qwen3.8:27b', created: '2026-12-23T12:00:00Z', scores: s27, outcomes: s27.replaceAll('1', 'p').replaceAll('0', 'w'), settings_tag: 'q38-s', instructions_tag: 'i1'},
+        {run_id: 'dl-q38-1', model: 'qwen3.8:27b', created: '2026-12-22T12:00:00Z', scores: s24, outcomes: s24.replaceAll('1', 'p').replaceAll('0', 'w'), settings_tag: 'q38-s', instructions_tag: 'i1'},
+        {run_id: 'dl-q4-1', model: 'qwen4:35b', created: '2026-12-21T12:00:00Z', scores: mkDocScores(10, 10, 3, 0), outcomes: 'p'.repeat(23) + 'w'.repeat(17), settings_tag: 'q4-s', instructions_tag: 'i1'},
+      ],
+    },
+    // Single-category mission-budget tie.
+    {
+      id: 'mission-budget-101',
+      suite: 'openclaw-mission-budget',
+      suite_version: 'argos-openclaw-ability/mission-budget/1.0.1',
+      item_ids: ['mb-1', 'mb-2'],
+      item_categories: ['json', 'json'],
+      item_partitions: ['practice', 'practice'],
+      skills: [],
+      runs: [
+        {run_id: 'mb-a', model: 'qwen3.8:27b', created: '2026-12-23T11:00:00Z', scores: '10', outcomes: 'pw', settings_tag: 'q38-s', instructions_tag: 'i1'},
+        {run_id: 'mb-b', model: 'qwen4:35b', created: '2026-12-23T10:00:00Z', scores: '01', outcomes: 'fp', settings_tag: 'q4-s', instructions_tag: 'i1'},
+      ],
+    },
+    // All-tied multi-category suite (should not arbitrarily pick one as "Highest").
+    {
+      id: 'tied-cats-100',
+      suite: 'openclaw-tied-cats',
+      suite_version: 'argos-openclaw-ability/tied-cats/1.0.0',
+      item_ids: ['tc-1', 'tc-2', 'tc-3', 'tc-4'],
+      item_categories: ['alpha', 'alpha', 'beta', 'beta'],
+      item_partitions: ['practice', 'practice', 'practice', 'practice'],
+      skills: [],
+      runs: [
+        {run_id: 'tc-a', model: 'qwen3.8:27b', created: '2026-12-23T09:00:00Z', scores: '1010', outcomes: 'pwpw', settings_tag: 'q38-s', instructions_tag: 'i1'},
+        {run_id: 'tc-b', model: 'qwen4:35b', created: '2026-12-23T08:00:00Z', scores: '1111', outcomes: 'pppp', settings_tag: 'q4-s', instructions_tag: 'i1'},
+      ],
+    },
+    ...Array.from({length: 9}, (_, idx) => ({
+      id: `extra-${idx + 1}`,
+      suite: `openclaw-extra-${idx + 1}`,
+      suite_version: `argos-openclaw-ability/extra-${idx + 1}/1.0.0`,
+      item_ids: [`e${idx}-1`, `e${idx}-2`],
+      item_categories: ['core', 'edge'],
+      item_partitions: ['practice', 'practice'],
+      skills: [],
+      runs: [
+        {run_id: `ea-${idx}`, model: 'qwen3.8:27b', created: `2026-12-22T0${idx}:00:00Z`, scores: '10', outcomes: 'pw', settings_tag: 'q38-s', instructions_tag: 'i1'},
+        {run_id: `eb-${idx}`, model: 'qwen4:35b', created: `2026-12-21T0${idx}:00:00Z`, scores: '11', outcomes: 'pp', settings_tag: 'q4-s', instructions_tag: 'i1'},
+      ],
+    })),
+  ];
+  const parsed = api.sanitizeCompareData({groups});
+  const q38 = api.buildModelReportCard(parsed, 'qwen3.8:27b');
+  const q4 = api.buildModelReportCard(parsed, 'qwen4:35b');
+  assert.equal(q38.suites.length, 12);
+  assert.equal(q38.settingsDiffCount, 12);
+  assert.match(q38.comparisonCaveat, /12 of 12 suites/i);
+  assert.ok(q38.suites.every(s => !/^Re-run .* with matched settings/i.test(s.recommendation)));
+
+  const dl = q38.suites.find(s => s.id === 'documents-long-100');
+  assert.equal(dl.runCount, 2);
+  assert.equal(q4.suites.find(s => s.id === 'documents-long-100').runCount, 1);
+  assert.equal(dl.categoryDeltas.totalFrom, 24);
+  assert.equal(dl.categoryDeltas.totalTo, 27);
+  assert.deepEqual(
+    [...dl.categoryDeltas.changed.map(c => `${c.label}:${c.from}->${c.to}`)],
+    ['not_stated:4->6', 'quote:0->1'],
+  );
+  assert.deepEqual([...dl.categoryDeltas.unchanged.map(u => u.label)], ['answer', 'summary']);
+  assert.match(dl.categoryDeltas.text, /24→27\/40 \(\+3\)/);
+  assert.match(dl.categoryDeltas.text, /not_stated 4→6 \(\+2\)/);
+  assert.match(dl.categoryDeltas.text, /quote 0→1 \(\+1\)/);
+  assert.match(dl.categoryDeltas.text, /answer, summary unchanged/);
+  assert.ok(!/caused|because|due to/i.test(dl.categoryDeltas.text));
+
+  const mb = q38.suites.find(s => s.id === 'mission-budget-101');
+  assert.equal(mb.singleSection, true);
+  assert.doesNotMatch(mb.sectionNote, /highest/i);
+  assert.match(mb.sectionNote, /Single category: json \(1\/2/);
+
+  const tc = q38.suites.find(s => s.id === 'tied-cats-100');
+  assert.equal(tc.allSectionsTied, true);
+  assert.doesNotMatch(tc.sectionNote, /highest/i);
+  assert.match(tc.sectionNote, /All 2 categories tied at 1\/2/);
 });
 
 test('safe preserves full 256-char model tags without silent truncation at 160 chars', () => {

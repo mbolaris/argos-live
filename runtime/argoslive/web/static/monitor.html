@@ -116,14 +116,20 @@
           </div>
 
           <div class="insights-block">
-            <div class="insights-head"><strong>Report card</strong><span id="insights-sample-note" class="muted"></span></div>
-            <p id="insights-rec" class="insights-rec" role="status"></p>
-            <div id="insights-report-cards" class="report-card-grid"></div>
+            <div class="insights-head"><strong>Selected suite report</strong><span id="insights-sample-note" class="muted"></span></div>
+            <div id="insights-selected-card" class="report-suite-card selected-suite-card"></div>
+            <p id="insights-compare-caveat" class="insights-caveat" role="status" hidden></p>
+            <p id="insights-rec" class="insights-rec" role="status" hidden></p>
+            <details id="insights-other-wrap" class="other-suites-wrap" hidden>
+              <summary id="insights-other-summary">Other suites</summary>
+              <div id="insights-other-list" class="other-suites-list"></div>
+            </details>
           </div>
 
           <div class="insights-block">
             <div class="insights-head"><strong>Chronological trend</strong><span id="trend-summary" class="insights-mono"></span></div>
             <p id="trend-note" class="muted"></p>
+            <p id="trend-cat-changes" class="trend-cat-changes" hidden></p>
             <div id="trend-chart-wrap" class="trend-chart-wrap"></div>
             <div id="trend-legend" class="trend-legend" hidden></div>
             <ol id="trend-list" class="trend-list"></ol>

@@ -320,16 +320,25 @@ function flattenSafeSettings(settings) {
 function compareSettingsFlags(runA, runB) {
   const flatA = flattenSafeSettings(runA?.settings);
   const flatB = flattenSafeSettings(runB?.settings);
+  const sTagA = typeof runA?.settings_tag === 'string' ? safeId(runA.settings_tag, 32, false) : '';
+  const sTagB = typeof runB?.settings_tag === 'string' ? safeId(runB.settings_tag, 32, false) : '';
   const instA = typeof runA?.instructions_tag === 'string' ? safeId(runA.instructions_tag, 32, false) : '';
   const instB = typeof runB?.instructions_tag === 'string' ? safeId(runB.instructions_tag, 32, false) : '';
+  const sTagDiff = Boolean(sTagA && sTagB && sTagA !== sTagB);
   const instDiff = Boolean(instA && instB && instA !== instB);
+  const sTagUnknown = !sTagA || !sTagB;
   const instUnknown = !instA || !instB;
   if (!flatA || !flatB) {
+    if (sTagDiff || instDiff) {
+      const what = sTagDiff && instDiff ? 'Settings and instructions' : sTagDiff ? 'Settings' : 'Instructions';
+      return {
+        level: 'diff',
+        text: `${what} differ between runs (full settings details incomplete).`,
+      };
+    }
     return {
       level: 'unknown',
-      text: instDiff
-        ? 'Settings incomplete and instructions differ between runs.'
-        : 'Settings incomplete — cannot confirm identical settings.',
+      text: 'Settings incomplete — cannot confirm identical settings.',
     };
   }
   const diffs = [];
@@ -339,14 +348,15 @@ function compareSettingsFlags(runA, runB) {
     const valB = Object.hasOwn(flatB, key) ? flatB[key] : 'unset';
     if (valA !== valB) diffs.push(`${key} (${valA} vs ${valB})`);
   }
+  if (sTagDiff && !diffs.length) diffs.push('settings tag');
   if (instDiff) diffs.push('instructions');
   if (diffs.length) {
     const shown = diffs.slice(0, 6).join(', ');
     const more = diffs.length > 6 ? `, +${diffs.length - 6} more` : '';
     return {level: 'diff', text: `Settings differ: ${shown}${more}.`};
   }
-  if (instUnknown) {
-    return {level: 'unknown', text: 'Recorded settings match; instructions could not be compared.'};
+  if (sTagUnknown || instUnknown) {
+    return {level: 'unknown', text: 'Recorded settings match; settings tag or instructions could not be compared.'};
   }
   return {level: 'match', text: 'Recorded settings and instructions match.'};
 }
@@ -705,9 +715,47 @@ function suiteDisplayName(group) {
   return group.suite ? group.suite.replace(/^openclaw-/, '') : (verParts.length >= 2 ? verParts.at(-2) : verParts[0] || 'Suite');
 }
 
+function computeCategoryDeltas(group, primarySeries) {
+  if (!group || !primarySeries || primarySeries.status !== 'matched' || !Array.isArray(primarySeries.runs) || primarySeries.runs.length < 2) {
+    return null;
+  }
+  const prevRun = primarySeries.previous || primarySeries.runs.at(-2);
+  const latestRun = primarySeries.latest || primarySeries.runs.at(-1);
+  if (!prevRun || !latestRun) return null;
+  const prevSecs = sectionScoresForRun(group, prevRun);
+  const latestSecs = sectionScoresForRun(group, latestRun);
+  if (!latestSecs.length) return null;
+  const prevByLabel = new Map(prevSecs.map(s => [s.label, s]));
+  const changed = [];
+  const unchanged = [];
+  for (const cur of latestSecs) {
+    const before = prevByLabel.get(cur.label);
+    if (!before) continue;
+    const delta = cur.correct - before.correct;
+    const row = {label: cur.label, from: before.correct, to: cur.correct, total: cur.total, delta};
+    if (delta !== 0) changed.push(row);
+    else unchanged.push(row);
+  }
+  changed.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.label.localeCompare(b.label));
+  unchanged.sort((a, b) => a.label.localeCompare(b.label));
+  const kind = latestSecs[0]?.kind === 'skill' ? 'skill' : 'category';
+  const totalFrom = prevRun.correct;
+  const totalTo = latestRun.correct;
+  const totalDelta = totalTo - totalFrom;
+  const totalText = `${totalFrom}→${totalTo}/${latestRun.scored_total} (${totalDelta >= 0 ? `+${totalDelta}` : totalDelta})`;
+  const parts = [`Latest vs previous matched run: ${totalText}`];
+  for (const c of changed) {
+    parts.push(`${c.label} ${c.from}→${c.to} (${c.delta >= 0 ? `+${c.delta}` : c.delta})`);
+  }
+  if (unchanged.length) {
+    parts.push(`${unchanged.map(u => u.label).join(', ')} unchanged`);
+  }
+  return {kind, totalFrom, totalTo, total: latestRun.scored_total, totalDelta, changed, unchanged, text: parts.join(' · ')};
+}
+
 function buildModelReportCard(compareData, requestedModel = '') {
   const groups = compareData?.groups || [];
-  if (!groups.length) return {models: [], selectedModel: '', suites: [], recommendation: ''};
+  if (!groups.length) return {models: [], selectedModel: '', suites: [], recommendation: '', comparisonCaveat: '', settingsDiffCount: 0};
   const modelLatest = new Map();
   for (const g of groups) {
     for (const r of g.runs) {
@@ -727,29 +775,92 @@ function buildModelReportCard(compareData, requestedModel = '') {
     const seriesList = groupRunsBySeries(ownRuns);
     const primarySeries = seriesList[0];
     const sections = sectionScoresForRun(g, latestRun);
-    const strength = sections.length
+    const kindWord = sections[0]?.kind === 'skill' ? 'skill' : 'category';
+    const kindPlural = kindWord === 'skill' ? 'skills' : 'categories';
+    const singleSection = sections.length === 1;
+    const allSectionsTied = sections.length > 1
+      && sections.every(s => Math.abs((s.correct / s.total) - (sections[0].correct / sections[0].total)) < 1e-9);
+    const strength = (sections.length > 1 && !allSectionsTied)
       ? [...sections].sort((a, b) => (b.correct / b.total) - (a.correct / a.total) || b.correct - a.correct || a.label.localeCompare(b.label))[0]
       : null;
     const missedSections = sections.filter(s => s.missed > 0)
       .sort((a, b) => (b.missed / b.total) - (a.missed / a.total) || b.missed - a.missed || a.label.localeCompare(b.label));
+    const maxMissRate = missedSections.length ? (missedSections[0].missed / missedSections[0].total) : 0;
+    const weakestTied = missedSections.filter(s => Math.abs((s.missed / s.total) - maxMissRate) < 1e-9);
     const weakness = missedSections[0] || null;
     const otherRun = g.runs.find(r => r.model !== selectedModel);
     const settingsDiffOther = otherRun ? compareSettingsFlags(latestRun, otherRun).level === 'diff' : false;
+    const settingsUnknownOther = otherRun ? compareSettingsFlags(latestRun, otherRun).level === 'unknown' : false;
+    const comparisonCaveat = settingsDiffOther
+      ? 'Cross-model caveat: settings or instructions differ from another model’s run in this suite — compare totals with caution.'
+      : (settingsUnknownOther
+        ? 'Cross-model caveat: settings or instructions are incomplete for at least one model’s run in this suite.'
+        : '');
     const suiteName = suiteDisplayName(g);
-    let rec;
-    if (settingsDiffOther) {
-      rec = `Re-run ${suiteName} with matched settings before comparing totals.`;
-    } else if (primarySeries.status === 'unknown') {
-      rec = `Record full settings and instructions on ${suiteName} to enable repeat trend checks.`;
-    } else if (primarySeries.runs.length < 2) {
-      rec = `Repeat ${suiteName} under the same settings to check consistency (1 run in this sample).`;
-    } else if (weakness) {
-      rec = `Inspect ${weakness.label} misses in ${suiteName} (${weakness.missed}/${weakness.total} missed in latest run).`;
-    } else if (latestRun.correct < latestRun.scored_total) {
-      rec = `Inspect ${latestRun.scored_total - latestRun.correct} missed item${latestRun.scored_total - latestRun.correct === 1 ? '' : 's'} in ${suiteName}.`;
+    const explorer = buildFailureExplorer(g, selectedModel);
+    const recurringPracticeCount = explorer.mode === 'series' ? explorer.recurring.length : 0;
+    const categoryDeltas = computeCategoryDeltas(g, primarySeries);
+
+    let sectionNote = '';
+    if (singleSection) {
+      const only = sections[0];
+      sectionNote = `Single ${kindWord}: ${only.label} (${only.correct}/${only.total}${only.missed ? ` · ${only.missed} missed` : ''})`;
+    } else if (allSectionsTied) {
+      sectionNote = `All ${sections.length} ${kindPlural} tied at ${sections[0].correct}/${sections[0].total}${sections[0].missed ? ` (${sections[0].missed} missed each)` : ''}`;
     } else {
-      rec = `No misses in latest ${suiteName} run.`;
+      const parts = [];
+      if (strength) parts.push(`Highest: ${strength.label} (${strength.correct}/${strength.total})`);
+      if (weakness && weakness.label !== strength?.label) {
+        if (weakestTied.length > 1) {
+          parts.push(`Most missed (tied): ${weakestTied.map(w => w.label).join(', ')} (${weakness.missed}/${weakness.total} missed)`);
+        } else {
+          parts.push(`Most missed: ${weakness.label} (${weakness.missed}/${weakness.total} missed)`);
+        }
+      }
+      sectionNote = parts.join(' · ');
     }
+
+    // Next action prioritizes model-specific actionable weaknesses; cross-model settings caveats stay separate.
+    let rec;
+    let recPriority = 0;
+    if (primarySeries.status === 'matched' && primarySeries.runs.length >= 2 && (weakness || recurringPracticeCount > 0)) {
+      recPriority = recurringPracticeCount > 0 ? 4 : 3;
+      const recBit = recurringPracticeCount > 0
+        ? `; ${recurringPracticeCount} recurring practice miss${recurringPracticeCount === 1 ? '' : 'es'}`
+        : '';
+      if (weakness && weakestTied.length === 1) {
+        rec = `Review ${weakness.label} misses in ${suiteName} (${weakness.missed}/${weakness.total} missed in latest run${recBit}).`;
+      } else if (recurringPracticeCount > 0) {
+        rec = `Review ${recurringPracticeCount} recurring practice miss${recurringPracticeCount === 1 ? '' : 'es'} in ${suiteName} across ${primarySeries.runs.length} matched runs.`;
+      } else {
+        rec = `Review ${suiteName} misses across ${weakestTied.map(w => w.label).join(', ')} (${weakness.missed}/${weakness.total} missed each).`;
+      }
+    } else if (weakness) {
+      recPriority = 2;
+      const sampleHint = primarySeries.status === 'unknown'
+        ? '; settings unrecorded'
+        : (primarySeries.runs.length < 2 ? '; 1 run in sample' : '');
+      if (singleSection) {
+        rec = `Review ${weakness.missed} ${weakness.label} miss${weakness.missed === 1 ? '' : 'es'} in ${suiteName}${sampleHint ? ` (${sampleHint.slice(2)})` : ''}.`;
+      } else if (weakestTied.length === 1) {
+        rec = `Review ${weakness.label} misses in ${suiteName} (${weakness.missed}/${weakness.total} missed${sampleHint}).`;
+      } else {
+        rec = `Review ${suiteName} misses across ${weakestTied.map(w => w.label).join(', ')} (${weakness.missed}/${weakness.total} missed each${sampleHint}).`;
+      }
+    } else if (latestRun.correct < latestRun.scored_total) {
+      recPriority = 2;
+      const missedTotal = latestRun.scored_total - latestRun.correct;
+      rec = `Review ${missedTotal} missed item${missedTotal === 1 ? '' : 's'} in ${suiteName}.`;
+    } else if (primarySeries.status === 'unknown') {
+      recPriority = 1;
+      rec = `Record full settings and instructions on ${suiteName} to track repeat trends.`;
+    } else if (primarySeries.runs.length < 2) {
+      recPriority = 1;
+      rec = `Repeat ${suiteName} with the same settings to confirm ${latestRun.correct}/${latestRun.scored_total} (1 run in sample).`;
+    } else {
+      rec = `No misses in latest ${suiteName} run (${primarySeries.runs.length} matched runs).`;
+    }
+
     suites.push({
       id: g.id,
       suiteName,
@@ -761,17 +872,33 @@ function buildModelReportCard(compareData, requestedModel = '') {
       primarySeries,
       seriesList,
       sections,
+      singleSection,
+      allSectionsTied,
       strength,
       weakness,
+      weakestTied,
+      sectionNote,
       settingsDiffOther,
+      settingsUnknownOther,
+      comparisonCaveat,
+      recurringPracticeCount,
+      categoryDeltas,
+      recPriority,
       recommendation: rec,
     });
   }
-  const topRec = suites.find(s => s.settingsDiffOther)?.recommendation
-    || suites.find(s => s.weakness && s.primarySeries.status === 'matched' && s.primarySeries.runs.length >= 2)?.recommendation
-    || suites[0]?.recommendation
-    || '';
-  return {models, selectedModel, suites, recommendation: topRec};
+  const rankedForRec = [...suites].sort((a, b) =>
+    b.recPriority - a.recPriority
+    || b.recurringPracticeCount - a.recurringPracticeCount
+    || ((b.weakness ? b.weakness.missed / b.weakness.total : 0) - (a.weakness ? a.weakness.missed / a.weakness.total : 0))
+    || ((b.latestRun.scored_total - b.latestRun.correct) - (a.latestRun.scored_total - a.latestRun.correct))
+  );
+  const topRec = rankedForRec[0]?.recommendation || '';
+  const settingsDiffCount = suites.filter(s => s.settingsDiffOther).length;
+  const comparisonCaveat = settingsDiffCount
+    ? `Cross-model settings differ in ${settingsDiffCount} of ${suites.length} suite${suites.length === 1 ? '' : 's'} — compare models with caution.`
+    : '';
+  return {models, selectedModel, suites, recommendation: topRec, comparisonCaveat, settingsDiffCount};
 }
 
 function normalizeOutcomeFilterKey(code) {
@@ -1521,6 +1648,24 @@ function renderTrendChart(svgHost, legendHost, listHost, suiteEntry) {
   }
 }
 
+function syncSelectOptions(selectEl, items) {
+  const sameValues = selectEl.options.length === items.length
+    && items.every((item, i) => selectEl.options[i].value === item.value);
+  if (sameValues) {
+    items.forEach((item, i) => {
+      if (selectEl.options[i].textContent !== item.text) selectEl.options[i].textContent = item.text;
+    });
+    return;
+  }
+  selectEl.replaceChildren();
+  for (const item of items) {
+    const opt = document.createElement('option');
+    opt.value = item.value;
+    opt.textContent = item.text;
+    selectEl.append(opt);
+  }
+}
+
 function renderExplorer(group, model) {
   const catSel = byId('explorer-category');
   const outSel = byId('explorer-outcome');
@@ -1528,17 +1673,7 @@ function renderExplorer(group, model) {
   const cats = [...new Set((group?.item_categories || []).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const wantedCat = cats.includes(insightsState.failCategory) ? insightsState.failCategory : 'all';
   insightsState.failCategory = wantedCat;
-  catSel.replaceChildren();
-  const allOpt = document.createElement('option');
-  allOpt.value = 'all';
-  allOpt.textContent = 'All categories';
-  catSel.append(allOpt);
-  for (const c of cats) {
-    const opt = document.createElement('option');
-    opt.value = c;
-    opt.textContent = c;
-    catSel.append(opt);
-  }
+  syncSelectOptions(catSel, [{value: 'all', text: 'All categories'}, ...cats.map(c => ({value: c, text: c}))]);
   catSel.value = wantedCat;
   outSel.value = insightsState.failOutcome;
 
@@ -1618,72 +1753,91 @@ function renderInsightsSelection() {
   insightsState.model = card.selectedModel;
 
   const modelSel = byId('insights-model');
-  const prevModelOpts = [...modelSel.options].map(o => o.value).join('|');
-  const nextModelOpts = card.models.join('|');
-  if (prevModelOpts !== nextModelOpts) {
-    modelSel.replaceChildren();
-    for (const m of card.models) {
-      const opt = document.createElement('option');
-      opt.value = m;
-      opt.textContent = m;
-      modelSel.append(opt);
-    }
-  }
+  syncSelectOptions(modelSel, card.models.map(m => ({value: m, text: m})));
   modelSel.value = card.selectedModel;
 
-  put('insights-sample-note', `${card.suites.length} matched suite${card.suites.length === 1 ? '' : 's'} in sample`);
-  put('insights-rec', `Next step: ${card.recommendation}`);
-
-  const cardsHost = byId('insights-report-cards');
-  cardsHost.replaceChildren();
-  for (const s of card.suites) {
-    const el = document.createElement('div');
-    el.className = 'report-suite-card';
-    const head = document.createElement('div');
-    head.className = 'report-suite-head';
-    const name = document.createElement('strong');
-    name.textContent = `${s.suiteName}`;
-    const score = document.createElement('span');
-    score.className = 'report-suite-score';
-    score.textContent = `${s.latestRun.correct}/${s.itemCount}`;
-    head.append(name, score);
-    const meta = document.createElement('p');
-    meta.className = 'report-suite-meta';
-    meta.textContent = `${s.suiteVersion.split('/').at(-1)} · ${s.runCount} run${s.runCount === 1 ? '' : 's'} (${s.seriesCount} series)${s.settingsDiffOther ? ' · settings differ across models' : ''}`;
-    el.append(head, meta);
-    if (s.strength || s.weakness) {
-      const sw = document.createElement('p');
-      sw.className = 'report-suite-sw';
-      const parts = [];
-      if (s.strength) parts.push(`Highest: ${s.strength.label} (${s.strength.correct}/${s.strength.total})`);
-      if (s.weakness && s.weakness.label !== s.strength?.label) parts.push(`Most missed: ${s.weakness.label} (${s.weakness.missed}/${s.weakness.total} missed)`);
-      else if (s.weakness) parts.push(`Misses: ${s.weakness.missed}/${s.weakness.total} in ${s.weakness.label}`);
-      sw.textContent = parts.join(' · ');
-      el.append(sw);
-    }
-    const rec = document.createElement('p');
-    rec.className = 'report-suite-rec';
-    rec.textContent = s.recommendation;
-    el.append(rec);
-    cardsHost.append(el);
-  }
-
   const suiteSel = byId('insights-suite');
-  const nextSuiteOpts = card.suites.map(s => s.id).join('|');
-  const prevSuiteOpts = [...suiteSel.options].map(o => o.value).join('|');
-  if (prevSuiteOpts !== nextSuiteOpts) {
-    suiteSel.replaceChildren();
-    for (const s of card.suites) {
-      const opt = document.createElement('option');
-      opt.value = s.id;
-      opt.textContent = `${s.suiteName} · ${s.suiteVersion.split('/').at(-1)} · ${s.runCount} run${s.runCount === 1 ? '' : 's'}`;
-      suiteSel.append(opt);
-    }
-  }
+  syncSelectOptions(suiteSel, card.suites.map(s => ({
+    value: s.id,
+    text: `${s.suiteName} · ${s.suiteVersion.split('/').at(-1)} · ${s.runCount} run${s.runCount === 1 ? '' : 's'}`,
+  })));
   const suiteEntry = card.suites.find(s => s.id === insightsState.suiteId) || card.suites[0];
   if (!suiteEntry) return;
   insightsState.suiteId = suiteEntry.id;
   suiteSel.value = suiteEntry.id;
+
+  put('insights-sample-note', `${card.suites.length} matched suite${card.suites.length === 1 ? '' : 's'} in sample`);
+
+  const selCard = byId('insights-selected-card');
+  selCard.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'report-suite-head';
+  const name = document.createElement('strong');
+  name.textContent = suiteEntry.suiteName;
+  const score = document.createElement('span');
+  score.className = 'report-suite-score';
+  score.textContent = `${suiteEntry.latestRun.correct}/${suiteEntry.itemCount}`;
+  head.append(name, score);
+  const meta = document.createElement('p');
+  meta.className = 'report-suite-meta';
+  meta.textContent = `${suiteEntry.suiteVersion.split('/').at(-1)} · ${suiteEntry.runCount} run${suiteEntry.runCount === 1 ? '' : 's'} (${suiteEntry.seriesCount} series)`;
+  selCard.append(head, meta);
+  if (suiteEntry.sectionNote) {
+    const sw = document.createElement('p');
+    sw.className = 'report-suite-sw';
+    sw.textContent = suiteEntry.sectionNote;
+    selCard.append(sw);
+  }
+  const rec = document.createElement('p');
+  rec.className = 'report-suite-rec';
+  rec.textContent = `Next step: ${suiteEntry.recommendation}`;
+  selCard.append(rec);
+
+  const caveatEl = byId('insights-compare-caveat');
+  const caveatText = suiteEntry.comparisonCaveat || card.comparisonCaveat;
+  caveatEl.hidden = !caveatText;
+  caveatEl.textContent = caveatText;
+
+  const topRecEl = byId('insights-rec');
+  const showTopRec = card.recommendation && card.recommendation !== suiteEntry.recommendation;
+  topRecEl.hidden = !showTopRec;
+  topRecEl.textContent = showTopRec ? `Top model action: ${card.recommendation}` : '';
+
+  const otherWrap = byId('insights-other-wrap');
+  const otherList = byId('insights-other-list');
+  const others = card.suites.filter(s => s.id !== suiteEntry.id);
+  otherWrap.hidden = !others.length;
+  otherList.replaceChildren();
+  if (others.length) {
+    put('insights-other-summary', `Other suites (${others.length}) — tap to switch`);
+    for (const s of others) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'other-suite-row';
+      btn.dataset.suiteId = s.id;
+      const oName = document.createElement('strong');
+      oName.textContent = s.suiteName;
+      const oScore = document.createElement('span');
+      oScore.className = 'other-score';
+      oScore.textContent = `${s.latestRun.correct}/${s.itemCount}`;
+      const oMeta = document.createElement('small');
+      const bits = [`${s.suiteVersion.split('/').at(-1)}`, `${s.runCount} run${s.runCount === 1 ? '' : 's'}`];
+      if (s.settingsDiffOther) bits.push('settings differ');
+      oMeta.textContent = bits.join(' · ');
+      btn.append(oName, oScore, oMeta);
+      btn.addEventListener('click', () => {
+        insightsState.suiteId = s.id;
+        insightsState.failCategory = 'all';
+        renderInsightsSelection();
+        byId('insights-suite').focus({preventScroll: true});
+      });
+      otherList.append(btn);
+    }
+  }
+
+  const deltaEl = byId('trend-cat-changes');
+  deltaEl.hidden = !suiteEntry.categoryDeltas;
+  deltaEl.textContent = suiteEntry.categoryDeltas ? suiteEntry.categoryDeltas.text : '';
 
   renderTrendChart(byId('trend-chart-wrap'), byId('trend-legend'), byId('trend-list'), suiteEntry);
   const rawGroup = parsed.groups.find(g => g.id === suiteEntry.id);

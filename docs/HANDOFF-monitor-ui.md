@@ -37,6 +37,28 @@ sanitized `/api/monitor/watch` `comparison.groups` only.
     language (no significance or winner claims).
   - Preserved all Pass 7 features, selection/focus during 5 s polls, keyboard
     behavior, and empty/error hiding (`#insights-body`, `#compare-body`).
+  - **Pass 8 review fixes (12-suite real sanitized data):**
+    - Avoided 12-card wall above trend/explorer: `#insights-model` and
+      `#insights-suite` stay together above the fold, `#insights-selected-card`
+      is prominent, and remaining suites collapse under
+      `<details id="insights-other-wrap">` (`Other suites (11) — tap to switch`)
+      as compact selectable buttons that sync `#insights-suite`.
+    - Added `syncSelectOptions()` so switching models updates suite option run
+      counts even when suite IDs match, preserving DOM nodes, selection, and
+      focus across 5 s polls.
+    - Updated `compareSettingsFlags()` to inspect `settings_tag` as well as
+      allowlisted `settings` / `instructions_tag` so differing backend tags
+      never fall through to `unknown` or `match`.
+    - Separated cross-model settings caveats (`#insights-compare-caveat`) from
+      model-specific next actions (`buildModelReportCard`), prioritizing
+      actionable weaknesses (recurring practice misses / latest missed
+      categories) rather than repeating generic rerun advice on every suite.
+      Single-category suites report `Single category: …` and all-tied suites
+      report `All N categories tied at …` (never calling one `Highest`).
+    - Added `computeCategoryDeltas()` and `#trend-cat-changes` near the trend
+      chart showing latest vs previous matched run category changes with no
+      causal claims (e.g. `24→27/40 (+3) · not_stated 4→6 (+2) · quote 0→1 (+1) ·
+      answer, summary unchanged`).
 - `runtime/argoslive/web/static/home.html`, `home.css`, `home.js`:
   - Reworked Flight Deck hero/top hierarchy around `.priority-deck` (current
     activity, latest result, and Watch insights / next action linking straight
@@ -46,23 +68,33 @@ sanitized `/api/monitor/watch` `comparison.groups` only.
   - Added 60 s cached `/api/monitor/watch` fetch (`INSIGHTS_CACHE_MS = 60000`,
     skipped while hidden, refreshed on `#deck-refresh`) rather than fetching on
     every poll.
+  - **Pass 8 review fix:** `summarizeWatchInsights()` now always names both
+    models with full denominators (e.g. `documents-long · qwen3.8:27b-q4_K_M
+    38/40 vs qwen4:35b-a3b-q4_K_M 39/40`), handles missing scores/model names
+    (`score unavailable`, `Unknown model`), and surfaces settings/instructions
+    differences or gaps as plain-language caveats.
 - `tests/test-monitor-ui.mjs`, `tests/test-home-reviews.mjs`:
   - Added Pass 8 unit coverage for `documents-long` `5+1+1` series separation
     (chronological `27, 25, 26, 24, 27`, Δ `+3`, range `24–27`), report card,
     `mission-budget` tied `10/30` with differing settings, failure explorer
     filters + heldout redaction + empty `direction` on recurring misses,
-    comparison confidence, and `summarizeWatchInsights`.
+    comparison confidence, 12-suite review scenario (`computeCategoryDeltas`
+    `24→27` with `not_stated 4→6`, `quote 0→1`, `answer, summary unchanged`;
+    single/all-tied categories; separated caveats vs next actions), and
+    `summarizeWatchInsights` (tie, unequal, missing score/model, single, empty,
+    old backend).
 
 ## Checks (Windows, local synthetic fixtures only)
 - `node --check runtime/argoslive/web/static/monitor.js` and `home.js`: pass.
-- `node --test tests/test-monitor-ui.mjs tests/test-home-reviews.mjs tests/test-archive-atlas-ui.mjs tests/test-assistant-ui.mjs tests/test-arena-ui.mjs tests/test-workspace-format.mjs`: 38/38 pass.
-- `py -3 -m unittest tests/test_remote_monitor.py tests/test_proctor_match.py tests/test_workspace.py`: 32/32 pass (run before the final `monitor.js` direction-label tweak; no Python files changed in Pass 8).
-- Playwright Chromium (`verify-pass8.mjs`, synthetic fixtures): `ALL PASS 8 PLAYWRIGHT CHECKS PASSED` (desktop + phone, 320/390/1200 px overflow clean, selection preserved across 5.4 s poll, varied settings/single/absent/error/active states, heldout redaction, zero page/console errors).
+- `node --test tests/test-monitor-ui.mjs tests/test-home-reviews.mjs tests/test-archive-atlas-ui.mjs tests/test-assistant-ui.mjs tests/test-arena-ui.mjs tests/test-workspace-format.mjs`: 39/39 pass.
+- `py -3 -m unittest tests/test_remote_monitor.py tests/test_proctor_match.py tests/test_workspace.py`: 32/32 pass (run before the final JS-only edits; no Python files changed in Pass 8).
+- Playwright Chromium (`verify-pass8-review.mjs`, synthetic fixtures): `ALL PASS 8 REVIEW PLAYWRIGHT CHECKS PASSED` — 12-suite desktop (`1200`) and mobile (`390`/`320`), collapsed `Other suites (11)` + row click switching + `#insights-suite` focus, model switch updating option run counts on matching suite IDs, focus/selection preserved across 5.4 s poll, category deltas near trend, single-category `mission-budget` omitting `Highest`, unequal home headline naming both models + scores + caveats, and phone `/watch` + `/` verified with real `ae1a1ac` `workspace.js` / `workspace.css` (zero console/page errors, zero overflow, zero forbidden legacy endpoint calls).
 - Previews inspected under gitignored `output/playwright/`:
-  `monitor-insights-1200.png`, `monitor-insights-390.png`,
+  `monitor-insights-12suite-1200.png`, `monitor-insights-12suite-390.png`,
+  `monitor-insights-12suite-open-390.png`, `monitor-insights-ae1a1ac-390.png`,
+  `home-pass8-review-1200.png`, `home-pass8-review-390.png` (plus earlier
   `monitor-compare-1200.png`, `monitor-compare-390.png`,
-  `monitor-active-390.png`, `home-pass8-1200.png`, `home-pass8-390.png`,
-  `home-active-390.png`.
+  `monitor-active-390.png`, `home-active-390.png`).
 
 ## Deployment strategy (after Codex review)
 1. Fast-forward push `codex/argos-ui-quality` to `origin/main` only if unchanged from `3164a69`.
