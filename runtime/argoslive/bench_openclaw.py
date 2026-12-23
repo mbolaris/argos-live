@@ -359,9 +359,9 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                     result['settings']['assistant_model'] = identity
                 if suite in CATEGORIZED_SUITES:
                     scored['category'] = item_category
-                elif task['scorer'].get('partition') in ('practice', 'heldout'):
+                if suite not in DOCUMENT_SUITES and task['scorer'].get('partition') in ('practice', 'heldout'):
                     scored['partition'] = task['scorer']['partition']
-                if suite == 'documents-long':
+                elif suite == 'documents-long':
                     scored['partition'] = task['scorer']['partition']
                 protect(item_id)
                 result['items'].append(scored)

@@ -289,6 +289,22 @@ class CodingRunnerTests(unittest.TestCase):
         for event in events:
             self.assertEqual(event.get('question_redacted'), event['item_id'] in heldout)
 
+    def test_a_silent_answer_keeps_its_partition(self):
+        silent = next(i for i in coding.load()['items'] if i['id'] == 'parse-04')
+
+        class Silent(FakeOpenClaw):
+            def turn(self, prompt):
+                if prompt == silent['prompt']:
+                    raise TrialTurnError('empty-reply')
+                return super().turn(prompt)
+
+        with trusted_sandbox():
+            result = bench_openclaw._run(suite='coding', home=self.home, runner=Silent())
+        item = next(i for i in result['items'] if i['item_id'] == 'parse-04')
+        self.assertEqual((item['no_reply'], item['category'], item['partition']), (True, 'parse', 'heldout'))
+        self.assertEqual({k: (v['correct'], v['total']) for k, v in result['summary']['partitions'].items()},
+                         {'practice': (8, 8), 'heldout': (7, 8)})
+
     def test_no_sandbox_means_no_model_work_and_no_fallback(self):
         runner = FakeOpenClaw()
         with patch.object(code_sandbox, 'available', return_value=False), \
