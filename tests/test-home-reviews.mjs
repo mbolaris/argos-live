@@ -77,3 +77,24 @@ test('drawJourney refreshes live counts for the same event ID without losing sel
   assert.equal(els['journey-track'].scrollLeft, 42, 'scrollLeft must be preserved on same-selection refresh');
   assert.equal(els['journey-track'].children[0].attrs['aria-pressed'], 'true');
 });
+
+test('modelLabel maps only exact own MODEL_META keys and preserves tags and comma lists', () => {
+  const modelSlice = source.slice(source.indexOf('  const MODEL_META = {'), source.indexOf('  function humanRunTitle('));
+  const colorSlice = source.slice(source.indexOf('  function modelColor('), source.indexOf('  const esc = '));
+  const { modelLabel, modelKey, modelColor } = runInNewContext(`${modelSlice}\n${colorSlice}\n({ modelLabel, modelKey, modelColor })`);
+  assert.equal(modelLabel('q4'), 'Qwen4 35B-A3B');
+  assert.equal(modelLabel('unbound'), 'Qwen4 Unbound');
+  assert.equal(modelLabel('ollama/qwen4:35b-a3b-q4_K_M'), 'qwen4:35b-a3b-q4_K_M');
+  assert.equal(modelLabel('ollama/qwen4:9b-q8_0'), 'qwen4:9b-q8_0');
+  assert.equal(modelLabel('ollama/qwen4-unbound:27b-q5_K_M'), 'qwen4-unbound:27b-q5_K_M');
+  assert.equal(
+    modelLabel('ollama/qwen4:35b-a3b-q4_K_M, ollama/qwen4:9b-q8_0'),
+    'qwen4:35b-a3b-q4_K_M, qwen4:9b-q8_0',
+  );
+  assert.equal(modelLabel('q4, fixture:latest, toString'), 'Qwen4 35B-A3B, fixture:latest, toString');
+  assert.equal(modelLabel('constructor'), 'constructor');
+  assert.equal(modelLabel(''), '');
+  // Color grouping remains independent via modelKey/modelColor.
+  assert.equal(modelKey('ollama/qwen4:9b-q8_0'), 'q4');
+  assert.equal(modelColor('ollama/qwen4:9b-q8_0'), 'var(--model-q4, #58e1cc)');
+});

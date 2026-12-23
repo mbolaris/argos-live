@@ -95,3 +95,8 @@ and no host/model/service interaction.
 - Expanded `tests/test-workspace-format.mjs` to cover two distinct Qwen4
   variants, unknown/quantized tags, and `null` vs `0` progress; updated the
   banner model assertion in `scripts/smoke-dashboard-browser.mjs`.
+- Restricted `home.js` `modelLabel()` to exact own keys of `MODEL_META`
+  (preserving real tags, fixture tags, prototype-like names, and comma lists
+  verbatim while stripping only a leading `ollama/` prefix) and kept `modelKey`
+  / `modelColor` grouping independent. Added a regression test in
+  `tests/test-home-reviews.mjs`.

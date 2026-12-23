@@ -36,10 +36,13 @@
     return '';
   }
   function modelLabel(raw) {
-    const name = String(raw || '').replace(/^ollama\//, '');
-    if (name.toLowerCase().startsWith('fixture:')) return 'Fixture model';
-    const k = modelKey(name);
-    return k ? MODEL_META[k].label : name;
+    const text = String(raw || '').trim();
+    if (!text) return '';
+    return text.split(/\s*,\s*/).map(part => {
+      const name = part.replace(/^ollama\//i, '').trim();
+      const key = name.toLowerCase();
+      return Object.prototype.hasOwnProperty.call(MODEL_META, key) ? MODEL_META[key].label : name;
+    }).join(', ');
   }
   function humanRunTitle(raw) {
     const text = String(raw || '').trim();
