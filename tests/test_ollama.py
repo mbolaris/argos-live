@@ -15,6 +15,23 @@ FIXTURES = json.loads((ROOT / 'tests/fixtures/ollama/responses.json').read_text(
 
 
 class OllamaTests(unittest.TestCase):
+    def test_chat_tools_are_forwarded(self):
+        client = Client(f'http://127.0.0.1:{self.server.server_port}')
+        tools = [{'type': 'function', 'function': {'name': 'lookup_item'}}]
+        client.chat('fixture', [{'role': 'user', 'content': 'hello'}], tools=tools, think=False)
+        path, payload = self.server.requests[-1]
+        self.assertEqual(path, '/api/chat')
+        self.assertEqual(payload['tools'], tools)
+        self.assertIs(payload['think'], False)
+
+    def test_structured_format_is_forwarded(self):
+        client = Client(f'http://127.0.0.1:{self.server.server_port}')
+        schema = {'type': 'object', 'properties': {'count': {'type': 'integer'}}}
+        client.generate('fixture', 'hello', response_format=schema)
+        self.assertEqual(self.server.requests[-1][1]['format'], schema)
+        client.chat('fixture', [{'role': 'user', 'content': 'hello'}], response_format=schema)
+        self.assertEqual(self.server.requests[-1][1]['format'], schema)
+
     @classmethod
     def setUpClass(cls):
         class Handler(BaseHTTPRequestHandler):
