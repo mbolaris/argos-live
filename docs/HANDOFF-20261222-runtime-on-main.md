@@ -168,9 +168,18 @@ hand on December 20. It now has a permanent user service,
 `scripts/model-arena/argos-model-arena.service`, enabled on Toronado and tested
 through the phone address.
 
-Open: neither the new default nor the Model Arena service has been exercised by a
-restart. The physical display timers are untested. The long-documents drop below
-is unexplained.
+The first restart on the new default, on the evening of December 22, booted image
+004. Shutdown was clean and took seconds. Startup then paused for 82 minutes just
+before it mounted the encrypted persistence, consistent with waiting for the
+passphrase. The machine has no network until that point, so a remote restart
+needs someone at the keyboard. The assistant was ready within 76 seconds of the
+unlock. Model Arena, the phone page and the four data volumes came up by
+themselves, and the instruction audit passed.
+
+Open: the physical display timers are untested, the long-documents drop below is
+unexplained, and `logrotate.service` fails when it runs because
+`/etc/logrotate.d/dpkg` shows the contents of `/etc/machine-id` through the
+persistent overlay.
 
 ## Qwen3.8 27B baselines at 64K, December 22
 
