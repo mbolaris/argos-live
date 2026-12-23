@@ -799,6 +799,9 @@ function buildModelReportCard(compareData, requestedModel = '') {
     const suiteName = suiteDisplayName(g);
     const explorer = buildFailureExplorer(g, selectedModel);
     const recurringPracticeCount = explorer.mode === 'series' ? explorer.recurring.length : 0;
+    const recurringInWeaknessCount = (explorer.mode === 'series' && weakness?.kind === 'category' && weakestTied.length === 1)
+      ? explorer.recurring.filter(i => i.category === weakness.label).length
+      : 0;
     const categoryDeltas = computeCategoryDeltas(g, primarySeries);
 
     let sectionNote = '';
@@ -825,13 +828,20 @@ function buildModelReportCard(compareData, requestedModel = '') {
     let recPriority = 0;
     if (primarySeries.status === 'matched' && primarySeries.runs.length >= 2 && (weakness || recurringPracticeCount > 0)) {
       recPriority = recurringPracticeCount > 0 ? 4 : 3;
-      const recBit = recurringPracticeCount > 0
-        ? `; ${recurringPracticeCount} recurring practice miss${recurringPracticeCount === 1 ? '' : 'es'}`
-        : '';
+      let recBit = '';
+      if (recurringPracticeCount > 0) {
+        if (weakness?.kind === 'category' && weakestTied.length === 1 && recurringInWeaknessCount > 0) {
+          recBit = recurringInWeaknessCount === recurringPracticeCount
+            ? `; ${recurringInWeaknessCount} recurring practice miss${recurringInWeaknessCount === 1 ? '' : 'es'} in ${weakness.label}`
+            : `; ${recurringInWeaknessCount} recurring practice miss${recurringInWeaknessCount === 1 ? '' : 'es'} in ${weakness.label}, ${recurringPracticeCount} suite-wide`;
+        } else {
+          recBit = `; ${recurringPracticeCount} recurring practice miss${recurringPracticeCount === 1 ? '' : 'es'} suite-wide`;
+        }
+      }
       if (weakness && weakestTied.length === 1) {
         rec = `Review ${weakness.label} misses in ${suiteName} (${weakness.missed}/${weakness.total} missed in latest run${recBit}).`;
       } else if (recurringPracticeCount > 0) {
-        rec = `Review ${recurringPracticeCount} recurring practice miss${recurringPracticeCount === 1 ? '' : 'es'} in ${suiteName} across ${primarySeries.runs.length} matched runs.`;
+        rec = `Review ${recurringPracticeCount} recurring practice miss${recurringPracticeCount === 1 ? '' : 'es'} suite-wide in ${suiteName} across ${primarySeries.runs.length} matched runs.`;
       } else {
         rec = `Review ${suiteName} misses across ${weakestTied.map(w => w.label).join(', ')} (${weakness.missed}/${weakness.total} missed each).`;
       }

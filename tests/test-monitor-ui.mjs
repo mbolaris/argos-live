@@ -755,6 +755,64 @@ test('formatTrendPointLabels adds time only for same-day runs', () => {
   assert.notEqual(labels[1], labels[2]);
 });
 
+test('buildModelReportCard distinguishes category vs suite-wide recurring practice misses', () => {
+  // Mixed categories: 6 recurring practice misses span quote (2), answer (2), not_stated (2); quote is 8/10 missed latest.
+  const ids = [
+    ...Array.from({length: 10}, (_, i) => `q-${i + 1}`),
+    ...Array.from({length: 10}, (_, i) => `a-${i + 1}`),
+    ...Array.from({length: 10}, (_, i) => `n-${i + 1}`),
+  ];
+  const cats = [...Array(10).fill('quote'), ...Array(10).fill('answer'), ...Array(10).fill('not_stated')];
+  const parts = Array(30).fill('practice');
+  const mixedScoresLatest = '1100000000' + '1111111100' + '1111111100'; // quote 2/10 (8 missed), ans 8/10, ns 8/10
+  const mixedScoresPrev   = '1111111100' + '1111111100' + '1111111100'; // recurring: q-9,10 + a-9,10 + n-9,10 = 6
+  const allQuoteScores    = '1100000000' + '1111111111' + '1111111111'; // recurring: 8 in quote only
+  const zeroInQuotePrev   = '1111111111' + '1111111100' + '1111111100'; // recurring: 4 in answer/not_stated, 0 in quote
+
+  const makeGroup = (id, latest, prev, skills = []) => ({
+    id,
+    suite: 'openclaw-documents-long',
+    suite_version: 'argos-openclaw-ability/documents-long/1.0.0',
+    item_ids: ids,
+    item_categories: cats,
+    item_partitions: parts,
+    skills,
+    runs: [
+      {run_id: `${id}-2`, model: 'qwen4:35b', created: '2026-12-23T12:00:00Z', scores: latest, outcomes: latest.replaceAll('1', 'p').replaceAll('0', 'w'), settings_tag: 's1', instructions_tag: 'i1'},
+      {run_id: `${id}-1`, model: 'qwen4:35b', created: '2026-12-22T12:00:00Z', scores: prev, outcomes: prev.replaceAll('1', 'p').replaceAll('0', 'w'), settings_tag: 's1', instructions_tag: 'i1'},
+    ],
+  });
+
+  const mixedCard = api.buildModelReportCard(api.sanitizeCompareData({groups: [makeGroup('mixed', mixedScoresLatest, mixedScoresPrev)]}), 'qwen4:35b');
+  assert.equal(
+    mixedCard.suites[0].recommendation,
+    'Review quote misses in documents-long (8/10 missed in latest run; 2 recurring practice misses in quote, 6 suite-wide).',
+  );
+
+  const allInQuoteCard = api.buildModelReportCard(api.sanitizeCompareData({groups: [makeGroup('allq', allQuoteScores, allQuoteScores)]}), 'qwen4:35b');
+  assert.equal(
+    allInQuoteCard.suites[0].recommendation,
+    'Review quote misses in documents-long (8/10 missed in latest run; 8 recurring practice misses in quote).',
+  );
+
+  const zeroInQuoteCard = api.buildModelReportCard(api.sanitizeCompareData({groups: [makeGroup('zeroq', mixedScoresLatest, zeroInQuotePrev)]}), 'qwen4:35b');
+  assert.equal(
+    zeroInQuoteCard.suites[0].recommendation,
+    'Review quote misses in documents-long (8/10 missed in latest run; 4 recurring practice misses suite-wide).',
+  );
+
+  const skillCard = api.buildModelReportCard(api.sanitizeCompareData({
+    groups: [makeGroup('sk', mixedScoresLatest, mixedScoresPrev, [
+      {label: 'Direct citation', indices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]},
+      {label: 'Summary', indices: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]},
+    ])],
+  }), 'qwen4:35b');
+  assert.equal(
+    skillCard.suites[0].recommendation,
+    'Review Direct citation misses in documents-long (8/10 missed in latest run; 6 recurring practice misses suite-wide).',
+  );
+});
+
 test('safe preserves full 256-char model tags without silent truncation at 160 chars', () => {
   const longTag = 'community/' + 'a'.repeat(180) + ':35b-a3b-q4_K_M';
   assert.equal(api.safe(longTag), longTag);
