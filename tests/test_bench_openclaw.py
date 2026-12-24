@@ -52,8 +52,8 @@ class FakeDocumentOpenClaw:
 
 
 class FakeLongDocumentOpenClaw:
-    def __init__(self):
-        self.tasks = {item['prompt']: item for item in doc_trial.load('long')['items']}
+    def __init__(self, suite='long'):
+        self.tasks = {item['prompt']: item for item in doc_trial.load(suite)['items']}
         self.calls = 0
 
     def turn(self, prompt):
@@ -211,6 +211,22 @@ class OpenClawBenchmarkTests(unittest.TestCase):
                 self.assertTrue(event['question_redacted'])
             else:
                 self.assertEqual(event['question'], task['prompt'])
+
+    def test_documents_long_clear_is_a_separate_suite_with_the_same_partitions(self):
+        old = bench_openclaw.run(suite='documents-long', runner=FakeLongDocumentOpenClaw())
+        events = []
+        result = bench_openclaw.run(suite='documents-long-clear', progress=events.append,
+                                    runner=FakeLongDocumentOpenClaw('long-clear'))
+        self.assertEqual(result['suite_version'], 'argos-openclaw-ability/documents-long-clear/1.0.0')
+        self.assertNotEqual(result['settings']['suite_sha256'], old['settings']['suite_sha256'])
+        self.assertEqual(result['summary']['correct'], 40)
+        self.assertEqual(result['information']['found'], 40)
+        self.assertEqual([item['partition'] for item in result['items']],
+                         [item['partition'] for item in old['items']])
+        self.assertIn('Long documents', result['qualification']['scope'])
+        heldout = {item['item_id'] for item in result['items'] if item['partition'] == 'heldout'}
+        self.assertTrue(all('question' not in event for event in events
+                            if event.get('item_id') in heldout))
 
     def test_challenge_hard_saves_both_halves_and_redacts_heldout_progress(self):
         events = []

@@ -30,6 +30,8 @@ LONG_SCOPE = ('Long documents of roughly 450 words at the recorded context. Summ
               'sentences and at least two listed facts, not full summary accuracy. This does not show competence '
               'on file reading or your own tasks.')
 MAX_QUOTE = 300
+# Same passages and answers; the clear form's quote questions name the stated exception.
+LONG_SUITES = ('long', 'long-clear')
 
 
 def collapse(text):
@@ -138,7 +140,7 @@ def validate(data):
     suite = data.get('suite') if isinstance(data, dict) else None
     expected_omitted = ['long-documents', 'file-reading'] if suite == 'short' else ['file-reading']
     if (not isinstance(data, dict) or data.get('schema') != 'argos-document-suite/1'
-            or suite not in ('short', 'long') or not re.fullmatch(r'\d+\.\d+\.\d+', data.get('version', ''))
+            or suite not in ('short', *LONG_SUITES) or not re.fullmatch(r'\d+\.\d+\.\d+', data.get('version', ''))
             or data.get('license') != 'MIT' or data.get('source') != 'original-argos-live'
             or data.get('context') != CONTEXT
             or data.get('omitted_categories') != expected_omitted
@@ -164,7 +166,7 @@ def validate(data):
             raise ValueError('Invalid document item')
         seen.add(item['id'])
         rule = item['scorer']
-        if suite == 'long' and rule.get('partition') not in ('practice', 'heldout'):
+        if suite in LONG_SUITES and rule.get('partition') not in ('practice', 'heldout'):
             raise ValueError('Long-document items need a practice or held-out partition')
         if suite == 'short' and 'partition' in rule:
             raise ValueError('Short-document items do not declare partitions')
@@ -210,7 +212,7 @@ def validate(data):
             raise ValueError('Criteria exceed the available items')
     if any(sorted(categories) != sorted(CATEGORIES) for categories in per_passage.values()):
         raise ValueError('Each passage needs exactly one item per category')
-    if suite == 'long':
+    if suite in LONG_SUITES:
         for passage_id, categories in per_passage.items():
             passage = next(item['scorer']['passage'] for item in data['items']
                            if item['passage_id'] == passage_id)
@@ -227,10 +229,10 @@ def validate(data):
 
 
 def load(suite='short', version=None):
-    if suite == 'long':
+    if suite in LONG_SUITES:
         if version not in (None, '1.0.0'):
             raise ValueError('Unknown long-document suite version')
-        path = DATA / 'long.json'
+        path = DATA / (suite + '.json')
     elif suite != 'short':
         raise ValueError('Choose the short- or long-document suite')
     elif version is None or version == '1.2.0':

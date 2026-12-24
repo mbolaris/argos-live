@@ -56,6 +56,13 @@ two-sentence summary proxy as `documents-short`; it does not judge full summary 
 file reading. Both forms are calibrated against the pinned hosted CPU model. Those scores are
 specific to that model and runtime, not evidence about every deployed model.
 
+`documents-long-clear` 1.0.0 repeats `documents-long` with one change: its ten quote questions ask
+"What one explicit exception is stated for …?" instead of "Which exact condition applies to …?".
+The original wording also fits a passage's design limit and readiness review, which the answer key
+rejects. Passages, answers and scoring are identical, but the two suites' scores must not be
+compared directly. The clear form is uncalibrated and is not used for campaigns or keep decisions;
+the original suite is unchanged.
+
 **Right information found.** Assistant runs of either document suite also save an `information`
 count beside the strict score. The strict score needs the exact wording and fields: `20 May 2026`
 fails when the key is `20 May`, and `not_stated` fails when the reply also quotes the sentence that

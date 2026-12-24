@@ -15,7 +15,7 @@ from argoslive import doc_trial, document_information  # noqa: E402
 from argoslive.results import Store  # noqa: E402
 
 SUITES = {f'argos-openclaw-ability/documents-{name}/{doc_trial.load(name)["version"]}': doc_trial.load(name)['items']
-          for name in ('short', 'long')}
+          for name in ('short', *doc_trial.LONG_SUITES)}
 
 
 def rows(store):

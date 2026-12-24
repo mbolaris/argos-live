@@ -10,6 +10,10 @@ from argoslive import doc_trial
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = '1.0.0'
 OUTPUT = ROOT / 'runtime/argoslive/data/documents/long.json'
+# The original wording also fits a passage's design limit and readiness review, so a
+# reasonable answer could score as wrong. The clear form changes only that question.
+QUOTE_QUESTIONS = {'long': 'Which exact condition applies to {project}?',
+                   'long-clear': 'What one explicit exception is stated for {project}?'}
 INSTRUCTION = ('Read the passage and answer using only the passage. Do not use outside knowledge.\n\n'
                'PASSAGE:\n{passage}\n\nQUESTION: {question}\n\n'
                'Respond with only a JSON object with exactly these keys: '
@@ -97,7 +101,7 @@ def passage_for(row):
     )
 
 
-def build():
+def build(suite='long'):
     items = []
     for number, row in enumerate(RECORDS, 1):
         slug, _organization, project, start, finish, quantity, measure, supplier, stages, budget, deadline, exception = row
@@ -110,7 +114,7 @@ def build():
              'scorer': {'kind': 'doc-answer', 'accepted': [deadline, deadline.replace(' ', ' '),
                                                           deadline.split()[-1]], **common}},
             {'id': f'quote-{number:02}', 'category': 'quote',
-             'question': f'Which exact condition applies to {project}?',
+             'question': QUOTE_QUESTIONS[suite].format(project=project),
              'scorer': {'kind': 'doc-quote', 'accepted': [exception.lower(), exception.split()[-1].lower()],
                         'reference_quote': exception[0].upper() + exception[1:] + '.', **common}},
             {'id': f'missing-{number:02}', 'category': 'not_stated',
@@ -130,16 +134,18 @@ def build():
                 SUMMARY_PROMPT.format(passage=passage, question=item['question'])))
             doc_trial.add_fixtures(item)
             items.append(item)
-    return {'schema': 'argos-document-suite/1', 'suite': 'long', 'version': VERSION,
+    return {'schema': 'argos-document-suite/1', 'suite': suite, 'version': VERSION,
             'license': 'MIT', 'source': 'original-argos-live', 'context': doc_trial.CONTEXT,
             'omitted_categories': ['file-reading'], 'criteria': CRITERIA, 'items': items}
 
 
 def main():
-    data = build()
-    doc_trial.validate(data)
-    OUTPUT.write_bytes((json.dumps(data, indent=1, ensure_ascii=False) + '\n').encode('utf-8'))
-    print(f'Wrote {len(data["items"])} items to {OUTPUT}')
+    for suite in QUOTE_QUESTIONS:
+        data = build(suite)
+        doc_trial.validate(data)
+        output = OUTPUT.with_name(suite + '.json')
+        output.write_bytes((json.dumps(data, indent=1, ensure_ascii=False) + '\n').encode('utf-8'))
+        print(f'Wrote {len(data["items"])} items to {output}')
 
 
 if __name__ == '__main__':

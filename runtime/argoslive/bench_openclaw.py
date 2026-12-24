@@ -23,8 +23,12 @@ from .workload import Busy, reserve
 PROTECTED_LIMIT = 1024 ** 2
 SUITES = ('quick', 'standard', 'challenge', 'tool-schema', 'tool-plan', 'tool-sequence',
           'challenge-hard', 'challenge-deep', 'mission-ops', budgeted.SUITE, 'documents-short', 'documents-long',
+          'documents-long-clear',
           owner_recovery_eval.SUITE, coding.SUITE)
-DOCUMENT_SUITES = frozenset({'documents-short', 'documents-long'})
+# The clear form asks the same ten passages for the stated exception by name. It is a
+# separate suite so its scores are never read as a change on documents-long.
+LONG_DOCUMENT_SUITES = frozenset({'documents-long', 'documents-long-clear'})
+DOCUMENT_SUITES = LONG_DOCUMENT_SUITES | {'documents-short'}
 # These suites name a category on each item instead of using the scorer kind.
 CATEGORIZED_SUITES = DOCUMENT_SUITES | {owner_recovery_eval.SUITE, coding.SUITE}
 MODEL_DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
@@ -74,7 +78,7 @@ def suite_content(suite, home=None):
         data = packs.load_form(pack, Path.home() if home is None else home)
         return data, data['items'], packs.manifest_path(pack), data['omitted_categories']
     if suite in DOCUMENT_SUITES:
-        document_name = 'long' if suite == 'documents-long' else 'short'
+        document_name = suite.removeprefix('documents-')
         data = doc_trial.load(document_name)
         path = doc_trial.DATA / (document_name + '.json')
         items = [item for item in data['items'] if item.get('scored') is True]
@@ -361,7 +365,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                     scored['category'] = item_category
                 if suite not in DOCUMENT_SUITES and task['scorer'].get('partition') in ('practice', 'heldout'):
                     scored['partition'] = task['scorer']['partition']
-                elif suite == 'documents-long':
+                elif suite in LONG_DOCUMENT_SUITES:
                     scored['partition'] = task['scorer']['partition']
                 protect(item_id)
                 result['items'].append(scored)
@@ -408,7 +412,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                 scored['display_reason'] = 'No readable answer.'
             if suite not in DOCUMENT_SUITES and task['scorer'].get('partition') in ('practice', 'heldout'):
                 scored['partition'] = task['scorer']['partition']
-            elif suite == 'documents-long':
+            elif suite in LONG_DOCUMENT_SUITES:
                 scored['partition'] = task['scorer']['partition']
             result['items'].append(scored)
             if progress:
@@ -451,7 +455,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                           'complete': result['state'] == 'completed' and
                                       len(result['items']) == len(tasks)}
     if suite in DOCUMENT_SUITES:
-        document_scope = doc_trial.LONG_SCOPE if suite == 'documents-long' else doc_trial.SCOPE
+        document_scope = doc_trial.LONG_SCOPE if suite in LONG_DOCUMENT_SUITES else doc_trial.SCOPE
         result['qualification'] = doc_trial.qualify(
             result['items'], data['criteria'], complete=result['coverage']['complete'], scope=document_scope)
         # Kept outside the summary: keep decisions recompute and compare that field exactly.
