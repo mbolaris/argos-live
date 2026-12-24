@@ -1,4 +1,5 @@
 """Add Mission Control to the standalone private monitor before serve_forever."""
+import re
 from urllib.parse import parse_qs, urlsplit
 
 from argoslive import evolution
@@ -30,7 +31,8 @@ def install(server):
                 except OSError:
                     return self.reply(503, {'error': 'Page unavailable'})
                 body = body.replace(b'?token=__SESSION_TOKEN__', b'').replace(b'__SESSION_TOKEN__', b'')
-                body = body.replace(b'<body>', b'<body data-watch-only>')
+                # Pages may put a class on <body>, so match the tag rather than its exact text.
+                body = re.sub(rb'<body(?![^>]*data-watch-only)', b'<body data-watch-only', body, count=1)
                 body = body.replace(b'/navigation.js', b'/workspace.js').replace(b'/navigation.css', b'/workspace.css')
                 body = body.replace(b'href="/">Live feed', b'href="/watch">Live feed')
                 return self.reply(200, body, mime)

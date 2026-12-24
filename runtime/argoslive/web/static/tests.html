@@ -3,14 +3,15 @@
 <title>Test lab · Argos Live</title><link rel="stylesheet" href="/tests.css?token=__SESSION_TOKEN__"><script defer src="/tests.js?token=__SESSION_TOKEN__"></script><link rel="stylesheet" href="/navigation.css?token=__SESSION_TOKEN__">
   <script defer src="/navigation.js?token=__SESSION_TOKEN__"></script>
 </head>
-<body><main><header><a href="/?token=__SESSION_TOKEN__">◈ &nbsp; Argos Live</a><span id="status" role="status">Connecting…</span></header>
-<div class="top"><div><small>QWEN4 &nbsp; / &nbsp; 35B–A3B</small><h1>Test lab</h1></div><button id="pause">Pause updates</button></div>
+<body class="hp-tests-page"><main><header><a href="/?token=__SESSION_TOKEN__">◈ &nbsp; Argos Live</a><span id="status" role="status">Connecting…</span></header>
+<div class="top"><h1>Test lab</h1><button id="pause" type="button">Pause updates</button></div>
+<section id="harder-practice" class="hp-root" aria-labelledby="hp-title"></section>
+<div class="hp-orbit-divider"><div><small>QWEN4 &nbsp; / &nbsp; 35B–A3B</small><h2>Qwen4 comparison orbit</h2></div><p>Separate comparison reports. For benchmark laps and campaigns, use Live feed.</p></div>
 <section id="spotlight"></section>
 <p id="legend"><span class="legend-item"><i class="pass"></i>Correct</span><span class="legend-item"><i class="miss"></i>Missed</span><span class="legend-item"><i class="review"></i>Needs review</span><span class="legend-item"><i class="error"></i>Run issue</span><span class="legend-item"><i></i>No result</span></p>
-<p>These rings track Qwen4 comparison reports. For benchmark laps and campaigns, use Live feed.</p>
 <section id="visuals">
 <div class="panel orbit">
-<div class="top"><h2>Run orbit</h2><button id="replay">▶ Replay cases</button></div>
+<div class="top"><h2>Run orbit</h2><button id="replay" type="button">▶ Replay cases</button></div>
 <svg id="rings" viewBox="0 0 510 436" role="img" aria-label="Coverage by suite, one ring per model"></svg>
 <div id="tracks" aria-label="Highlight a model from inner to outer ring"></div>
 <p id="caption"></p>

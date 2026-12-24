@@ -929,7 +929,8 @@ class RemoteMonitorHandler(BaseHTTPRequestHandler):
                 self.reply(503, {'error': 'Monitor page unavailable'})
                 return
             if path in ('/', '/tests', '/atlas'):
-                body = body.replace(b'__SESSION_TOKEN__', b'').replace(b'<body>', b'<body data-watch-only>')
+                body = body.replace(b'__SESSION_TOKEN__', b'')
+                body = re.sub(rb'<body(?![^>]*data-watch-only)', b'<body data-watch-only', body, count=1)
             self.reply(200, body, mime)
             return
         if parsed.query:
