@@ -28,7 +28,7 @@ from harder_pilot.extension_tasks import EXTENSION_TASKS, extension_tasks_sha256
 from harder_pilot.extension_verify import verify_all_extension_tasks
 from harder_pilot.verify import score_response as pilot_score_response
 from argoslive import auto_climb, harder_practice
-from argoslive.assistant_trial import TrialTurnError
+from argoslive.assistant_trial import OpenClawRunner, TrialTurnError
 from argoslive.web.server import DashboardServer
 
 
@@ -331,24 +331,57 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
             srv.shutdown()
             ctrl.close()
 
-    def test_skip_and_invalid_choice_fallback_and_perfect_baseline_not_saturation(self) -> None:
-        # 1. Invalid Argos choice -> honest controller-fallback + owner Skip stops before retest.
+    def test_skip_and_invalid_choice_stops_and_perfect_baseline_not_saturation(self) -> None:
+        # 1. Invalid JSON Argos choice -> stops cleanly as blocked with NO retest and NO fallback.
         runner = MockHarderRunner(self.fixture, self.answers, choice_reply="not json at all")
         ctrl = auto_climb.Controller(self.startup, home=self.home, runner=runner, sleep_fn=lambda _: None)
         ctrl.start_harder_practice()
-        _wait_until(lambda: ctrl.snapshot()["phase"] == "countdown")
-        prop = ctrl.snapshot()["proposal"]
-        self.assertEqual(prop["chosen_by"], "controller-fallback")
-        self.assertEqual(prop["selection_status"], "fallback-invalid-choice")
-        self.assertEqual(prop["fallback_reason"], "invalid_json")
-        ctrl.skip(ctrl.snapshot()["countdown"]["action_id"])
-        _wait_until(lambda: ctrl.snapshot()["phase"] == "stopped")
-        self.assertEqual(len(runner.calls), 31)  # baseline + choice, NO retest
-        self.assertEqual(ctrl.snapshot()["history"][0]["verdict"], "skipped")
-        self.assertFalse(ctrl.snapshot()["history"][0]["promoted"])
+        _wait_until(lambda: ctrl.snapshot()["phase"] == "blocked")
+        snap = ctrl.snapshot()
+        self.assertEqual(snap["failure_code"], "invalid-argos-choice")
+        self.assertIsNone(ctrl.session["harder_practice"]["choice"])
+        self.assertEqual(ctrl.session["harder_practice"]["choice_error"], "invalid_json")
+        self.assertEqual(len(runner.calls), 31)  # 30 baseline + 1 choice, NO retest
+        self.assertEqual(snap["history"][-1]["verdict"], "no-strategy-chosen")
+        self.assertFalse(snap["history"][-1]["promoted"])
         ctrl.close()
 
-        # 2. Perfect 30/30 baseline -> stops cleanly, does NOT count as tier saturation.
+        # 2. Unknown strategy ID -> stops cleanly with NO retest and NO fallback.
+        bad_strat = json.dumps({
+            "strategy_id": "invented-strategy",
+            "rationale": "Try something unlisted.",
+            "prediction": "Maybe better.",
+        })
+        runner_u = MockHarderRunner(self.fixture, self.answers, choice_reply=bad_strat)
+        ctrl_u = auto_climb.Controller(self.startup, home=self.home, runner=runner_u, sleep_fn=lambda _: None)
+        ctrl_u.start_harder_practice()
+        _wait_until(lambda: ctrl_u.snapshot()["phase"] == "blocked")
+        self.assertEqual(ctrl_u.snapshot()["failure_code"], "invalid-argos-choice")
+        self.assertEqual(ctrl_u.session["harder_practice"]["choice_error"], "unknown_strategy")
+        self.assertEqual(len(runner_u.calls), 31)
+        self.assertEqual(ctrl_u.snapshot()["history"][-1]["verdict"], "no-strategy-chosen")
+        ctrl_u.close()
+
+        # Missing rationale / prediction rejected strictly by parse_choice_reply.
+        no_rat = json.dumps({"strategy_id": "verify-constraints", "rationale": "", "prediction": "Better."})
+        self.assertEqual(harder_practice.parse_choice_reply("p", no_rat), (None, "missing_rationale_or_prediction"))
+
+        # 3. Valid Argos choice + owner Skip stops before retest.
+        runner_s = MockHarderRunner(self.fixture, self.answers)
+        ctrl_s = auto_climb.Controller(self.startup, home=self.home, runner=runner_s, sleep_fn=lambda _: None)
+        ctrl_s.start_harder_practice()
+        _wait_until(lambda: ctrl_s.snapshot()["phase"] == "countdown")
+        prop = ctrl_s.snapshot()["proposal"]
+        self.assertEqual(prop["chosen_by"], "argos")
+        self.assertEqual(prop["selection_status"], "argos-selected")
+        ctrl_s.skip(ctrl_s.snapshot()["countdown"]["action_id"])
+        _wait_until(lambda: ctrl_s.snapshot()["phase"] == "stopped")
+        self.assertEqual(len(runner_s.calls), 31)  # baseline + choice, NO retest
+        self.assertEqual(ctrl_s.snapshot()["history"][0]["verdict"], "skipped")
+        self.assertFalse(ctrl_s.snapshot()["history"][0]["promoted"])
+        ctrl_s.close()
+
+        # 4. Perfect 30/30 baseline -> stops cleanly, does NOT count as tier saturation.
         runner2 = MockHarderRunner(self.fixture, self.answers, PERFECT_ALL=True)
         ctrl2 = auto_climb.Controller(self.startup, home=self.home, runner=runner2, sleep_fn=lambda _: None)
         ctrl2.start_harder_practice()
@@ -357,6 +390,372 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         self.assertFalse(ctrl2.session.get("saturated_curricula"))
         self.assertIn("does not count as Auto Climb tier saturation", ctrl2.snapshot()["stopping_reason"])
         ctrl2.close()
+
+    def test_saved_fallback_or_tampered_choice_rejected_on_resume(self) -> None:
+        for mutate_name, mutator in (
+            ("fallback_actor", lambda c: c.update({"chosen_by": "controller-fallback", "selection_status": "fallback-invalid-choice"})),
+            ("bad_prefix_sha", lambda c: c.update({"prefix_sha256": "0" * 64})),
+            ("missing_reply_sha", lambda c: c.pop("selection_reply_sha256", None)),
+            ("empty_rationale", lambda c: c.update({"rationale": "   "})),
+        ):
+            with self.subTest(mutate_name=mutate_name):
+                runner = MockHarderRunner(self.fixture, self.answers)
+                ctrl = auto_climb.Controller(self.startup, home=self.home, runner=runner, sleep_fn=lambda _: None)
+                ctrl.start_harder_practice()
+                _wait_until(lambda: ctrl.snapshot()["phase"] == "countdown")
+                ctrl.pause()
+                self.assertEqual(ctrl.snapshot()["phase"], "paused")
+                mutator(ctrl.session["harder_practice"]["choice"])
+                calls_before = len(runner.calls)
+                with self.assertRaisesRegex(auto_climb.Refused, "verified Argos selection"):
+                    ctrl.resume()
+                self.assertEqual(ctrl.snapshot()["phase"], "blocked")
+                self.assertEqual(ctrl.snapshot()["failure_code"], "invalid-saved-choice")
+                self.assertEqual(len(runner.calls), calls_before)
+                ctrl.close()
+
+    def test_real_openclaw_runner_requires_verified_digest_and_model_identity(self) -> None:
+        digest_a = "sha256:" + "a" * 64
+        digest_b = "sha256:" + "b" * 64
+
+        class MockOpenClawRunner(OpenClawRunner):
+            def __init__(self, inner: MockHarderRunner, *, report_model: str | None = "test-model",
+                         return_str_on_turn: int | None = None):
+                self._inner = inner
+                self.expected_model = "test-model"
+                self.cancel_event = None
+                self.report_model = report_model
+                self.return_str_on_turn = return_str_on_turn
+
+            def turn(self, prompt: str, timeout: float | None = None):
+                self._inner.cancel_event = self.cancel_event
+                res = self._inner.turn(prompt)
+                if self.return_str_on_turn == self._inner.turn_count:
+                    return res["text"]
+                if self.report_model is not None and "model" not in res:
+                    res["model"] = self.report_model
+                return res
+
+        # 1. Start refused when live digest is missing or malformed.
+        for bad_digest in (None, "not-a-digest"):
+            runner = MockOpenClawRunner(MockHarderRunner(self.fixture, self.answers))
+            ctrl = auto_climb.Controller(self.startup, home=self.home, runner=runner, sleep_fn=lambda _: None)
+            ctrl._live_model_digest = lambda _tag, d=bad_digest: d
+            with self.assertRaisesRegex(auto_climb.Refused, "digest could not be verified"):
+                ctrl.start_harder_practice()
+            ctrl.close()
+
+        # 2. Start refused when openclaw.json lacks configured model identity.
+        oc_path = self.home / ".openclaw" / "openclaw.json"
+        orig_oc = oc_path.read_text(encoding="utf-8")
+        oc_path.write_text(json.dumps({"agents": {"defaults": {"workspace": str(self.home / ".openclaw" / "workspace")}}}), encoding="utf-8")
+        runner_nc = MockOpenClawRunner(MockHarderRunner(self.fixture, self.answers))
+        ctrl_nc = auto_climb.Controller(self.startup, home=self.home, runner=runner_nc, sleep_fn=lambda _: None)
+        ctrl_nc._live_model_digest = lambda _tag: digest_a
+        with self.assertRaisesRegex(auto_climb.Refused, "Configured model identity could not be verified"):
+            ctrl_nc.start_harder_practice()
+        oc_path.write_text(orig_oc, encoding="utf-8")
+        ctrl_nc.close()
+
+        # 3. Missing turn_res['model'] and bare str reply fail closed as model-mismatch.
+        for kwargs in ({"report_model": None}, {"return_str_on_turn": 1}):
+            inner = MockHarderRunner(self.fixture, self.answers)
+            ctrl_m = auto_climb.Controller(self.startup, home=self.home, runner=MockOpenClawRunner(inner, **kwargs), sleep_fn=lambda _: None)
+            ctrl_m._live_model_digest = lambda _tag: digest_a
+            ctrl_m.start_harder_practice()
+            _wait_until(lambda: ctrl_m.snapshot()["phase"] == "blocked")
+            self.assertEqual(ctrl_m.snapshot()["failure_code"], "model-mismatch")
+            ctrl_m.close()
+
+        # 4. Mid-run live digest disappearance fails closed as model-drift.
+        inner_dr = MockHarderRunner(self.fixture, self.answers)
+        ctrl_dr = auto_climb.Controller(self.startup, home=self.home, runner=MockOpenClawRunner(inner_dr), sleep_fn=lambda _: None)
+        ctrl_dr._live_model_digest = lambda _tag: (digest_a if inner_dr.turn_count < 3 else None)
+        ctrl_dr.start_harder_practice()
+        _wait_until(lambda: ctrl_dr.snapshot()["phase"] == "blocked")
+        self.assertEqual(ctrl_dr.snapshot()["failure_code"], "model-drift")
+        ctrl_dr.close()
+
+        # 5. End-of-suite digest drift fails closed as model-mismatch.
+        inner_ed = MockHarderRunner(self.fixture, self.answers)
+        ctrl_ed = auto_climb.Controller(self.startup, home=self.home, runner=MockOpenClawRunner(inner_ed), sleep_fn=lambda _: None)
+        ctrl_ed._live_model_digest = lambda _tag: (digest_b if inner_ed.turn_count >= 30 else digest_a)
+        ctrl_ed.start_harder_practice()
+        _wait_until(lambda: ctrl_ed.snapshot()["phase"] == "blocked")
+        self.assertEqual(ctrl_ed.snapshot()["failure_code"], "model-mismatch")
+        ctrl_ed.close()
+
+        # 6. Happy path saves verified_model_digest on both baseline and retest.
+        inner_ok = MockHarderRunner(self.fixture, self.answers)
+        ctrl_ok = auto_climb.Controller(self.startup, home=self.home, runner=MockOpenClawRunner(inner_ok), sleep_fn=lambda _: None)
+        ctrl_ok._live_model_digest = lambda _tag: digest_a
+        ctrl_ok.start_harder_practice()
+        _wait_until(lambda: ctrl_ok.snapshot()["phase"] == "countdown")
+        ctrl_ok.try_now(ctrl_ok.snapshot()["countdown"]["action_id"])
+        _wait_until(lambda: ctrl_ok.snapshot()["phase"] == "options-exhausted")
+        hp = ctrl_ok.session["harder_practice"]
+        base_rec = ctrl_ok.session["suite_runs"][hp["baseline_run_id"]]
+        retest_rec = ctrl_ok.session["suite_runs"][hp["retest_run_id"]]
+        self.assertEqual(base_rec.get("verified_model_digest"), digest_a)
+        self.assertEqual(retest_rec.get("verified_model_digest"), digest_a)
+        ctrl_ok.close()
+
+        # 7. Saved baseline lacking verified_model_digest fails closed on resume.
+        inner_rv = MockHarderRunner(self.fixture, self.answers)
+        ctrl_rv = auto_climb.Controller(self.startup, home=self.home, runner=MockOpenClawRunner(inner_rv), sleep_fn=lambda _: None)
+        ctrl_rv._live_model_digest = lambda _tag: digest_a
+        ctrl_rv.start_harder_practice()
+        _wait_until(lambda: ctrl_rv.snapshot()["phase"] == "countdown")
+        ctrl_rv.pause()
+        b_id = ctrl_rv.session["harder_practice"]["baseline_run_id"]
+        b_rec = ctrl_rv.session["suite_runs"][b_id]
+        b_rec.pop("verified_model_digest", None)
+        b_rec["record_sha256"] = auto_climb._suite_run_digest(b_rec)
+        with self.assertRaisesRegex(auto_climb.Refused, "failed verification"):
+            ctrl_rv.resume()
+        self.assertEqual(ctrl_rv.snapshot()["phase"], "blocked")
+        self.assertEqual(ctrl_rv.snapshot()["failure_code"], "invalid-suite-run-ledger")
+        ctrl_rv.close()
+
+        # 8. Mismatched verified_model_digest between baseline and retest blocks paired comparison.
+        with tempfile.TemporaryDirectory() as td_mm:
+            home_mm = _make_home(Path(td_mm))
+            startup_mm = FakeStartup(home_mm)
+            inner_mm = MockHarderRunner(self.fixture, self.answers)
+            ctrl_mm = auto_climb.Controller(startup_mm, home=home_mm, runner=MockOpenClawRunner(inner_mm), sleep_fn=lambda _: None)
+            ctrl_mm._live_model_digest = lambda _tag: digest_a
+            ctrl_mm.start_harder_practice()
+            _wait_until(lambda: ctrl_mm.snapshot()["phase"] == "countdown")
+            ctrl_mm.pause()
+            b_id = ctrl_mm.session["harder_practice"]["baseline_run_id"]
+            b_rec = ctrl_mm.session["suite_runs"][b_id]
+            b_rec["verified_model_digest"] = digest_b
+            b_rec["record_sha256"] = auto_climb._suite_run_digest(b_rec)
+            ctrl_mm.session["active_model"]["digest"] = digest_b
+            with self.assertRaisesRegex(auto_climb.Refused, "digest"):
+                ctrl_mm.resume()
+            self.assertEqual(ctrl_mm.snapshot()["phase"], "blocked")
+            self.assertEqual(ctrl_mm.snapshot()["failure_code"], "model-drift")
+            ctrl_mm.close()
+
+        # 9. Even if active_model matches live digest at step 5, differing baseline vs retest digests are rejected.
+        with tempfile.TemporaryDirectory() as td_s5:
+            home_s5 = _make_home(Path(td_s5))
+            startup_s5 = FakeStartup(home_s5)
+            inner_s5 = MockHarderRunner(self.fixture, self.answers)
+            ctrl_s5 = auto_climb.Controller(startup_s5, home=home_s5, runner=MockOpenClawRunner(inner_s5), sleep_fn=lambda _: None)
+            ctrl_s5._live_model_digest = lambda _tag: digest_a
+            ctrl_s5.start_harder_practice()
+            _wait_until(lambda: ctrl_s5.snapshot()["phase"] == "countdown")
+            ctrl_s5.try_now(ctrl_s5.snapshot()["countdown"]["action_id"])
+            _wait_until(lambda: ctrl_s5.snapshot()["phase"] == "options-exhausted")
+            # Now tamper baseline digest & verify _harder_run_is_complete + step 5 comparison guard reject it.
+            b_id = ctrl_s5.session["harder_practice"]["baseline_run_id"]
+            b_rec = ctrl_s5.session["suite_runs"][b_id]
+            b_rec["verified_model_digest"] = digest_b
+            b_rec["record_sha256"] = auto_climb._suite_run_digest(b_rec)
+            self.assertFalse(ctrl_s5._harder_run_is_complete(
+                b_rec, self.fixture, comparison_role="harder_practice_baseline",
+                require_verified_digest=True,
+            ))
+            ctrl_s5.close()
+
+    def test_validate_scored_item_and_tampered_resume_ledger(self) -> None:
+        task = self.fixture["tasks"][0]
+        sc = harder_practice.score_task_reply(task, json.dumps(self.answers[task["id"]]))
+        good_item = {
+            "task_id": task["id"],
+            "passed": sc["exact_pass"],
+            "checks": dict(sc["checks"]),
+            "fields_passed": sc["fields_passed"],
+            "fields_total": sc["fields_total"],
+            "field_score": sc["field_score"],
+            "parse_status": sc["parse_status"],
+            "failure_reason": sc["failure_reason"],
+        }
+        self.assertTrue(harder_practice.validate_scored_item(good_item, task))
+
+        bad_variants = [
+            lambda it: it.update({"fields_passed": it["fields_passed"] - 1}),
+            lambda it: it.update({"fields_total": it["fields_total"] + 1}),
+            lambda it: it.update({"passed": False}),
+            lambda it: it.update({"field_score": 0.5}),
+            lambda it: it.update({"failure_reason": "partial"}),
+            lambda it: it.update({"parse_status": "invalid_json"}),
+            lambda it: it.update({"parse_status": "invalid_json", "fields_passed": 0, "passed": False, "failure_reason": "wrong_answer"}),
+            lambda it: it["checks"].update({next(iter(it["checks"])): 1}),
+            lambda it: it["checks"].pop(next(iter(it["checks"]))),
+            lambda it: it["checks"].update({"extra_key": True}),
+        ]
+        for idx, mutate in enumerate(bad_variants):
+            cand = copy.deepcopy(good_item)
+            mutate(cand)
+            self.assertFalse(harder_practice.validate_scored_item(cand, task), f"variant {idx} should fail")
+
+        # Tampered fields_passed with recomputed record_sha256 is still rejected on resume.
+        runner = MockHarderRunner(self.fixture, self.answers)
+        ctrl = auto_climb.Controller(self.startup, home=self.home, runner=runner, sleep_fn=lambda _: None)
+        ctrl.start_harder_practice()
+        _wait_until(lambda: ctrl.snapshot()["phase"] == "countdown")
+        ctrl.pause()
+        base_id = ctrl.session["harder_practice"]["baseline_run_id"]
+        base_rec = ctrl.session["suite_runs"][base_id]
+        base_rec["items"][0]["fields_passed"] = max(0, base_rec["items"][0]["fields_passed"] - 1)
+        base_rec["record_sha256"] = auto_climb._suite_run_digest(base_rec)
+        with self.assertRaisesRegex(auto_climb.Refused, "failed verification"):
+            ctrl.resume()
+        self.assertEqual(ctrl.snapshot()["phase"], "blocked")
+        self.assertEqual(ctrl.snapshot()["failure_code"], "invalid-suite-run-ledger")
+        ctrl.close()
+
+    def test_interrupted_retest_pause_resume_corrupt_and_stop(self) -> None:
+        # 1. Pause during retest after exactly 5 scored retest turns (30 base + 1 choice + 5 retest = 36).
+        paused_trigger = threading.Event()
+        runner = MockHarderRunner(self.fixture, self.answers)
+        ctrl = auto_climb.Controller(self.startup, home=self.home, runner=runner, sleep_fn=lambda _: None)
+
+        def pause_after_five_retest(turn_num, _prompt):
+            if turn_num == 37 and not paused_trigger.is_set():
+                paused_trigger.set()
+                ctrl.pause_event.set()
+                ctrl.cancel_event.set()
+
+        runner.on_turn = pause_after_five_retest
+        ctrl.start_harder_practice()
+        _wait_until(lambda: ctrl.snapshot()["phase"] == "countdown")
+        ctrl.try_now(ctrl.snapshot()["countdown"]["action_id"])
+        _wait_until(lambda: paused_trigger.is_set())
+        ctrl.pause()
+
+        hp = ctrl.session["harder_practice"]
+        self.assertTrue(hp["retest_approved"])
+        self.assertTrue(hp["retest_reserved"])
+        self.assertIsNotNone(hp["retest_run_id"])
+        self.assertEqual(ctrl.session["budgets_used"]["completed_experiments"], 1)
+        partial_rec = ctrl.session["suite_runs"][hp["retest_run_id"]]
+        self.assertEqual(partial_rec["status"], "partial")
+        self.assertEqual(len(partial_rec["items"]), 5)
+        self.assertEqual(len(runner.calls), 37)  # 36 scored + cancelled turn 37
+
+        # Resume continues from item index 5: only the remaining 25 retest turns run (no redo, no budget-exhausted!).
+        runner.calls.clear()
+        runner.on_turn = None
+        ctrl.resume()
+        _wait_until(lambda: ctrl.snapshot()["phase"] == "options-exhausted")
+        self.assertEqual(len(runner.calls), 25)
+        self.assertEqual(ctrl.session["budgets_used"]["completed_experiments"], 1)
+        cmp = ctrl.snapshot()["history"][0]["comparison"]
+        self.assertEqual(sorted(cmp["gains"]), ["ex-md-01", "ex-md-02", "ex-rp-02"])
+        self.assertEqual(cmp["regressions"], ["ex-ar-04"])
+        self.assertEqual(cmp["delta"]["exact_passed"], 2)
+        ctrl.close()
+
+        # 2. Corrupt interrupted retest record refuses resume fail-closed (no comparison).
+        for mode_label, tamper_fn, expected_code in (
+            ("bad_item", lambda r: r["items"][0].update({"fields_passed": 99}), "incomplete-retest"),
+            ("suite_mismatch", lambda r: r.update({"instructions_sha256": "f" * 64}), "evidence-mismatch"),
+        ):
+            with self.subTest(mode_label=mode_label):
+                trig = threading.Event()
+                r2 = MockHarderRunner(self.fixture, self.answers)
+                c2 = auto_climb.Controller(self.startup, home=self.home, runner=r2, sleep_fn=lambda _: None)
+
+                def on_t(n, _p, ev=trig, cc=c2):
+                    if n == 34 and not ev.is_set():
+                        ev.set()
+                        cc.pause_event.set()
+                        cc.cancel_event.set()
+
+                r2.on_turn = on_t
+                c2.start_harder_practice()
+                _wait_until(lambda: c2.snapshot()["phase"] == "countdown")
+                c2.try_now(c2.snapshot()["countdown"]["action_id"])
+                _wait_until(lambda: trig.is_set())
+                c2.pause()
+                ret_rec = c2.session["suite_runs"][c2.session["harder_practice"]["retest_run_id"]]
+                tamper_fn(ret_rec)
+                ret_rec["record_sha256"] = auto_climb._suite_run_digest(ret_rec)
+                with self.assertRaises(auto_climb.Refused):
+                    c2.resume()
+                self.assertEqual(c2.snapshot()["phase"], "blocked")
+                self.assertEqual(c2.snapshot()["failure_code"], expected_code)
+                self.assertIsNone(c2.session["harder_practice"]["comparison"])
+                c2.close()
+
+        # 3. Stop mid-retest ends incomplete with explicit explanation and NO paired comparison.
+        trig3 = threading.Event()
+        r3 = MockHarderRunner(self.fixture, self.answers)
+        c3 = auto_climb.Controller(self.startup, home=self.home, runner=r3, sleep_fn=lambda _: None)
+
+        def pause_for_stop(n, _p):
+            if n == 34 and not trig3.is_set():
+                trig3.set()
+                c3.pause_event.set()
+                c3.cancel_event.set()
+
+        r3.on_turn = pause_for_stop
+        c3.start_harder_practice()
+        _wait_until(lambda: c3.snapshot()["phase"] == "countdown")
+        c3.try_now(c3.snapshot()["countdown"]["action_id"])
+        _wait_until(lambda: trig3.is_set())
+        c3.pause()
+        c3.stop()
+        snap3 = c3.snapshot()
+        self.assertEqual(snap3["phase"], "stopped")
+        self.assertEqual(
+            snap3["stopping_reason"],
+            "Harder practice stopped during retest. Attempt ended incomplete with no paired comparison.",
+        )
+        self.assertIsNone(c3.session["harder_practice"]["comparison"])
+        self.assertEqual(snap3["history"], [])
+        c3.close()
+
+    def test_normal_start_refused_while_harder_practice_paused(self) -> None:
+        runner = MockHarderRunner(self.fixture, self.answers)
+        ctrl = auto_climb.Controller(self.startup, home=self.home, runner=runner, sleep_fn=lambda _: None)
+        ctrl.start_harder_practice()
+        _wait_until(lambda: ctrl.snapshot()["phase"] == "countdown")
+        ctrl.pause()
+        self.assertEqual(ctrl.snapshot()["phase"], "paused")
+        with self.assertRaisesRegex(auto_climb.Refused, "paused harder practice"):
+            ctrl.start()
+        self.assertEqual(ctrl.snapshot()["phase"], "paused")
+        self.assertEqual(ctrl.snapshot()["mode"], "harder-practice")
+        ctrl.close()
+
+    def test_last_turn_budget_expiry_stops_without_next_phase_or_comparison(self) -> None:
+        for expire_after_call, expected_calls, label in (
+            (30, 30, "baseline_last_turn"),
+            (31, 31, "choice_turn"),
+            (61, 61, "retest_last_turn"),
+        ):
+            with self.subTest(label=label):
+                now = [0.0]
+                runner = MockHarderRunner(self.fixture, self.answers)
+
+                def advance_on_call(turn_num, _prompt, target=expire_after_call, clk=now):
+                    # Bump clock past 3600s envelope right after the target turn finishes scoring.
+                    # Calling clock() during turn_num sets elapsed; check after turn uses clock().
+                    if turn_num == target:
+                        clk[0] = 3601.0
+
+                runner.on_turn = advance_on_call
+                ctrl = auto_climb.Controller(
+                    self.startup, home=self.home, runner=runner,
+                    clock=lambda clk=now: clk[0], sleep_fn=lambda _: None,
+                )
+                ctrl.start_harder_practice({"max_duration_seconds": 3600})
+                if expire_after_call == 61:
+                    _wait_until(lambda: ctrl.snapshot()["phase"] == "countdown")
+                    ctrl.try_now(ctrl.snapshot()["countdown"]["action_id"])
+                _wait_until(lambda: ctrl.snapshot()["phase"] == "budget-exhausted")
+                snap = ctrl.snapshot()
+                self.assertEqual(len(runner.calls), expected_calls)
+                self.assertIsNone(ctrl.session["harder_practice"]["comparison"])
+                self.assertEqual(snap["history"], [])
+                if expire_after_call <= 31:
+                    self.assertIsNone(ctrl.session["harder_practice"]["choice"])
+                ctrl.close()
 
     def test_negative_controls_protections_drift_mismatch_and_pause_resume(self) -> None:
         # Active workload refused

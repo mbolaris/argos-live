@@ -987,6 +987,10 @@ class Controller:
                 raise Refused('Auto Climb coordinator is closed')
             if (self.worker is not None and self.worker.is_alive()) or getattr(self.startup, 'lab_active', False):
                 raise Refused('Another desktop workload is active')
+            if (isinstance(self.session, dict)
+                    and self.session.get('mode') == MODE_HARDER_PRACTICE
+                    and self.session.get('phase') == 'paused'):
+                raise Refused('A paused harder practice session exists; resume or stop it before starting Auto Climb.')
 
             merged_envelope = validate_envelope(envelope)
 
@@ -1178,6 +1182,9 @@ class Controller:
                 cfg_model = configured_model(self.home)
             except (OSError, ValueError) as exc:
                 raise Refused(f'Assistant configuration could not be verified: {exc}') from exc
+            require_digest = self._require_verified_digest()
+            if require_digest and cfg_model != active_tag:
+                raise Refused('Configured model identity could not be verified against the running assistant model')
             if cfg_model is not None and cfg_model != active_tag:
                 raise Refused('Configured model differs from the running assistant model')
             try:
@@ -1186,8 +1193,13 @@ class Controller:
             except (OSError, ValueError) as exc:
                 raise Refused(f'Assistant workspace could not be inspected safely: {exc}') from exc
 
-            active_digest = (self._live_model_digest(active_tag) or status_val.get('digest')
-                             or get_model_digest(active_tag))
+            live_digest = self._live_model_digest(active_tag)
+            if require_digest:
+                if not live_digest or not re.fullmatch(r'sha256:[a-f0-9]{64}', live_digest):
+                    raise Refused('Served model digest could not be verified; refusing to start harder practice')
+                active_digest = live_digest
+            else:
+                active_digest = live_digest or status_val.get('digest') or get_model_digest(active_tag)
             model_info = {'model': active_tag, 'digest': active_digest}
             if hasattr(self.runner, 'expected_model'):
                 self.runner.expected_model = active_tag
@@ -1235,7 +1247,10 @@ class Controller:
                     'fixture_sha256': fixture['fixture_sha256'],
                     'baseline_run_id': None,
                     'retest_run_id': None,
+                    'retest_reserved': False,
+                    'retest_approved': False,
                     'choice': None,
+                    'choice_error': None,
                     'comparison': None,
                     'promoted': False,
                     'evidence': 'practice-only',
@@ -1303,17 +1318,58 @@ class Controller:
                     self.session['message'] = drift[1]
                     self._save_session()
                     raise Refused(drift[1])
+                require_digest = self._require_verified_digest()
                 base_id = hp.get('baseline_run_id')
+                base_rec = (self.session.get('suite_runs') or {}).get(base_id) if base_id else None
                 if base_id is not None:
-                    base_rec = (self.session.get('suite_runs') or {}).get(base_id)
-                    if not self._harder_run_is_complete(base_rec, fixture, comparison_role='harder_practice_baseline'):
+                    if not self._harder_run_is_complete(
+                        base_rec, fixture, comparison_role='harder_practice_baseline',
+                        require_verified_digest=require_digest,
+                    ):
                         self.session['phase'] = 'blocked'
                         self.session['failure_code'] = 'invalid-suite-run-ledger'
                         self.session['message'] = 'Saved harder practice baseline is incomplete or failed verification; resume refused.'
                         self._save_session()
                         raise Refused(self.session['message'])
-                if hp.get('choice') is not None and not hp.get('retest_run_id'):
-                    # Do not skip the owner preview countdown on resume.
+                saved_choice = hp.get('choice')
+                if saved_choice is not None and not harder_practice.is_valid_saved_choice(saved_choice):
+                    self.session['phase'] = 'blocked'
+                    self.session['failure_code'] = 'invalid-saved-choice'
+                    self.session['message'] = 'Saved strategy choice is missing verified Argos selection metadata; resume refused with no retest.'
+                    self._save_session()
+                    raise Refused(self.session['message'])
+                retest_id = hp.get('retest_run_id')
+                if hp.get('retest_reserved') or retest_id is not None:
+                    if saved_choice is None or not base_rec or not retest_id:
+                        self.session['phase'] = 'blocked'
+                        self.session['failure_code'] = 'incomplete-retest'
+                        self.session['message'] = 'Interrupted retest lacks a valid baseline, Argos choice, or run record; resume refused with no comparison.'
+                        self._save_session()
+                        raise Refused(self.session['message'])
+                    retest_rec = (self.session.get('suite_runs') or {}).get(retest_id)
+                    if not self._harder_run_prefix_valid(
+                        retest_rec, fixture, comparison_role='harder_practice_retest',
+                        strategy=harder_practice.STRATEGIES_BY_ID[saved_choice['id']],
+                        require_verified_digest=require_digest,
+                        allow_statuses=('partial', 'interrupted', 'completed'),
+                    ):
+                        self.session['phase'] = 'blocked'
+                        self.session['failure_code'] = 'incomplete-retest'
+                        self.session['message'] = 'Saved retest record is corrupt or inconsistent; resume refused with no comparison.'
+                        self._save_session()
+                        raise Refused(self.session['message'])
+                    for key in ('suite_sha256', 'task_ids', 'model_identity', 'config_fingerprint',
+                                'instructions_sha256', 'harder_practice_code_sha256',
+                                'auto_climb_code_sha256', 'runner_type'):
+                        if base_rec.get(key) != retest_rec.get(key):
+                            self.session['phase'] = 'blocked'
+                            self.session['failure_code'] = 'evidence-mismatch'
+                            self.session['message'] = 'Baseline and interrupted retest records do not match; resume refused.'
+                            self._save_session()
+                            raise Refused(self.session['message'])
+                    self.session['message'] = 'Continuing interrupted harder practice retest from saved progress…'
+                elif saved_choice is not None:
+                    # Do not skip the owner preview countdown on resume before retest is approved.
                     self.session['message'] = 'Resuming harder practice preview…'
                 else:
                     self.session['message'] = 'Resuming harder practice…'
@@ -1381,8 +1437,16 @@ class Controller:
                     return self.snapshot()
 
             self.session['phase'] = 'stopped'
-            self.session['stopping_reason'] = 'Stopped by owner'
-            self.session['message'] = 'Auto Climb stopped.'
+            if (self.session.get('mode') == MODE_HARDER_PRACTICE
+                    and (self.session.get('harder_practice') or {}).get('retest_reserved')
+                    and not (self.session.get('harder_practice') or {}).get('comparison')):
+                self.session['stopping_reason'] = (
+                    'Harder practice stopped during retest. Attempt ended incomplete with no paired comparison.'
+                )
+                self.session['message'] = self.session['stopping_reason']
+            else:
+                self.session['stopping_reason'] = 'Stopped by owner'
+                self.session['message'] = 'Auto Climb stopped.'
             self.startup.lab_active = False
             self._save_session()
             evolution_recorder.observe_auto_climb(
@@ -2607,12 +2671,16 @@ class Controller:
     # Opt-in Harder Practice Experiment (ephemeral prompt prefix, practice-only)
     # -------------------------------------------------------------------------
 
+    def _require_verified_digest(self):
+        return isinstance(self.runner, assistant_trial.OpenClawRunner)
+
     def _harder_drift_reason(self):
         sess = self.session or {}
         expected_fp = sess.get('fingerprint')
         expected_raw = sess.get('initial_raw_before') or ''
         expected_model = (sess.get('active_model') or {}).get('model')
         expected_digest = (sess.get('active_model') or {}).get('digest')
+        require_digest = self._require_verified_digest()
         try:
             if not fingerprint_matches(self.home, expected_fp):
                 return ('config-drift', 'Assistant configuration or protected files changed during harder practice; stopped safely.')
@@ -2620,24 +2688,37 @@ class Controller:
             if current_raw.replace('\r\n', '\n') != expected_raw.replace('\r\n', '\n'):
                 return ('config-drift', 'AGENTS.md changed during harder practice; stopped safely without modifying it.')
             cfg_model = configured_model(self.home)
+            if require_digest and (not expected_model or cfg_model != expected_model):
+                return ('model-identity-unverified', 'Configured assistant model could not be verified during harder practice; stopped safely.')
             if cfg_model is not None and cfg_model != expected_model:
                 return ('model-drift', 'Configured assistant model changed during harder practice; stopped safely.')
         except (OSError, ValueError):
             return ('config-drift', 'Assistant workspace could not be verified during harder practice; stopped safely.')
         status_val = self.startup.snapshot() if self.startup and hasattr(self.startup, 'snapshot') else {}
         running_model = status_val.get('model')
+        if require_digest and running_model != expected_model:
+            return ('model-identity-unverified', 'Running assistant model could not be verified during harder practice; stopped safely.')
         if expected_model and running_model and running_model != expected_model:
             return ('model-drift', 'Running assistant model changed during harder practice; stopped safely.')
-        if expected_digest:
+        if require_digest:
+            if not isinstance(expected_digest, str) or not re.fullmatch(r'sha256:[a-f0-9]{64}', expected_digest):
+                return ('model-identity-unverified', 'Expected model digest is missing; harder practice stopped safely.')
+            live_digest = self._live_model_digest(expected_model)
+            if not live_digest or live_digest != expected_digest:
+                return ('model-drift', 'Served model digest is missing or changed during harder practice; stopped safely.')
+        elif expected_digest:
             live_digest = self._live_model_digest(expected_model)
             if live_digest and live_digest != expected_digest:
                 return ('model-drift', 'Served model digest changed during harder practice; stopped safely.')
         return None
 
-    def _harder_run_is_complete(self, record, fixture, *, comparison_role):
-        if not _suite_run_is_complete(record):
+    def _harder_run_prefix_valid(self, record, fixture, *, comparison_role, strategy=None,
+                                 require_verified_digest=False, allow_statuses=('partial', 'interrupted', 'completed')):
+        if not _suite_run_is_valid(record):
             return False
-        if record.get('suite_kind') != 'harder-practice':
+        if record.get('status') not in allow_statuses:
+            return False
+        if record.get('suite_kind') != 'harder-practice' or record.get('partition') != 'practice':
             return False
         if record.get('comparison_role') != comparison_role:
             return False
@@ -2646,26 +2727,57 @@ class Controller:
         if record.get('suite_sha256') != fixture['tasks_sha256']:
             return False
         expected_ids = [t['id'] for t in fixture['tasks']]
-        if record.get('task_ids') != expected_ids:
+        if record.get('task_ids') != expected_ids or record.get('task_count') != len(expected_ids):
+            return False
+        if strategy is not None:
+            expected_prefix_sha = hashlib.sha256(strategy['prefix'].encode('utf-8')).hexdigest()
+            if record.get('candidate_id') != strategy['id'] or record.get('strategy_prefix_sha256') != expected_prefix_sha:
+                return False
+        items = record.get('items')
+        if not isinstance(items, list) or len(items) > len(expected_ids):
+            return False
+        if record.get('completed_task_count') != len(items):
+            return False
+        if [it.get('task_id') if isinstance(it, dict) else None for it in items] != expected_ids[:len(items)]:
             return False
         task_map = {t['id']: t for t in fixture['tasks']}
-        for item in record['items']:
-            t = task_map[item['task_id']]
-            fp = item.get('fields_passed')
-            ft = item.get('fields_total')
-            if (type(fp) is not int or type(ft) is not int or ft != len(t['response_fields'])
-                    or not (0 <= fp <= ft) or not isinstance(item.get('parse_status'), str)):
+        for item in items:
+            if (not isinstance(item.get('answer_sha256'), str)
+                    or re.fullmatch(r'[a-f0-9]{64}', item['answer_sha256']) is None
+                    or not isinstance(item.get('assistant_session_id'), str)
+                    or not item['assistant_session_id']):
+                return False
+            if not harder_practice.validate_scored_item(item, task_map[item['task_id']]):
+                return False
+        if require_verified_digest and record.get('status') == 'completed':
+            exp_digest = (self.session.get('active_model') or {}).get('digest')
+            ver_digest = record.get('verified_model_digest')
+            if (not isinstance(ver_digest, str)
+                    or re.fullmatch(r'sha256:[a-f0-9]{64}', ver_digest) is None
+                    or ver_digest != exp_digest):
                 return False
         return True
 
-    def _run_harder_suite(self, side, fixture, label, slice_start_time, *, comparison_role, strategy=None):
+    def _harder_run_is_complete(self, record, fixture, *, comparison_role, strategy=None, require_verified_digest=False):
+        if not _suite_run_is_complete(record):
+            return False
+        return self._harder_run_prefix_valid(
+            record, fixture, comparison_role=comparison_role, strategy=strategy,
+            require_verified_digest=require_verified_digest, allow_statuses=('completed',),
+        )
+
+    def _run_harder_suite(self, side, fixture, label, slice_start_time, *, comparison_role,
+                          strategy=None, existing_record=None):
         if self.runner is None or not hasattr(self.runner, 'turn'):
             raise TrialTurnError('missing-runner')
         tasks = fixture['tasks']
         total = len(tasks)
-        run_id = str(uuid.uuid4())
-        self.latest_suite_run_id = run_id
-        self.current_receipts = []
+        require_digest = self._require_verified_digest()
+        expected_model = (self.session.get('active_model') or {}).get('model')
+        expected_digest = (self.session.get('active_model') or {}).get('digest')
+        live_digest = self._live_model_digest(expected_model)
+        if require_digest and (not live_digest or not expected_digest or live_digest != expected_digest):
+            raise TrialTurnError('model-mismatch')
 
         def file_digest(path):
             try:
@@ -2674,46 +2786,60 @@ class Controller:
             except (OSError, ValueError):
                 return None
 
-        expected_model = (self.session.get('active_model') or {}).get('model')
-        model_info = dict(self.session.get('active_model') or {})
-        live_digest = self._live_model_digest(expected_model)
-        prefix_sha = (hashlib.sha256(strategy['prefix'].encode('utf-8')).hexdigest()
-                      if strategy else None)
-
-        record = {
-            'schema': 'argos-auto-climb-suite-run/1',
-            'integrity_scheme': 'sha256-unkeyed',
-            'suite_kind': 'harder-practice',
-            'partition': 'practice',
-            'run_id': run_id,
-            'campaign_session_id': self.session.get('session_id'),
-            'side': side,
-            'label': label,
-            'candidate_id': strategy['id'] if strategy else None,
-            'strategy_prefix_sha256': prefix_sha,
-            'comparison_role': comparison_role,
-            'status': 'running',
-            'started_at': datetime.now(timezone.utc).isoformat(),
-            'finished_at': None,
-            'task_count': total,
-            'completed_task_count': 0,
-            'task_ids': [t['id'] for t in tasks],
-            'items': [],
-            'model_identity': {
-                'session_active_model': model_info,
-                'runner_expected_model': getattr(self.runner, 'expected_model', None),
-            },
-            'config_fingerprint': fingerprint(self.home),
-            'instructions_sha256': file_digest(agents_path(self.home)),
-            'suite_sha256': fixture['tasks_sha256'],
-            'harder_practice_code_sha256': file_digest(harder_practice.__file__),
-            'auto_climb_code_sha256': file_digest(__file__),
-            'runner_type': f'{type(self.runner).__module__}.{type(self.runner).__qualname__}',
-        }
+        if existing_record is not None:
+            record = dict(existing_record)
+            record['items'] = list(existing_record.get('items') or [])
+            record['status'] = 'running'
+            record.pop('interruption', None)
+            record['finished_at'] = None
+            run_id = record['run_id']
+            start_idx = len(record['items'])
+        else:
+            run_id = str(uuid.uuid4())
+            start_idx = 0
+            model_info = dict(self.session.get('active_model') or {})
+            prefix_sha = (hashlib.sha256(strategy['prefix'].encode('utf-8')).hexdigest()
+                          if strategy else None)
+            record = {
+                'schema': 'argos-auto-climb-suite-run/1',
+                'integrity_scheme': 'sha256-unkeyed',
+                'suite_kind': 'harder-practice',
+                'partition': 'practice',
+                'run_id': run_id,
+                'campaign_session_id': self.session.get('session_id'),
+                'side': side,
+                'label': label,
+                'candidate_id': strategy['id'] if strategy else None,
+                'strategy_prefix_sha256': prefix_sha,
+                'comparison_role': comparison_role,
+                'status': 'running',
+                'started_at': datetime.now(timezone.utc).isoformat(),
+                'finished_at': None,
+                'task_count': total,
+                'completed_task_count': 0,
+                'task_ids': [t['id'] for t in tasks],
+                'items': [],
+                'model_identity': {
+                    'session_active_model': model_info,
+                    'runner_expected_model': getattr(self.runner, 'expected_model', None),
+                },
+                'config_fingerprint': fingerprint(self.home),
+                'instructions_sha256': file_digest(agents_path(self.home)),
+                'suite_sha256': fixture['tasks_sha256'],
+                'harder_practice_code_sha256': file_digest(harder_practice.__file__),
+                'auto_climb_code_sha256': file_digest(__file__),
+                'runner_type': f'{type(self.runner).__module__}.{type(self.runner).__qualname__}',
+            }
+        self.latest_suite_run_id = run_id
+        self.current_receipts = []
+        if comparison_role == 'harder_practice_retest':
+            self.session.setdefault('harder_practice', {})['retest_run_id'] = run_id
         self._store_suite_run(record)
 
+        budget_hit_after_last = False
         try:
-            for idx, task in enumerate(tasks):
+            for idx in range(start_idx, total):
+                task = tasks[idx]
                 if self._should_stop():
                     break
                 if self._check_budget_exhaustion(slice_start_time):
@@ -2765,17 +2891,19 @@ class Controller:
 
                 if isinstance(turn_res, dict):
                     reported = turn_res.get('model')
+                    if require_digest and reported != expected_model:
+                        raise TrialTurnError('model-mismatch')
                     if isinstance(reported, str) and expected_model and reported != expected_model:
                         raise TrialTurnError('model-mismatch')
                     reply_text = turn_res.get('text', '')
                     elapsed = turn_res.get('elapsed_seconds', round(self.clock() - start_t, 2))
                     turn_session_id = turn_res.get('session_id')
-                elif isinstance(turn_res, str):
+                elif isinstance(turn_res, str) and not require_digest:
                     reply_text = turn_res
                     elapsed = round(self.clock() - start_t, 2)
                     turn_session_id = None
                 else:
-                    raise TrialTurnError('invalid-reply')
+                    raise TrialTurnError('model-mismatch' if require_digest else 'invalid-reply')
 
                 if not isinstance(reply_text, str) or not reply_text.strip():
                     raise TrialTurnError('empty-reply')
@@ -2817,6 +2945,10 @@ class Controller:
                 self._store_suite_run(record)
                 self.current_progress['latest'] = receipt
                 self.current_progress['done'] = idx + 1
+
+                if self._check_budget_exhaustion(slice_start_time):
+                    budget_hit_after_last = (idx + 1 == total)
+                    break
         except Exception as exc:
             record['status'] = 'failed'
             record['finished_at'] = datetime.now(timezone.utc).isoformat()
@@ -2824,12 +2956,20 @@ class Controller:
             self._store_suite_run(record)
             raise
 
+        end_digest = self._live_model_digest(expected_model)
+        if require_digest and (not end_digest or end_digest != live_digest):
+            record['status'] = 'failed'
+            record['failure_code'] = 'model-mismatch'
+            record['finished_at'] = datetime.now(timezone.utc).isoformat()
+            self._store_suite_run(record)
+            raise TrialTurnError('model-mismatch')
         record['status'] = 'completed' if len(record['items']) == total else 'partial'
-        if (record['status'] == 'completed' and live_digest and
-                live_digest == self._live_model_digest(expected_model)):
+        if record['status'] == 'completed' and live_digest and end_digest == live_digest:
             record['verified_model_digest'] = live_digest
         record['finished_at'] = datetime.now(timezone.utc).isoformat()
         self._store_suite_run(record)
+        if budget_hit_after_last:
+            return None
         return record
 
     def _run_harder_practice_session(self):
@@ -2839,6 +2979,7 @@ class Controller:
             fixture = harder_practice.load_fixture(self._harder_fixture_path)
             tasks_by_id = {t['id']: t for t in fixture['tasks']}
             hp = self.session.setdefault('harder_practice', {})
+            require_digest = self._require_verified_digest()
 
             drift = self._harder_drift_reason()
             if drift:
@@ -2851,7 +2992,10 @@ class Controller:
             # 1. Fresh baseline on all 30 public extension questions (tool-free, no prefix).
             base_id = hp.get('baseline_run_id')
             base_rec = (self.session.get('suite_runs') or {}).get(base_id) if base_id else None
-            if not base_rec or not self._harder_run_is_complete(base_rec, fixture, comparison_role='harder_practice_baseline'):
+            if not base_rec or not self._harder_run_is_complete(
+                base_rec, fixture, comparison_role='harder_practice_baseline',
+                require_verified_digest=require_digest,
+            ):
                 self.session['phase'] = 'assess'
                 self.session['message'] = 'Running fresh harder practice baseline (30 public questions, tool-free, practice only)…'
                 self._save_session()
@@ -2861,10 +3005,13 @@ class Controller:
                 )
                 if base_rec is None or self._should_stop() or self.session.get('phase') in ('budget-exhausted', 'blocked'):
                     return
-                if not self._harder_run_is_complete(base_rec, fixture, comparison_role='harder_practice_baseline'):
+                if not self._harder_run_is_complete(
+                    base_rec, fixture, comparison_role='harder_practice_baseline',
+                    require_verified_digest=require_digest,
+                ):
                     self.session['phase'] = 'blocked'
                     self.session['failure_code'] = 'incomplete-baseline'
-                    self.session['message'] = 'Harder practice baseline did not finish all 30 questions; experiment stopped safely.'
+                    self.session['message'] = 'Harder practice baseline did not finish all 30 verified questions; experiment stopped safely.'
                     self._save_session()
                     return
                 hp['baseline_run_id'] = base_rec['run_id']
@@ -2895,9 +3042,19 @@ class Controller:
                 self._save_session()
                 return
 
-            # 2. Let Argos itself pick ONE bounded prompt-only strategy from fresh baseline failures.
+            # 2. Argos itself chooses ONE bounded prompt-only strategy. NO controller fallback execution!
             choice = hp.get('choice')
-            if not isinstance(choice, dict) or choice.get('id') not in harder_practice.STRATEGIES_BY_ID:
+            if choice is not None:
+                if not harder_practice.is_valid_saved_choice(choice):
+                    self.session['phase'] = 'blocked'
+                    self.session['failure_code'] = 'invalid-saved-choice'
+                    self.session['message'] = (
+                        'Saved strategy choice lacked verified Argos selection metadata; '
+                        'stopped safely with no retest and no fallback strategy executed.'
+                    )
+                    self._save_session()
+                    return
+            else:
                 if self._should_stop() or self._check_budget_exhaustion(slice_start_time):
                     return
                 drift = self._harder_drift_reason()
@@ -2921,85 +3078,138 @@ class Controller:
                     turn_res = self.runner.turn(choice_prompt)
                 if self._should_stop():
                     return
+                if self._check_budget_exhaustion(slice_start_time):
+                    return
+                exp_model = (self.session.get('active_model') or {}).get('model')
                 if isinstance(turn_res, dict):
                     reported = turn_res.get('model')
-                    exp_model = (self.session.get('active_model') or {}).get('model')
+                    if require_digest and reported != exp_model:
+                        raise TrialTurnError('model-mismatch')
                     if isinstance(reported, str) and exp_model and reported != exp_model:
                         raise TrialTurnError('model-mismatch')
                     reply_text = turn_res.get('text', '')
                     sel_session_id = turn_res.get('session_id')
-                elif isinstance(turn_res, str):
+                elif isinstance(turn_res, str) and not require_digest:
                     reply_text = turn_res
                     sel_session_id = None
                 else:
-                    raise TrialTurnError('invalid-reply')
-                choice = harder_practice.parse_choice_reply(choice_prompt, reply_text, base_sum)
+                    raise TrialTurnError('model-mismatch' if require_digest else 'invalid-reply')
+                choice, err_code = harder_practice.parse_choice_reply(choice_prompt, reply_text)
+                if choice is None:
+                    hp['choice_error'] = err_code
+                    msg = (
+                        f'Argos did not return a valid strategy choice ({err_code}). '
+                        'Stopped safely with no retest and no fallback strategy executed.'
+                    )
+                    entry = {
+                        'mode': MODE_HARDER_PRACTICE,
+                        'verdict': 'no-strategy-chosen',
+                        'promoted': False,
+                        'evidence': 'practice-only',
+                        'reason': msg,
+                        'choice_error': err_code,
+                        'evidence_run_ids': {'harder_practice_baseline': base_rec['run_id']},
+                        'timestamp': datetime.now(timezone.utc).isoformat(),
+                    }
+                    self.session.setdefault('history', []).append(entry)
+                    self.session['phase'] = 'blocked'
+                    self.session['failure_code'] = 'invalid-argos-choice'
+                    self.session['stopping_reason'] = msg
+                    self.session['message'] = msg
+                    self._save_session()
+                    evolution_recorder.observe_auto_climb(self.home, self.session, event='history', history_item=entry, now=self.time_fn)
+                    return
                 choice['selector_session_id'] = sel_session_id or getattr(self.runner, 'session_id', None) or 'selector-turn'
                 hp['choice'] = choice
                 self.session['proposal'] = choice
                 self._save_session()
 
-            # 3. 30-second countdown with Try now / Skip / Pause / Stop.
-            action_id = str(uuid.uuid4())
-            with self.lock:
-                self.current_action_id = action_id
-                self.countdown_deadline = self.clock() + 30.0
-                self.session['phase'] = 'countdown'
-                self.session['proposal'] = choice
-                self.session['message'] = f"Argos proposed: {choice['title']} (temporary prompt prefix, practice only)."
-                self._save_session()
-                evolution_recorder.observe_auto_climb(self.home, self.session, event='proposal', now=self.time_fn)
-
-            cd_result = self._await_countdown(action_id)
-            if cd_result in ('stopped', 'paused'):
-                return
-            if cd_result == 'skipped':
-                self.session.setdefault('completed_candidates', []).append(choice['id'])
-                skipped_entry = {
-                    'mode': MODE_HARDER_PRACTICE,
-                    'candidate': choice,
-                    'verdict': 'skipped',
-                    'promoted': False,
-                    'evidence': 'practice-only',
-                    'reason': 'Skipped by owner during preview. Baseline saved as practice-only; no prompt prefix was run and nothing was changed.',
-                    'evidence_run_ids': {'harder_practice_baseline': base_rec['run_id']},
-                    'timestamp': datetime.now(timezone.utc).isoformat(),
-                }
-                self.session.setdefault('history', []).append(skipped_entry)
-                self.session['phase'] = 'stopped'
-                self.session['stopping_reason'] = skipped_entry['reason']
-                self.session['message'] = skipped_entry['reason']
-                self._save_session()
-                evolution_recorder.observe_auto_climb(self.home, self.session, event='history', history_item=skipped_entry, now=self.time_fn)
-                return
-
-            if self._check_budget_exhaustion(slice_start_time, before_candidate=True):
-                return
-            drift = self._harder_drift_reason()
-            if drift:
-                self.session['phase'] = 'blocked'
-                self.session['failure_code'] = drift[0]
-                self.session['message'] = drift[1]
-                self._save_session()
-                return
-
-            # 4. Paired retest on the SAME 30 public questions using prompt-only prefix.
+            strategy = harder_practice.STRATEGIES_BY_ID[choice['id']]
             budgets = self.session.setdefault('budgets_used', {})
-            budgets['completed_experiments'] = budgets.get('completed_experiments', 0) + 1
+            retest_rec = None
+
+            # 3. Preview countdown (skipped ONLY when resuming an already-approved interrupted retest).
+            if hp.get('retest_approved') is True and hp.get('retest_reserved') is True:
+                existing_id = hp.get('retest_run_id')
+                cand = (self.session.get('suite_runs') or {}).get(existing_id) if existing_id else None
+                if not cand or not self._harder_run_prefix_valid(
+                    cand, fixture, comparison_role='harder_practice_retest',
+                    strategy=strategy, require_verified_digest=require_digest,
+                    allow_statuses=('partial', 'interrupted', 'completed'),
+                ):
+                    self.session['phase'] = 'blocked'
+                    self.session['failure_code'] = 'incomplete-retest'
+                    self.session['message'] = 'Interrupted retest record was missing or invalid; stopped with no paired comparison.'
+                    self._save_session()
+                    return
+                retest_rec = cand
+            else:
+                action_id = str(uuid.uuid4())
+                with self.lock:
+                    self.current_action_id = action_id
+                    self.countdown_deadline = self.clock() + 30.0
+                    self.session['phase'] = 'countdown'
+                    self.session['proposal'] = choice
+                    self.session['message'] = f"Argos proposed: {choice['title']} (temporary prompt prefix, practice only)."
+                    self._save_session()
+                    evolution_recorder.observe_auto_climb(self.home, self.session, event='proposal', now=self.time_fn)
+
+                cd_result = self._await_countdown(action_id)
+                if cd_result in ('stopped', 'paused'):
+                    return
+                if cd_result == 'skipped':
+                    self.session.setdefault('completed_candidates', []).append(choice['id'])
+                    skipped_entry = {
+                        'mode': MODE_HARDER_PRACTICE,
+                        'candidate': choice,
+                        'verdict': 'skipped',
+                        'promoted': False,
+                        'evidence': 'practice-only',
+                        'reason': 'Skipped by owner during preview. Baseline saved as practice-only; no prompt prefix was run and nothing was changed.',
+                        'evidence_run_ids': {'harder_practice_baseline': base_rec['run_id']},
+                        'timestamp': datetime.now(timezone.utc).isoformat(),
+                    }
+                    self.session.setdefault('history', []).append(skipped_entry)
+                    self.session['phase'] = 'stopped'
+                    self.session['stopping_reason'] = skipped_entry['reason']
+                    self.session['message'] = skipped_entry['reason']
+                    self._save_session()
+                    evolution_recorder.observe_auto_climb(self.home, self.session, event='history', history_item=skipped_entry, now=self.time_fn)
+                    return
+
+                if self._check_budget_exhaustion(slice_start_time, before_candidate=True):
+                    return
+                drift = self._harder_drift_reason()
+                if drift:
+                    self.session['phase'] = 'blocked'
+                    self.session['failure_code'] = drift[0]
+                    self.session['message'] = drift[1]
+                    self._save_session()
+                    return
+                hp['retest_approved'] = True
+                hp['retest_reserved'] = True
+                budgets['completed_experiments'] = budgets.get('completed_experiments', 0) + 1
+                self._save_session()
+
+            # 4. Paired retest on the SAME 30 public questions (resuming unscored items if interrupted).
             self.session['phase'] = 'retest'
             self.session['message'] = f"Retesting same 30 public questions with temporary prefix: {choice['title']}…"
             self._save_session()
 
-            strategy = harder_practice.STRATEGIES_BY_ID[choice['id']]
-            retest_rec = self._run_harder_suite(
-                'practice', fixture, f"Retest: {choice['title']}", slice_start_time,
-                comparison_role='harder_practice_retest', strategy=strategy,
-            )
+            if retest_rec is None or retest_rec.get('status') != 'completed':
+                retest_rec = self._run_harder_suite(
+                    'practice', fixture, f"Retest: {choice['title']}", slice_start_time,
+                    comparison_role='harder_practice_retest', strategy=strategy,
+                    existing_record=retest_rec,
+                )
             if retest_rec is None or self._should_stop() or self.session.get('phase') in ('budget-exhausted', 'blocked'):
                 return
             hp['retest_run_id'] = retest_rec['run_id']
+            self._save_session()
 
-            # 5. Strict evidence & drift verification before reporting paired practice-only comparison.
+            # 5. Strict evidence, budget, & drift verification before reporting paired practice-only comparison.
+            if self._check_budget_exhaustion(slice_start_time):
+                return
             drift = self._harder_drift_reason()
             if drift:
                 self.session['phase'] = 'blocked'
@@ -3007,8 +3217,14 @@ class Controller:
                 self.session['message'] = drift[1]
                 self._save_session()
                 return
-            if not (self._harder_run_is_complete(base_rec, fixture, comparison_role='harder_practice_baseline')
-                    and self._harder_run_is_complete(retest_rec, fixture, comparison_role='harder_practice_retest')):
+            if not (self._harder_run_is_complete(
+                        base_rec, fixture, comparison_role='harder_practice_baseline',
+                        require_verified_digest=require_digest,
+                    )
+                    and self._harder_run_is_complete(
+                        retest_rec, fixture, comparison_role='harder_practice_retest',
+                        strategy=strategy, require_verified_digest=require_digest,
+                    )):
                 self.session['phase'] = 'blocked'
                 self.session['failure_code'] = 'incomplete-or-mismatched-evidence'
                 self.session['message'] = 'Paired harder practice records were incomplete or failed verification; no result accepted.'
@@ -3022,6 +3238,12 @@ class Controller:
                     self.session['message'] = 'Baseline and retest configurations did not match; paired comparison refused.'
                     self._save_session()
                     return
+            if require_digest and base_rec.get('verified_model_digest') != retest_rec.get('verified_model_digest'):
+                self.session['phase'] = 'blocked'
+                self.session['failure_code'] = 'model-drift'
+                self.session['message'] = 'Verified model digest differed between baseline and retest; paired comparison refused.'
+                self._save_session()
+                return
 
             comparison = harder_practice.compare_harder_runs(base_rec['items'], retest_rec['items'], tasks_by_id)
             hp['comparison'] = comparison

@@ -30,6 +30,13 @@ ALLOWED_FOCUS_AREAS = frozenset((
     "constraints",
     "optimization",
 ))
+ALLOWED_PARSE_STATUSES = frozenset((
+    "ok",
+    "empty_response",
+    "invalid_json",
+    "multiple_json_blocks",
+    "json_not_object",
+))
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
 
@@ -388,96 +395,101 @@ def build_choice_prompt(failure_summary: dict[str, Any]) -> str:
     )
 
 
-def fallback_strategy_for_failures(failure_summary: dict[str, Any]) -> tuple[dict[str, str], str, str]:
-    """Deterministic fallback when Argos returns an invalid strategy choice reply."""
-    overall = failure_summary.get("overall", {})
-    if int(overall.get("parse_errors") or 0) >= 2:
-        strat = STRATEGIES_BY_ID["single-json-discipline"]
-        pred = "Fewer malformed or multi-block JSON replies should raise partial and exact counts."
-        return strat, strat["default_rationale"], pred
-    by_focus = failure_summary.get("by_focus", {})
-    missed_by_focus = {
-        "constraints": int(by_focus.get("constraints", {}).get("total_tasks", 0))
-        - int(by_focus.get("constraints", {}).get("exact_passed", 0)),
-        "arithmetic_verification": int(by_focus.get("arithmetic_verification", {}).get("total_tasks", 0))
-        - int(by_focus.get("arithmetic_verification", {}).get("exact_passed", 0)),
-        "optimization": int(by_focus.get("optimization", {}).get("total_tasks", 0))
-        - int(by_focus.get("optimization", {}).get("exact_passed", 0)),
-    }
-    area_to_id = {
-        "arithmetic_verification": "step-by-step-arithmetic",
-        "constraints": "verify-constraints",
-        "optimization": "enumerate-feasible-options",
-    }
-    top_area = max(
-        ("arithmetic_verification", "optimization", "constraints"),
-        key=lambda a: missed_by_focus[a],
-    )
-    strat = STRATEGIES_BY_ID[area_to_id[top_area]]
-    pred = f"Targeting {top_area.replace('_', ' ')} misses ({missed_by_focus[top_area]} failed) may lift partial credit or exact passes."
-    return strat, strat["default_rationale"], pred
-
-
-def parse_choice_reply(prompt_text: str, reply_text: str, failure_summary: dict[str, Any]) -> dict[str, Any]:
-    """Validate Argos's strategy selection; record controller-fallback truthfully if invalid."""
-    parsed, status = extract_json_object(reply_text)
-    sid = parsed.get("strategy_id") if isinstance(parsed, dict) else None
-    rationale = _safe_text(parsed.get("rationale"), 360) if isinstance(parsed, dict) else ""
-    prediction = _safe_text(parsed.get("prediction"), 240) if isinstance(parsed, dict) else ""
-
+def validate_scored_item(item: dict[str, Any], task: dict[str, Any]) -> bool:
+    """Verify field counts, checks, field_score, parse_status, and failure_reason agree."""
+    if not isinstance(item, dict) or not isinstance(task, dict):
+        return False
+    schema = task.get("response_fields")
+    if not isinstance(schema, dict) or not schema:
+        return False
+    checks = item.get("checks")
+    if not isinstance(checks, dict) or set(checks.keys()) != set(schema.keys()):
+        return False
+    if any(type(v) is not bool for v in checks.values()):
+        return False
+    fields_total = item.get("fields_total")
+    fields_passed = item.get("fields_passed")
+    field_score = item.get("field_score")
+    passed = item.get("passed")
+    parse_status = item.get("parse_status")
+    failure_reason = item.get("failure_reason")
     if (
-        status == "ok"
-        and isinstance(sid, str)
-        and sid in STRATEGIES_BY_ID
-        and rationale
-        and prediction
+        type(fields_total) is not int
+        or fields_total != len(schema)
+        or type(fields_passed) is not int
+        or fields_passed != sum(1 for v in checks.values() if v)
+        or type(passed) is not bool
+        or passed != (fields_passed == fields_total)
     ):
-        strat = STRATEGIES_BY_ID[sid]
-        return {
-            "id": strat["id"],
-            "kind": "prompt-prefix",
-            "title": strat["title"],
-            "focus_area": strat["focus_area"],
-            "change": strat["change"],
-            "rationale": rationale,
-            "prediction": prediction,
-            "cost": strat["cost"],
-            "verification": strat["verification"],
-            "chosen_by": "argos",
-            "selection_status": "argos-selected",
-            "fallback_reason": None,
-            "selection_prompt_sha256": _sha256_text(prompt_text),
-            "selection_reply_sha256": _sha256_text(reply_text if isinstance(reply_text, str) else ""),
-            "prefix_sha256": _sha256_text(strat["prefix"]),
-        }
+        return False
+    if type(field_score) not in (int, float) or type(field_score) is bool:
+        return False
+    expected_score = round(fields_passed / fields_total, 4)
+    if abs(float(field_score) - expected_score) > 1e-6:
+        return False
+    if parse_status not in ALLOWED_PARSE_STATUSES:
+        return False
+    if parse_status != "ok":
+        return fields_passed == 0 and not passed and failure_reason == parse_status
+    if passed:
+        return failure_reason == "ok"
+    if fields_passed > 0:
+        return failure_reason == "partial"
+    return failure_reason == "wrong_answer"
 
-    if status != "ok":
-        fb_reason = status
-    elif not isinstance(sid, str) or sid not in STRATEGIES_BY_ID:
-        fb_reason = "unknown_strategy"
-    elif not rationale or not prediction:
-        fb_reason = "missing_rationale_or_prediction"
-    else:
-        fb_reason = "invalid_choice"
 
-    strat, fb_rationale, fb_prediction = fallback_strategy_for_failures(failure_summary)
+def is_valid_saved_choice(choice: Any) -> bool:
+    """Accept only a verified Argos-selected strategy record (never a fallback)."""
+    if not isinstance(choice, dict):
+        return False
+    sid = choice.get("id")
+    if not isinstance(sid, str) or sid not in STRATEGIES_BY_ID:
+        return False
+    strat = STRATEGIES_BY_ID[sid]
+    if choice.get("chosen_by") != "argos" or choice.get("selection_status") != "argos-selected":
+        return False
+    if not isinstance(choice.get("rationale"), str) or not choice["rationale"].strip():
+        return False
+    if not isinstance(choice.get("prediction"), str) or not choice["prediction"].strip():
+        return False
+    if choice.get("prefix_sha256") != _sha256_text(strat["prefix"]):
+        return False
+    for key in ("selection_prompt_sha256", "selection_reply_sha256"):
+        val = choice.get(key)
+        if not isinstance(val, str) or not _HEX64_RE.fullmatch(val):
+            return False
+    return True
+
+
+def parse_choice_reply(prompt_text: str, reply_text: str) -> tuple[dict[str, Any] | None, str | None]:
+    """Validate Argos's strategy selection strictly. Never returns a fallback strategy."""
+    parsed, status = extract_json_object(reply_text)
+    if status != "ok" or not isinstance(parsed, dict):
+        return None, status
+    sid = parsed.get("strategy_id")
+    rationale = _safe_text(parsed.get("rationale"), 360)
+    prediction = _safe_text(parsed.get("prediction"), 240)
+    if not isinstance(sid, str) or sid not in STRATEGIES_BY_ID:
+        return None, "unknown_strategy"
+    if not rationale or not prediction:
+        return None, "missing_rationale_or_prediction"
+    strat = STRATEGIES_BY_ID[sid]
     return {
         "id": strat["id"],
         "kind": "prompt-prefix",
         "title": strat["title"],
         "focus_area": strat["focus_area"],
         "change": strat["change"],
-        "rationale": fb_rationale,
-        "prediction": fb_prediction,
+        "rationale": rationale,
+        "prediction": prediction,
         "cost": strat["cost"],
         "verification": strat["verification"],
-        "chosen_by": "controller-fallback",
-        "selection_status": "fallback-invalid-choice",
-        "fallback_reason": fb_reason,
+        "chosen_by": "argos",
+        "selection_status": "argos-selected",
         "selection_prompt_sha256": _sha256_text(prompt_text),
         "selection_reply_sha256": _sha256_text(reply_text if isinstance(reply_text, str) else ""),
         "prefix_sha256": _sha256_text(strat["prefix"]),
-    }
+    }, None
 
 
 def apply_prompt_prefix(strategy_id: str, base_prompt: str) -> str:

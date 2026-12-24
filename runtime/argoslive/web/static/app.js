@@ -5018,8 +5018,7 @@ function renderAutoClimb() {
     const prop = cd.proposal || val.proposal || {};
     const propTitle = document.getElementById('auto-climb-prop-title');
     if (propTitle) {
-      const actor = prop.chosen_by === 'argos' ? 'Chosen by Argos · ' :
-        prop.chosen_by === 'controller-fallback' ? 'Controller fallback · ' : '';
+      const actor = prop.chosen_by === 'argos' ? 'Chosen by Argos · ' : '';
       propTitle.textContent = actor + (prop.title || 'Candidate idea');
     }
     const propChange = document.getElementById('auto-climb-prop-change');
@@ -5029,7 +5028,6 @@ function renderAutoClimb() {
       const parts = [];
       if (prop.rationale) parts.push(prop.rationale);
       if (prop.prediction) parts.push(`Prediction: ${prop.prediction}`);
-      if (prop.fallback_reason) parts.push(`Fallback reason: ${prop.fallback_reason}.`);
       propWhy.textContent = parts.join(' ');
     }
     const propCost = document.getElementById('auto-climb-prop-cost');
@@ -5148,8 +5146,7 @@ function renderAutoClimb() {
         if (item.mode === 'harder-practice' && item.candidate) {
           const meta = document.createElement('p');
           meta.className = 'history-evidence';
-          const who = item.candidate.chosen_by === 'argos' ? 'Chosen by Argos' :
-            item.candidate.chosen_by === 'controller-fallback' ? `Controller fallback (${item.candidate.fallback_reason || 'invalid choice'})` : 'Selector unrecorded';
+          const who = item.candidate.chosen_by === 'argos' ? 'Chosen by Argos' : 'Selector unrecorded';
           meta.textContent = `${who}` + (item.candidate.rationale ? ` · Rationale: ${item.candidate.rationale}` : '') +
             (item.candidate.prediction ? ` · Prediction: ${item.candidate.prediction}` : '');
           div.append(meta);
