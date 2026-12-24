@@ -335,21 +335,16 @@ function initHarderPractice() {
     state.selectedId = list.length ? list[0].task_id : '';
   }
 
-  // Static header, caution, outcome strip, and category table built once (immune to 5s Test Lab polling).
+  // Static header, one-line caveat, outcome strip, category table, and collapsed Run details (immune to 5s polling).
   const head = add(root, 'div', '', 'hp-head');
   const titleWrap = add(head, 'div');
-  add(titleWrap, 'p', 'HARDER PRACTICE · ' + hp.models.length + ' MODELS · NOT QWEN4 ORBIT', 'hp-kicker');
-  const heading = add(titleWrap, 'h2', 'Harder practice comparison');
+  add(titleWrap, 'p', 'Public practice · ' + hp.models.length + ' models', 'hp-kicker');
+  const heading = add(titleWrap, 'h2', 'Harder practice');
   heading.id = 'hp-title';
-  add(titleWrap, 'p',
-    'Verified single-run snapshot across ' + outcomeCounts.total + ' public practice questions (' +
-    hp.settings.num_predict.toLocaleString() + '-token cap, no tools, temperature ' + hp.settings.temperature + ').',
-    'hp-subtitle');
-  add(head, 'span', hp.partition.toUpperCase() + ' · ' + hp.version, 'hp-meta-pill');
 
   add(root, 'p',
-    'One-run caution: each model answered once per question. Scores highlight where models stumbled on this public set — not universal rank, statistical significance, or real-world reliability.',
-    'hp-caution');
+    'Each model answered once. Use these results to choose what to practice.',
+    'hp-caveat');
 
   const strip = add(root, 'div', '', 'hp-outcome-strip');
   for (const [labelText, val, tone] of [
@@ -403,9 +398,19 @@ function initHarderPractice() {
     if (other > 0) bits.push(other + ' other format error');
     return m.short_label + ': ' + (bits.length ? bits.join(', ') : 'none');
   });
-  add(cmpWrap, 'p',
-    'Output issues counted as 0 field credit (no retries): ' + issueParts.join(' · ') + '.',
-    'hp-issue-note');
+  const runDetails = add(root, 'details', '', 'hp-run-details');
+  add(runDetails, 'summary', 'Run details');
+  const dl = add(runDetails, 'dl', '', 'hp-run-dl');
+  for (const [k, v] of [
+    ['Suite', hp.version + ' (' + hp.partition + ')'],
+    ['Settings', hp.settings.num_predict.toLocaleString() + '-token cap · ctx ' + hp.settings.num_ctx.toLocaleString() + ' · temp ' + hp.settings.temperature + ' · seed ' + hp.settings.seed + ' · no tools'],
+    ['Signature', hp.settings_signature + ' · tasks ' + hp.tasks_sha256.slice(0, 12)],
+    ['Output issues', issueParts.join(' · ') + ' (0 field credit, no retries)'],
+  ]) {
+    const row = add(dl, 'div');
+    add(row, 'dt', k);
+    add(row, 'dd', v);
+  }
 
   // Interactive filter bar.
   const controls = add(root, 'div', '', 'hp-controls');

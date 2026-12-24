@@ -254,7 +254,10 @@ class HarderPracticeStaticAndScoringTests(unittest.TestCase):
         self.assertIn('<body class="hp-tests-page">', tests_html)
         self.assertLess(tests_html.index('id="harder-practice"'), tests_html.index('id="visuals"'))
         self.assertLess(tests_html.index('id="harder-practice"'), tests_html.index('id="spotlight"'))
-        self.assertIn("Separate from Harder practice above: these rings track Qwen4 comparison reports", tests_html)
+        self.assertIn("Separate comparison reports. For benchmark laps and campaigns, use Live feed.", tests_html)
+        self.assertNotIn("NOT QWEN4 ORBIT", tests_js)
+        self.assertIn("Public practice · ", tests_js)
+        self.assertIn("Each model answered once. Use these results to choose what to practice.", tests_js)
         self.assertTrue(tests_js.lstrip().startswith("(() => {\n'use strict';"))
         self.assertTrue(tests_js.rstrip().endswith("})();"))
 
