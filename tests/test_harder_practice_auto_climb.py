@@ -681,6 +681,12 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Choose an exact configured local model identity"):
             evaluation_context.configuration(h_ok, model_tag=None)
 
+        def _wait_worker_done(ctrl: auto_climb.Controller, timeout: float = 10.0) -> None:
+            worker = ctrl.worker
+            if worker is not None:
+                worker.join(timeout=timeout)
+                self.assertFalse(worker.is_alive(), "Auto Climb worker did not finish before timeout")
+
         # 2. Full baseline -> choice -> pause -> resume -> retest succeeds with explicit model_tag on all 61 turns,
         #    and restores prior model_tag & expected_model BEFORE releasing lab_active.
         inner_ok = MockHarderRunner(self.fixture, self.answers)
@@ -698,6 +704,7 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         _wait_until(lambda: ctrl_ok.snapshot()["phase"] == "countdown")
         ctrl_ok.try_now(ctrl_ok.snapshot()["countdown"]["action_id"])
         _wait_until(lambda: ctrl_ok.snapshot()["phase"] == "options-exhausted")
+        _wait_worker_done(ctrl_ok)
         self.assertEqual(len(runner_ok.seen_tags), 61)
         self.assertTrue(all(t == active_tag for t in runner_ok.seen_tags))
         self.assertEqual(runner_ok.model_tag, "sentinel-tag")
@@ -713,6 +720,7 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         ctrl_fail._live_model_digest = lambda _tag: digest_a
         ctrl_fail.start_harder_practice()
         _wait_until(lambda: ctrl_fail.snapshot()["phase"] == "blocked")
+        _wait_worker_done(ctrl_fail)
         self.assertEqual(runner_fail.model_tag, "sentinel-tag")
         self.assertEqual(startup_fail.release_observations[-1], (False, "sentinel-tag", active_tag))
         ctrl_fail.close()
@@ -731,6 +739,7 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
                 ctrl_pm._live_model_digest = lambda _tag: digest_a
                 ctrl_pm.start_harder_practice()
                 _wait_until(lambda: ctrl_pm.snapshot()["phase"] == "blocked")
+                _wait_worker_done(ctrl_pm)
                 self.assertEqual(ctrl_pm.snapshot()["failure_code"], "model-mismatch")
                 self.assertEqual(runner_pm.model_tag, "sentinel-tag")
                 self.assertEqual(startup_pm.release_observations[-1], (False, "sentinel-tag", active_tag))
