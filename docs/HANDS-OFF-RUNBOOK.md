@@ -51,7 +51,8 @@ for the next measurement and its acceptance criteria.
   `apply_update.py` refuses to change anything with them. `rehearse <receipt>` runs apply, rollback
   and the refusals on a local copy.
 - `apply_update.py preflight <receipt.json> <stamp>` is read-only. It checks that no evaluation is
-  active, that Toronado's `openclaw --version` reports the receipt's `openclaw_host_version`, and
+  active, that the assistant is set to a model the health check can run (an `ollama-archive` model is
+  refused; changing the selection needs the owner's approval), that Toronado's `openclaw --version` reports the receipt's `openclaw_host_version`, and
   that the installed tree is the receipt's `expect_before`. It may run on an unverified receipt, for
   example while the commit's checks are still running.
 - `apply_update.py apply|health|rollback <receipt.json> <stamp>`: `apply` repeats the preflight and

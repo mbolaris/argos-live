@@ -59,6 +59,22 @@ def parameters(value):
     return copy.deepcopy(value)
 
 
+def campaign_model_blocker(config, model):
+    """Why an improvement campaign would refuse the owner's selected model, or None.
+
+    Campaigns run the main assistant's own selection, so this applies the same
+    projection and equality check as the private campaign profile, before chat
+    is paused.
+    """
+    try:
+        if configuration_from(config)['agents']['defaults']['model']['primary'] == f'ollama/{model}':
+            return None
+    except (AttributeError, KeyError, TypeError, ValueError):
+        pass
+    return (f'Improvement campaigns cannot use the model the assistant is set to. '
+            f'Select {model} for the assistant to run one; chat is not affected.')
+
+
 def configuration(home, *, model_tag=None, recipe=None):
     """Build the same bounded model configuration for copying and provenance."""
     original = json.loads(storage.safe_local(Path(home) / '.openclaw/openclaw.json').read_bytes())

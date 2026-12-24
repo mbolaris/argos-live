@@ -114,6 +114,53 @@ class ProctorCampaignControllerTests(unittest.TestCase):
         self.assertFalse(self.startup.lab_active)
         self.assertIsNone(self.controller.worker)
 
+    def select_model(self, selected):
+        profile = self.home / '.openclaw'
+        profile.mkdir(exist_ok=True)
+        config = {'agents': {'defaults': {'model': {'primary': 'ollama/qwen-test'}},
+                             'entries': {'main': {'model': selected}}},
+                  'models': {'providers': {'ollama': {'api': 'ollama', 'baseUrl': 'http://127.0.0.1:11434',
+                      'models': [{'id': name, 'name': name, 'contextWindow': 32768, 'maxTokens': 4096,
+                                  'reasoning': True, 'input': ['text'], 'params': {'num_ctx': 32768}}
+                                 for name in ('qwen-test', 'other')]}}}}
+        (profile / 'openclaw.json').write_text(json.dumps(config))
+        return profile / 'openclaw.json'
+
+    def test_unsupported_assistant_model_is_reported_before_chat_is_paused(self):
+        for selected in ('ollama-archive/archive-test:30b', 'ollama/other'):
+            with self.subTest(selected=selected):
+                config = self.select_model(selected)
+                view = self.controller.snapshot()
+                self.assertFalse(view['can_start'])
+                self.assertIn('Select qwen-test', view['message'])
+                self.assertEqual(view['model_blocked_reason'], view['message'])
+                self.assertFalse(view['recovery_required'])
+                with self.assertRaisesRegex(proctor_campaign.Refused, 'Select qwen-test'):
+                    self.controller.start('recover Argos after reboot', 'ready')
+                self.assertEqual(self.startup.phase, 'ready')
+                self.assertFalse(self.startup.lab_active)
+                self.assertIsNone(self.controller.worker)
+                # The campaign profile itself must agree with this early answer.
+                with self.assertRaisesRegex(ValueError, 'needs review'):
+                    proctor_service.private_profile(self.home, 'qwen-test', owner_config_path=config)
+
+    def test_supported_selection_starts_and_a_later_change_is_noticed(self):
+        self.select_model('ollama/qwen-test')
+        view = self.controller.snapshot()
+        self.assertTrue(view['can_start'])
+        self.assertIsNone(view['model_blocked_reason'])
+        self.controller.start('recover Argos after reboot', 'ready')
+        self.assertTrue(self.entered.wait(1))
+        self.release.set()
+        self.wait_finished()
+        self.select_model('ollama-archive/archive-test:30b')
+        view = self.controller.snapshot()
+        self.assertEqual(view['phase'], 'completed')
+        self.assertFalse(view['can_start'])
+        self.assertIn('Select qwen-test', view['message'])
+        (self.home / '.openclaw/openclaw.json').write_text('{')
+        self.assertIn('could not be read', self.controller.snapshot()['model_blocked_reason'])
+
     def test_owner_limit_and_stop_event_reach_runner(self):
         self.controller.start('recover Argos after reboot', 'ready', evaluation_limit=2)
         self.assertTrue(self.entered.wait(1))
