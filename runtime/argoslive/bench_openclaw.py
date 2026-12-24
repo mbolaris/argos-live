@@ -12,7 +12,7 @@ import signal
 import threading
 import time
 
-from . import ability, budgeted, code_sandbox, coding, doc_trial, hw, ollama, owner_recovery_eval
+from . import ability, budgeted, code_sandbox, coding, doc_trial, document_information, hw, ollama, owner_recovery_eval
 from .assistant_trial import OpenClawRunner, TrialTurnError, agents_path
 from .bench_ability import summaries
 from .results import Store
@@ -454,6 +454,8 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
         document_scope = doc_trial.LONG_SCOPE if suite == 'documents-long' else doc_trial.SCOPE
         result['qualification'] = doc_trial.qualify(
             result['items'], data['criteria'], complete=result['coverage']['complete'], scope=document_scope)
+        # Kept outside the summary: keep decisions recompute and compare that field exactly.
+        result['information'] = document_information.summarize(tasks, result['items'])
     elif suite == coding.SUITE:
         result['calibration_status'] = data['calibration_status']
     elif suite == owner_recovery_eval.SUITE:
@@ -551,6 +553,9 @@ def main(argv=None, *, delegation=None):
     else:
         summary = result['summary']
         print(f"OpenClaw ability: {summary['correct']}/{summary['total']}; result {result['id']}")
+        if 'information' in result:
+            information = result['information']
+            print(f"Right information found (guide only): {information['found']}/{information['total']}")
         print(f"Saved: {path}")
     # A saved partial run is a useful, inspectable outcome. Its state and
     # coverage prevent comparison; a nonzero exit would hide it from callers.
