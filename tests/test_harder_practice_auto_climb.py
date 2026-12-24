@@ -256,6 +256,12 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
+    def _new_env(self) -> tuple[Path, FakeStartup]:
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        home = _make_home(Path(td.name))
+        return home, FakeStartup(home)
+
     def _api(self, server: DashboardServer, path: str, method: str = "GET",
              raw_body: bytes | None = None, headers: dict | None = None):
         hdrs = {"X-Argos-Token": server.token}
@@ -329,12 +335,14 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
             self.assertFalse(ctrl.session.get("saturated_curricula"))
         finally:
             srv.shutdown()
+            srv.server_close()
             ctrl.close()
 
     def test_skip_and_invalid_choice_stops_and_perfect_baseline_not_saturation(self) -> None:
         # 1. Invalid JSON Argos choice -> stops cleanly as blocked with NO retest and NO fallback.
+        h1, s1 = self._new_env()
         runner = MockHarderRunner(self.fixture, self.answers, choice_reply="not json at all")
-        ctrl = auto_climb.Controller(self.startup, home=self.home, runner=runner, sleep_fn=lambda _: None)
+        ctrl = auto_climb.Controller(s1, home=h1, runner=runner, sleep_fn=lambda _: None)
         ctrl.start_harder_practice()
         _wait_until(lambda: ctrl.snapshot()["phase"] == "blocked")
         snap = ctrl.snapshot()
@@ -347,13 +355,14 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         ctrl.close()
 
         # 2. Unknown strategy ID -> stops cleanly with NO retest and NO fallback.
+        h2, s2 = self._new_env()
         bad_strat = json.dumps({
             "strategy_id": "invented-strategy",
             "rationale": "Try something unlisted.",
             "prediction": "Maybe better.",
         })
         runner_u = MockHarderRunner(self.fixture, self.answers, choice_reply=bad_strat)
-        ctrl_u = auto_climb.Controller(self.startup, home=self.home, runner=runner_u, sleep_fn=lambda _: None)
+        ctrl_u = auto_climb.Controller(s2, home=h2, runner=runner_u, sleep_fn=lambda _: None)
         ctrl_u.start_harder_practice()
         _wait_until(lambda: ctrl_u.snapshot()["phase"] == "blocked")
         self.assertEqual(ctrl_u.snapshot()["failure_code"], "invalid-argos-choice")
@@ -367,8 +376,9 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         self.assertEqual(harder_practice.parse_choice_reply("p", no_rat), (None, "missing_rationale_or_prediction"))
 
         # 3. Valid Argos choice + owner Skip stops before retest.
+        h3, s3 = self._new_env()
         runner_s = MockHarderRunner(self.fixture, self.answers)
-        ctrl_s = auto_climb.Controller(self.startup, home=self.home, runner=runner_s, sleep_fn=lambda _: None)
+        ctrl_s = auto_climb.Controller(s3, home=h3, runner=runner_s, sleep_fn=lambda _: None)
         ctrl_s.start_harder_practice()
         _wait_until(lambda: ctrl_s.snapshot()["phase"] == "countdown")
         prop = ctrl_s.snapshot()["proposal"]
@@ -382,8 +392,9 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         ctrl_s.close()
 
         # 4. Perfect 30/30 baseline -> stops cleanly, does NOT count as tier saturation.
+        h4, s4 = self._new_env()
         runner2 = MockHarderRunner(self.fixture, self.answers, PERFECT_ALL=True)
-        ctrl2 = auto_climb.Controller(self.startup, home=self.home, runner=runner2, sleep_fn=lambda _: None)
+        ctrl2 = auto_climb.Controller(s4, home=h4, runner=runner2, sleep_fn=lambda _: None)
         ctrl2.start_harder_practice()
         _wait_until(lambda: ctrl2.snapshot()["phase"] == "options-exhausted")
         self.assertEqual(len(runner2.calls), 30)
@@ -399,8 +410,9 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
             ("empty_rationale", lambda c: c.update({"rationale": "   "})),
         ):
             with self.subTest(mutate_name=mutate_name):
+                home_c, startup_c = self._new_env()
                 runner = MockHarderRunner(self.fixture, self.answers)
-                ctrl = auto_climb.Controller(self.startup, home=self.home, runner=runner, sleep_fn=lambda _: None)
+                ctrl = auto_climb.Controller(startup_c, home=home_c, runner=runner, sleep_fn=lambda _: None)
                 ctrl.start_harder_practice()
                 _wait_until(lambda: ctrl.snapshot()["phase"] == "countdown")
                 ctrl.pause()
@@ -438,48 +450,47 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
 
         # 1. Start refused when live digest is missing or malformed.
         for bad_digest in (None, "not-a-digest"):
+            h, s = self._new_env()
             runner = MockOpenClawRunner(MockHarderRunner(self.fixture, self.answers))
-            ctrl = auto_climb.Controller(self.startup, home=self.home, runner=runner, sleep_fn=lambda _: None)
+            ctrl = auto_climb.Controller(s, home=h, runner=runner, sleep_fn=lambda _: None)
             ctrl._live_model_digest = lambda _tag, d=bad_digest: d
             with self.assertRaisesRegex(auto_climb.Refused, "digest could not be verified"):
                 ctrl.start_harder_practice()
             ctrl.close()
 
         # 2. Start refused when openclaw.json lacks configured model identity.
-        oc_path = self.home / ".openclaw" / "openclaw.json"
-        orig_oc = oc_path.read_text(encoding="utf-8")
-        oc_path.write_text(json.dumps({"agents": {"defaults": {"workspace": str(self.home / ".openclaw" / "workspace")}}}), encoding="utf-8")
+        h_nc, s_nc = self._new_env()
+        oc_path = h_nc / ".openclaw" / "openclaw.json"
+        oc_path.write_text(json.dumps({"agents": {"defaults": {"workspace": str(h_nc / ".openclaw" / "workspace")}}}), encoding="utf-8")
         runner_nc = MockOpenClawRunner(MockHarderRunner(self.fixture, self.answers))
-        ctrl_nc = auto_climb.Controller(self.startup, home=self.home, runner=runner_nc, sleep_fn=lambda _: None)
+        ctrl_nc = auto_climb.Controller(s_nc, home=h_nc, runner=runner_nc, sleep_fn=lambda _: None)
         ctrl_nc._live_model_digest = lambda _tag: digest_a
         with self.assertRaisesRegex(auto_climb.Refused, "Configured model mismatch"):
             ctrl_nc.start_harder_practice()
         # Non-OpenClaw runner must also fail closed on missing configured_model (config mismatch).
-        ctrl_plain_nc = auto_climb.Controller(self.startup, home=self.home, runner=MockHarderRunner(self.fixture, self.answers), sleep_fn=lambda _: None)
+        ctrl_plain_nc = auto_climb.Controller(s_nc, home=h_nc, runner=MockHarderRunner(self.fixture, self.answers), sleep_fn=lambda _: None)
         with self.assertRaisesRegex(auto_climb.Refused, "Configured model mismatch"):
             ctrl_plain_nc.start_harder_practice()
         ctrl_plain_nc.close()
-        oc_path.write_text(orig_oc, encoding="utf-8")
         ctrl_nc.close()
 
         # 2b. Missing configured_model mid-run fails closed with config-drift even on non-OpenClaw runner.
-        with tempfile.TemporaryDirectory() as td_cfg:
-            home_cfg = _make_home(Path(td_cfg))
-            startup_cfg = FakeStartup(home_cfg)
-            oc_cfg = home_cfg / ".openclaw" / "openclaw.json"
-            def drop_cfg(turn_num, _prompt):
-                if turn_num == 2:
-                    oc_cfg.write_text(json.dumps({"agents": {"defaults": {"workspace": str(home_cfg / ".openclaw" / "workspace")}}}), encoding="utf-8")
-            ctrl_cfg = auto_climb.Controller(startup_cfg, home=home_cfg, runner=MockHarderRunner(self.fixture, self.answers, on_turn=drop_cfg), sleep_fn=lambda _: None)
-            ctrl_cfg.start_harder_practice()
-            _wait_until(lambda: ctrl_cfg.snapshot()["phase"] == "blocked")
-            self.assertEqual(ctrl_cfg.snapshot()["failure_code"], "config-drift")
-            ctrl_cfg.close()
+        home_cfg, startup_cfg = self._new_env()
+        oc_cfg = home_cfg / ".openclaw" / "openclaw.json"
+        def drop_cfg(turn_num, _prompt):
+            if turn_num == 2:
+                oc_cfg.write_text(json.dumps({"agents": {"defaults": {"workspace": str(home_cfg / ".openclaw" / "workspace")}}}), encoding="utf-8")
+        ctrl_cfg = auto_climb.Controller(startup_cfg, home=home_cfg, runner=MockHarderRunner(self.fixture, self.answers, on_turn=drop_cfg), sleep_fn=lambda _: None)
+        ctrl_cfg.start_harder_practice()
+        _wait_until(lambda: ctrl_cfg.snapshot()["phase"] == "blocked")
+        self.assertEqual(ctrl_cfg.snapshot()["failure_code"], "config-drift")
+        ctrl_cfg.close()
 
         # 3. Missing turn_res['model'] and bare str reply fail closed as model-mismatch.
         for kwargs in ({"report_model": None}, {"return_str_on_turn": 1}):
+            h_m, s_m = self._new_env()
             inner = MockHarderRunner(self.fixture, self.answers)
-            ctrl_m = auto_climb.Controller(self.startup, home=self.home, runner=MockOpenClawRunner(inner, **kwargs), sleep_fn=lambda _: None)
+            ctrl_m = auto_climb.Controller(s_m, home=h_m, runner=MockOpenClawRunner(inner, **kwargs), sleep_fn=lambda _: None)
             ctrl_m._live_model_digest = lambda _tag: digest_a
             ctrl_m.start_harder_practice()
             _wait_until(lambda: ctrl_m.snapshot()["phase"] == "blocked")
@@ -487,8 +498,9 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
             ctrl_m.close()
 
         # 4. Mid-run live digest disappearance fails closed as model-drift.
+        h_dr, s_dr = self._new_env()
         inner_dr = MockHarderRunner(self.fixture, self.answers)
-        ctrl_dr = auto_climb.Controller(self.startup, home=self.home, runner=MockOpenClawRunner(inner_dr), sleep_fn=lambda _: None)
+        ctrl_dr = auto_climb.Controller(s_dr, home=h_dr, runner=MockOpenClawRunner(inner_dr), sleep_fn=lambda _: None)
         ctrl_dr._live_model_digest = lambda _tag: (digest_a if inner_dr.turn_count < 3 else None)
         ctrl_dr.start_harder_practice()
         _wait_until(lambda: ctrl_dr.snapshot()["phase"] == "blocked")
@@ -496,8 +508,9 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         ctrl_dr.close()
 
         # 5. End-of-suite digest drift fails closed as model-mismatch.
+        h_ed, s_ed = self._new_env()
         inner_ed = MockHarderRunner(self.fixture, self.answers)
-        ctrl_ed = auto_climb.Controller(self.startup, home=self.home, runner=MockOpenClawRunner(inner_ed), sleep_fn=lambda _: None)
+        ctrl_ed = auto_climb.Controller(s_ed, home=h_ed, runner=MockOpenClawRunner(inner_ed), sleep_fn=lambda _: None)
         ctrl_ed._live_model_digest = lambda _tag: (digest_b if inner_ed.turn_count >= 30 else digest_a)
         ctrl_ed.start_harder_practice()
         _wait_until(lambda: ctrl_ed.snapshot()["phase"] == "blocked")
@@ -505,8 +518,9 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         ctrl_ed.close()
 
         # 6. Happy path saves verified_model_digest on both baseline and retest.
+        h_ok, s_ok = self._new_env()
         inner_ok = MockHarderRunner(self.fixture, self.answers)
-        ctrl_ok = auto_climb.Controller(self.startup, home=self.home, runner=MockOpenClawRunner(inner_ok), sleep_fn=lambda _: None)
+        ctrl_ok = auto_climb.Controller(s_ok, home=h_ok, runner=MockOpenClawRunner(inner_ok), sleep_fn=lambda _: None)
         ctrl_ok._live_model_digest = lambda _tag: digest_a
         ctrl_ok.start_harder_practice()
         _wait_until(lambda: ctrl_ok.snapshot()["phase"] == "countdown")
@@ -520,8 +534,9 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         ctrl_ok.close()
 
         # 7. Saved baseline lacking verified_model_digest fails closed on resume.
+        h_rv, s_rv = self._new_env()
         inner_rv = MockHarderRunner(self.fixture, self.answers)
-        ctrl_rv = auto_climb.Controller(self.startup, home=self.home, runner=MockOpenClawRunner(inner_rv), sleep_fn=lambda _: None)
+        ctrl_rv = auto_climb.Controller(s_rv, home=h_rv, runner=MockOpenClawRunner(inner_rv), sleep_fn=lambda _: None)
         ctrl_rv._live_model_digest = lambda _tag: digest_a
         ctrl_rv.start_harder_practice()
         _wait_until(lambda: ctrl_rv.snapshot()["phase"] == "countdown")
@@ -537,47 +552,43 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         ctrl_rv.close()
 
         # 8. Mismatched verified_model_digest between baseline and retest blocks paired comparison.
-        with tempfile.TemporaryDirectory() as td_mm:
-            home_mm = _make_home(Path(td_mm))
-            startup_mm = FakeStartup(home_mm)
-            inner_mm = MockHarderRunner(self.fixture, self.answers)
-            ctrl_mm = auto_climb.Controller(startup_mm, home=home_mm, runner=MockOpenClawRunner(inner_mm), sleep_fn=lambda _: None)
-            ctrl_mm._live_model_digest = lambda _tag: digest_a
-            ctrl_mm.start_harder_practice()
-            _wait_until(lambda: ctrl_mm.snapshot()["phase"] == "countdown")
-            ctrl_mm.pause()
-            b_id = ctrl_mm.session["harder_practice"]["baseline_run_id"]
-            b_rec = ctrl_mm.session["suite_runs"][b_id]
-            b_rec["verified_model_digest"] = digest_b
-            b_rec["record_sha256"] = auto_climb._suite_run_digest(b_rec)
-            ctrl_mm.session["active_model"]["digest"] = digest_b
-            with self.assertRaisesRegex(auto_climb.Refused, "digest"):
-                ctrl_mm.resume()
-            self.assertEqual(ctrl_mm.snapshot()["phase"], "blocked")
-            self.assertEqual(ctrl_mm.snapshot()["failure_code"], "model-drift")
-            ctrl_mm.close()
+        home_mm, startup_mm = self._new_env()
+        inner_mm = MockHarderRunner(self.fixture, self.answers)
+        ctrl_mm = auto_climb.Controller(startup_mm, home=home_mm, runner=MockOpenClawRunner(inner_mm), sleep_fn=lambda _: None)
+        ctrl_mm._live_model_digest = lambda _tag: digest_a
+        ctrl_mm.start_harder_practice()
+        _wait_until(lambda: ctrl_mm.snapshot()["phase"] == "countdown")
+        ctrl_mm.pause()
+        b_id = ctrl_mm.session["harder_practice"]["baseline_run_id"]
+        b_rec = ctrl_mm.session["suite_runs"][b_id]
+        b_rec["verified_model_digest"] = digest_b
+        b_rec["record_sha256"] = auto_climb._suite_run_digest(b_rec)
+        ctrl_mm.session["active_model"]["digest"] = digest_b
+        with self.assertRaisesRegex(auto_climb.Refused, "digest"):
+            ctrl_mm.resume()
+        self.assertEqual(ctrl_mm.snapshot()["phase"], "blocked")
+        self.assertEqual(ctrl_mm.snapshot()["failure_code"], "model-drift")
+        ctrl_mm.close()
 
         # 9. Even if active_model matches live digest at step 5, differing baseline vs retest digests are rejected.
-        with tempfile.TemporaryDirectory() as td_s5:
-            home_s5 = _make_home(Path(td_s5))
-            startup_s5 = FakeStartup(home_s5)
-            inner_s5 = MockHarderRunner(self.fixture, self.answers)
-            ctrl_s5 = auto_climb.Controller(startup_s5, home=home_s5, runner=MockOpenClawRunner(inner_s5), sleep_fn=lambda _: None)
-            ctrl_s5._live_model_digest = lambda _tag: digest_a
-            ctrl_s5.start_harder_practice()
-            _wait_until(lambda: ctrl_s5.snapshot()["phase"] == "countdown")
-            ctrl_s5.try_now(ctrl_s5.snapshot()["countdown"]["action_id"])
-            _wait_until(lambda: ctrl_s5.snapshot()["phase"] == "options-exhausted")
-            # Now tamper baseline digest & verify _harder_run_is_complete + step 5 comparison guard reject it.
-            b_id = ctrl_s5.session["harder_practice"]["baseline_run_id"]
-            b_rec = ctrl_s5.session["suite_runs"][b_id]
-            b_rec["verified_model_digest"] = digest_b
-            b_rec["record_sha256"] = auto_climb._suite_run_digest(b_rec)
-            self.assertFalse(ctrl_s5._harder_run_is_complete(
-                b_rec, self.fixture, comparison_role="harder_practice_baseline",
-                require_verified_digest=True,
-            ))
-            ctrl_s5.close()
+        home_s5, startup_s5 = self._new_env()
+        inner_s5 = MockHarderRunner(self.fixture, self.answers)
+        ctrl_s5 = auto_climb.Controller(startup_s5, home=home_s5, runner=MockOpenClawRunner(inner_s5), sleep_fn=lambda _: None)
+        ctrl_s5._live_model_digest = lambda _tag: digest_a
+        ctrl_s5.start_harder_practice()
+        _wait_until(lambda: ctrl_s5.snapshot()["phase"] == "countdown")
+        ctrl_s5.try_now(ctrl_s5.snapshot()["countdown"]["action_id"])
+        _wait_until(lambda: ctrl_s5.snapshot()["phase"] == "options-exhausted")
+        # Now tamper baseline digest & verify _harder_run_is_complete + step 5 comparison guard reject it.
+        b_id = ctrl_s5.session["harder_practice"]["baseline_run_id"]
+        b_rec = ctrl_s5.session["suite_runs"][b_id]
+        b_rec["verified_model_digest"] = digest_b
+        b_rec["record_sha256"] = auto_climb._suite_run_digest(b_rec)
+        self.assertFalse(ctrl_s5._harder_run_is_complete(
+            b_rec, self.fixture, comparison_role="harder_practice_baseline",
+            require_verified_digest=True,
+        ))
+        ctrl_s5.close()
 
     def test_validate_scored_item_and_tampered_resume_ledger(self) -> None:
         task = self.fixture["tasks"][0]
@@ -675,9 +686,10 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
             ("suite_mismatch", lambda r: r.update({"instructions_sha256": "f" * 64}), "evidence-mismatch"),
         ):
             with self.subTest(mode_label=mode_label):
+                h2, s2 = self._new_env()
                 trig = threading.Event()
                 r2 = MockHarderRunner(self.fixture, self.answers)
-                c2 = auto_climb.Controller(self.startup, home=self.home, runner=r2, sleep_fn=lambda _: None)
+                c2 = auto_climb.Controller(s2, home=h2, runner=r2, sleep_fn=lambda _: None)
 
                 def on_t(n, _p, ev=trig, cc=c2):
                     if n == 34 and not ev.is_set():
@@ -702,9 +714,10 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
                 c2.close()
 
         # 3. Stop mid-retest ends incomplete with explicit explanation and NO paired comparison.
+        h3, s3 = self._new_env()
         trig3 = threading.Event()
         r3 = MockHarderRunner(self.fixture, self.answers)
-        c3 = auto_climb.Controller(self.startup, home=self.home, runner=r3, sleep_fn=lambda _: None)
+        c3 = auto_climb.Controller(s3, home=h3, runner=r3, sleep_fn=lambda _: None)
 
         def pause_for_stop(n, _p):
             if n == 34 and not trig3.is_set():
@@ -749,6 +762,7 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
             (61, 61, "retest_last_turn"),
         ):
             with self.subTest(label=label):
+                hb, sb = self._new_env()
                 now = [0.0]
                 runner = MockHarderRunner(self.fixture, self.answers)
 
@@ -760,7 +774,7 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
 
                 runner.on_turn = advance_on_call
                 ctrl = auto_climb.Controller(
-                    self.startup, home=self.home, runner=runner,
+                    sb, home=hb, runner=runner,
                     clock=lambda clk=now: clk[0], sleep_fn=lambda _: None,
                 )
                 ctrl.start_harder_practice({"max_duration_seconds": 3600})
@@ -806,20 +820,22 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         ctrl.session = None
 
         # Model mismatch fails closed
+        h_mm, s_mm = self._new_env()
         mm_runner = MockHarderRunner(self.fixture, self.answers, mismatch_on_turn=2)
-        ctrl_mm = auto_climb.Controller(self.startup, home=self.home, runner=mm_runner, sleep_fn=lambda _: None)
+        ctrl_mm = auto_climb.Controller(s_mm, home=h_mm, runner=mm_runner, sleep_fn=lambda _: None)
         ctrl_mm.start_harder_practice()
         _wait_until(lambda: ctrl_mm.snapshot()["phase"] == "blocked")
         self.assertEqual(ctrl_mm.snapshot()["failure_code"], "model-mismatch")
         ctrl_mm.close()
 
         # AGENTS.md edit mid-run fails closed and preserves owner edit
-        agents = self.home / ".openclaw" / "workspace" / "AGENTS.md"
+        h_ag, s_ag = self._new_env()
+        agents = h_ag / ".openclaw" / "workspace" / "AGENTS.md"
         def edit_agents(turn_num, _prompt):
             if turn_num == 3:
                 agents.write_text("# Owner edited mid-run!\n", encoding="utf-8")
         drift_runner = MockHarderRunner(self.fixture, self.answers, on_turn=edit_agents)
-        ctrl_d = auto_climb.Controller(self.startup, home=self.home, runner=drift_runner, sleep_fn=lambda _: None)
+        ctrl_d = auto_climb.Controller(s_ag, home=h_ag, runner=drift_runner, sleep_fn=lambda _: None)
         ctrl_d.start_harder_practice()
         _wait_until(lambda: ctrl_d.snapshot()["phase"] == "blocked")
         self.assertEqual(ctrl_d.snapshot()["failure_code"], "config-drift")
@@ -827,9 +843,9 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         ctrl_d.close()
 
         # Pause during countdown + drift on resume refused cleanly
-        agents.write_text("# Owner baseline instructions\n", encoding="utf-8")
+        h_pr, s_pr = self._new_env()
         pr_runner = MockHarderRunner(self.fixture, self.answers)
-        ctrl_pr = auto_climb.Controller(self.startup, home=self.home, runner=pr_runner, sleep_fn=lambda _: None)
+        ctrl_pr = auto_climb.Controller(s_pr, home=h_pr, runner=pr_runner, sleep_fn=lambda _: None)
         ctrl_pr.start_harder_practice()
         _wait_until(lambda: ctrl_pr.snapshot()["phase"] == "countdown")
         ctrl_pr.pause()
