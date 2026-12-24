@@ -296,9 +296,15 @@ class HarderPracticeStaticAndScoringTests(unittest.TestCase):
                         f"unscoped CSS selector in tests.css: {p!r}",
                     )
 
-        hp_code = tests_js.split("/* Existing Test lab Qwen4 orbit", 1)[0]
+        hp_manual_code = tests_js.split("function initHarderClimbFocus()", 1)[0]
         for forbidden in ("localStorage", "sessionStorage", "indexedDB", "fetch(", "XMLHttpRequest", "sendBeacon"):
-            self.assertNotIn(forbidden, hp_code, f"unexpected persistence/network call in Harder Practice JS: {forbidden}")
+            self.assertNotIn(forbidden, hp_manual_code, f"unexpected persistence/network call in Harder Practice manual JS: {forbidden}")
+        hp_focus_code = tests_js.split("function initHarderClimbFocus()", 1)[1].split("if (byId('harder-practice'))", 1)[0]
+        self.assertIn("Run harder practice experiment (practice only)", hp_focus_code)
+        self.assertIn("/api/auto-climb/start-harder-practice", hp_focus_code)
+        self.assertIn("X-Argos-Token", hp_focus_code)
+        for forbidden in ("localStorage", "sessionStorage", "indexedDB", "XMLHttpRequest", "sendBeacon"):
+            self.assertNotIn(forbidden, hp_focus_code, f"unexpected persistence call in focus launcher JS: {forbidden}")
 
     def test_js_no_global_leaks_and_scorer_parity_with_python(self) -> None:
         node = shutil.which("node")

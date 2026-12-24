@@ -182,7 +182,14 @@ body.hp-tests-page .hp-orbit-divider p{margin:0;color:var(--muted);font-size:13p
 #hp-climb-focus .hp-climb-card-cta{margin-top:auto;font-size:12px;font-weight:700;color:#72ecd9;text-decoration:none;display:inline-flex;align-items:center;min-height:30px}
 #hp-climb-focus .hp-climb-card-cta:hover,#hp-climb-focus .hp-climb-card-cta:focus-visible{text-decoration:underline;outline:2px solid #65d3c5;outline-offset:2px}
 #hp-climb-focus .hp-climb-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:7px}
-#hp-climb-focus .hp-climb-btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:7px 13px;border-radius:9px;border:1px solid #3a5c73;background:#142838;color:#ecf5fc;font-size:13px;font-weight:700;text-decoration:none}
+#hp-climb-focus .hp-climb-exp{margin:10px 0 9px;padding:11px 12px;border:1px solid #355b66;border-radius:11px;background:#0d1e2b}
+#hp-climb-focus .hp-climb-exp-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin-bottom:5px}
+#hp-climb-focus .hp-climb-exp-head strong{font-size:13px;color:#f3f9ff}
+#hp-climb-focus .hp-climb-exp-copy{margin:0 0 9px;font-size:12px;color:#bdd1e1;line-height:1.4}
+#hp-climb-focus .hp-climb-exp-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+#hp-climb-focus .hp-climb-exp-actions button:disabled{opacity:.55;cursor:not-allowed}
+#hp-climb-focus .hp-climb-exp-status{font-size:12px;color:#9fc6d8}
+#hp-climb-focus .hp-climb-btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:7px 13px;border-radius:9px;border:1px solid #3a5c73;background:#142838;color:#ecf5fc;font-size:13px;font-weight:700;text-decoration:none;cursor:pointer;font-family:inherit}
 #hp-climb-focus .hp-climb-btn-primary{background:#65d3c5;border-color:#65d3c5;color:#052120}
 #hp-climb-focus .hp-climb-btn:hover,#hp-climb-focus .hp-climb-btn:focus-visible{outline:2px solid #8df3e3;outline-offset:1px}
 #hp-climb-focus .hp-climb-note{margin:0;font-size:11.5px;color:#9eb5c9;line-height:1.4}

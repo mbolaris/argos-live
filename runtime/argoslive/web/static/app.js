@@ -4952,6 +4952,11 @@ function autoClimbTally(value) {
   return p ? `${Math.min(p.done, p.total)} / ${p.total} answers finished` : '';
 }
 function autoClimbReceipt(receipt) {
+  if (typeof receipt.fields_passed === 'number' && typeof receipt.fields_total === 'number') {
+    return receipt.passed
+      ? `Exact pass (${receipt.fields_passed}/${receipt.fields_total})`
+      : `${receipt.fields_passed}/${receipt.fields_total} fields` + (receipt.parse_status && receipt.parse_status !== 'ok' ? ` · ${receipt.parse_status.replaceAll('_', ' ')}` : '');
+  }
   if (receipt.passed) return ({answer: 'Answer and quote correct', not_stated: 'Recognized missing information', control: 'Everyday reply passed'})[receipt.kind] || 'Passed';
   if (receipt.checks?.answer_present && receipt.checks?.exact_quote === false) return 'Correct answer, missing quote';
   return 'Needs work';
@@ -4965,9 +4970,12 @@ function renderAutoClimb() {
   if (!val?.available) return;
 
   const phase = val.phase || 'idle';
+  const isHarder = val.mode === 'harder-practice';
   const badge = document.getElementById('auto-climb-badge');
   if (badge) {
-    badge.textContent = ({acquire: 'Downloading', assess: 'Finding your level', retest: 'Trying the change', validate: 'Checking the gain', blocked: 'Needs attention'})[phase] || phase.replaceAll('-', ' ');
+    const standardLabels = {acquire: 'Downloading', assess: 'Finding your level', retest: 'Trying the change', validate: 'Checking the gain', blocked: 'Needs attention'};
+    const harderLabels = {assess: 'Harder baseline', countdown: 'Argos proposal', retest: 'Retesting prefix', 'options-exhausted': 'Practice only', blocked: 'Needs attention', paused: 'Paused', stopped: 'Stopped'};
+    badge.textContent = (isHarder ? harderLabels[phase] : standardLabels[phase]) || phase.replaceAll('-', ' ');
     badge.className = 'auto-climb-badge ' + phase;
     badge.dataset.phase = phase;
   }
@@ -5009,11 +5017,21 @@ function renderAutoClimb() {
 
     const prop = cd.proposal || val.proposal || {};
     const propTitle = document.getElementById('auto-climb-prop-title');
-    if (propTitle) propTitle.textContent = prop.title || 'Candidate idea';
+    if (propTitle) {
+      const actor = prop.chosen_by === 'argos' ? 'Chosen by Argos · ' :
+        prop.chosen_by === 'controller-fallback' ? 'Controller fallback · ' : '';
+      propTitle.textContent = actor + (prop.title || 'Candidate idea');
+    }
     const propChange = document.getElementById('auto-climb-prop-change');
     if (propChange) propChange.textContent = prop.change || '';
     const propWhy = document.getElementById('auto-climb-prop-why');
-    if (propWhy) propWhy.textContent = prop.rationale || '';
+    if (propWhy) {
+      const parts = [];
+      if (prop.rationale) parts.push(prop.rationale);
+      if (prop.prediction) parts.push(`Prediction: ${prop.prediction}`);
+      if (prop.fallback_reason) parts.push(`Fallback reason: ${prop.fallback_reason}.`);
+      propWhy.textContent = parts.join(' ');
+    }
     const propCost = document.getElementById('auto-climb-prop-cost');
     if (propCost) propCost.textContent = prop.cost || '';
     const propCheck = document.getElementById('auto-climb-prop-check');
@@ -5032,11 +5050,14 @@ function renderAutoClimb() {
     const prog = val.progress;
     const stageEl = document.getElementById('auto-climb-watch-stage');
     if (stageEl) {
-      stageEl.textContent = phase === 'assess' ? 'Evaluating baseline' :
-        phase === 'acquire' ? 'Downloading candidate model' :
-        phase === 'stage' ? 'Staging candidate' :
-        phase === 'retest' ? 'Testing practice challenges' :
-        phase === 'validate' ? 'Running independent validation' : 'Resolving decision';
+      stageEl.textContent = isHarder
+        ? (phase === 'assess' ? 'Running harder practice baseline (30 public questions)' :
+           phase === 'retest' ? 'Retesting same 30 questions (temporary prompt prefix)' : 'Finishing practice-only report')
+        : (phase === 'assess' ? 'Evaluating baseline' :
+           phase === 'acquire' ? 'Downloading candidate model' :
+           phase === 'stage' ? 'Staging candidate' :
+           phase === 'retest' ? 'Testing practice challenges' :
+           phase === 'validate' ? 'Running independent validation' : 'Resolving decision');
     }
     const tallyEl = document.getElementById('auto-climb-watch-tally');
     if (tallyEl) tallyEl.textContent = autoClimbTally(val);
@@ -5083,11 +5104,12 @@ function renderAutoClimb() {
     if (modelEl) modelEl.textContent = val.active_model?.model ? `Current kept model: ${val.active_model.model}` : 'Current model not confirmed';
     const vTitle = document.getElementById('auto-climb-verdict-title');
     if (vTitle) {
-      vTitle.textContent = phase === 'blocked' ? 'The climb hit a problem' :
-        phase === 'options-exhausted' ? 'Practice options tested' :
+      vTitle.textContent = phase === 'blocked' ? (isHarder ? 'Harder practice stopped safely' : 'The climb hit a problem') :
+        phase === 'options-exhausted' ? (isHarder ? 'Harder practice complete (practice only)' : 'Practice options tested') :
         phase === 'plateau' ? 'Practice plateau; owner task unmeasured' :
         phase === 'budget-exhausted' ? 'Session budget limit reached' :
-        phase === 'paused' ? 'Auto Climb paused' : 'Auto Climb stopped';
+        phase === 'paused' ? (isHarder ? 'Harder practice paused' : 'Auto Climb paused') :
+        (isHarder ? 'Harder practice stopped' : 'Auto Climb stopped');
     }
     const vReason = document.getElementById('auto-climb-verdict-reason');
     if (vReason) vReason.textContent = val.stopping_reason || val.message || '';
@@ -5099,6 +5121,8 @@ function renderAutoClimb() {
 
     show('auto-climb-resume-btn', phase === 'paused');
     show('auto-climb-restart-btn', ['stopped', 'plateau', 'budget-exhausted', 'blocked', 'options-exhausted'].includes(phase));
+    const restartBtn = document.getElementById('auto-climb-restart-btn');
+    if (restartBtn) restartBtn.textContent = isHarder ? 'Start new standard Auto Climb ▶' : 'Start new Auto Climb ▶';
 
     const histList = document.getElementById('auto-climb-history-list');
     const histCount = document.getElementById('auto-climb-history-count');
@@ -5120,6 +5144,27 @@ function renderAutoClimb() {
         head.append(title, verdict);
         const reason = document.createElement('p');
         reason.textContent = rText;
+        div.append(head, reason);
+        if (item.mode === 'harder-practice' && item.candidate) {
+          const meta = document.createElement('p');
+          meta.className = 'history-evidence';
+          const who = item.candidate.chosen_by === 'argos' ? 'Chosen by Argos' :
+            item.candidate.chosen_by === 'controller-fallback' ? `Controller fallback (${item.candidate.fallback_reason || 'invalid choice'})` : 'Selector unrecorded';
+          meta.textContent = `${who}` + (item.candidate.rationale ? ` · Rationale: ${item.candidate.rationale}` : '') +
+            (item.candidate.prediction ? ` · Prediction: ${item.candidate.prediction}` : '');
+          div.append(meta);
+        }
+        if (item.comparison) {
+          const cmp = item.comparison;
+          const compEl = document.createElement('p');
+          compEl.className = 'history-evidence';
+          const g = (cmp.gains || []).join(', ') || 'none';
+          const r = (cmp.regressions || []).join(', ') || 'none';
+          const pg = (cmp.partial_gains || []).join(', ') || 'none';
+          const pr = (cmp.partial_regressions || []).join(', ') || 'none';
+          compEl.textContent = `Exact gains: ${g} · Exact regressions: ${r} · Partial gains: ${pg} · Partial regressions: ${pr}`;
+          div.append(compEl);
+        }
         const collect = value => {
           if (typeof value === 'string') return [value];
           if (Array.isArray(value)) return value.flatMap(collect);
@@ -5129,10 +5174,11 @@ function renderAutoClimb() {
         const runIds = [...new Set(collect(item.evidence_run_ids))];
         const evidence = document.createElement('p');
         evidence.className = 'history-evidence';
+        const prefix = item.evidence === 'practice-only' ? 'Practice-only evidence run IDs' : 'Local trace run IDs';
         evidence.textContent = runIds.length
-          ? `Local trace run IDs (checksum only, not signed proof): ${runIds.join(', ')}`
+          ? `${prefix} (checksum only, not signed proof): ${runIds.join(', ')}`
           : 'Saved run IDs are unavailable for this older record.';
-        div.append(head, reason, evidence);
+        div.append(evidence);
         return div;
       }));
     }
@@ -5153,6 +5199,7 @@ document.getElementById('auto-climb-stop-btn')?.addEventListener('click', () => 
 document.getElementById('auto-climb-watch-stop-btn')?.addEventListener('click', () => autoClimbAction('stop'));
 document.getElementById('auto-climb-restart-btn')?.addEventListener('click', () => autoClimbAction('start'));
 
+window.addEventListener('argos-auto-climb-refresh', refreshAutoClimb);
 setInterval(refreshAutoClimb, 2000);
 refreshAutoClimb();
 

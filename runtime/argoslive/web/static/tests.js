@@ -710,9 +710,75 @@ function initHarderClimbFocus() {
   const fullCta = add(actions, 'a', 'Open full comparison →', 'hp-climb-btn');
   fullCta.href = hpTestsUrl({});
 
+  // Opt-in autonomous harder practice launcher (never auto-starts; separate from manual practice).
+  const expBox = add(body, 'div', '', 'hp-climb-exp');
+  const expHead = add(expBox, 'div', '', 'hp-climb-exp-head');
+  add(expHead, 'strong', 'Autonomous harder practice (opt-in)');
+  add(expHead, 'span', 'No changes kept', 'hp-climb-pill');
+  add(expBox, 'p',
+    'Runs all 30 public questions twice with your current model (tool-free). After the baseline, Argos picks one temporary prompt prefix to test with a 30-second skip preview. No instructions, models, or validation sets change.',
+    'hp-climb-exp-copy');
+  const expActions = add(expBox, 'div', '', 'hp-climb-exp-actions');
+  const expBtn = add(expActions, 'button', 'Run harder practice experiment (practice only)', 'hp-climb-btn hp-climb-btn-primary');
+  expBtn.id = 'hp-climb-start-btn';
+  expBtn.type = 'button';
+  expBtn.disabled = true;
+  const expStatus = add(expActions, 'span', 'Checking Auto Climb status…', 'hp-climb-exp-status');
+  expStatus.id = 'hp-climb-run-status';
+  expStatus.setAttribute('role', 'status');
+
+  const sessionToken = new URLSearchParams(location.search).get('token') || '';
+  let launching = false;
+  async function syncLauncher() {
+    if (launching || document.hidden) return;
+    try {
+      const res = await fetch('/api/auto-climb', {cache: 'no-store', headers: {'X-Argos-Token': sessionToken}});
+      if (!res.ok) throw new Error();
+      const snap = await res.json();
+      const canRun = snap.available === true && snap.can_start_harder_practice === true;
+      expBtn.disabled = !canRun;
+      if (snap.mode === 'harder-practice' && snap.active) {
+        expStatus.textContent = 'Harder practice is running (' + String(snap.phase || 'active').replaceAll('-', ' ') + ').';
+      } else if (!canRun) {
+        expStatus.textContent = snap.harder_practice_blocked_reason || 'Unavailable right now.';
+      } else {
+        expStatus.textContent = 'Ready · click to start a bounded practice-only run.';
+      }
+    } catch {
+      expBtn.disabled = true;
+      expStatus.textContent = 'Status unavailable.';
+    }
+  }
+  expBtn.onclick = async () => {
+    if (launching || expBtn.disabled) return;
+    launching = true;
+    expBtn.disabled = true;
+    expStatus.textContent = 'Starting harder practice…';
+    try {
+      const res = await fetch('/api/auto-climb/start-harder-practice', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: {'X-Argos-Token': sessionToken},
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not start harder practice.');
+      expStatus.textContent = 'Started · follow progress in Auto Climb above.';
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new Event('argos-auto-climb-refresh'));
+      }
+    } catch (err) {
+      expStatus.textContent = err?.message || 'Could not start harder practice.';
+    } finally {
+      launching = false;
+      syncLauncher();
+    }
+  };
+  syncLauncher();
+  setInterval(syncLauncher, 4000);
+
   add(body, 'p',
     'Single calibration run on public practice questions (' + hp.settings.num_predict.toLocaleString() +
-    '-token cap, no tools). Manual review only — does not change Auto Climb decisions, synthetic gates, or run GPU workloads.',
+    '-token cap, no tools). Manual review and opt-in experiment are practice only — they never change everyday instructions, models, synthetic gates, or run unrelated GPU workloads.',
     'hp-climb-note');
 
   mount.hidden = false;

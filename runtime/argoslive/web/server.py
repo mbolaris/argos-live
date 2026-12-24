@@ -911,6 +911,31 @@ class Handler(BaseHTTPRequestHandler):
                 except (ValueError, OSError) as exc:
                     self.reply(409, {'error': str(exc) if isinstance(exc, Refused) else 'Action unavailable'})
                 return
+            if action_name == 'start-harder-practice':
+                if self.headers.get('Transfer-Encoding') is not None:
+                    self.reply(400, {'error': 'Chunked encoding is not supported'})
+                    return
+                lengths = self.headers.get_all('Content-Length')
+                envelope = None
+                if lengths not in (None, ['0']):
+                    if (len(lengths) != 1 or not lengths[0].isdigit() or not 1 <= int(lengths[0]) <= 1024
+                            or self.headers.get('Content-Type') != 'application/json'):
+                        self.reply(400, {'error': 'A bounded JSON request is required'})
+                        return
+                    try:
+                        self.connection.settimeout(3)
+                        body = json.loads(self.rfile.read(int(lengths[0])), object_pairs_hook=object_pairs)
+                        if not isinstance(body, dict) or set(body) - {'envelope'}:
+                            raise ValueError('Unexpected fields')
+                        envelope = body.get('envelope')
+                    except (ValueError, OSError, UnicodeError, TypeError):
+                        self.reply(400, {'error': 'Invalid harder practice request'})
+                        return
+                try:
+                    self.reply(200, auto.start_harder_practice(envelope))
+                except (ValueError, OSError) as exc:
+                    self.reply(409, {'error': str(exc) if isinstance(exc, Refused) else 'Action unavailable'})
+                return
             if action_name in ('start', 'try-now', 'skip'):
                 lengths = self.headers.get_all('Content-Length')
                 body = {}
