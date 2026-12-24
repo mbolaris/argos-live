@@ -4,7 +4,8 @@ Standing orders order 3. Usage:  apply_update.py preflight|apply|health|rollback
 Each step builds a stdlib-only script and runs it through the helper named by ARGOS_REMOTE_HELPER
 (strict host-key pin; no passphrase involved). Nothing here reboots or touches the boot area.
 
-preflight is read-only: no evaluation active, Toronado's `openclaw --version` reports the bundle's
+preflight is read-only: no evaluation active, the assistant's model is one the health check can run,
+Toronado's `openclaw --version` reports the bundle's
 pinned host version, and the installed tree is the receipt's expected pre-update version. apply runs
 the same checks before it stages, snapshots or restarts anything. health exits non-zero on failure;
 it does not roll back by itself, so run rollback with the same receipt and stamp.
@@ -89,6 +90,37 @@ def workload_recovery_refusal():
         return 'host workload reservation is quarantined in this boot; recovery is required', info
     return f'host workload reservation is in unexpected state {state!r}', info
 
+MODEL_PROBE = """
+import json, pathlib, sys
+sys.path.insert(0, sys.argv[1])
+from argoslive.evaluation_context import configuration_from
+home = pathlib.Path(sys.argv[2])
+config = json.loads((home / '.openclaw/openclaw.json').read_text(encoding='utf-8'))
+model = json.loads((home / '.config/argos-live/state.json').read_text(encoding='utf-8'))['model']
+try:
+    primary = configuration_from(config)['agents']['defaults']['model']['primary']
+except (AttributeError, KeyError, TypeError, ValueError):
+    primary = None
+print(json.dumps({'supported': primary == 'ollama/' + model, 'needs': model}))
+"""
+
+def campaign_model_refusal():
+    """The health step runs a campaign, so a model campaigns refuse must stop the update first.
+
+    Uses the installed runtime's own rule, because a runtime older than this
+    script reports can_start without considering the selected model."""
+    try:
+        p = subprocess.run([sys.executable, '-B', '-c', MODEL_PROBE,
+                            str((pathlib.Path('/') / ARGS['tree']).parent), str(HOME)],
+                           capture_output=True, text=True, timeout=30)
+        found = json.loads(p.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 'the assistant model could not be checked'
+    if found.get('supported') is True:
+        return None
+    return ('the health check cannot run with the model the assistant is set to; '
+            f"with the owner's approval, select {found.get('needs')} for the assistant first")
+
 def preflight_checks():
     """Read-only. None when it is safe to apply this bundle, else the first reason to refuse."""
     c = campaign()
@@ -111,7 +143,11 @@ def preflight_checks():
     if res_refusal:
         return res_refusal
     if c.get('can_start') is False and not res_info.get('pending_reboot_recovery'):
-        return 'campaign start is blocked; host workload or assistant is not ready'
+        return c.get('model_blocked_reason') or 'campaign start is blocked; host workload or assistant is not ready'
+    refusal = campaign_model_refusal()
+    say(stage='preflight-model', ok=refusal is None)
+    if refusal:
+        return refusal
     code, out = openclaw_version()
     refusal = host_pin_refusal(ARGS['openclaw_host_version'], code, out)
     say(stage='preflight-openclaw', pin=ARGS['openclaw_host_version'], reported=re.findall(r'\d{4}\.\d+\.\d+', out or ''), ok=refusal is None)

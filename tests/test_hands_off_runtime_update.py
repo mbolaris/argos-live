@@ -97,7 +97,8 @@ class PreflightTests(unittest.TestCase):
         self.root = pathlib.Path(tmp.name)
 
     def remote(self, step='preflight', receipt=None, *, active=False, reported='OpenClaw 2026.11.3 (x)',
-               current=None, campaign_extra=None, reservation=None, boot_id=None):
+               current=None, campaign_extra=None, reservation=None, boot_id=None,
+               model_refusal=None):
         """Load a step's remote script with Toronado stubbed out; return (namespace, calls, body)."""
         receipt = dict(self.RECEIPT if receipt is None else receipt)
         if step == 'apply':
@@ -132,6 +133,8 @@ class PreflightTests(unittest.TestCase):
         ns['say'] = lambda **v: calls.append(('say', v))
         campaign_payload = {'active': active, 'phase': 'idle', **(campaign_extra or {})}
         ns['campaign'] = lambda: calls.append(('campaign',)) or dict(campaign_payload)
+        ns['real_campaign_model_refusal'] = ns['campaign_model_refusal']
+        ns['campaign_model_refusal'] = lambda: calls.append(('model',)) or model_refusal
         ns['openclaw_version'] = lambda: calls.append(('openclaw',)) or (0, reported)
         ns['installer'] = lambda action, **e: calls.append(('installer', action)) or (
             0, {'current': current or receipt['expect_before'], 'files': 3}, '')
@@ -174,6 +177,37 @@ class PreflightTests(unittest.TestCase):
         self.assertIn('preflight_checks()', au.script_for('preflight', {**self.RECEIPT, 'verified': False}, 't'))
         # Rollback must still work for receipts that predate the pin.
         self.assertIn("installer('rollback')", au.script_for('rollback', old, 't'))
+
+    def test_preflight_refuses_a_model_the_health_check_cannot_run(self):
+        # December 24, 2026: an archive model was selected, the installed runtime still reported
+        # can_start, and the update was applied before its health check could refuse.
+        ns, calls, _ = self.remote(campaign_extra={'can_start': True}, model_refusal='unsupported model')
+        self.assertEqual(ns['preflight_checks'](), 'unsupported model')
+        self.assertNotIn(('installer', 'state'), calls)
+        # A newer runtime reports the reason itself.
+        ns, _, _ = self.remote(campaign_extra={'can_start': False, 'model_blocked_reason': 'pick another'})
+        self.assertEqual(ns['preflight_checks'](), 'pick another')
+
+    def test_model_probe_uses_the_installed_runtime_rule(self):
+        ns, _, _ = self.remote()
+        ns['ARGS']['tree'] = str(pathlib.Path(__file__).resolve().parents[1] / 'runtime/argoslive')
+        self.assertIn('could not be checked', ns['real_campaign_model_refusal']())
+        (ns['HOME'] / '.openclaw').mkdir(); (ns['HOME'] / '.config/argos-live').mkdir(parents=True)
+        (ns['HOME'] / '.config/argos-live/state.json').write_text(json.dumps({'model': 'qwen-test'}))
+        for selected, supported in (('ollama/qwen-test', True), ('ollama-archive/other:30b', False)):
+            with self.subTest(selected=selected):
+                (ns['HOME'] / '.openclaw/openclaw.json').write_text(json.dumps({
+                    'agents': {'defaults': {'model': {'primary': 'ollama/qwen-test'}},
+                               'entries': {'main': {'model': selected}}},
+                    'models': {'providers': {'ollama': {'api': 'ollama', 'baseUrl': 'http://127.0.0.1:11434',
+                        'models': [{'id': 'qwen-test', 'name': 'qwen-test', 'contextWindow': 32768,
+                                    'maxTokens': 4096, 'reasoning': True, 'input': ['text'],
+                                    'params': {'num_ctx': 32768}}]}}}}))
+                reason = ns['real_campaign_model_refusal']()
+                if supported:
+                    self.assertIsNone(reason)
+                else:
+                    self.assertIn("owner's approval, select qwen-test", reason)
 
     def test_preflight_refuses_idle_when_recovery_is_required(self):
         boot_a = '11111111-1111-1111-1111-111111111111'

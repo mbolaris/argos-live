@@ -9,6 +9,7 @@ import threading
 import time
 
 from . import storage_view, workload
+from .evaluation_context import campaign_model_blocker
 from .pack_export import private_directory
 from .private_files import private_log
 from .pull_jobs import write_json
@@ -402,6 +403,10 @@ class Controller:
             readonly_recovery_candidate and not getattr(self.startup, 'lab_active', False)))
         storage_confirmed = self._persistent_storage_ready()
         can_start = can_start and storage_confirmed and workload_state in {'released', None}
+        # Ask only about a verified assistant; before that its model is not settled.
+        model_blocked = self._model_blocked_reason(assistant) if (
+            not active and assistant.get('phase') == 'ready') else None
+        can_start = can_start and model_blocked is None
         elapsed = None
         if started is not None:
             end = finished if finished is not None else self.clock()
@@ -443,6 +448,8 @@ class Controller:
                 message = 'Wait for Argos to reach ready with a verified model reply.'
             elif getattr(self.startup, 'lab_active', False):
                 message = 'Another Argos workload is running. Wait for it to finish first.'
+            elif model_blocked is not None:
+                message = model_blocked
             else:
                 message = MESSAGES['idle']
         elif phase == 'idle':
@@ -460,6 +467,8 @@ class Controller:
         if phase == 'failed' and failure_code:
             stage = failure_stage or 'campaign'
             message = f'Proctor {stage} stopped ({failure_code}); Argos is back at its verified model.'
+        if model_blocked is not None and phase not in {'idle', 'recovery-failed'}:
+            message = f'{message} {model_blocked}'
         if workload_state != 'quarantined':
             # A recovery receipt from earlier in this boot never describes a
             # later quarantine; show it only while admission is still open.
@@ -497,6 +506,7 @@ class Controller:
             **phases(self.home, reservation, result, active=active),
             'available': True, 'active': active, 'phase': phase, 'message': message,
             'can_start': can_start, 'can_recover': can_recover,
+            'model_blocked_reason': model_blocked,
             'workload_state': workload_state,
             'recovery_required': recovery_required,
             'cross_boot_recovery_pending': cross_boot_recovery_pending,
@@ -637,6 +647,9 @@ class Controller:
                 raise Refused('Start Argos and wait for its verified reply before starting Proctor.')
             if not self._persistent_storage_ready(fresh=True):
                 raise Refused('Confirm encrypted persistent storage for Argos models, profile, results, and settings.')
+            model_blocked = self._model_blocked_reason(assistant)
+            if model_blocked is not None:
+                raise Refused(model_blocked)
             self.model = assistant.get('model')
             self.owner_task = owner_task
             self.success_criteria = success_criteria
@@ -675,6 +688,17 @@ class Controller:
             if self.phase in {'pausing', 'campaign'}:
                 self.phase = 'stopping'
             return self.snapshot()
+
+    def _model_blocked_reason(self, assistant):
+        """Read the current selection each time; the owner can change it while Argos runs."""
+        try:
+            path = safe_local(Path(self.home) / '.openclaw/openclaw.json')
+            if not path.is_file():
+                return None  # Readiness, not model choice, covers a missing profile.
+            config = json.loads(path.read_bytes())
+        except (OSError, ValueError):
+            return 'The assistant settings could not be read; campaigns are paused.'
+        return campaign_model_blocker(config, assistant.get('model'))
 
     def _persistent_storage_ready(self, *, fresh=False):
         now = self.clock()
