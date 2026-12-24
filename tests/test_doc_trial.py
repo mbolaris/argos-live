@@ -71,11 +71,27 @@ class SuiteTests(unittest.TestCase):
 
     def test_checked_in_long_suite_matches_its_generator(self):
         before = (ROOT / 'runtime/argoslive/data/documents/long.json').read_bytes()
+        clear = (ROOT / 'runtime/argoslive/data/documents/long-clear.json').read_bytes()
         result = subprocess.run([sys.executable, str(ROOT / 'scripts/build-long-document-suite.py')],
                                 capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(result.returncode, 0, result.stderr)
         after = (ROOT / 'runtime/argoslive/data/documents/long.json').read_bytes()
         self.assertEqual(after, before, 'Regenerating the long suite changed its checked-in data')
+        self.assertEqual((ROOT / 'runtime/argoslive/data/documents/long-clear.json').read_bytes(), clear,
+                         'Regenerating the clear suite changed its checked-in data')
+
+    def test_clear_suite_changes_only_the_quote_question(self):
+        original, clear = dt.load('long'), dt.load('long-clear')
+        self.assertEqual(len(original['items']), len(clear['items']))
+        for before, after in zip(original['items'], clear['items']):
+            if before['category'] == 'quote':
+                self.assertNotEqual(before['question'], after['question'])
+                self.assertIn('explicit exception', after['question'])
+                self.assertEqual(before['prompt'].replace(before['question'], after['question']), after['prompt'])
+                before = dict(before, question=after['question'], prompt=after['prompt'])
+            self.assertEqual(before, after)
+        same = {key: value for key, value in original.items() if key not in ('suite', 'items')}
+        self.assertEqual(same, {key: value for key, value in clear.items() if key not in ('suite', 'items')})
 
     def test_archived_suite_keeps_historical_answer_rubric(self):
         historical = dt.load(version='1.1.0')
