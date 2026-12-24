@@ -26,5 +26,7 @@ PYTHONPATH=runtime:tests python3 -B -m unittest tests/test_harder_practice_auto_
 ```
 
 ## Notes / Uncertainty
-- No SSH, deployment, GPU run, or push performed yet; paused for review.
+- Helium implemented and deployed through ba1d99c on codex/argos-ui-quality. Codex reviewed and verified the rollout on December 24, 2026 UTC. The live server and app patches preserve Toronado-specific changes. This was a runtime deployment only. Boot media and upstream branches were unchanged.
+- Only Argos desktop restarted after idle checks. The seven deployed files matched the intended bytes. Chat returned, qwen3.8:27b stayed selected and the launcher reported ready. Private rollback copies are under `/var/backups/argos-harder-practice-20261224T085917Z-ba1d99c` on Toronado.
+- Codex checked 43 existing Auto Climb tests, 48 harder practice tests, 938 scorer parity cases and a mocked browser experiment. The 12 integration tests also passed with the patched host server in a temporary copy. Next, measure a live opt-in trial before drawing performance conclusions. Recheck runtime persistence after the next boot.
 - Real-model strategy-selection formatting rate and latency on 61 tool-free OpenClaw turns are unmeasured until an authorized live run.
