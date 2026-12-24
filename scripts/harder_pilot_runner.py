@@ -161,12 +161,13 @@ def load_progress(
     expected_version: str,
     expected_sha: str,
     expected_settings_sig: str,
-) -> tuple[set[tuple[str, str]], list[dict[str, Any]]]:
-    """Load existing progress JSONL, enforcing pilot version, task hash, and settings match."""
+) -> tuple[set[tuple[str, str]], list[dict[str, Any]], dict[str, str]]:
+    """Load existing progress JSONL, enforcing version, hash, settings, and digest consistency."""
     if not path.exists():
-        return set(), []
+        return set(), [], {}
     done: set[tuple[str, str]] = set()
     rows: list[dict[str, Any]] = []
+    prior_digests: dict[str, str] = {}
     for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip():
             continue
@@ -183,33 +184,47 @@ def load_progress(
         tid = str(row.get("task_id") or "")
         if not model or not tid:
             raise ValueError(f"{path}:{lineno}: missing model_requested or task_id")
+        digest = str(row.get("model_digest") or "")
+        if model in prior_digests and prior_digests[model] != digest:
+            raise ValueError(f"{path}:{lineno}: conflicting model_digest in progress for {model}")
+        prior_digests[model] = digest
         done.add((model, tid))
         rows.append(row)
-    return done, rows
+    return done, rows, prior_digests
 
 
 def _extract_models_from_tags(tags_payload: dict[str, Any]) -> dict[str, str]:
     found: dict[str, str] = {}
-    for entry in tags_payload.get("models") or []:
+    models = tags_payload.get("models")
+    if not isinstance(models, list):
+        raise ValueError("malformed /api/tags response: models must be a list")
+    for entry in models:
         if not isinstance(entry, dict):
-            continue
+            raise ValueError("malformed /api/tags response: model entry must be an object")
         name = entry.get("name") or entry.get("model")
         digest = entry.get("digest") or ""
-        if isinstance(name, str) and name:
-            found[name] = str(digest)
-            if isinstance(entry.get("model"), str) and entry["model"]:
-                found[entry["model"]] = str(digest)
+        if not isinstance(name, str) or not name:
+            raise ValueError("malformed /api/tags response: missing model name")
+        found[name] = str(digest)
+        if isinstance(entry.get("model"), str) and entry["model"]:
+            found[entry["model"]] = str(digest)
     return found
 
 
 def _extract_loaded_models_from_ps(ps_payload: dict[str, Any]) -> list[str]:
+    if not isinstance(ps_payload, dict) or "models" not in ps_payload:
+        raise ValueError("malformed /api/ps response: missing models key")
+    models = ps_payload.get("models")
+    if not isinstance(models, list):
+        raise ValueError("malformed /api/ps response: models must be a list")
     loaded: list[str] = []
-    for entry in ps_payload.get("models") or []:
+    for entry in models:
         if not isinstance(entry, dict):
-            continue
+            raise ValueError("malformed /api/ps response: model entry must be an object")
         name = entry.get("name") or entry.get("model")
-        if isinstance(name, str) and name:
-            loaded.append(name)
+        if not isinstance(name, str) or not name:
+            raise ValueError("malformed /api/ps response: model entry missing name")
+        loaded.append(name)
     return loaded
 
 
@@ -244,6 +259,7 @@ def summarize_rows(
         completed = sum(1 for r in items if r.get("status") == "completed")
         api_errors = sum(1 for r in items if r.get("status") in ("api_error", "connection_error"))
         timeouts = sum(1 for r in items if r.get("status") == "timeout")
+        model_mismatches = sum(1 for r in items if r.get("status") == "model_mismatch")
         parse_errors = sum(1 for r in items if r.get("status") == "completed" and r.get("parse_status") != "ok")
         exact = sum(1 for r in items if r.get("exact_pass") is True)
         f_passed = sum(int(r.get("fields_passed") or 0) for r in items)
@@ -257,6 +273,7 @@ def summarize_rows(
             "completed": completed,
             "api_errors": api_errors,
             "timeouts": timeouts,
+            "model_mismatches": model_mismatches,
             "parse_errors": parse_errors,
             "exact_passed": exact,
             "exact_rate_all": round(exact / total, 4) if total else 0.0,
@@ -310,6 +327,32 @@ def _unload_model(chat_url: str, model: str, timeout: float) -> bool:
         return False
 
 
+def _wait_for_model_release(
+    base_url: str,
+    model: str,
+    *,
+    probe_timeout: float,
+    wait_s: float,
+    poll_interval: float,
+) -> tuple[bool, str]:
+    deadline = time.monotonic() + max(0.0, wait_s)
+    while True:
+        try:
+            ps_st, ps_payload = _http_json(f"{base_url}/api/ps", timeout=probe_timeout)
+            if ps_st != 200:
+                return False, f"ps_unavailable_after_unload:http_{ps_st}"
+            loaded_now = _extract_loaded_models_from_ps(ps_payload)
+        except ValueError:
+            return False, "ps_malformed_after_unload"
+        except Exception as exc:
+            return False, f"ps_unavailable_after_unload:{type(exc).__name__}"
+        if model not in loaded_now:
+            return True, ""
+        if time.monotonic() >= deadline:
+            return False, f"unload_unconfirmed:{model}"
+        time.sleep(max(0.01, poll_interval))
+
+
 def _run_single_task(
     chat_url: str,
     model: str,
@@ -345,6 +388,7 @@ def _run_single_task(
         "model_requested": model,
         "model_reported": "",
         "model_digest": model_digest,
+        "done_reason": "",
         "task_id": task["task_id"],
         "category": task["category"],
         "tier": task["tier"],
@@ -396,13 +440,22 @@ def _run_single_task(
         return base_record
 
     # Explicitly ignore any thinking / reasoning fields — never persist or log them.
+    reported_model = resp.get("model") if isinstance(resp.get("model"), str) else ""
+    done_reason = resp.get("done_reason")[:32] if isinstance(resp.get("done_reason"), str) else ""
+    base_record["model_reported"] = reported_model
+    base_record["done_reason"] = done_reason
+    if not reported_model or reported_model != model:
+        base_record["status"] = "model_mismatch"
+        base_record["parse_status"] = "not_scored"
+        base_record["failure_reason"] = f"model_mismatch:{reported_model or 'missing'}"
+        return base_record
+
     msg = resp.get("message") if isinstance(resp.get("message"), dict) else {}
     content = msg.get("content") if isinstance(msg.get("content"), str) else ""
     ptok = _count_int(resp.get("prompt_eval_count"))
     etok = _count_int(resp.get("eval_count"))
     base_record.update({
         "status": "completed",
-        "model_reported": str(resp.get("model") or ""),
         "ollama_total_s": _ns_to_s(resp.get("total_duration")),
         "ollama_eval_s": _ns_to_s(resp.get("eval_duration")),
         "ollama_load_s": _ns_to_s(resp.get("load_duration")),
@@ -437,13 +490,18 @@ def run_pilot(
     timeout: float = 180.0,
     probe_timeout: float = 15.0,
     unload_timeout: float = 30.0,
+    max_consecutive_errors: int = 3,
     limit: int | None = None,
     _allow_loopback_port: bool = False,
+    _unload_wait_s: float = 15.0,
+    _unload_poll_interval: float = 0.5,
 ) -> tuple[int, dict[str, Any]]:
     if not (1.0 <= timeout <= 600.0):
         raise ValueError("timeout must be within [1, 600] seconds")
     if not (1.0 <= probe_timeout <= 60.0):
         raise ValueError("probe_timeout must be within [1, 60] seconds")
+    if max_consecutive_errors < 1:
+        raise ValueError("max_consecutive_errors must be >= 1")
     base_url, chat_url = validate_endpoint(endpoint, _allow_loopback_port=_allow_loopback_port)
     model_list = list(models) if models else list(DEFAULT_MODELS)
     if not model_list:
@@ -459,22 +517,27 @@ def run_pilot(
     summ = summary_path or (out_dir / "summary.json")
     stop_p = stop_file or (out_dir / "STOP")
 
-    done_keys, rows = load_progress(
+    done_keys, rows, prior_digests = load_progress(
         prog,
         expected_version=PILOT_VERSION,
         expected_sha=tasks_sha,
         expected_settings_sig=settings_sig,
     )
-    model_digests: dict[str, str] = {
-        str(r.get("model_requested")): str(r.get("model_digest"))
-        for r in rows if r.get("model_requested") and r.get("model_digest")
-    }
+    model_digests: dict[str, str] = dict(prior_digests)
 
     # Verify requested models exist locally (never download / never call /api/pull).
     try:
         t_st, tags_payload = _http_json(f"{base_url}/api/tags", timeout=probe_timeout)
         if t_st != 200:
             raise RuntimeError(f"tags HTTP {t_st}")
+        available = _extract_models_from_tags(tags_payload)
+    except ValueError as exc:
+        summary = summarize_rows(
+            rows, models=model_list, tasks_sha=tasks_sha, settings_sig=settings_sig,
+            model_digests=model_digests, seed=seed, run_status="error", stop_reason=f"tags_malformed:{exc}",
+        )
+        _write_private_json(summ, summary)
+        return 2, summary
     except Exception as exc:
         summary = summarize_rows(
             rows, models=model_list, tasks_sha=tasks_sha, settings_sig=settings_sig,
@@ -483,7 +546,6 @@ def run_pilot(
         _write_private_json(summ, summary)
         return 2, summary
 
-    available = _extract_models_from_tags(tags_payload)
     missing = [m for m in model_list if m not in available]
     if missing:
         summary = summarize_rows(
@@ -493,6 +555,8 @@ def run_pilot(
         _write_private_json(summ, summary)
         return 2, summary
     for m in model_list:
+        if m in prior_digests and prior_digests[m] != available[m]:
+            raise ValueError(f"model_digest mismatch on resume for {m}: prior={prior_digests[m]} current={available[m]}")
         model_digests[m] = available[m]
 
     run_status = "completed"
@@ -509,26 +573,32 @@ def run_pilot(
             exit_code = 0
             break
 
-        # Fail safe if another model is loaded/busy.
+        # Fail safe if ANY model (including requested model) is already loaded/busy, or /api/ps is malformed.
         try:
             ps_st, ps_payload = _http_json(f"{base_url}/api/ps", timeout=probe_timeout)
             if ps_st != 200:
                 raise RuntimeError(f"ps HTTP {ps_st}")
+            loaded_now = _extract_loaded_models_from_ps(ps_payload)
+        except ValueError as exc:
+            run_status = "blocked"
+            stop_reason = f"ps_malformed:{exc}"
+            exit_code = 3
+            break
         except Exception as exc:
             run_status = "blocked"
             stop_reason = f"ps_unavailable:{type(exc).__name__}"
             exit_code = 3
             break
 
-        loaded_now = _extract_loaded_models_from_ps(ps_payload)
-        others = [name for name in loaded_now if name != model]
-        if others:
+        if loaded_now:
             run_status = "blocked"
-            stop_reason = f"model_busy:{','.join(others)}"
+            stop_reason = f"model_busy:{','.join(loaded_now)}"
             exit_code = 3
             break
 
         loaded_by_runner = False
+        consecutive_errors = 0
+        release_failed_reason = ""
         try:
             for task in pending:
                 if stop_p.exists():
@@ -536,7 +606,6 @@ def run_pilot(
                     stop_reason = "stop_file"
                     exit_code = 0
                     break
-                loaded_by_runner = True
                 rec = _run_single_task(
                     chat_url,
                     model,
@@ -548,13 +617,38 @@ def run_pilot(
                     tasks_sha=tasks_sha,
                     settings_sig=settings_sig,
                 )
+                if rec.get("status") == "completed":
+                    loaded_by_runner = True
+                    consecutive_errors = 0
+                else:
+                    consecutive_errors += 1
                 _append_record(prog, rec)
                 rows.append(rec)
                 done_keys.add((model, task["task_id"]))
+                if consecutive_errors >= max_consecutive_errors:
+                    run_status = "error"
+                    stop_reason = f"consecutive_errors:{model}:{consecutive_errors}"
+                    exit_code = 4
+                    break
         finally:
             if loaded_by_runner:
                 _unload_model(chat_url, model, unload_timeout)
-        if run_status == "stopped":
+                released, rel_reason = _wait_for_model_release(
+                    base_url,
+                    model,
+                    probe_timeout=probe_timeout,
+                    wait_s=_unload_wait_s,
+                    poll_interval=_unload_poll_interval,
+                )
+                if not released:
+                    release_failed_reason = rel_reason
+        if release_failed_reason:
+            if exit_code == 0:
+                run_status = "blocked"
+                stop_reason = release_failed_reason
+                exit_code = 3
+            break
+        if run_status in ("stopped", "error", "blocked"):
             break
 
     summary = summarize_rows(
@@ -587,6 +681,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=42, help="Fixed generation seed (default: 42).")
     parser.add_argument("--timeout", type=float, default=180.0, help="Per-task request timeout in seconds (1..600).")
     parser.add_argument("--probe-timeout", type=float, default=15.0, help="Timeout for /api/tags and /api/ps probes.")
+    parser.add_argument("--max-consecutive-errors", type=int, default=3, help="Stop fail-fast after N consecutive transport/HTTP/mismatch errors.")
     parser.add_argument("--limit", type=int, default=None, help="Optional max tasks per model (for smoke checks).")
     args = parser.parse_args(argv)
 
@@ -632,6 +727,7 @@ def main(argv: list[str] | None = None) -> int:
         seed=args.seed,
         timeout=args.timeout,
         probe_timeout=args.probe_timeout,
+        max_consecutive_errors=args.max_consecutive_errors,
         limit=args.limit,
     )
     print(json.dumps(summary, indent=2))

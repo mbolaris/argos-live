@@ -150,13 +150,18 @@ class _MockOllamaState:
             {"name": "qwen3.8:27b", "model": "qwen3.8:27b", "digest": "sha256:aaa111"},
             {"name": "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M", "model": "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M", "digest": "sha256:bbb222"},
         ]
-        self.ps_models: list[dict] = []
+        self.ps_models: object = []
+        self.ps_override = None
+        self.report_model_override: str | None = None
+        self.done_reason = "stop"
         self.events: list[tuple[str, str, dict | None]] = []
         self.fail_on_call: int | None = None
+        self.fail_all_chat = False
         self.sleep_on_call: dict[int, float] = {}
         self.redirect_chat = False
         self.call_count = 0
         self.stop_trigger = None
+        self.ps_calls = 0
 
 
 def _start_mock_server(state: _MockOllamaState) -> tuple[HTTPServer, str]:
@@ -177,7 +182,11 @@ def _start_mock_server(state: _MockOllamaState) -> tuple[HTTPServer, str]:
             if self.path == "/api/tags":
                 self._send_json(200, {"models": state.tags_models})
             elif self.path == "/api/ps":
-                self._send_json(200, {"models": state.ps_models})
+                state.ps_calls += 1
+                if state.ps_override is not None:
+                    self._send_json(200, state.ps_override(state.ps_calls))
+                else:
+                    self._send_json(200, {"models": state.ps_models})
             else:
                 self._send_json(404, {"error": "not found"})
 
@@ -201,7 +210,7 @@ def _start_mock_server(state: _MockOllamaState) -> tuple[HTTPServer, str]:
                 time.sleep(state.sleep_on_call[state.call_count])
             if state.stop_trigger is not None:
                 state.stop_trigger()
-            if state.fail_on_call == state.call_count:
+            if state.fail_all_chat or state.fail_on_call == state.call_count:
                 self._send_json(500, {"error": "synthetic failure"})
                 return
             # Match prompt to task answer; return secret thinking field that MUST NOT be logged!
@@ -216,7 +225,8 @@ def _start_mock_server(state: _MockOllamaState) -> tuple[HTTPServer, str]:
                         content = "reasoning leak? no JSON here"
                     break
             self._send_json(200, {
-                "model": body["model"],
+                "model": state.report_model_override if state.report_model_override is not None else body["model"],
+                "done_reason": state.done_reason,
                 "message": {
                     "role": "assistant",
                     "content": content,
@@ -284,12 +294,14 @@ class HarderPilotRunnerTests(unittest.TestCase):
                 # Never called /api/pull.
                 self.assertFalse(any("/api/pull" in p for _, p, _ in state.events))
 
-                # Summary denominators & digests recorded.
+                # Summary denominators, done_reason, & digests recorded.
                 m1 = summary["models"]["qwen3.8:27b"]
                 self.assertEqual(m1["model_digest"], "sha256:aaa111")
                 self.assertEqual(m1["overall"]["total_tasks"], 2)
                 self.assertEqual(m1["overall"]["exact_passed"], 1)
                 self.assertEqual(m1["overall"]["parse_errors"], 1)
+                prog_rows = [json.loads(line) for line in prog_text.splitlines() if line.strip()]
+                self.assertTrue(all(r.get("done_reason") == "stop" for r in prog_rows))
 
                 # Resume with identical settings sends ZERO chat calls (no repeats).
                 calls_before = state.call_count
@@ -436,6 +448,201 @@ class HarderPilotRunnerTests(unittest.TestCase):
         finally:
             srv.shutdown()
             srv.server_close()
+
+    def test_preloaded_requested_model_rejected_without_unload(self) -> None:
+        state = _MockOllamaState(self.answers)
+        state.ps_models = [{"name": "qwen3.8:27b"}]
+        srv, endpoint = _start_mock_server(state)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                code, summary = runner.run_pilot(
+                    endpoint=endpoint,
+                    models=["qwen3.8:27b"],
+                    out_dir=Path(td),
+                    limit=1,
+                    timeout=5.0,
+                    _allow_loopback_port=True,
+                )
+                self.assertEqual(code, 3)
+                self.assertEqual(summary["run_status"], "blocked")
+                self.assertEqual(summary["stop_reason"], "model_busy:qwen3.8:27b")
+                self.assertEqual([e for e in state.events if e[0] == "POST"], [])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_malformed_ps_rejected_without_chat_or_unload(self) -> None:
+        for bad_payload in ({}, {"models": "bad"}, {"models": [{}]}):
+            state = _MockOllamaState(self.answers)
+            state.ps_override = lambda _n, bp=bad_payload: bp
+            srv, endpoint = _start_mock_server(state)
+            try:
+                with tempfile.TemporaryDirectory() as td:
+                    code, summary = runner.run_pilot(
+                        endpoint=endpoint,
+                        models=["qwen3.8:27b"],
+                        out_dir=Path(td),
+                        limit=1,
+                        timeout=5.0,
+                        _allow_loopback_port=True,
+                    )
+                    self.assertEqual(code, 3)
+                    self.assertEqual(summary["run_status"], "blocked")
+                    self.assertTrue(summary["stop_reason"].startswith("ps_malformed:"))
+                    self.assertEqual([e for e in state.events if e[0] == "POST"], [])
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+    def test_unload_waits_for_release_or_blocks_next_block(self) -> None:
+        # Case 1: still loaded on first post-unload /api/ps, released on second.
+        state = _MockOllamaState(self.answers)
+        state.ps_override = lambda n: {"models": [{"name": "qwen3.8:27b"}]} if n == 2 else {"models": []}
+        srv, endpoint = _start_mock_server(state)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                code, summary = runner.run_pilot(
+                    endpoint=endpoint,
+                    out_dir=Path(td),
+                    limit=1,
+                    timeout=5.0,
+                    _allow_loopback_port=True,
+                    _unload_wait_s=2.0,
+                    _unload_poll_interval=0.05,
+                )
+                self.assertEqual(code, 0)
+                self.assertEqual(summary["run_status"], "completed")
+                self.assertGreaterEqual(state.ps_calls, 4)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+        # Case 2: model refuses to release -> blocks before next model block starts.
+        state2 = _MockOllamaState(self.answers)
+        state2.ps_override = lambda n: {"models": []} if n == 1 else {"models": [{"name": "qwen3.8:27b"}]}
+        srv2, endpoint2 = _start_mock_server(state2)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                code2, summary2 = runner.run_pilot(
+                    endpoint=endpoint2,
+                    out_dir=Path(td),
+                    limit=1,
+                    timeout=5.0,
+                    _allow_loopback_port=True,
+                    _unload_wait_s=0.15,
+                    _unload_poll_interval=0.05,
+                )
+                self.assertEqual(code2, 3)
+                self.assertEqual(summary2["run_status"], "blocked")
+                self.assertEqual(summary2["stop_reason"], "unload_unconfirmed:qwen3.8:27b")
+                models_called = [b.get("model") for m, p, b in state2.events if m == "POST" and p == "/api/chat" and b.get("messages")]
+                self.assertEqual(models_called, ["qwen3.8:27b"])
+        finally:
+            srv2.shutdown()
+            srv2.server_close()
+
+    def test_mismatched_model_response_never_scored(self) -> None:
+        state = _MockOllamaState(self.answers)
+        state.report_model_override = "wrong-model:9b"
+        srv, endpoint = _start_mock_server(state)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                out_dir = Path(td)
+                code, summary = runner.run_pilot(
+                    endpoint=endpoint,
+                    models=["qwen3.8:27b"],
+                    out_dir=out_dir,
+                    limit=3,
+                    max_consecutive_errors=2,
+                    timeout=5.0,
+                    _allow_loopback_port=True,
+                )
+                self.assertEqual(code, 4)
+                self.assertEqual(summary["run_status"], "error")
+                self.assertEqual(summary["stop_reason"], "consecutive_errors:qwen3.8:27b:2")
+                ov = summary["models"]["qwen3.8:27b"]["overall"]
+                self.assertEqual(ov["model_mismatches"], 2)
+                self.assertEqual(ov["completed"], 0)
+                self.assertEqual(ov["exact_passed"], 0)
+                rows = [json.loads(line) for line in (out_dir / "progress.jsonl").read_text(encoding="utf-8").splitlines()]
+                self.assertEqual(len(rows), 2)
+                self.assertTrue(all(r["parse_status"] == "not_scored" and r["field_results"] == {} for r in rows))
+                # Never unloaded a model whose response did not match.
+                unloads = [b for m, p, b in state.events if m == "POST" and p == "/api/chat" and b.get("messages") == []]
+                self.assertEqual(unloads, [])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_fail_fast_preserves_rows_and_skips_unload_when_nothing_loaded(self) -> None:
+        state = _MockOllamaState(self.answers)
+        state.fail_all_chat = True
+        srv, endpoint = _start_mock_server(state)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                out_dir = Path(td)
+                code, summary = runner.run_pilot(
+                    endpoint=endpoint,
+                    out_dir=out_dir,
+                    limit=30,
+                    max_consecutive_errors=3,
+                    timeout=5.0,
+                    _allow_loopback_port=True,
+                )
+                self.assertEqual(code, 4)
+                self.assertEqual(summary["run_status"], "error")
+                self.assertEqual(summary["stop_reason"], "consecutive_errors:qwen3.8:27b:3")
+                self.assertEqual(state.call_count, 3)  # stopped early, did NOT waste all 60
+                rows = [json.loads(line) for line in (out_dir / "progress.jsonl").read_text(encoding="utf-8").splitlines()]
+                self.assertEqual(len(rows), 3)
+                unloads = [b for m, p, b in state.events if m == "POST" and p == "/api/chat" and b.get("messages") == []]
+                self.assertEqual(unloads, [])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_resume_rejects_model_digest_change(self) -> None:
+        state = _MockOllamaState(self.answers)
+        srv, endpoint = _start_mock_server(state)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                out_dir = Path(td)
+                prog = out_dir / "progress.jsonl"
+                prog.write_text(
+                    json.dumps({
+                        "pilot_version": PILOT_VERSION,
+                        "tasks_sha256": tasks_sha256(),
+                        "settings_signature": runner.build_settings_signature(42),
+                        "model_requested": "qwen3.8:27b",
+                        "model_digest": "sha256:old-digest-999",
+                        "task_id": "ar-01",
+                    }) + "\n",
+                    encoding="utf-8",
+                )
+                with self.assertRaises(ValueError):
+                    runner.run_pilot(
+                        endpoint=endpoint,
+                        models=["qwen3.8:27b"],
+                        out_dir=out_dir,
+                        limit=2,
+                        timeout=5.0,
+                        _allow_loopback_port=True,
+                    )
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_python_311_syntax_compatibility(self) -> None:
+        import ast
+        for rel in (
+            "scripts/harder_pilot/__init__.py",
+            "scripts/harder_pilot/tasks.py",
+            "scripts/harder_pilot/verify.py",
+            "scripts/harder_pilot_runner.py",
+            "tests/test_harder_pilot.py",
+        ):
+            src = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            ast.parse(src, filename=rel, feature_version=(3, 11))
 
     def test_resume_rejects_mismatched_tasks_hash(self) -> None:
         with tempfile.TemporaryDirectory() as td:
