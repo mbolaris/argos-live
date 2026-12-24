@@ -665,6 +665,70 @@ class HarderPilotRunnerTests(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_num_predict_sensitivity_preserves_512_sig_and_guards_resume(self) -> None:
+        # Original frozen 512 signature and 1.0.1 task hash must stay byte-for-byte identical.
+        self.assertEqual(tasks_sha256(), "01ca37a9631dd1e7d1acdc3a296fb754deb66fee558ca7d42e8b3b407474ed88")
+        sig_512 = runner.build_settings_signature(42)
+        self.assertEqual(sig_512, "fa05229de7f4e09d")
+        self.assertEqual(runner.build_settings_signature(42, 512), sig_512)
+        sig_2048 = runner.build_settings_signature(42, 2048)
+        self.assertNotEqual(sig_2048, sig_512)
+
+        for bad_val in (0, 256, 1024, 4096, True):
+            with self.assertRaises(ValueError):
+                runner.build_settings_signature(42, bad_val)  # type: ignore[arg-type]
+
+        # CLI dry-run propagates num_predict=2048 and its signature, rejects invalid values.
+        import io
+        from contextlib import redirect_stdout
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = runner.main(["--dry-run", "--num-predict", "2048"])
+        self.assertEqual(rc, 0)
+        dry = json.loads(buf.getvalue())
+        self.assertEqual(dry["settings"]["num_predict"], 2048)
+        self.assertEqual(dry["settings_signature"], sig_2048)
+        with self.assertRaises(SystemExit):
+            runner.main(["--dry-run", "--num-predict", "1024"])
+
+        # Mock loopback run sends options.num_predict=2048, saves summary, and rejects resuming with 512.
+        state = _MockOllamaState(self.answers)
+        srv, endpoint = _start_mock_server(state)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                out_dir = Path(td)
+                code, summary = runner.run_pilot(
+                    endpoint=endpoint,
+                    models=["qwen3.8:27b"],
+                    out_dir=out_dir,
+                    limit=1,
+                    seed=42,
+                    num_predict=2048,
+                    timeout=5.0,
+                    _allow_loopback_port=True,
+                )
+                self.assertEqual(code, 0)
+                self.assertEqual(summary["settings"]["num_predict"], 2048)
+                self.assertEqual(summary["settings_signature"], sig_2048)
+                chat_posts = [b for m, p, b in state.events if m == "POST" and p == "/api/chat" and b.get("messages")]
+                self.assertEqual(len(chat_posts), 1)
+                self.assertEqual(chat_posts[0]["options"]["num_predict"], 2048)
+
+                with self.assertRaises(ValueError):
+                    runner.run_pilot(
+                        endpoint=endpoint,
+                        models=["qwen3.8:27b"],
+                        out_dir=out_dir,
+                        limit=1,
+                        seed=42,
+                        num_predict=512,
+                        timeout=5.0,
+                        _allow_loopback_port=True,
+                    )
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
     def test_python_311_syntax_compatibility(self) -> None:
         import ast
         for rel in (

@@ -76,7 +76,15 @@ py -3 -m unittest tests/test_harder_pilot.py
 
 # Run sequentially against Toronado's local archive (when approved)
 python3 scripts/harder_pilot_runner.py --run --out-dir /path/to/private-run
+
+# Separate output-cap sensitivity check (distinct settings signature; use a new --out-dir)
+python3 scripts/harder_pilot_runner.py --run --num-predict 2048 --out-dir /path/to/private-run-2048
 ```
+
+`--num-predict` defaults to `512` (preserving frozen settings signature
+`fa05229de7f4e09d`) and accepts only `{512, 2048}`. Sensitivity runs record
+their distinct `settings.num_predict` and `settings_signature` so resume guards
+prevent mixing `512` and `2048` rows in the same `progress.jsonl`.
 
 Create `<out-dir>/STOP` (or pass `--stop-file`) to stop gracefully before the
 next task; re-run with the same `--out-dir` to resume without repeats (refuses

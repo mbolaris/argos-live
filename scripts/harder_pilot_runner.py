@@ -39,6 +39,7 @@ SYSTEM_PROMPT = (
     "Solve the problem accurately and return only the requested JSON object. "
     "Do not call tools."
 )
+ALLOWED_NUM_PREDICT = (512, 2048)
 FIXED_SETTINGS = {
     "think": False,
     "temperature": 0,
@@ -78,8 +79,20 @@ def validate_endpoint(endpoint: str, *, _allow_loopback_port: bool = False) -> t
     return base_url, f"{base_url}/api/chat"
 
 
-def build_settings_signature(seed: int) -> str:
-    payload = dict(FIXED_SETTINGS, seed=seed, system_prompt_sha256=hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest())
+def _validate_num_predict(num_predict: int) -> int:
+    if isinstance(num_predict, bool) or num_predict not in ALLOWED_NUM_PREDICT:
+        raise ValueError(f"num_predict must be one of {ALLOWED_NUM_PREDICT}")
+    return num_predict
+
+
+def build_settings_signature(seed: int, num_predict: int = 512) -> str:
+    np_val = _validate_num_predict(num_predict)
+    payload = dict(
+        FIXED_SETTINGS,
+        num_predict=np_val,
+        seed=seed,
+        system_prompt_sha256=hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest(),
+    )
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
@@ -248,6 +261,7 @@ def summarize_rows(
     settings_sig: str,
     model_digests: dict[str, str],
     seed: int,
+    num_predict: int = 512,
     run_status: str,
     stop_reason: str = "",
 ) -> dict[str, Any]:
@@ -304,7 +318,7 @@ def summarize_rows(
         "pilot_version": PILOT_VERSION,
         "tasks_sha256": tasks_sha,
         "settings_signature": settings_sig,
-        "settings": dict(FIXED_SETTINGS, seed=seed),
+        "settings": dict(FIXED_SETTINGS, num_predict=_validate_num_predict(num_predict), seed=seed),
         "partition": "practice",
         "run_status": run_status,
         "stop_reason": stop_reason,
@@ -361,6 +375,7 @@ def _run_single_task(
     expected: dict[str, Any],
     *,
     seed: int,
+    num_predict: int = 512,
     timeout: float,
     tasks_sha: str,
     settings_sig: str,
@@ -377,7 +392,7 @@ def _run_single_task(
             "temperature": 0,
             "seed": seed,
             "num_ctx": 8192,
-            "num_predict": 512,
+            "num_predict": _validate_num_predict(num_predict),
         },
     }
     base_record: dict[str, Any] = {
@@ -487,6 +502,7 @@ def run_pilot(
     summary_path: Path | None = None,
     stop_file: Path | None = None,
     seed: int = 42,
+    num_predict: int = 512,
     timeout: float = 180.0,
     probe_timeout: float = 15.0,
     unload_timeout: float = 30.0,
@@ -496,6 +512,7 @@ def run_pilot(
     _unload_wait_s: float = 15.0,
     _unload_poll_interval: float = 0.5,
 ) -> tuple[int, dict[str, Any]]:
+    num_predict = _validate_num_predict(num_predict)
     if not (1.0 <= timeout <= 600.0):
         raise ValueError("timeout must be within [1, 600] seconds")
     if not (1.0 <= probe_timeout <= 60.0):
@@ -509,7 +526,7 @@ def run_pilot(
 
     answers = verify_all_tasks()
     tasks_sha = tasks_sha256()
-    settings_sig = build_settings_signature(seed)
+    settings_sig = build_settings_signature(seed, num_predict)
     selected_tasks = TASKS[:limit] if limit is not None else list(TASKS)
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -534,14 +551,14 @@ def run_pilot(
     except ValueError as exc:
         summary = summarize_rows(
             rows, models=model_list, tasks_sha=tasks_sha, settings_sig=settings_sig,
-            model_digests=model_digests, seed=seed, run_status="error", stop_reason=f"tags_malformed:{exc}",
+            model_digests=model_digests, seed=seed, num_predict=num_predict, run_status="error", stop_reason=f"tags_malformed:{exc}",
         )
         _write_private_json(summ, summary)
         return 2, summary
     except Exception as exc:
         summary = summarize_rows(
             rows, models=model_list, tasks_sha=tasks_sha, settings_sig=settings_sig,
-            model_digests=model_digests, seed=seed, run_status="error", stop_reason=f"tags_unavailable:{type(exc).__name__}",
+            model_digests=model_digests, seed=seed, num_predict=num_predict, run_status="error", stop_reason=f"tags_unavailable:{type(exc).__name__}",
         )
         _write_private_json(summ, summary)
         return 2, summary
@@ -550,7 +567,7 @@ def run_pilot(
     if missing:
         summary = summarize_rows(
             rows, models=model_list, tasks_sha=tasks_sha, settings_sig=settings_sig,
-            model_digests=model_digests, seed=seed, run_status="error", stop_reason=f"models_missing:{','.join(missing)}",
+            model_digests=model_digests, seed=seed, num_predict=num_predict, run_status="error", stop_reason=f"models_missing:{','.join(missing)}",
         )
         _write_private_json(summ, summary)
         return 2, summary
@@ -613,6 +630,7 @@ def run_pilot(
                     task,
                     answers[task["task_id"]],
                     seed=seed,
+                    num_predict=num_predict,
                     timeout=timeout,
                     tasks_sha=tasks_sha,
                     settings_sig=settings_sig,
@@ -658,6 +676,7 @@ def run_pilot(
         settings_sig=settings_sig,
         model_digests=model_digests,
         seed=seed,
+        num_predict=num_predict,
         run_status=run_status,
         stop_reason=stop_reason,
     )
@@ -679,6 +698,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--summary", type=Path, default=None, help="Explicit summary JSON path.")
     parser.add_argument("--stop-file", type=Path, default=None, help="Stop file checked before each block and task.")
     parser.add_argument("--seed", type=int, default=42, help="Fixed generation seed (default: 42).")
+    parser.add_argument("--num-predict", type=int, choices=ALLOWED_NUM_PREDICT, default=512, help="Output token cap (default: 512; use 2048 only for separate sensitivity checks).")
     parser.add_argument("--timeout", type=float, default=180.0, help="Per-task request timeout in seconds (1..600).")
     parser.add_argument("--probe-timeout", type=float, default=15.0, help="Timeout for /api/tags and /api/ps probes.")
     parser.add_argument("--max-consecutive-errors", type=int, default=3, help="Stop fail-fast after N consecutive transport/HTTP/mismatch errors.")
@@ -687,7 +707,7 @@ def main(argv: list[str] | None = None) -> int:
 
     answers = verify_all_tasks()
     sha = tasks_sha256()
-    sig = build_settings_signature(args.seed)
+    sig = build_settings_signature(args.seed, args.num_predict)
 
     if args.verify_only:
         print(json.dumps({
@@ -711,7 +731,7 @@ def main(argv: list[str] | None = None) -> int:
             "task_count": len(public_tasks()[:args.limit] if args.limit is not None else public_tasks()),
             "tasks_sha256": sha,
             "settings_signature": sig,
-            "settings": dict(FIXED_SETTINGS, seed=args.seed),
+            "settings": dict(FIXED_SETTINGS, num_predict=args.num_predict, seed=args.seed),
             "out_dir": str(args.out_dir),
             "stop_file": str(args.stop_file or (args.out_dir / "STOP")),
         }, indent=2))
@@ -725,6 +745,7 @@ def main(argv: list[str] | None = None) -> int:
         summary_path=args.summary,
         stop_file=args.stop_file,
         seed=args.seed,
+        num_predict=args.num_predict,
         timeout=args.timeout,
         probe_timeout=args.probe_timeout,
         max_consecutive_errors=args.max_consecutive_errors,
