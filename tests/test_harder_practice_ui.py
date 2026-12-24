@@ -1,4 +1,4 @@
-"""Offline tests for Harder Practice generator, privacy projection, JS scoring parity, and static UI markup."""
+"""Portable offline tests for Harder Practice generator, privacy projection, JS parity, and static UI markup."""
 
 from __future__ import annotations
 
@@ -22,11 +22,10 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 import generate_harder_practice_assets as gen
-from harder_pilot.extension_tasks import EXTENSION_TASKS, extension_tasks_sha256
+from harder_pilot.extension_tasks import EXTENSION_TASKS, EXTENSION_VERSION, extension_tasks_sha256
 from harder_pilot.extension_verify import verify_all_extension_tasks
-
-DEFAULT_CSV = Path(r"C:\Users\mike\Documents\argos-extension-review-99ded54\extension-scores.csv")
-DEFAULT_SUMMARY = Path(r"C:\Users\mike\Documents\argos-extension-review-99ded54\extension-summary.json")
+from harder_pilot.verify import score_response
+from harder_pilot_runner import FIXED_SETTINGS, build_settings_signature
 
 
 def _extract_projection_from_js(js_text: str) -> dict:
@@ -40,12 +39,100 @@ def _extract_projection_from_js(js_text: str) -> dict:
     return json.loads(body[len(prefix) : -1])
 
 
-class HarderPracticeGeneratorTests(unittest.TestCase):
-    @unittest.skipUnless(DEFAULT_CSV.exists() and DEFAULT_SUMMARY.exists(), "verified calibration review files unavailable")
-    def test_committed_tests_js_matches_generator_and_is_privacy_safe(self) -> None:
-        js_path = STATIC_DIR / "tests.js"
-        self.assertTrue(gen.inject_into_js(js_path, gen.render_data_block(gen.build_public_projection(DEFAULT_CSV, DEFAULT_SUMMARY)), check_only=True))
+def _build_portable_fixture_from_projection(proj: dict, td: Path) -> tuple[Path, Path]:
+    """Synthesize a valid 60-row CSV + matching summary JSON strictly from frozen tasks & public projection."""
+    csv_path = td / "scores.csv"
+    sum_path = td / "summary.json"
+    rows: list[dict[str, str]] = []
+    models_summary: dict[str, dict] = {}
 
+    def bucket(items: list[dict[str, str]]) -> dict:
+        n = len(items)
+        exact = sum(1 for r in items if r["exact_pass"] == "1")
+        f_pass = sum(int(r["fields_passed"]) for r in items)
+        f_tot = sum(int(r["fields_total"]) for r in items)
+        parse_err = sum(1 for r in items if r["failure_reason"] not in ("ok", "partial", "wrong_answer"))
+        mean_p = sum(int(r["fields_passed"]) / int(r["fields_total"]) for r in items) / n
+        dur = round(sum(float(r["duration_s"]) for r in items), 3)
+        ptok = sum(int(r["prompt_tokens"]) for r in items)
+        etok = sum(int(r["eval_tokens"]) for r in items)
+        return {
+            "total_tasks": n,
+            "completed": n,
+            "api_errors": 0,
+            "timeouts": 0,
+            "model_mismatches": 0,
+            "parse_errors": parse_err,
+            "exact_passed": exact,
+            "exact_rate_all": round(exact / n, 4),
+            "exact_rate_completed": round(exact / n, 4),
+            "fields_passed": f_pass,
+            "fields_total": f_tot,
+            "mean_partial_score": round(mean_p, 4),
+            "total_duration_s": dur,
+            "total_prompt_tokens": ptok,
+            "total_eval_tokens": etok,
+            "total_tokens": ptok + etok,
+        }
+
+    for mi, model_id in enumerate(gen.EXPECTED_MODELS):
+        m_rows: list[dict[str, str]] = []
+        for ti, task in enumerate(proj["tasks"]):
+            res = task["results"][model_id]
+            done_reason = "length" if res["output_issue"] == "token_limit" else "stop"
+            row = {
+                "model": model_id,
+                "task_id": task["task_id"],
+                "title": task["title"],
+                "category": task["category"],
+                "tier": str(task["tier"]),
+                "exact_pass": "1" if res["exact_pass"] else "0",
+                "fields_passed": str(res["fields_passed"]),
+                "fields_total": str(res["fields_total"]),
+                "partial_percent": f"{round(100.0 * res['fields_passed'] / res['fields_total'], 2):.2f}",
+                "failure_reason": res["failure_reason"],
+                "done_reason": done_reason,
+                "duration_s": f"{1.0 + mi * 0.25 + ti * 0.01:.4f}",
+                "prompt_tokens": str(200 + ti),
+                "eval_tokens": str(2048 if done_reason == "length" else 50 + ti),
+                "missed_fields": " ".join(res["missed_fields"]),
+            }
+            m_rows.append(row)
+            rows.append(row)
+        models_summary[model_id] = {
+            "model_digest": hashlib.sha256(f"fixture:{model_id}".encode("utf-8")).hexdigest(),
+            "reported_models": [model_id],
+            "overall": bucket(m_rows),
+            "by_category": {
+                cat: bucket([r for r in m_rows if r["category"] == cat])
+                for cat in gen.CATEGORY_ORDER
+            },
+        }
+
+    summary = {
+        "suite": "extension",
+        "partition": "practice",
+        "pilot_version": EXTENSION_VERSION,
+        "tasks_sha256": extension_tasks_sha256(),
+        "settings_signature": build_settings_signature(42, 2048),
+        "settings": dict(FIXED_SETTINGS, num_predict=2048, seed=42),
+        "run_status": "completed",
+        "stop_reason": "",
+        "reasoning_logged": False,
+        "updated_at": "2026-01-01T00:00:00Z",
+        "models": models_summary,
+    }
+    with csv_path.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=gen.EXPECTED_CSV_COLUMNS)
+        w.writeheader()
+        w.writerows(rows)
+    sum_path.write_text(json.dumps(summary), encoding="utf-8")
+    return csv_path, sum_path
+
+
+class HarderPracticeGeneratorTests(unittest.TestCase):
+    def test_committed_tests_js_matches_portable_roundtrip_and_is_privacy_safe(self) -> None:
+        js_path = STATIC_DIR / "tests.js"
         proj = _extract_projection_from_js(js_path.read_text(encoding="utf-8"))
         self.assertEqual(proj["suite"], "extension")
         self.assertEqual(proj["partition"], "practice")
@@ -55,6 +142,12 @@ class HarderPracticeGeneratorTests(unittest.TestCase):
         self.assertEqual(sum(1 for t in proj["tasks"] if t["outcome"] == "shared_miss"), 15)
         self.assertEqual(sum(1 for t in proj["tasks"] if t["outcome"] == "split"), 10)
         self.assertEqual(sum(1 for t in proj["tasks"] if t["outcome"] == "both_solved"), 5)
+
+        with tempfile.TemporaryDirectory() as td:
+            csv_path, sum_path = _build_portable_fixture_from_projection(proj, Path(td))
+            rebuilt = gen.build_public_projection(csv_path, sum_path)
+            self.assertEqual(rebuilt, proj)
+            self.assertTrue(gen.inject_into_js(js_path, gen.render_data_block(rebuilt), check_only=True))
 
         raw = json.dumps(proj)
         for bad in (
@@ -86,16 +179,13 @@ class HarderPracticeGeneratorTests(unittest.TestCase):
             self.assertNotIn("answer", task)
             self.assertEqual(set(task["expected_sha256"].keys()), set(answers[tid].keys()))
 
-    @unittest.skipUnless(DEFAULT_CSV.exists() and DEFAULT_SUMMARY.exists(), "verified calibration review files unavailable")
     def test_strict_validation_rejects_bad_inputs(self) -> None:
-        base_summary = json.loads(DEFAULT_SUMMARY.read_text(encoding="utf-8"))
-        base_csv_lines = DEFAULT_CSV.read_text(encoding="utf-8").splitlines()
-
+        proj = _extract_projection_from_js((STATIC_DIR / "tests.js").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as td:
             tdp = Path(td)
-            good_csv = tdp / "scores.csv"
-            good_sum = tdp / "summary.json"
-            good_csv.write_text("\n".join(base_csv_lines) + "\n", encoding="utf-8")
+            good_csv, good_sum = _build_portable_fixture_from_projection(proj, tdp)
+            base_summary = json.loads(good_sum.read_text(encoding="utf-8"))
+            base_csv_lines = good_csv.read_text(encoding="utf-8").splitlines()
 
             cases = [
                 ("partition", lambda s: s.__setitem__("partition", "heldout"), "partition"),
@@ -115,7 +205,6 @@ class HarderPracticeGeneratorTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, pat, msg=f"case {name}"):
                     gen.validate_inputs(good_csv, good_sum)
 
-            # Restore valid summary and test bad CSV mutations.
             good_sum.write_text(json.dumps(base_summary), encoding="utf-8")
 
             # Duplicate row -> 61 rows
@@ -156,24 +245,23 @@ class HarderPracticeGeneratorTests(unittest.TestCase):
 
 
 class HarderPracticeStaticAndScoringTests(unittest.TestCase):
-    def test_static_markup_scoping_csp_and_isolation(self) -> None:
+    def test_static_markup_scoping_csp_iife_and_isolation(self) -> None:
         tests_html = (STATIC_DIR / "tests.html").read_text(encoding="utf-8")
         tests_css = (STATIC_DIR / "tests.css").read_text(encoding="utf-8")
         tests_js = (STATIC_DIR / "tests.js").read_text(encoding="utf-8")
         index_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
 
-        # Test Lab keeps Harder Practice above rings and preserves Qwen4 orbit distinction.
         self.assertIn('<body class="hp-tests-page">', tests_html)
         self.assertLess(tests_html.index('id="harder-practice"'), tests_html.index('id="visuals"'))
         self.assertLess(tests_html.index('id="harder-practice"'), tests_html.index('id="spotlight"'))
         self.assertIn("Separate from Harder practice above: these rings track Qwen4 comparison reports", tests_html)
+        self.assertTrue(tests_js.lstrip().startswith("(() => {\n'use strict';"))
+        self.assertTrue(tests_js.rstrip().endswith("})();"))
 
-        # No inline styles/scripts in HTML (CSP safe).
         self.assertIsNone(re.search(r"<script(?![^>]*\bsrc=)", tests_html, re.I))
         self.assertIsNone(re.search(r"<style\b", tests_html, re.I))
         self.assertIsNone(re.search(r"\bstyle=", tests_html, re.I))
 
-        # Index has exactly ONE contiguous insertion inside #auto-climb and outside start/summary views.
         self.assertEqual(index_html.count("<!-- harder-practice:start -->"), 1)
         self.assertEqual(index_html.count("<!-- harder-practice:end -->"), 1)
         ac_start = index_html.index('id="auto-climb"')
@@ -189,7 +277,6 @@ class HarderPracticeStaticAndScoringTests(unittest.TestCase):
         self.assertIn('/tests.css?token=__SESSION_TOKEN__', insertion)
         self.assertIn('/tests.js?token=__SESSION_TOKEN__', insertion)
 
-        # Harder Practice CSS has no unscoped global element rules outside body.hp-tests-page / .hp-root / #hp-climb-focus.
         stripped = re.sub(r"/\*.*?\*/", "", tests_css, flags=re.S)
         for line in stripped.splitlines():
             s = line.strip()
@@ -206,81 +293,144 @@ class HarderPracticeStaticAndScoringTests(unittest.TestCase):
                         f"unscoped CSS selector in tests.css: {p!r}",
                     )
 
-        # Harder Practice section in tests.js uses no persistence or network APIs.
         hp_code = tests_js.split("/* Existing Test lab Qwen4 orbit", 1)[0]
         for forbidden in ("localStorage", "sessionStorage", "indexedDB", "fetch(", "XMLHttpRequest", "sendBeacon"):
             self.assertNotIn(forbidden, hp_code, f"unexpected persistence/network call in Harder Practice JS: {forbidden}")
 
-    def test_js_scorer_parity_with_python_all_30_tasks(self) -> None:
+    def test_js_no_global_leaks_and_scorer_parity_with_python(self) -> None:
         node = shutil.which("node")
         if not node:
             self.skipTest("node runtime unavailable")
 
         js_text = (STATIC_DIR / "tests.js").read_text(encoding="utf-8")
-        proj = _extract_projection_from_js(js_text)
         answers = verify_all_extension_tasks()
+        by_id = {t["task_id"]: t for t in EXTENSION_TASKS}
 
-        # Extract helper functions up to initHarderPractice().
-        end_marker = "function initHarderPractice()"
-        snippet = js_text[: js_text.index(end_marker)]
-        # Execute in Node with minimal browser globals stubbed out.
+        # 1. Confirm executing the full tests.js IIFE leaks zero properties onto globalThis.
+        leak_harness = r"""
+const fs = require('fs');
+const vm = require('vm');
+const src = fs.readFileSync(process.argv[2], 'utf8');
+const sandbox = {
+  document: { getElementById: () => null },
+  TextEncoder, Uint8Array, Uint32Array, DataView, Array, Object, Set, JSON, Math, Number, String, Symbol, Error, RegExp, URL, URLSearchParams, location: { origin: 'http://127.0.0.1:8765', search: '' },
+};
+sandbox.globalThis = sandbox;
+const before = new Set(Object.keys(sandbox));
+vm.runInNewContext(src, sandbox, { filename: 'tests.js' });
+const leaked = Object.keys(sandbox).filter(k => !before.has(k));
+process.stdout.write(JSON.stringify(leaked));
+"""
+        # 2. Extract helper body from inside the IIFE and run exact Python vs JS parity matrix.
+        start_idx = js_text.index(gen.MARKER_START)
+        end_idx = js_text.index("function initHarderPractice()")
+        snippet = "'use strict';\n" + js_text[start_idx:end_idx]
+
+        # Build diverse parity cases including float/exponent/-0/-0.0/big-int lexemes (field-level only).
+        ar02 = answers["ex-ar-02"]
+        rp01 = answers["ex-rp-01"]
+        rp04 = answers["ex-rp-04"]
+        md01 = answers["ex-md-01"]
+        parity_cases = [
+            ("ar02_float_2_0", "ex-ar-02", '{"c1":2.0,"c2":5,"c3":3}'),
+            ("ar02_exp_2e0", "ex-ar-02", '{"c1":2e0,"c2":5,"c3":3}'),
+            ("ar02_exp_2_0e0", "ex-ar-02", '{"c1":2.0e0,"c2":5,"c3":3}'),
+            ("ar02_exp_2E_plus0", "ex-ar-02", '{"c1":2E+0,"c2":5,"c3":3}'),
+            ("ar02_str_int", "ex-ar-02", '{"c1":"2","c2":5,"c3":3}'),
+            ("ar02_null_field", "ex-ar-02", '{"c1":null,"c2":5,"c3":3}'),
+            ("ar02_big_int", "ex-ar-02", '{"c1":99999999999999999999999,"c2":5,"c3":3}'),
+            ("rp04_neg_zero_int", "ex-rp-04", '{"feasible":false,"roll_trays":-0,"mandatory_shortfall_tenths":10,"gas_left_if_forced_tenths":20}'),
+            ("rp04_neg_zero_float", "ex-rp-04", '{"feasible":false,"roll_trays":-0.0,"mandatory_shortfall_tenths":10,"gas_left_if_forced_tenths":20}'),
+            ("rp04_zero_float", "ex-rp-04", '{"feasible":false,"roll_trays":0.0,"mandatory_shortfall_tenths":10,"gas_left_if_forced_tenths":20}'),
+            ("rp04_zero_exp", "ex-rp-04", '{"feasible":false,"roll_trays":0e0,"mandatory_shortfall_tenths":10,"gas_left_if_forced_tenths":20}'),
+            ("rp01_bool_as_int", "ex-rp-01", json.dumps({**rp01, "herb_cycles": True})),
+            ("rp01_str_as_bool", "ex-rp-01", json.dumps({**rp01, "feasible": "true"})),
+            ("ar02_empty", "ex-ar-02", "   "),
+            ("ar02_invalid", "ex-ar-02", "{bad"),
+            ("ar02_leading_zero", "ex-ar-02", '{"c1":02,"c2":5,"c3":3}'),
+            ("ar02_dup_key", "ex-ar-02", '{"c1":2,"c1":2,"c2":5,"c3":3}'),
+            ("ar02_nested_dup_key", "ex-ar-02", '{"c1":2,"c2":5,"c3":3,"extra":{"a":1,"a":2}}'),
+            ("ar02_multi_fence", "ex-ar-02", '```json\n{"c1":2}\n```\n```json\n{"c2":5}\n```'),
+            ("ar02_fenced_ok", "ex-ar-02", "Here:\n```json\n" + json.dumps(ar02) + "\n```"),
+            ("ar02_missing_key", "ex-ar-02", json.dumps({"c1": ar02["c1"], "c2": ar02["c2"]})),
+            ("ar02_json_array", "ex-ar-02", "[1,2,3]"),
+            ("md01_reordered_set", "ex-md-01", json.dumps({**md01, "evidence_ids": list(reversed(md01["evidence_ids"]))})),
+            ("md01_dup_set_item", "ex-md-01", json.dumps({**md01, "evidence_ids": md01["evidence_ids"] + [md01["evidence_ids"][0]]})),
+            ("md01_float_in_set", "ex-md-01", json.dumps({**md01, "evidence_ids": md01["evidence_ids"][:-1] + [1.0]})),
+        ]
+        # Add every task's golden answer and a numeric-lexeme variant on every int field!
+        for task in EXTENSION_TASKS:
+            tid = task["task_id"]
+            parity_cases.append((f"golden_{tid}", tid, json.dumps(answers[tid])))
+            for key, ftype in task["response_fields"].items():
+                if ftype == "int":
+                    val = answers[tid][key]
+                    parts = [
+                        f"{json.dumps(k)}:{f'{val}.0' if k == key else json.dumps(v)}"
+                        for k, v in answers[tid].items()
+                    ]
+                    parity_cases.append((f"float_{tid}_{key}", tid, "{" + ",".join(parts) + "}"))
+                    parts_exp = [
+                        f"{json.dumps(k)}:{f'{val}e0' if k == key else json.dumps(v)}"
+                        for k, v in answers[tid].items()
+                    ]
+                    parity_cases.append((f"exp_{tid}_{key}", tid, "{" + ",".join(parts_exp) + "}"))
+
         harness = snippet + r"""
 const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
-const out = {hashes: {}, golden: {}, negatives: {}};
+const byIdMap = Object.fromEntries(HARDER_PRACTICE_DATA.tasks.map(t => [t.task_id, t]));
+const out = {hashes: {}, results: {}};
 for (const s of input.hash_samples) out.hashes[s] = hpSha256Hex(s);
-for (const task of HARDER_PRACTICE_DATA.tasks) {
-  const ans = input.answers[task.task_id];
-  out.golden[task.task_id] = hpScoreResponse(task, JSON.stringify(ans));
+for (const [name, tid, text] of input.cases) {
+  out.results[name] = hpScoreResponse(byIdMap[tid], text);
 }
-const ar02 = HARDER_PRACTICE_DATA.tasks.find(t => t.task_id === 'ex-ar-02');
-const md01 = HARDER_PRACTICE_DATA.tasks.find(t => t.task_id === 'ex-md-01');
-const rp01 = HARDER_PRACTICE_DATA.tasks.find(t => t.task_id === 'ex-rp-01');
-const md01Ans = input.answers['ex-md-01'];
-out.negatives.empty = hpScoreResponse(ar02, '   ');
-out.negatives.invalid_json = hpScoreResponse(ar02, '{bad');
-out.negatives.dup_key = hpScoreResponse(ar02, '{"c1":2,"c1":2,"c2":5,"c3":3}');
-out.negatives.multi_fence = hpScoreResponse(ar02, '```json\n{"c1":2}\n```\n```json\n{"c2":5}\n```');
-out.negatives.bool_as_int = hpScoreResponse(rp01, JSON.stringify({...input.answers['ex-rp-01'], herb_cycles: true}));
-out.negatives.str_as_bool = hpScoreResponse(rp01, JSON.stringify({...input.answers['ex-rp-01'], feasible: 'true'}));
-out.negatives.partial = hpScoreResponse(ar02, JSON.stringify({...input.answers['ex-ar-02'], c1: 9}));
-out.negatives.reordered_set = hpScoreResponse(md01, JSON.stringify({...md01Ans, evidence_ids: [...md01Ans.evidence_ids].reverse()}));
-out.negatives.dup_set_item = hpScoreResponse(md01, JSON.stringify({...md01Ans, evidence_ids: [...md01Ans.evidence_ids, md01Ans.evidence_ids[0]]}));
-out.negatives.fenced_ok = hpScoreResponse(ar02, 'Here is my answer:\n```json\n' + JSON.stringify(input.answers['ex-ar-02']) + '\n```');
-out.negatives.missing_key = hpScoreResponse(ar02, JSON.stringify({c1: input.answers['ex-ar-02'].c1, c2: input.answers['ex-ar-02'].c2}));
 process.stdout.write(JSON.stringify(out));
 """
         samples = ["", "int:0", "bool:true", "str:hello world", "café", 'str_set:["DOC-01","DOC-02"]']
         with tempfile.TemporaryDirectory() as td:
-            harness_path = Path(td) / "harness.js"
+            tdp = Path(td)
+            leak_js = tdp / "leak.js"
+            leak_js.write_text(leak_harness, encoding="utf-8")
+            leak_res = subprocess.run([node, str(leak_js), str(STATIC_DIR / "tests.js")], capture_output=True, text=True, check=True, timeout=20)
+            self.assertEqual(json.loads(leak_res.stdout), [], "tests.js leaked globals onto window/globalThis")
+
+            harness_path = tdp / "harness.js"
             harness_path.write_text(harness, encoding="utf-8")
             res = subprocess.run(
                 [node, str(harness_path)],
-                input=json.dumps({"hash_samples": samples, "answers": answers}),
+                input=json.dumps({"hash_samples": samples, "cases": parity_cases}),
                 capture_output=True, text=True, check=True, timeout=20,
             )
+
         out = json.loads(res.stdout)
         for s in samples:
             self.assertEqual(out["hashes"][s], hashlib.sha256(s.encode("utf-8")).hexdigest(), s)
-        for task in EXTENSION_TASKS:
-            tid = task["task_id"]
-            self.assertTrue(out["golden"][tid]["exact_pass"], f"JS golden failed for {tid}: {out['golden'][tid]}")
-        self.assertEqual(out["negatives"]["empty"]["parse_status"], "empty_response")
-        self.assertEqual(out["negatives"]["invalid_json"]["parse_status"], "invalid_json")
-        self.assertEqual(out["negatives"]["dup_key"]["parse_status"], "invalid_json")
-        self.assertEqual(out["negatives"]["multi_fence"]["parse_status"], "multiple_json_blocks")
-        self.assertFalse(out["negatives"]["bool_as_int"]["results"][1]["passed"])
-        self.assertEqual(out["negatives"]["bool_as_int"]["results"][1]["reason"], "wrong_type")
-        self.assertFalse(out["negatives"]["str_as_bool"]["results"][0]["passed"])
-        self.assertEqual(out["negatives"]["str_as_bool"]["results"][0]["reason"], "wrong_type")
-        self.assertEqual(out["negatives"]["partial"]["fields_passed"], 2)
-        self.assertFalse(out["negatives"]["partial"]["exact_pass"])
-        self.assertTrue(out["negatives"]["reordered_set"]["exact_pass"])
-        self.assertFalse(out["negatives"]["dup_set_item"]["exact_pass"])
-        self.assertEqual(out["negatives"]["dup_set_item"]["results"][0]["reason"], "duplicate_item")
-        self.assertTrue(out["negatives"]["fenced_ok"]["exact_pass"])
-        self.assertEqual(out["negatives"]["missing_key"]["fields_passed"], 2)
-        self.assertEqual(out["negatives"]["missing_key"]["results"][2]["reason"], "missing")
-        self.assertEqual(len(proj["tasks"]), 30)
+
+        for name, tid, text in parity_cases:
+            py_sc = score_response(by_id[tid], answers[tid], text)
+            js_sc = out["results"][name]
+            self.assertEqual(js_sc["parse_status"], py_sc["parse_status"], f"{name}: parse_status mismatch")
+            self.assertEqual(js_sc["exact_pass"], py_sc["exact_pass"], f"{name}: exact_pass mismatch")
+            self.assertEqual(js_sc["fields_passed"], py_sc["fields_passed"], f"{name}: fields_passed mismatch")
+            self.assertEqual(js_sc["fields_total"], py_sc["fields_total"], f"{name}: fields_total mismatch")
+            for fr in js_sc["results"]:
+                self.assertEqual(fr["passed"], py_sc["field_results"][fr["key"]]["passed"], f"{name}.{fr['key']}: field pass mismatch")
+
+        # Verify field-level behavior explicitly on 2.0 / 2e0 / -0.0 / big int.
+        c1_float = out["results"]["ar02_float_2_0"]
+        self.assertEqual((c1_float["parse_status"], c1_float["fields_passed"]), ("ok", 2))
+        self.assertEqual(next(r for r in c1_float["results"] if r["key"] == "c1")["reason"], "wrong_type")
+        c1_exp = out["results"]["ar02_exp_2e0"]
+        self.assertEqual((c1_exp["parse_status"], c1_exp["fields_passed"]), ("ok", 2))
+        self.assertEqual(next(r for r in c1_exp["results"] if r["key"] == "c1")["reason"], "wrong_type")
+        rz_float = out["results"]["rp04_neg_zero_float"]
+        self.assertEqual((rz_float["parse_status"], rz_float["fields_passed"]), ("ok", 3))
+        self.assertEqual(next(r for r in rz_float["results"] if r["key"] == "roll_trays")["reason"], "wrong_type")
+        rz_int = out["results"]["rp04_neg_zero_int"]
+        self.assertTrue(rz_int["exact_pass"])
+        bi = out["results"]["ar02_big_int"]
+        self.assertEqual((bi["parse_status"], bi["fields_passed"]), ("ok", 2))
+        self.assertEqual(next(r for r in bi["results"] if r["key"] == "c1")["reason"], "mismatch")
 
     def test_python_311_syntax_compatible(self) -> None:
         for path in (

@@ -1,3 +1,4 @@
+(() => {
 'use strict';
 const byId = id => document.getElementById(id);
 function add(parent, tag, text = '', cls = '') {
@@ -61,7 +62,11 @@ function hpSha256Hex(str) {
   return [h0, h1, h2, h3, h4, h5, h6, h7].map(n => n.toString(16).padStart(8, '0')).join('');
 }
 
-// Reject duplicate keys at any object nesting level to match verify.py's _no_dup_pairs_hook.
+const HP_FLOAT = Symbol('hpFloat');
+const HP_INT_RAW = Symbol('hpIntRaw');
+
+// Reject duplicate keys at any object nesting level to match verify.py's _no_dup_pairs_hook,
+// and preserve JSON float/exponent lexemes (e.g. 2.0, 2e0, -0.0) so int scoring matches Python.
 function hpParseJsonNoDupKeys(text) {
   let pos = 0;
   const len = text.length;
@@ -74,8 +79,12 @@ function hpParseJsonNoDupKeys(text) {
       const ch = text[pos++];
       if (ch === '\\') {
         if (pos >= len) throw new Error('Unterminated escape');
-        if (text[pos] === 'u') pos += 5;
-        else pos += 1;
+        if (text[pos] === 'u') {
+          if (pos + 5 > len) throw new Error('Unterminated unicode escape');
+          pos += 5;
+        } else {
+          pos += 1;
+        }
       } else if (ch === '"') {
         return JSON.parse(text.slice(start, pos));
       }
@@ -126,7 +135,14 @@ function hpParseJsonNoDupKeys(text) {
     if (text.startsWith('false', pos)) { pos += 5; return false; }
     if (text.startsWith('null', pos)) { pos += 4; return null; }
     const m = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(text.slice(pos));
-    if (m) { pos += m[0].length; return Number(m[0]); }
+    if (m) {
+      const lex = m[0];
+      pos += lex.length;
+      if (/[.eE]/.test(lex)) return Object.freeze({[HP_FLOAT]: Number(lex)});
+      const n = Number(lex);
+      if (Number.isSafeInteger(n)) return Object.is(n, -0) ? 0 : n;
+      return Object.freeze({[HP_INT_RAW]: lex === '-0' ? '0' : lex});
+    }
     throw new Error('Invalid JSON token');
   }
   const value = parseValue();
@@ -177,7 +193,10 @@ const HP_OUTCOME_LABELS = {
 };
 function hpNormalizeToken(fieldType, got) {
   if (fieldType === 'int') {
-    if (typeof got !== 'number' || !Number.isInteger(got)) return {ok: false, reason: 'wrong_type'};
+    if (got && typeof got === 'object' && Object.prototype.hasOwnProperty.call(got, HP_INT_RAW)) {
+      return {ok: true, token: 'int:' + got[HP_INT_RAW]};
+    }
+    if (typeof got !== 'number' || !Number.isSafeInteger(got)) return {ok: false, reason: 'wrong_type'};
     return {ok: true, token: 'int:' + (Object.is(got, -0) ? 0 : got)};
   }
   if (fieldType === 'bool') {
@@ -981,3 +1000,4 @@ if (byId('rings')) {
   update();
   setInterval(update,5000);
 }
+})();
