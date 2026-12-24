@@ -27,7 +27,7 @@ import generate_harder_practice_fixture as gen_fixture
 from harder_pilot.extension_tasks import EXTENSION_TASKS, extension_tasks_sha256
 from harder_pilot.extension_verify import verify_all_extension_tasks
 from harder_pilot.verify import score_response as pilot_score_response
-from argoslive import auto_climb, harder_practice
+from argoslive import auto_climb, evaluation_context, harder_practice
 from argoslive.assistant_trial import OpenClawRunner, TrialTurnError
 from argoslive.web.server import DashboardServer
 
@@ -435,6 +435,8 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
                          return_str_on_turn: int | None = None):
                 self._inner = inner
                 self.expected_model = "test-model"
+                self.expected_provider = "ollama"
+                self.model_tag = None
                 self.cancel_event = None
                 self.report_model = report_model
                 self.return_str_on_turn = return_str_on_turn
@@ -589,6 +591,157 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
             require_verified_digest=True,
         ))
         ctrl_s5.close()
+
+    def test_harder_session_scopes_openclaw_model_tag_and_restores_on_all_paths(self) -> None:
+        digest_a = "sha256:" + "a" * 64
+        active_tag = "qwen3.8:27b"
+
+        def write_archive_main_config(home: Path) -> None:
+            ws = home / ".openclaw" / "workspace"
+            (home / ".config" / "argos-live" / "state.json").write_text(
+                json.dumps({"model": active_tag}), encoding="utf-8",
+            )
+            (home / ".openclaw" / "openclaw.json").write_text(json.dumps({
+                "agents": {
+                    "defaults": {
+                        "workspace": str(ws),
+                        "model": {"primary": f"ollama/{active_tag}"},
+                    },
+                    "list": [{
+                        "id": "main",
+                        "model": {"primary": "ollama-archive/muse-override"},
+                    }],
+                },
+                "models": {
+                    "providers": {
+                        "ollama": {
+                            "baseUrl": "http://127.0.0.1:11434",
+                            "api": "ollama",
+                            "models": [{"id": active_tag, "name": active_tag}],
+                        },
+                        "ollama-archive": {
+                            "baseUrl": "http://127.0.0.1:11436",
+                            "api": "ollama",
+                            "models": [{"id": "muse-override", "name": "muse-override"}],
+                        },
+                    },
+                },
+            }), encoding="utf-8")
+
+        class TrackingStartup(FakeStartup):
+            def __init__(self, home: Path, model: str, runner_ref):
+                self._runner_ref = None
+                self.release_observations: list[tuple[bool, object, object]] = []
+                super().__init__(home, model=model)
+                self._runner_ref = runner_ref
+
+            @property
+            def lab_active(self):
+                return self._lab_active
+
+            @lab_active.setter
+            def lab_active(self, val):
+                self._lab_active = val
+                if not val and self._runner_ref is not None:
+                    self.release_observations.append((
+                        val,
+                        getattr(self._runner_ref, "model_tag", "<absent>"),
+                        getattr(self._runner_ref, "expected_model", "<absent>"),
+                    ))
+
+        class ConfigCheckingOpenClawRunner(OpenClawRunner):
+            def __init__(self, home: Path, inner: MockHarderRunner, *,
+                         initial_tag="sentinel-tag", initial_expected="sentinel-expected",
+                         provider="ollama", reply_provider="ollama", fail_on_turn=None):
+                super().__init__(home)
+                self._inner = inner
+                self.model_tag = initial_tag
+                self.expected_model = initial_expected
+                self.expected_provider = provider
+                self.reply_provider = reply_provider
+                self.fail_on_turn = fail_on_turn
+                self.seen_tags: list[object] = []
+
+            def turn(self, prompt: str, timeout: float | None = None):
+                self._inner.cancel_event = self.cancel_event
+                # Reproduce live evaluation_context.configuration() resolution on every turn (baseline, choice, retest).
+                evaluation_context.configuration(self.home, model_tag=self.model_tag)
+                self.seen_tags.append(self.model_tag)
+                if self.fail_on_turn == self._inner.turn_count + 1:
+                    raise RuntimeError("boom during turn")
+                res = self._inner.turn(prompt)
+                if "model" not in res:
+                    res["model"] = active_tag
+                res["provider"] = self.reply_provider
+                return res
+
+        # 1. Confirm main's archive override fails without explicit model_tag.
+        h_ok, _ = self._new_env()
+        write_archive_main_config(h_ok)
+        with self.assertRaisesRegex(ValueError, "Choose an exact configured local model identity"):
+            evaluation_context.configuration(h_ok, model_tag=None)
+
+        # 2. Full baseline -> choice -> pause -> resume -> retest succeeds with explicit model_tag on all 61 turns,
+        #    and restores prior model_tag & expected_model BEFORE releasing lab_active.
+        inner_ok = MockHarderRunner(self.fixture, self.answers)
+        runner_ok = ConfigCheckingOpenClawRunner(h_ok, inner_ok)
+        startup_ok = TrackingStartup(h_ok, active_tag, runner_ok)
+        ctrl_ok = auto_climb.Controller(startup_ok, home=h_ok, runner=runner_ok, sleep_fn=lambda _: None)
+        ctrl_ok._live_model_digest = lambda _tag: digest_a
+        ctrl_ok.start_harder_practice()
+        _wait_until(lambda: ctrl_ok.snapshot()["phase"] == "countdown")
+        ctrl_ok.pause()
+        # Restored on pause before releasing lab_active.
+        self.assertEqual(runner_ok.model_tag, "sentinel-tag")
+        self.assertEqual(startup_ok.release_observations[-1], (False, "sentinel-tag", active_tag))
+        ctrl_ok.resume()
+        _wait_until(lambda: ctrl_ok.snapshot()["phase"] == "countdown")
+        ctrl_ok.try_now(ctrl_ok.snapshot()["countdown"]["action_id"])
+        _wait_until(lambda: ctrl_ok.snapshot()["phase"] == "options-exhausted")
+        self.assertEqual(len(runner_ok.seen_tags), 61)
+        self.assertTrue(all(t == active_tag for t in runner_ok.seen_tags))
+        self.assertEqual(runner_ok.model_tag, "sentinel-tag")
+        self.assertEqual(startup_ok.release_observations[-1], (False, "sentinel-tag", active_tag))
+        ctrl_ok.close()
+
+        # 3. Exception cleanup restores prior model_tag BEFORE releasing lab_active.
+        h_fail, _ = self._new_env()
+        write_archive_main_config(h_fail)
+        runner_fail = ConfigCheckingOpenClawRunner(h_fail, MockHarderRunner(self.fixture, self.answers), fail_on_turn=2)
+        startup_fail = TrackingStartup(h_fail, active_tag, runner_fail)
+        ctrl_fail = auto_climb.Controller(startup_fail, home=h_fail, runner=runner_fail, sleep_fn=lambda _: None)
+        ctrl_fail._live_model_digest = lambda _tag: digest_a
+        ctrl_fail.start_harder_practice()
+        _wait_until(lambda: ctrl_fail.snapshot()["phase"] == "blocked")
+        self.assertEqual(runner_fail.model_tag, "sentinel-tag")
+        self.assertEqual(startup_fail.release_observations[-1], (False, "sentinel-tag", active_tag))
+        ctrl_fail.close()
+
+        # 4. Provider mismatch (runner expected_provider != 'ollama' AND reply provider != 'ollama') fails closed.
+        for label, r_kwargs in (
+            ("expected_provider", {"provider": "ollama-archive"}),
+            ("reply_provider", {"reply_provider": "ollama-archive"}),
+        ):
+            with self.subTest(label=label):
+                h_pm, _ = self._new_env()
+                write_archive_main_config(h_pm)
+                runner_pm = ConfigCheckingOpenClawRunner(h_pm, MockHarderRunner(self.fixture, self.answers), **r_kwargs)
+                startup_pm = TrackingStartup(h_pm, active_tag, runner_pm)
+                ctrl_pm = auto_climb.Controller(startup_pm, home=h_pm, runner=runner_pm, sleep_fn=lambda _: None)
+                ctrl_pm._live_model_digest = lambda _tag: digest_a
+                ctrl_pm.start_harder_practice()
+                _wait_until(lambda: ctrl_pm.snapshot()["phase"] == "blocked")
+                self.assertEqual(ctrl_pm.snapshot()["failure_code"], "model-mismatch")
+                self.assertEqual(runner_pm.model_tag, "sentinel-tag")
+                self.assertEqual(startup_pm.release_observations[-1], (False, "sentinel-tag", active_tag))
+                ctrl_pm.close()
+
+        # 5. Normal Auto Climb controller initialization does not alter runner.model_tag.
+        h_n, s_n = self._new_env()
+        runner_n = ConfigCheckingOpenClawRunner(h_n, MockHarderRunner(self.fixture, self.answers), initial_tag="untouched-tag")
+        ctrl_n = auto_climb.Controller(s_n, home=h_n, runner=runner_n, sleep_fn=lambda _: None)
+        self.assertEqual(runner_n.model_tag, "untouched-tag")
+        ctrl_n.close()
 
     def test_validate_scored_item_and_tampered_resume_ledger(self) -> None:
         task = self.fixture["tasks"][0]

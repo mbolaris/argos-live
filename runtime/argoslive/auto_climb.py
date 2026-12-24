@@ -2889,6 +2889,8 @@ class Controller:
                     reported = turn_res.get('model')
                     if require_digest and reported != expected_model:
                         raise TrialTurnError('model-mismatch')
+                    if require_digest and 'provider' in turn_res and turn_res.get('provider') != 'ollama':
+                        raise TrialTurnError('model-mismatch')
                     if isinstance(reported, str) and expected_model and reported != expected_model:
                         raise TrialTurnError('model-mismatch')
                     reply_text = turn_res.get('text', '')
@@ -2971,6 +2973,11 @@ class Controller:
     def _run_harder_practice_session(self):
         slice_start_time = self.clock()
         self._active_slice_start = slice_start_time
+        scoped_openclaw = isinstance(self.runner, assistant_trial.OpenClawRunner)
+        had_model_tag = scoped_openclaw and hasattr(self.runner, 'model_tag')
+        prev_model_tag = getattr(self.runner, 'model_tag', None) if scoped_openclaw else None
+        had_expected_model = scoped_openclaw and hasattr(self.runner, 'expected_model')
+        prev_expected_model = getattr(self.runner, 'expected_model', None) if scoped_openclaw else None
         try:
             fixture = harder_practice.load_fixture(self._harder_fixture_path)
             tasks_by_id = {t['id']: t for t in fixture['tasks']}
@@ -2984,6 +2991,19 @@ class Controller:
                 self.session['message'] = drift[1]
                 self._save_session()
                 return
+
+            if scoped_openclaw:
+                active_tag = (self.session.get('active_model') or {}).get('model')
+                if (getattr(self.runner, 'expected_provider', None) != 'ollama'
+                        or not isinstance(active_tag, str) or not active_tag
+                        or active_tag.startswith(('ollama/', 'llamacpp/', 'ollama-archive/'))):
+                    self.session['phase'] = 'blocked'
+                    self.session['failure_code'] = 'model-mismatch'
+                    self.session['message'] = 'Harder practice requires the verified local Ollama model identity; stopped safely.'
+                    self._save_session()
+                    return
+                self.runner.model_tag = active_tag
+                self.runner.expected_model = active_tag
 
             # 1. Fresh baseline on all 30 public extension questions (tool-free, no prefix).
             base_id = hp.get('baseline_run_id')
@@ -3080,6 +3100,8 @@ class Controller:
                 if isinstance(turn_res, dict):
                     reported = turn_res.get('model')
                     if require_digest and reported != exp_model:
+                        raise TrialTurnError('model-mismatch')
+                    if require_digest and 'provider' in turn_res and turn_res.get('provider') != 'ollama':
                         raise TrialTurnError('model-mismatch')
                     if isinstance(reported, str) and exp_model and reported != exp_model:
                         raise TrialTurnError('model-mismatch')
@@ -3305,6 +3327,15 @@ class Controller:
                 self._save_session()
         finally:
             with self.lock:
+                if scoped_openclaw:
+                    if had_model_tag:
+                        self.runner.model_tag = prev_model_tag
+                    elif hasattr(self.runner, 'model_tag'):
+                        delattr(self.runner, 'model_tag')
+                    if had_expected_model:
+                        self.runner.expected_model = prev_expected_model
+                    elif hasattr(self.runner, 'expected_model'):
+                        delattr(self.runner, 'expected_model')
                 elapsed = max(0, int(self.clock() - slice_start_time))
                 budgets = self.session.setdefault('budgets_used', {})
                 budgets['duration_seconds'] = budgets.get('duration_seconds', 0) + elapsed
