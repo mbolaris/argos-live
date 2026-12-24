@@ -1183,10 +1183,8 @@ class Controller:
             except (OSError, ValueError) as exc:
                 raise Refused(f'Assistant configuration could not be verified: {exc}') from exc
             require_digest = self._require_verified_digest()
-            if require_digest and cfg_model != active_tag:
-                raise Refused('Configured model identity could not be verified against the running assistant model')
-            if cfg_model is not None and cfg_model != active_tag:
-                raise Refused('Configured model differs from the running assistant model')
+            if cfg_model != active_tag:
+                raise Refused('Configured model mismatch: configured model is missing or differs from the running assistant model')
             try:
                 raw_before = read_text(agents_path(self.home)) or ''
                 fp = fingerprint(self.home)
@@ -2688,10 +2686,8 @@ class Controller:
             if current_raw.replace('\r\n', '\n') != expected_raw.replace('\r\n', '\n'):
                 return ('config-drift', 'AGENTS.md changed during harder practice; stopped safely without modifying it.')
             cfg_model = configured_model(self.home)
-            if require_digest and (not expected_model or cfg_model != expected_model):
-                return ('model-identity-unverified', 'Configured assistant model could not be verified during harder practice; stopped safely.')
-            if cfg_model is not None and cfg_model != expected_model:
-                return ('model-drift', 'Configured assistant model changed during harder practice; stopped safely.')
+            if not expected_model or cfg_model != expected_model:
+                return ('config-drift', 'Configured assistant model is missing or differs from the active model; stopped safely.')
         except (OSError, ValueError):
             return ('config-drift', 'Assistant workspace could not be verified during harder practice; stopped safely.')
         status_val = self.startup.snapshot() if self.startup and hasattr(self.startup, 'snapshot') else {}

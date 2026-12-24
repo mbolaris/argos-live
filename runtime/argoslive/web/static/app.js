@@ -4883,9 +4883,35 @@ document.getElementById('receipt-restore-recipe')?.addEventListener('click', han
 
 /* Auto Climb Coordinator client logic */
 let autoClimb = null;
+let autoClimbLoaded = false;
 let autoClimbActionPending = false;
 let autoClimbCountdownTimer = null;
 let autoClimbCountdownSecs = 30;
+
+function autoClimbLauncherState(val) {
+  if (!val || val.available !== true) {
+    return {
+      available: false,
+      can_start_harder_practice: false,
+      harder_practice_blocked_reason: null,
+      mode: null,
+      active: false,
+      phase: null,
+    };
+  }
+  return {
+    available: true,
+    can_start_harder_practice: val.can_start_harder_practice === true,
+    harder_practice_blocked_reason: typeof val.harder_practice_blocked_reason === 'string' ? val.harder_practice_blocked_reason : null,
+    mode: typeof val.mode === 'string' ? val.mode : null,
+    active: val.active === true,
+    phase: typeof val.phase === 'string' ? val.phase : null,
+  };
+}
+function emitAutoClimbLauncherState(val) {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return;
+  window.dispatchEvent(new CustomEvent('argos-auto-climb-state', {detail: autoClimbLauncherState(val)}));
+}
 
 async function refreshAutoClimb() {
   if (autoClimbActionPending) return;
@@ -4894,9 +4920,13 @@ async function refreshAutoClimb() {
     if (val.phase === 'acquire') { try { val.download = await api('/api/models/control'); } catch {} }
     const prevPhase = autoClimb?.phase;
     autoClimb = val;
+    autoClimbLoaded = true;
     renderAutoClimb();
     if (prevPhase !== val.phase) await refreshCommand();
-  } catch (_) {}
+  } catch (_) {
+    autoClimbLoaded = true;
+    emitAutoClimbLauncherState(null);
+  }
 }
 
 async function autoClimbAction(action, body = null) {
@@ -4963,9 +4993,10 @@ function autoClimbReceipt(receipt) {
 }
 
 function renderAutoClimb() {
+  const val = autoClimb;
+  emitAutoClimbLauncherState(val);
   const card = document.getElementById('auto-climb');
   if (!card) return;
-  const val = autoClimb;
   card.hidden = !val?.available;
   if (!val?.available) return;
 
@@ -5197,6 +5228,9 @@ document.getElementById('auto-climb-watch-stop-btn')?.addEventListener('click', 
 document.getElementById('auto-climb-restart-btn')?.addEventListener('click', () => autoClimbAction('start'));
 
 window.addEventListener('argos-auto-climb-refresh', refreshAutoClimb);
+window.addEventListener('argos-auto-climb-state-request', () => {
+  if (autoClimbLoaded) emitAutoClimbLauncherState(autoClimb);
+});
 setInterval(refreshAutoClimb, 2000);
 refreshAutoClimb();
 

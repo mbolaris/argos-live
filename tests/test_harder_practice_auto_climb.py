@@ -452,10 +452,29 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         runner_nc = MockOpenClawRunner(MockHarderRunner(self.fixture, self.answers))
         ctrl_nc = auto_climb.Controller(self.startup, home=self.home, runner=runner_nc, sleep_fn=lambda _: None)
         ctrl_nc._live_model_digest = lambda _tag: digest_a
-        with self.assertRaisesRegex(auto_climb.Refused, "Configured model identity could not be verified"):
+        with self.assertRaisesRegex(auto_climb.Refused, "Configured model mismatch"):
             ctrl_nc.start_harder_practice()
+        # Non-OpenClaw runner must also fail closed on missing configured_model (config mismatch).
+        ctrl_plain_nc = auto_climb.Controller(self.startup, home=self.home, runner=MockHarderRunner(self.fixture, self.answers), sleep_fn=lambda _: None)
+        with self.assertRaisesRegex(auto_climb.Refused, "Configured model mismatch"):
+            ctrl_plain_nc.start_harder_practice()
+        ctrl_plain_nc.close()
         oc_path.write_text(orig_oc, encoding="utf-8")
         ctrl_nc.close()
+
+        # 2b. Missing configured_model mid-run fails closed with config-drift even on non-OpenClaw runner.
+        with tempfile.TemporaryDirectory() as td_cfg:
+            home_cfg = _make_home(Path(td_cfg))
+            startup_cfg = FakeStartup(home_cfg)
+            oc_cfg = home_cfg / ".openclaw" / "openclaw.json"
+            def drop_cfg(turn_num, _prompt):
+                if turn_num == 2:
+                    oc_cfg.write_text(json.dumps({"agents": {"defaults": {"workspace": str(home_cfg / ".openclaw" / "workspace")}}}), encoding="utf-8")
+            ctrl_cfg = auto_climb.Controller(startup_cfg, home=home_cfg, runner=MockHarderRunner(self.fixture, self.answers, on_turn=drop_cfg), sleep_fn=lambda _: None)
+            ctrl_cfg.start_harder_practice()
+            _wait_until(lambda: ctrl_cfg.snapshot()["phase"] == "blocked")
+            self.assertEqual(ctrl_cfg.snapshot()["failure_code"], "config-drift")
+            ctrl_cfg.close()
 
         # 3. Missing turn_res['model'] and bare str reply fail closed as model-mismatch.
         for kwargs in ({"report_model": None}, {"return_str_on_turn": 1}):

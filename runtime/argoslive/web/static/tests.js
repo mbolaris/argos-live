@@ -719,39 +719,49 @@ function initHarderClimbFocus() {
     'Runs all 30 public questions twice with your current model (tool-free). After the baseline, Argos picks one temporary prompt prefix to test with a 30-second skip preview. No instructions, models, or validation sets change.',
     'hp-climb-exp-copy');
   const expActions = add(expBox, 'div', '', 'hp-climb-exp-actions');
-  const expBtn = add(expActions, 'button', 'Run harder practice experiment (practice only)', 'hp-climb-btn hp-climb-btn-primary');
+  const expBtn = add(expActions, 'button', 'Run harder practice', 'hp-climb-btn hp-climb-btn-primary');
   expBtn.id = 'hp-climb-start-btn';
   expBtn.type = 'button';
   expBtn.disabled = true;
-  const expStatus = add(expActions, 'span', 'Checking Auto Climb status…', 'hp-climb-exp-status');
+  const expStatus = add(expActions, 'span', 'Waiting for Auto Climb status…', 'hp-climb-exp-status');
   expStatus.id = 'hp-climb-run-status';
   expStatus.setAttribute('role', 'status');
 
   const sessionToken = new URLSearchParams(location.search).get('token') || '';
   let launching = false;
-  async function syncLauncher() {
-    if (launching || document.hidden) return;
-    try {
-      const res = await fetch('/api/auto-climb', {cache: 'no-store', headers: {'X-Argos-Token': sessionToken}});
-      if (!res.ok) throw new Error();
-      const snap = await res.json();
-      const canRun = snap.available === true && snap.can_start_harder_practice === true;
-      expBtn.disabled = !canRun;
-      if (snap.mode === 'harder-practice' && snap.active) {
-        expStatus.textContent = 'Harder practice is running (' + String(snap.phase || 'active').replaceAll('-', ' ') + ').';
-      } else if (!canRun) {
-        expStatus.textContent = snap.harder_practice_blocked_reason || 'Unavailable right now.';
-      } else {
-        expStatus.textContent = 'Ready · click to start a bounded practice-only run.';
-      }
-    } catch {
-      expBtn.disabled = true;
-      expStatus.textContent = 'Status unavailable.';
+  let launchError = null;
+  let latestState = null;
+
+  function applyLauncherState(snap) {
+    latestState = snap && typeof snap === 'object' ? snap : null;
+    if (launching) return;
+    const canRun = latestState !== null && latestState.available === true && latestState.can_start_harder_practice === true;
+    expBtn.disabled = !canRun;
+    if (latestState && latestState.mode === 'harder-practice' && latestState.active === true) {
+      launchError = null;
+      expStatus.textContent = 'Harder practice is running (' + String(latestState.phase || 'active').replaceAll('-', ' ') + ').';
+    } else if (launchError) {
+      expStatus.textContent = launchError;
+    } else if (!latestState || latestState.available !== true) {
+      expStatus.textContent = 'Auto Climb status unavailable.';
+    } else if (!canRun) {
+      expStatus.textContent = latestState.harder_practice_blocked_reason || 'Unavailable right now.';
+    } else {
+      expStatus.textContent = 'Ready · no changes kept · 30-second skip preview.';
     }
   }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('argos-auto-climb-state', ev => applyLauncherState(ev?.detail));
+    if (typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new Event('argos-auto-climb-state-request'));
+    }
+  }
+
   expBtn.onclick = async () => {
     if (launching || expBtn.disabled) return;
     launching = true;
+    launchError = null;
     expBtn.disabled = true;
     expStatus.textContent = 'Starting harder practice…';
     try {
@@ -767,14 +777,13 @@ function initHarderClimbFocus() {
         window.dispatchEvent(new Event('argos-auto-climb-refresh'));
       }
     } catch (err) {
-      expStatus.textContent = err?.message || 'Could not start harder practice.';
+      launchError = err?.message || 'Could not start harder practice.';
+      expStatus.textContent = launchError;
     } finally {
       launching = false;
-      syncLauncher();
+      applyLauncherState(latestState);
     }
   };
-  syncLauncher();
-  setInterval(syncLauncher, 4000);
 
   add(body, 'p',
     'Single calibration run on public practice questions (' + hp.settings.num_predict.toLocaleString() +

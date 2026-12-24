@@ -300,7 +300,12 @@ class HarderPracticeStaticAndScoringTests(unittest.TestCase):
         for forbidden in ("localStorage", "sessionStorage", "indexedDB", "fetch(", "XMLHttpRequest", "sendBeacon"):
             self.assertNotIn(forbidden, hp_manual_code, f"unexpected persistence/network call in Harder Practice manual JS: {forbidden}")
         hp_focus_code = tests_js.split("function initHarderClimbFocus()", 1)[1].split("if (byId('harder-practice'))", 1)[0]
-        self.assertIn("Run harder practice experiment (practice only)", hp_focus_code)
+        self.assertIn("Run harder practice", hp_focus_code)
+        self.assertNotIn("Run harder practice experiment (practice only)", hp_focus_code)
+        self.assertNotIn("setInterval(", hp_focus_code)
+        self.assertNotIn("/api/auto-climb'", hp_focus_code)
+        self.assertNotIn('"/api/auto-climb"', hp_focus_code)
+        self.assertIn("argos-auto-climb-state", hp_focus_code)
         self.assertIn("/api/auto-climb/start-harder-practice", hp_focus_code)
         self.assertIn("X-Argos-Token", hp_focus_code)
         for forbidden in ("localStorage", "sessionStorage", "indexedDB", "XMLHttpRequest", "sendBeacon"):
