@@ -508,12 +508,12 @@ def solve_rp_pantry() -> list[dict[str, Any]]:
 
 
 def solve_rp_battery() -> list[dict[str, Any]]:
-    # (45 + 55) * 1.2 = 120 Wh/h. Solar (720 Wh) credited once right after hour 12 (capped at 3000 Wh).
+    # (45 + 55) * 1.2 = 120 Wh/h. Solar (2 * 180 = 360 Wh) credited once right after hour 12 (capped at 3000 Wh).
     hourly_draw = int(round((45 + 55) * 1.2))
     total_draw = hourly_draw * 24
     mid_before_solar = 3000 - hourly_draw * 12
-    mid_after_solar = min(3000, mid_before_solar + 4 * 180)
-    ending = mid_after_solar - hourly_draw * 12
+    mid_after_solar = min(3000, mid_before_solar + 2 * 180)
+    ending = max(0, mid_after_solar - hourly_draw * 12)
     return [{
         "total_draw_wh": total_draw,
         "ending_wh": ending,
@@ -595,7 +595,8 @@ def solve_rp_fridge_route() -> list[dict[str, Any]]:
         ("S2", "S3"): 5, ("S3", "S2"): 5,
         ("S1", "S3"): 6, ("S3", "S1"): 6,
     }
-    # D-S1 closed!
+    # D-S1 closed! Find shortest legal closed-loop route even if fuel (2.0 gal * 10 mpg = 20 mi) is insufficient.
+    max_miles = 20
     best_m = None
     best_sols = []
     for perm in itertools.permutations(["S1", "S2", "S3"]):
@@ -604,15 +605,13 @@ def solve_rp_fridge_route() -> list[dict[str, Any]]:
         if any(leg not in dist for leg in legs):
             continue
         miles = sum(dist[leg] for leg in legs)
-        if miles > 36:
-            continue
-        # 3.0 gal - miles/12 gal -> tenths: 30 - miles*10/12 (require exact or check).
-        fuel_tenths = round((3.0 - miles / 12.0) * 10)
+        # 2.0 gal at 10 mi/gal -> exact tenths of a gallon remaining = 20 - miles (negative = shortfall).
+        fuel_tenths = 20 - miles
         cand = {
             "route": seq,
             "total_miles": miles,
             "fuel_left_tenths_gal": fuel_tenths,
-            "feasible": True,
+            "feasible": miles <= max_miles,
         }
         if best_m is None or miles < best_m:
             best_m = miles

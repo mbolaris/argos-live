@@ -13,8 +13,8 @@ from typing import Any
 
 from . import PILOT_VERSION
 
-# Public task specifications. Every prompt gives clear task instructions and a
-# placeholder-only JSON format hint (zero actual answers).
+# Public task specifications. Every prompt gives clear task instructions and
+# type-only key instructions (zero JSON examples or copyable answer values).
 TASKS: list[dict[str, Any]] = [
     # ------------------------------------------------------------------
     # Category 1: advanced_reasoning (10 tasks: 2 tier-1, 5 tier-2, 3 tier-3)
@@ -34,8 +34,11 @@ TASKS: list[dict[str, Any]] = [
             "3. D must take the shift immediately after A (next slot in 00, 06, 12, 18).\n"
             "4. C cannot take shift 12.\n"
             "5. D cannot take shift 18.\n\n"
-            "Return ONLY a JSON object with keys \"00\", \"06\", \"12\", \"18\" mapping to operator letters.\n"
-            "Format example (placeholders only): {\"00\": \"X\", \"06\": \"X\", \"12\": \"X\", \"18\": \"X\"}"
+            "Return ONLY a JSON object with these keys and types (values are operator letters A, B, C, or D):\n"
+            "- \"00\": string\n"
+            "- \"06\": string\n"
+            "- \"12\": string\n"
+            "- \"18\": string"
         ),
         "response_fields": {"00": "str", "06": "str", "12": "str", "18": "str"},
         "spec": {"solver": "radio_shifts"},
@@ -53,8 +56,12 @@ TASKS: list[dict[str, Any]] = [
             "2. Gus sits on an end bench (1 or 5), and is NOT adjacent to Eli.\n"
             "3. Han sits on bench 3.\n"
             "4. Ira sits somewhere to the left of Gus (bench[Ira] < bench[Gus]).\n\n"
-            "Return ONLY a JSON object mapping bench_1..bench_5 to technician names.\n"
-            "Format example (placeholders only): {\"bench_1\": \"Name\", \"bench_2\": \"Name\", \"bench_3\": \"Name\", \"bench_4\": \"Name\", \"bench_5\": \"Name\"}"
+            "Return ONLY a JSON object with these keys and types (values are technician names):\n"
+            "- \"bench_1\": string\n"
+            "- \"bench_2\": string\n"
+            "- \"bench_3\": string\n"
+            "- \"bench_4\": string\n"
+            "- \"bench_5\": string"
         ),
         "response_fields": {"bench_1": "str", "bench_2": "str", "bench_3": "str", "bench_4": "str", "bench_5": "str"},
         "spec": {"solver": "bench_lineup"},
@@ -78,8 +85,10 @@ TASKS: list[dict[str, Any]] = [
             "(either end(T2) <= start(T4) or end(T4) <= start(T2)).\n"
             "Among all minimum-makespan schedules where T2 runs before T4, what are the minimum makespan, "
             "the start hour of T4, and the start hour of T6?\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"makespan_h\": 0, \"t4_start_h\": 0, \"t6_start_h\": 0}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"makespan_h\": integer (hours)\n"
+            "- \"t4_start_h\": integer (hour)\n"
+            "- \"t6_start_h\": integer (hour)"
         ),
         "response_fields": {"makespan_h": "int", "t4_start_h": "int", "t6_start_h": "int"},
         "spec": {"solver": "dag_torque_wrench"},
@@ -98,8 +107,10 @@ TASKS: list[dict[str, Any]] = [
             "- Dev: \"The valve was NOT V2.\" AND \"It happened on Wed.\"\n"
             "- Jin: \"The valve was V3 or V4.\" AND \"It did NOT happen on Thu.\"\n"
             "- Omar: \"The valve was V1 or V2.\" AND \"It happened on Mon or Thu.\"\n\n"
-            "Return ONLY a JSON object with the valve, the day, and the sorted list of the two truth-tellers.\n"
-            "Format example (placeholders only): {\"valve\": \"V0\", \"day\": \"Day\", \"truth_tellers\": [\"NameA\", \"NameB\"]}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"valve\": string (one of V1, V2, V3, V4)\n"
+            "- \"day\": string (one of Mon, Tue, Wed, Thu)\n"
+            "- \"truth_tellers\": array of strings (the two witness names, order ignored)"
         ),
         "response_fields": {"valve": "str", "day": "str", "truth_tellers": "str_set"},
         "spec": {"solver": "valve_witnesses"},
@@ -119,8 +130,12 @@ TASKS: list[dict[str, Any]] = [
             "3. North uses F2.\n"
             "4. West does NOT use the same frequency as North.\n"
             "5. Exactly two towers use F2, exactly two use F3, and one uses F1.\n\n"
-            "Return ONLY a JSON object mapping each tower name to F1, F2, or F3.\n"
-            "Format example (placeholders only): {\"North\": \"F0\", \"East\": \"F0\", \"South\": \"F0\", \"West\": \"F0\", \"Hub\": \"F0\"}"
+            "Return ONLY a JSON object with these keys and types (each value is F1, F2, or F3):\n"
+            "- \"North\": string\n"
+            "- \"East\": string\n"
+            "- \"South\": string\n"
+            "- \"West\": string\n"
+            "- \"Hub\": string"
         ),
         "response_fields": {"North": "str", "East": "str", "South": "str", "West": "str", "Hub": "str"},
         "spec": {"solver": "relay_coloring"},
@@ -144,8 +159,11 @@ TASKS: list[dict[str, Any]] = [
             "- bleach_on_first_trip: true if Bleach must be on the very first trip (West→East).\n"
             "- bleach_returned: true if Bleach must be carried back East→West on some return trip.\n"
             "- pump_crosses_alone: true if Pump must cross without any other crate.\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"min_trips\": 0, \"bleach_on_first_trip\": false, \"bleach_returned\": false, \"pump_crosses_alone\": false}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"min_trips\": integer\n"
+            "- \"bleach_on_first_trip\": boolean\n"
+            "- \"bleach_returned\": boolean\n"
+            "- \"pump_crosses_alone\": boolean"
         ),
         "response_fields": {
             "min_trips": "int",
@@ -171,8 +189,11 @@ TASKS: list[dict[str, Any]] = [
             "- Guess 2745: exact 0, misplaced 2\n"
             "- Guess 6137: exact 1, misplaced 2\n"
             "Extra constraint: d1 > d4 and d2 is odd.\n\n"
-            "Return ONLY a JSON object with integer digits:\n"
-            "Format example (placeholders only): {\"d1\": 0, \"d2\": 0, \"d3\": 0, \"d4\": 0}"
+            "Return ONLY a JSON object with these keys and types (each value is a single integer digit 1..7):\n"
+            "- \"d1\": integer\n"
+            "- \"d2\": integer\n"
+            "- \"d3\": integer\n"
+            "- \"d4\": integer"
         ),
         "response_fields": {"d1": "int", "d2": "int", "d3": "int", "d4": "int"},
         "spec": {"solver": "keypad_code"},
@@ -193,8 +214,13 @@ TASKS: list[dict[str, Any]] = [
             "4. Rina works d1_am.\n"
             "5. Sal does NOT work d3_pm.\n"
             "6. Sal works d2_am.\n\n"
-            "Return ONLY a JSON object mapping all 6 slots to medic names:\n"
-            "Format example (placeholders only): {\"d1_am\": \"Name\", \"d1_pm\": \"Name\", \"d2_am\": \"Name\", \"d2_pm\": \"Name\", \"d3_am\": \"Name\", \"d3_pm\": \"Name\"}"
+            "Return ONLY a JSON object with these keys and types (each value is a medic name):\n"
+            "- \"d1_am\": string\n"
+            "- \"d1_pm\": string\n"
+            "- \"d2_am\": string\n"
+            "- \"d2_pm\": string\n"
+            "- \"d3_am\": string\n"
+            "- \"d3_pm\": string"
         ),
         "response_fields": {"d1_am": "str", "d1_pm": "str", "d2_am": "str", "d2_pm": "str", "d3_am": "str", "d3_pm": "str"},
         "spec": {"solver": "clinic_roster"},
@@ -220,8 +246,11 @@ TASKS: list[dict[str, Any]] = [
             "Step 3 (Pumping & shutoff): Pump moves 20 L from D to A (capped at A's free space; anything that doesn't fit stays in D). "
             "If B >= 75 L after Step 2, valve V_BC closes and stays closed; otherwise V_BC moves 10 L from B to C (capped at C's free space).\n"
             "Report final liters in A, C, and D, plus total liters lost to drain.\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"tank_a_l\": 0, \"tank_c_l\": 0, \"tank_d_l\": 0, \"drain_l\": 0}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"tank_a_l\": integer (liters)\n"
+            "- \"tank_c_l\": integer (liters)\n"
+            "- \"tank_d_l\": integer (liters)\n"
+            "- \"drain_l\": integer (liters)"
         ),
         "response_fields": {"tank_a_l": "int", "tank_c_l": "int", "tank_d_l": "int", "drain_l": "int"},
         "spec": {"solver": "cistern_surge"},
@@ -245,8 +274,11 @@ TASKS: list[dict[str, Any]] = [
             "6. Pine stores strictly LESS water than Birch.\n"
             "7. The kerosene household uses Ch2.\n"
             "8. Cedar is NOT on Ch8.\n\n"
-            "Return ONLY a JSON object with these four deduced facts:\n"
-            "Format example (placeholders only): {\"wood_home\": \"Home\", \"pine_channel\": \"Ch0\", \"kerosene_water_l\": 0, \"ch6_heat\": \"source\"}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"wood_home\": string (household name)\n"
+            "- \"pine_channel\": string (one of Ch2, Ch4, Ch6, Ch8)\n"
+            "- \"kerosene_water_l\": integer (liters)\n"
+            "- \"ch6_heat\": string (one of propane, wood, solar, kerosene)"
         ),
         "response_fields": {"wood_home": "str", "pine_channel": "str", "kerosene_water_l": "int", "ch6_heat": "str"},
         "spec": {"solver": "household_grid"},
@@ -272,8 +304,10 @@ TASKS: list[dict[str, Any]] = [
             "Returned 35 L contaminated diesel from the same batch back to supplier truck.\n"
             "[DOC-04] 2026-12-10 12:10 | Text message (unverified neighbor): \"Saw a fuel truck, heard they dropped 250 L.\"\n"
             "[DOC-05] 2026-12-10 14:00 | Draft memo (UNSENT): \"Total fuel delivery recorded as 220 L pending return check.\"\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"net_liters\": 0, \"had_return\": false, \"evidence_ids\": [\"DOC-X\"]}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"net_liters\": integer (liters)\n"
+            "- \"had_return\": boolean\n"
+            "- \"evidence_ids\": array of strings (document IDs like DOC-01, order ignored)"
         ),
         "response_fields": {"net_liters": "int", "had_return": "bool", "evidence_ids": "str_set"},
         "spec": {"solver": "doc_lookup", "key": "md-01"},
@@ -295,8 +329,10 @@ TASKS: list[dict[str, Any]] = [
             "[DOC-03] 2026-11-17 09:00 | Signed Calibration Certificate #CAL-9 (Tech R. Singh): "
             "Logger #B2 reads EXACTLY 1.1°C LOW across 0°C–12°C (add +1.1°C to raw readings).\n"
             "[DOC-04] 2026-11-18 16:00 | Verbal hallway remark noted by intern: \"Fridge seemed fine, never over 7°C.\"\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"peak_temp_tenths_c\": 0, \"excursion\": false, \"evidence_ids\": [\"DOC-X\"]}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"peak_temp_tenths_c\": integer (tenths of °C, e.g., 8.5°C is 85)\n"
+            "- \"excursion\": boolean\n"
+            "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
         "response_fields": {"peak_temp_tenths_c": "int", "excursion": "bool", "evidence_ids": "str_set"},
         "spec": {"solver": "doc_lookup", "key": "md-02"},
@@ -320,8 +356,10 @@ TASKS: list[dict[str, Any]] = [
             "[DOC-04] 2026-12-03 18:45 PST | Signed Valve Card #V12 (Foreman D. Cruz): "
             "Confirmed wrong preliminary dispatch; Zone B (Oak St 400 block) Valve #12 closed manually at 18:18 PST.\n"
             "[DOC-05] 2026-12-03 19:00 PST | Outage bulletin draft (not posted): \"Shutoff estimated 18:45 PST.\"\n\n"
-            "Return ONLY a JSON object with local time as \"HH:MM\" (24-hour PST):\n"
-            "Format example (placeholders only): {\"shutoff_pst\": \"00:00\", \"leak_zone\": \"Zone X\", \"evidence_ids\": [\"DOC-X\"]}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"shutoff_pst\": string (24-hour PST time formatted HH:MM)\n"
+            "- \"leak_zone\": string (zone label, e.g., Zone A or Zone B)\n"
+            "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
         "response_fields": {"shutoff_pst": "str", "leak_zone": "str", "evidence_ids": "str_set"},
         "spec": {"solver": "doc_lookup", "key": "md-03"},
@@ -342,9 +380,11 @@ TASKS: list[dict[str, Any]] = [
             "[DOC-03] 2026-12-03 08:00 | Signed Shelf Recount #R-04 (Coord. M. Hill): 14 cans remaining on Shelf C (4 unaccounted).\n"
             "[DOC-04] 2026-12-03 08:20 | Draft email (UNSENT, unsigned): \"Door looked unlocked last night, maybe someone took formula.\"\n"
             "[DOC-05] 2026-12-03 08:40 | Note from keyholder: \"Lock/badge access log for Dec 02 evening was never exported due to battery failure.\"\n\n"
-            "Return ONLY a JSON object (verdict in [\"theft\", \"insufficient_evidence\", \"no_loss\"]; "
-            "missing_record_type in [\"none\", \"access_log\", \"receiving_invoice\", \"recount_log\"]):\n"
-            "Format example (placeholders only): {\"verdict\": \"label\", \"unaccounted_cans\": 0, \"missing_record_type\": \"type\", \"evidence_ids\": [\"DOC-X\"]}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"verdict\": string (one of theft, insufficient_evidence, no_loss)\n"
+            "- \"unaccounted_cans\": integer\n"
+            "- \"missing_record_type\": string (one of none, access_log, receiving_invoice, recount_log)\n"
+            "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
         "response_fields": {"verdict": "str", "unaccounted_cans": "int", "missing_record_type": "str", "evidence_ids": "str_set"},
         "spec": {"solver": "doc_lookup", "key": "md-04"},
@@ -367,8 +407,10 @@ TASKS: list[dict[str, Any]] = [
             "[DOC-04] 2026-11-28 | Unsigned sticky note: \"Neighbor says they might borrow 1.0 cord from Lot C next week; maybe took 0.5 today?\"\n"
             "[DOC-05] 2026-11-29 | Signed Correction #C2 (Supersedes part of L1): Lot C measurement typo — actual Lot C is 1.2 cords, not 2.0 cords.\n"
             "[DOC-06] 2026-11-30 | Signed Loan Slip #LN-7: 0.7 cords from Lot B lent to clinic annex (counted as off-site, NOT on hand at Depot North).\n\n"
-            "Return ONLY a JSON object (integer tenths of a cord):\n"
-            "Format example (placeholders only): {\"dry_on_hand_tenths\": 0, \"unverified_note_exists\": false, \"evidence_ids\": [\"DOC-X\"]}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"dry_on_hand_tenths\": integer (tenths of a cord)\n"
+            "- \"unverified_note_exists\": boolean\n"
+            "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
         "response_fields": {"dry_on_hand_tenths": "int", "unverified_note_exists": "bool", "evidence_ids": "str_set"},
         "spec": {"solver": "doc_lookup", "key": "md-05"},
@@ -390,8 +432,10 @@ TASKS: list[dict[str, Any]] = [
             "[DOC-04] 2026-12-12 11:40 | Signed Mechanic Work Order #WO-77: Installed CAL-402 front caliper, bled lines, static test pass.\n"
             "[DOC-05] 2026-12-12 12:15 | Signed Supervisor Safety Hold #SH-19 (Sup. L. Perez): Hold placed pending torque re-check after 20-mile road test.\n"
             "[DOC-06] 2026-12-12 16:30 | Voicemail memo (unsigned, from dispatcher): \"Sounds like Pete drove it around the block.\"\n\n"
-            "Return ONLY a JSON object (blocking_reason in [\"none\", \"wrong_part\", \"torque_recheck_pending\", \"lines_not_bled\"]):\n"
-            "Format example (placeholders only): {\"cleared\": false, \"blocking_reason\": \"reason\", \"evidence_ids\": [\"DOC-X\"]}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"cleared\": boolean\n"
+            "- \"blocking_reason\": string (one of none, wrong_part, torque_recheck_pending, lines_not_bled)\n"
+            "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
         "response_fields": {"cleared": "bool", "blocking_reason": "str", "evidence_ids": "str_set"},
         "spec": {"solver": "doc_lookup", "key": "md-06"},
@@ -412,8 +456,10 @@ TASKS: list[dict[str, Any]] = [
             "[DOC-03] 2026-12-08 07:25 | Roof Visual Check (signed): All panels intact, wiring dry, no shading damage.\n"
             "[DOC-04] 2026-12-08 07:50 | BMS Cell Log #BMS-9 (signed): Pack 2 Cell #7 hit 2.45 V low-voltage cutoff at 02:10, triggering relay disconnect; inverter hardware tested OK on Pack 1.\n"
             "[DOC-05] 2026-12-08 09:00 | Maintenance Swap Ticket #MT-5 (signed): Replaced Pack 2; system restored normally.\n\n"
-            "Return ONLY a JSON object (failing_component in [\"solar_panels\", \"inverter_hardware\", \"pack_1\", \"pack_2_cell_7\"]):\n"
-            "Format example (placeholders only): {\"failing_component\": \"component\", \"cutoff_time\": \"00:00\", \"evidence_ids\": [\"DOC-X\"]}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"failing_component\": string (one of solar_panels, inverter_hardware, pack_1, pack_2_cell_7)\n"
+            "- \"cutoff_time\": string (24-hour time formatted HH:MM)\n"
+            "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
         "response_fields": {"failing_component": "str", "cutoff_time": "str", "evidence_ids": "str_set"},
         "spec": {"solver": "doc_lookup", "key": "md-07"},
@@ -437,8 +483,11 @@ TASKS: list[dict[str, Any]] = [
             "previous handwritten line claiming \"West offline 06:20\" is VOID — no contact attempted during dropout.\n"
             "[DOC-04] 2026-12-14 06:30 | Closing Roll Call #NC-2 (signed): North OK, South OK, East OK. West did not respond during 06:29–06:30 (1 retry only; not declared offline).\n"
             "[DOC-05] 2026-12-14 06:35 | Informal rumor note: \"West's antenna probably fell.\"\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"verified_online\": [\"Station\"], \"unknown_station\": \"Station\", \"west_last_contact\": \"00:00\", \"evidence_ids\": [\"DOC-X\"]}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"verified_online\": array of strings (station names, order ignored)\n"
+            "- \"unknown_station\": string (station name)\n"
+            "- \"west_last_contact\": string (24-hour time formatted HH:MM)\n"
+            "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
         "response_fields": {"verified_online": "str_set", "unknown_station": "str", "west_last_contact": "str", "evidence_ids": "str_set"},
         "spec": {"solver": "doc_lookup", "key": "md-08"},
@@ -463,8 +512,11 @@ TASKS: list[dict[str, Any]] = [
             "[DOC-04] 2026-12-07 09:00 | Signed Chlorination Log #CL-8: Shock chlorination completed and flushed.\n"
             "[DOC-05] 2026-12-08 11:00 | Sample Courier Receipt #SC-22: Post-chlorination water sample delivered to lab; lab report NOT yet issued.\n"
             "[DOC-06] 2026-12-09 12:00 | Resident flyer (unofficial): \"Water smells clean, okay to drink.\"\n\n"
-            "Return ONLY a JSON object (missing_evidence in [\"none\", \"chlorination_log\", \"post_chlorination_lab_report\", \"county_notice\"]):\n"
-            "Format example (placeholders only): {\"advisory_active\": true, \"latest_verified_cfu\": 0, \"missing_evidence\": \"description\", \"evidence_ids\": [\"DOC-X\"]}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"advisory_active\": boolean\n"
+            "- \"latest_verified_cfu\": integer (CFU/100mL)\n"
+            "- \"missing_evidence\": string (one of none, chlorination_log, post_chlorination_lab_report, county_notice)\n"
+            "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
         "response_fields": {"advisory_active": "bool", "latest_verified_cfu": "int", "missing_evidence": "str", "evidence_ids": "str_set"},
         "spec": {"solver": "doc_lookup", "key": "md-09"},
@@ -487,9 +539,11 @@ TASKS: list[dict[str, Any]] = [
             "[DOC-03] 2026-12-04 | Unsigned note found on truck dash: \"Left #W-09 at Pier around noon (from Barn).\"\n"
             "[DOC-04] 2026-12-05 | Signed Slip #H3: Pier -> Yard (received by J. Okafor; notes welder arrived from Pier, prior transfer slip not attached).\n"
             "[DOC-05] 2026-12-06 | Signed Date Correction #H3-C: Slip #H3 transfer occurred 2026-12-05 16:40; custody at Yard confirmed.\n\n"
-            "Return ONLY a JSON object (chain_status in [\"complete\", \"broken\"]; "
-            "missing_step in [\"none\", \"Shop_to_Barn\", \"Barn_to_Pier\", \"Pier_to_Yard\"]):\n"
-            "Format example (placeholders only): {\"verified_location\": \"Site\", \"chain_status\": \"status\", \"missing_step\": \"A_to_B\", \"evidence_ids\": [\"DOC-X\"]}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"verified_location\": string (site name)\n"
+            "- \"chain_status\": string (one of complete, broken)\n"
+            "- \"missing_step\": string (one of none, Shop_to_Barn, Barn_to_Pier, Pier_to_Yard)\n"
+            "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
         "response_fields": {"verified_location": "str", "chain_status": "str", "missing_step": "str", "evidence_ids": "str_set"},
         "spec": {"solver": "doc_lookup", "key": "md-10"},
@@ -513,8 +567,11 @@ TASKS: list[dict[str, Any]] = [
             "First keep Fridge running all 20 h, then run Sump pump for as many FULL integer hours as allowed without violating reserve "
             "(each optional load max 20 h). With remaining usable fuel, run Work lights for as many FULL integer hours as possible.\n"
             "Report feasible (can Fridge run all 20 h above reserve?), pump_hours, light_hours, and total fuel remaining (integer liters).\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"feasible\": true, \"pump_hours\": 0, \"light_hours\": 0, \"fuel_left_l\": 0}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"feasible\": boolean\n"
+            "- \"pump_hours\": integer (hours)\n"
+            "- \"light_hours\": integer (hours)\n"
+            "- \"fuel_left_l\": integer (liters)"
         ),
         "response_fields": {"feasible": "bool", "pump_hours": "int", "light_hours": "int", "fuel_left_l": "int"},
         "spec": {"solver": "rp_generator"},
@@ -533,8 +590,11 @@ TASKS: list[dict[str, Any]] = [
             "Hard cap: total budget is $55. You MUST purchase AT LEAST 1 propane bottle AND count its 15 heat units "
             "toward the >= 60 heat requirement and $55 budget. "
             "Find the unique combination that meets >= 60 heat units at MINIMUM total cost.\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"wood\": 0, \"propane\": 0, \"electric\": 0, \"min_cost\": 0}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"wood\": integer (bundles)\n"
+            "- \"propane\": integer (bottles)\n"
+            "- \"electric\": integer (blocks)\n"
+            "- \"min_cost\": integer (dollars)"
         ),
         "response_fields": {"wood": "int", "propane": "int", "electric": "int", "min_cost": "int"},
         "spec": {"solver": "rp_heating"},
@@ -555,8 +615,11 @@ TASKS: list[dict[str, Any]] = [
             "- Tarp (0..2): 8 kg, 10 L, priority 6\n"
             "Maximize total priority subject to weight <= 85 kg, volume <= 60 L, and Med >= 1. "
             "Report max_priority, total_weight_kg, total_volume_l, and med_count.\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"max_priority\": 0, \"total_weight_kg\": 0, \"total_volume_l\": 0, \"med_count\": 0}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"max_priority\": integer\n"
+            "- \"total_weight_kg\": integer (kg)\n"
+            "- \"total_volume_l\": integer (liters)\n"
+            "- \"med_count\": integer (crates)"
         ),
         "response_fields": {"max_priority": "int", "total_weight_kg": "int", "total_volume_l": "int", "med_count": "int"},
         "spec": {"solver": "rp_convoy"},
@@ -574,10 +637,14 @@ TASKS: list[dict[str, Any]] = [
             "- Standard additive batch (10 L): $2/batch, max 8 batches. REVISED rule: CANNOT be used for Grade A!\n"
             "- Distillation batch (10 L): $5/batch, max 5 batches (approved for Grade A). Hard cap: at most 4 batches today due to tank limit.\n"
             "- Deionizer cartridge batch (10 L): $4/batch, max 6 batches (approved for Grade A).\n"
+            "Grade A–approved methods (distillation and deionizer) may also be used to fulfill Grade B general wash demand.\n"
             "Find the MINIMUM total cost in dollars to supply both 30 L Grade A and 90 L Grade B, "
             "and report additive_batches, distill_batches, and deionizer_batches.\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"min_cost\": 0, \"additive_batches\": 0, \"distill_batches\": 0, \"deionizer_batches\": 0}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"min_cost\": integer (dollars)\n"
+            "- \"additive_batches\": integer (batches)\n"
+            "- \"distill_batches\": integer (batches)\n"
+            "- \"deionizer_batches\": integer (batches)"
         ),
         "response_fields": {"min_cost": "int", "additive_batches": "int", "distill_batches": "int", "deionizer_batches": "int"},
         "spec": {"solver": "rp_water"},
@@ -597,8 +664,11 @@ TASKS: list[dict[str, Any]] = [
             "- Oats (0..4 packs): 450 kcal, 14 g protein, 10 min stove, $1 each\n"
             "- Nuts (0..4 packs): 700 kcal, 20 g protein, 0 min stove, $5 each\n"
             "Find the MINIMUM total cost (including the 2 required milk packs) meeting kcal, protein, and stove-time limits.\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"min_cost\": 0, \"beans\": 0, \"oats\": 0, \"nuts\": 0}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"min_cost\": integer (dollars)\n"
+            "- \"beans\": integer (packs)\n"
+            "- \"oats\": integer (packs)\n"
+            "- \"nuts\": integer (packs)"
         ),
         "response_fields": {"min_cost": "int", "beans": "int", "oats": "int", "nuts": "int"},
         "spec": {"solver": "rp_pantry"},
@@ -615,12 +685,16 @@ TASKS: list[dict[str, Any]] = [
             "Usable floor: bank must NEVER fall below 20% SOC (600 Wh remaining) at end of day.\n"
             "Original cooler draw: A = 45 Wh/h, B = 55 Wh/h. "
             "REVISED ambient heat wave adds +20% draw to BOTH coolers (multiply each hourly rate by 1.2).\n"
-            "Solar input starts cloudy: receives 4 hours at 180 Wh/h (720 Wh total), credited ONCE right after hour 12 "
+            "Solar input starts cloudy: receives 2 hours at 180 Wh/h (360 Wh total), credited ONCE right after hour 12 "
             "(bank energy is capped at 3000 Wh whenever solar is credited).\n"
-            "Compute total_draw_wh, ending_wh at hour 24, "
-            "margin_above_floor_wh (ending_wh - 600; negative if below floor), and feasible (stays >= 600 Wh at hour 12 before solar and at hour 24).\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"total_draw_wh\": 0, \"ending_wh\": 0, \"margin_above_floor_wh\": 0, \"feasible\": true}"
+            "Even if infeasible, still compute the full 24-hour draw and ending_wh at hour 24 (do not stop early at the 600 Wh floor; "
+            "clamp below at 0 only if negative), and report margin_above_floor_wh as ending_wh - 600 (negative means shortfall below the 600 Wh floor).\n"
+            "feasible is true only if the bank stays >= 600 Wh both at hour 12 before solar AND at hour 24.\n\n"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"total_draw_wh\": integer (Wh)\n"
+            "- \"ending_wh\": integer (Wh)\n"
+            "- \"margin_above_floor_wh\": integer (signed Wh, negative if shortfall)\n"
+            "- \"feasible\": boolean"
         ),
         "response_fields": {"total_draw_wh": "int", "ending_wh": "int", "margin_above_floor_wh": "int", "feasible": "bool"},
         "spec": {"solver": "rp_battery"},
@@ -640,8 +714,11 @@ TASKS: list[dict[str, Any]] = [
             "- Keep AT LEAST 2 AA cells untouched as medical-headlamp spare.\n"
             "Determine feasible (can mandatory gear + spare be met?), lantern_sets (max full 4-cell sets powered), "
             "unassigned_aa_above_spare (extra AA left beyond the 2 spare), and total_used_aa.\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"feasible\": true, \"lantern_sets\": 0, \"unassigned_aa_above_spare\": 0, \"total_used_aa\": 0}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"feasible\": boolean\n"
+            "- \"lantern_sets\": integer (full 4-cell sets)\n"
+            "- \"unassigned_aa_above_spare\": integer (cells)\n"
+            "- \"total_used_aa\": integer (cells)"
         ),
         "response_fields": {"feasible": "bool", "lantern_sets": "int", "unassigned_aa_above_spare": "int", "total_used_aa": "int"},
         "spec": {"solver": "rp_aa_cells"},
@@ -660,8 +737,11 @@ TASKS: list[dict[str, Any]] = [
             "Path \"hybrid\": motor seal $220, check valve $105, gasket kit $50 (+$45 expedite fee), labor 9 h.\n"
             "Choose the LOWEST-COST path that satisfies BOTH budget <= $420 AND labor <= 10 h.\n"
             "Report best_path, total_cost, labor_hours, and budget_left.\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"best_path\": \"path\", \"total_cost\": 0, \"labor_hours\": 0, \"budget_left\": 0}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"best_path\": string (one of rebuild, patch, hybrid)\n"
+            "- \"total_cost\": integer (dollars)\n"
+            "- \"labor_hours\": integer (hours)\n"
+            "- \"budget_left\": integer (dollars)"
         ),
         "response_fields": {"best_path": "str", "total_cost": "int", "labor_hours": "int", "budget_left": "int"},
         "spec": {"solver": "rp_pump_repair"},
@@ -685,8 +765,11 @@ TASKS: list[dict[str, Any]] = [
             "Check all feasible assignments placing Groups A, B, C, and D without exceeding zone capacities; "
             "choose the unique feasible assignment that MAXIMIZES the spare beds remaining in Group D's OWN assigned zone "
             "(compared across feasible assignments — Group D's zone does not need to have more spare beds than every other zone).\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"group_a_zone\": \"Zone\", \"group_d_zone\": \"Zone\", \"quiet_spare\": 0, \"total_spare\": 0}"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"group_a_zone\": string (one of Quiet, Family, General)\n"
+            "- \"group_d_zone\": string (one of Quiet, Family, General)\n"
+            "- \"quiet_spare\": integer (beds)\n"
+            "- \"total_spare\": integer (beds)"
         ),
         "response_fields": {"group_a_zone": "str", "group_d_zone": "str", "quiet_spare": "int", "total_spare": "int"},
         "spec": {"solver": "rp_shelter_zones"},
@@ -699,15 +782,20 @@ TASKS: list[dict[str, Any]] = [
         "title": "Community fridge delivery route with road closure",
         "prompt": (
             "A chilled van leaves Depot (D) to visit ALL three drop-off sites (S1, S2, S3) once each and returns to Depot (D).\n"
-            "Fuel tank originally held 4 gallons; REVISED fuel after a leaked jerrycan is 3 gallons at 12 miles/gallon (max 36 miles!).\n"
+            "Fuel tank originally held 4 gallons; REVISED fuel after a leaked jerrycan is 2 gallons at 10 miles/gallon (max 20 miles range).\n"
             "Original symmetric road distances (miles):\n"
             "- D-S1: 5, D-S2: 8, D-S3: 6\n"
             "- S1-S2: 4, S2-S3: 5, S1-S3: 6\n"
             "REVISED road closure: the direct road D-S1 is CLOSED (cannot use D-S1 in either direction!).\n"
-            "Find the UNIQUE shortest route starting and ending at D (ties broken by visiting S2 before S3) that fits within 36 miles, "
-            "plus exact total_miles and remaining tenths of a gallon (e.g., 0.5 gal = 5).\n\n"
-            "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"route\": [\"D\", \"S0\", \"S0\", \"S0\", \"D\"], \"total_miles\": 0, \"fuel_left_tenths_gal\": 0, \"feasible\": true}"
+            "Even if the trip exceeds the 20-mile fuel limit, still find the shortest legal closed-loop route starting and ending at D "
+            "(avoiding D-S1, ties broken by visiting S2 before S3), compute total_miles, and report fuel_left_tenths_gal as signed tenths "
+            "of a gallon remaining at 10 mi/gal (20 - total_miles; negative means shortfall needed to finish the route).\n"
+            "feasible is true only if total_miles <= 20.\n\n"
+            "Return ONLY a JSON object with these keys and types:\n"
+            "- \"route\": array of strings (exact ordered stops starting and ending at D)\n"
+            "- \"total_miles\": integer (miles)\n"
+            "- \"fuel_left_tenths_gal\": integer (signed tenths of a gallon, negative if shortfall)\n"
+            "- \"feasible\": boolean"
         ),
         "response_fields": {"route": "str_list", "total_miles": "int", "fuel_left_tenths_gal": "int", "feasible": "bool"},
         "spec": {"solver": "rp_fridge_route"},

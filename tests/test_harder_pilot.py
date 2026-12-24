@@ -75,6 +75,39 @@ class HarderPilotTaskTests(unittest.TestCase):
             tid = f"md-{i:02d}"
             self.assertIn("evidence_ids, cite", by_id[tid]["prompt"])
             self.assertIn("exclude", by_id[tid]["prompt"].lower())
+        self.assertIn("grade a–approved methods", rp04["prompt"].lower())
+        self.assertIn("even if infeasible", by_id["rp-06"]["prompt"].lower())
+        self.assertIn("negative means shortfall", by_id["rp-06"]["prompt"].lower())
+        self.assertIn("20 - total_miles", by_id["rp-10"]["prompt"].lower())
+
+    def test_v101_negative_controls_no_copyable_examples_and_balanced_feasibility(self) -> None:
+        self.assertEqual(PILOT_VERSION, "argos-harder-pilot/1.0.1")
+        answers = verify_all_tasks()
+
+        # Negative control 1: copying any JSON object from prompts must score 0 fields across all 30 tasks.
+        total_fields = 0
+        copied_passed = 0
+        for task in TASKS:
+            prompt = task["prompt"]
+            self.assertNotIn("Format example", prompt)
+            self.assertNotIn("placeholders only", prompt)
+            total_fields += len(task["response_fields"])
+            scored = score_response(task, answers[task["task_id"]], prompt)
+            self.assertEqual(scored["parse_status"], "invalid_json", f"{task['task_id']} prompt parsed as JSON!")
+            copied_passed += scored["fields_passed"]
+            for key in task["response_fields"]:
+                self.assertIn(f'"{key}":', prompt, f"{task['task_id']} missing type spec for {key}")
+        self.assertEqual(copied_passed, 0)
+        self.assertEqual(total_fields, 116)
+
+        # Negative control 2: feasibility flags are balanced (2 true, 2 false -> constant guessing scores 50%).
+        feas_tasks = [t["task_id"] for t in TASKS if "feasible" in t["response_fields"]]
+        self.assertEqual(sorted(feas_tasks), ["rp-01", "rp-06", "rp-07", "rp-10"])
+        feas_vals = [answers[tid]["feasible"] for tid in feas_tasks]
+        self.assertEqual(feas_vals.count(True), 2)
+        self.assertEqual(feas_vals.count(False), 2)
+        self.assertEqual(answers["rp-06"], {"total_draw_wh": 2880, "ending_wh": 480, "margin_above_floor_wh": -120, "feasible": False})
+        self.assertEqual(answers["rp-10"], {"route": ["D", "S2", "S1", "S3", "D"], "total_miles": 24, "fuel_left_tenths_gal": -4, "feasible": False})
 
     def test_negative_ambiguous_puzzle_has_multiple_solutions(self) -> None:
         sols = solve_radio_shifts(constraints_variant="ambiguous")
