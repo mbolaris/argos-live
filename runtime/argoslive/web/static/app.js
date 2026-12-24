@@ -4981,15 +4981,489 @@ function autoClimbTally(value) {
   const p = value.progress;
   return p ? `${Math.min(p.done, p.total)} / ${p.total} answers finished` : '';
 }
+function harderFailureBreakdown(summary) {
+  if (!summary || typeof summary !== 'object') return '';
+  const hasBreakdown = ['verified_empty_replies', 'malformed_replies', 'wrong_replies'].some(k => typeof summary[k] === 'number');
+  const parts = [];
+  if (hasBreakdown) {
+    const ve = Number(summary.verified_empty_replies || 0);
+    const ue = Number(summary.unverified_empty_replies || 0);
+    const mf = Number(summary.malformed_replies || 0);
+    const wr = Number(summary.wrong_replies || 0);
+    const emptyLabel = ue > 0 ? `${ve} verified empty (${ue} unverified empty)` : `${ve} verified empty`;
+    parts.push(`${emptyLabel}, ${mf} malformed, ${wr} wrong`);
+  }
+  const obs = summary.observed_tokens;
+  if (obs && typeof obs === 'object' && typeof obs.observed_turns === 'number') {
+    if (obs.observed_turns === 0) {
+      parts.push('observed output tokens: unrecorded');
+    } else {
+      const denom = typeof summary.total_tasks === 'number'
+        ? summary.total_tasks
+        : obs.observed_turns + Number(obs.unrecorded_turns || 0);
+      const tokBits = [`${obs.observed_turns}/${denom} turns`];
+      if (typeof obs.last_call_output_tokens_max === 'number') tokBits.push(`max ${obs.last_call_output_tokens_max}`);
+      if (typeof obs.total_output_tokens_sum === 'number') tokBits.push(`total ${obs.total_output_tokens_sum}`);
+      if (Number(obs.empty_observed_count || 0) > 0 && typeof obs.empty_last_call_output_tokens_max === 'number') {
+        tokBits.push(`empty-reply max ${obs.empty_last_call_output_tokens_max}`);
+      }
+      parts.push(`observed output tokens: ${tokBits.join(', ')}`);
+    }
+  }
+  return parts.join(' · ');
+}
+function validEmptyTurnUsage(eu, replySessionId) {
+  if (!eu || typeof eu !== 'object' || Array.isArray(eu)) return false;
+  const keys = Object.keys(eu);
+  if (keys.length !== 9) return false;
+  const req = ['session_id', 'provider', 'model', 'output_tokens', 'total_output_tokens', 'assistant_turns', 'incomplete_turn', 'no_visible_reply', 'replay_invalid'];
+  if (!req.every(k => Object.prototype.hasOwnProperty.call(eu, k))) return false;
+  if (typeof eu.session_id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(eu.session_id)) return false;
+  if (typeof replySessionId !== 'string' || !replySessionId || eu.session_id !== replySessionId) return false;
+  if (eu.provider !== 'ollama') return false;
+  if (typeof eu.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(eu.model)) return false;
+  if (!Number.isInteger(eu.output_tokens) || eu.output_tokens <= 0 || eu.output_tokens > 1048576) return false;
+  if (!Number.isInteger(eu.total_output_tokens) || eu.total_output_tokens < eu.output_tokens || eu.total_output_tokens > 1048576) return false;
+  if (!Number.isInteger(eu.assistant_turns) || eu.assistant_turns < 1 || eu.assistant_turns > 1000) return false;
+  return eu.incomplete_turn === true && eu.no_visible_reply === true && typeof eu.replay_invalid === 'boolean';
+}
+function validGenerationUsage(gu) {
+  if (!gu || typeof gu !== 'object' || Array.isArray(gu)) return false;
+  const keys = Object.keys(gu);
+  if (keys.length !== 3) return false;
+  if (!['last_output_tokens', 'total_output_tokens', 'assistant_turns'].every(k => Object.prototype.hasOwnProperty.call(gu, k))) return false;
+  if (!Number.isInteger(gu.last_output_tokens) || gu.last_output_tokens < 0 || gu.last_output_tokens > 1048576) return false;
+  if (!Number.isInteger(gu.total_output_tokens) || gu.total_output_tokens < gu.last_output_tokens || gu.total_output_tokens > 1048576) return false;
+  return Number.isInteger(gu.assistant_turns) && gu.assistant_turns >= 1 && gu.assistant_turns <= 1000;
+}
 function autoClimbReceipt(receipt) {
   if (typeof receipt.fields_passed === 'number' && typeof receipt.fields_total === 'number') {
-    return receipt.passed
-      ? `Exact pass (${receipt.fields_passed}/${receipt.fields_total})`
-      : `${receipt.fields_passed}/${receipt.fields_total} fields` + (receipt.parse_status && receipt.parse_status !== 'ok' ? ` · ${receipt.parse_status.replaceAll('_', ' ')}` : '');
+    const hasEmpty = Object.prototype.hasOwnProperty.call(receipt, 'empty_turn_usage');
+    const hasGen = Object.prototype.hasOwnProperty.call(receipt, 'generation_usage');
+    const eu = receipt.empty_turn_usage;
+    const replySid = receipt.reply && typeof receipt.reply === 'object' ? receipt.reply.session_id : null;
+    if (receipt.parse_status === 'empty_response') {
+      if (!hasGen && hasEmpty && validEmptyTurnUsage(eu, replySid)) {
+        return `Verified empty (0/${receipt.fields_total}, ${eu.output_tokens} out tok)`;
+      }
+      return `Empty reply (${receipt.fields_passed}/${receipt.fields_total} · unrecorded tokens)`;
+    }
+    const gu = receipt.generation_usage;
+    const tokSuffix = (!hasEmpty && hasGen && validGenerationUsage(gu)) ? ` · ${gu.last_output_tokens} out tok` : '';
+    if (receipt.passed) return `Exact pass (${receipt.fields_passed}/${receipt.fields_total})${tokSuffix}`;
+    if (['invalid_json', 'multiple_json_blocks', 'json_not_object'].includes(receipt.parse_status)) {
+      return `Malformed (${receipt.fields_passed}/${receipt.fields_total} · ${receipt.parse_status.replaceAll('_', ' ')})${tokSuffix}`;
+    }
+    return `${receipt.fields_passed}/${receipt.fields_total} fields${tokSuffix}`;
   }
   if (receipt.passed) return ({answer: 'Answer and quote correct', not_stated: 'Recognized missing information', control: 'Everyday reply passed'})[receipt.kind] || 'Passed';
   if (receipt.checks?.answer_present && receipt.checks?.exact_quote === false) return 'Correct answer, missing quote';
   return 'Needs work';
+}
+
+const TURN_DIAG_OUTCOMES = Object.freeze({
+  exact: 'Exact',
+  incorrect: 'Incorrect',
+  malformed: 'Malformed',
+  empty: 'Empty',
+});
+const TURN_DIAG_REASONS = Object.freeze({
+  reasoning_only: 'reasoning only',
+  empty_response: 'empty response',
+  mixed: 'mixed',
+});
+const TURN_DIAG_MAX_ROWS = 200;
+const turnDiagOpenKeys = new Set();
+
+function normalizeTurnDiagnosticRow(row) {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
+  if (typeof row.task_id !== 'string' || !/^[A-Za-z0-9_.:-]{1,64}$/.test(row.task_id)) return null;
+  if (typeof row.outcome !== 'string' || !Object.prototype.hasOwnProperty.call(TURN_DIAG_OUTCOMES, row.outcome)) return null;
+  const calls = (Number.isInteger(row.calls) && row.calls >= 1 && row.calls <= 1000) ? row.calls : null;
+  let lastTokens = (Number.isInteger(row.last_tokens) && row.last_tokens >= 0 && row.last_tokens <= 1048576) ? row.last_tokens : null;
+  let totalTokens = (Number.isInteger(row.total_tokens) && row.total_tokens >= 0 && row.total_tokens <= 1048576) ? row.total_tokens : null;
+  if (lastTokens !== null && totalTokens !== null && totalTokens < lastTokens) {
+    lastTokens = null;
+    totalTokens = null;
+  }
+  let retries = (Number.isInteger(row.retries) && row.retries >= 0 && row.retries <= 1000) ? row.retries : null;
+  let reason = (typeof row.reason === 'string' && Object.prototype.hasOwnProperty.call(TURN_DIAG_REASONS, row.reason)) ? row.reason : null;
+  let recoveryMs = (Number.isInteger(row.recovery_ms) && row.recovery_ms >= 0 && row.recovery_ms <= 86400000) ? row.recovery_ms : null;
+  const elapsedSeconds = (typeof row.elapsed_seconds === 'number' && Number.isFinite(row.elapsed_seconds) && row.elapsed_seconds >= 0 && row.elapsed_seconds <= 86400)
+    ? row.elapsed_seconds
+    : null;
+  // Reject inconsistent recovery telemetry rather than displaying contradictory counts or timings.
+  if (calls !== null && retries !== null && calls <= retries) {
+    retries = null;
+    reason = null;
+    recoveryMs = null;
+  }
+  if (reason !== null && !(retries !== null && retries > 0)) {
+    reason = null;
+  }
+  if (recoveryMs !== null && retries === 0) {
+    recoveryMs = null;
+  }
+  if (recoveryMs !== null && elapsedSeconds !== null) {
+    const impossible = elapsedSeconds === 0
+      ? recoveryMs > 0
+      : recoveryMs > Math.round(elapsedSeconds * 1000) + 5;
+    if (impossible) recoveryMs = null;
+  }
+  const exhausted = row.exhausted === true ? true : null;
+  return {
+    task_id: row.task_id,
+    outcome: row.outcome,
+    calls,
+    last_tokens: lastTokens,
+    total_tokens: totalTokens,
+    retries,
+    reason,
+    recovery_ms: recoveryMs,
+    elapsed_seconds: elapsedSeconds,
+    exhausted,
+  };
+}
+
+function normalizeTurnDiagnostics(summaryOverall) {
+  if (!summaryOverall || typeof summaryOverall !== 'object' || Array.isArray(summaryOverall)) return null;
+  const raw = summaryOverall.turn_diagnostics;
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const rows = [];
+  const limit = Math.min(raw.length, TURN_DIAG_MAX_ROWS);
+  for (let i = 0; i < limit; i++) {
+    const clean = normalizeTurnDiagnosticRow(raw[i]);
+    if (clean) rows.push(clean);
+  }
+  return rows.length ? rows : null;
+}
+
+function summarizeTurnDiagnostics(rows) {
+  const outcomes = {exact: 0, incorrect: 0, malformed: 0, empty: 0};
+  const retriedOutcomes = {exact: 0, incorrect: 0, malformed: 0, empty: 0};
+  const reasons = {reasoning_only: 0, empty_response: 0, mixed: 0};
+  let callsReported = 0, callsSum = 0;
+  let lastReported = 0, lastMax = null;
+  let totalReported = 0, totalSum = 0;
+  let retriesReported = 0, retriesSum = 0, retriedTasks = 0, retriesZeroTasks = 0;
+  let reasonsReported = 0;
+  let unknownReasonRetried = 0;
+  let recoveryReported = 0, recoverySumMs = 0;
+  let failedRecoveryReported = 0, failedRecoverySumMs = 0;
+  let otherRecoveryReported = 0, otherRecoverySumMs = 0;
+  let elapsedReported = 0, elapsedSum = 0;
+  let exhaustedCount = 0;
+  for (const r of rows) {
+    outcomes[r.outcome]++;
+    if (r.calls !== null) { callsReported++; callsSum += r.calls; }
+    if (r.last_tokens !== null) {
+      lastReported++;
+      if (lastMax === null || r.last_tokens > lastMax) lastMax = r.last_tokens;
+    }
+    if (r.total_tokens !== null) { totalReported++; totalSum += r.total_tokens; }
+    if (r.retries !== null) {
+      retriesReported++;
+      retriesSum += r.retries;
+      if (r.retries > 0) {
+        retriedTasks++;
+        retriedOutcomes[r.outcome]++;
+        if (r.reason === null) unknownReasonRetried++;
+      } else {
+        retriesZeroTasks++;
+      }
+    }
+    if (r.reason !== null) {
+      reasonsReported++;
+      reasons[r.reason]++;
+    }
+    if (r.recovery_ms !== null) {
+      recoveryReported++;
+      recoverySumMs += r.recovery_ms;
+      if (r.outcome === 'empty') {
+        failedRecoveryReported++;
+        failedRecoverySumMs += r.recovery_ms;
+      } else {
+        otherRecoveryReported++;
+        otherRecoverySumMs += r.recovery_ms;
+      }
+    }
+    if (r.elapsed_seconds !== null) { elapsedReported++; elapsedSum += r.elapsed_seconds; }
+    if (r.exhausted === true) exhaustedCount++;
+  }
+  return {
+    total: rows.length,
+    outcomes,
+    calls_reported: callsReported,
+    calls_sum: callsReported ? callsSum : null,
+    last_reported: lastReported,
+    last_max: lastMax,
+    total_reported: totalReported,
+    total_sum: totalReported ? totalSum : null,
+    retries_reported: retriesReported,
+    retries_unrecorded_tasks: rows.length - retriesReported,
+    retries_zero_tasks: retriesReported ? retriesZeroTasks : null,
+    retries_sum: retriesReported ? retriesSum : null,
+    retried_tasks: retriesReported ? retriedTasks : null,
+    retried_outcomes: retriedTasks > 0 ? retriedOutcomes : null,
+    reasons_reported: reasonsReported,
+    reasons,
+    unknown_reason_retried: unknownReasonRetried,
+    recovery_reported: recoveryReported,
+    recovery_sum_ms: recoveryReported ? recoverySumMs : null,
+    failed_recovery_reported: failedRecoveryReported,
+    failed_recovery_sum_ms: failedRecoveryReported ? failedRecoverySumMs : null,
+    other_recovery_reported: otherRecoveryReported,
+    other_recovery_sum_ms: otherRecoveryReported ? otherRecoverySumMs : null,
+    elapsed_reported: elapsedReported,
+    elapsed_sum_seconds: elapsedReported ? elapsedSum : null,
+    exhausted_count: exhaustedCount,
+  };
+}
+
+function formatDiagSeconds(seconds) {
+  if (seconds === null) return 'Unknown';
+  const rounded = Number(seconds.toFixed(2));
+  return `${rounded} s`;
+}
+
+function formatDiagApproxSeconds(ms) {
+  if (ms === null) return 'Unknown';
+  const seconds = ms / 1000;
+  const rounded = seconds < 10 ? Number(seconds.toFixed(2)) : Number(seconds.toFixed(1));
+  return `~${rounded} s`;
+}
+
+function formatDiagRetriesCell(row) {
+  if (row.retries === null && row.reason === null) return 'Unknown';
+  if (row.retries !== null && row.reason === null) {
+    return row.retries > 0 ? `${row.retries} · reason unknown` : '0';
+  }
+  const reasonText = TURN_DIAG_REASONS[row.reason];
+  if (row.retries === null) return `unknown · ${reasonText}`;
+  return `${row.retries} · ${reasonText}`;
+}
+
+function formatDiagTokensCell(row) {
+  if (row.last_tokens === null && row.total_tokens === null) return 'Unknown';
+  const lastText = row.last_tokens !== null ? String(row.last_tokens) : 'unknown';
+  const totalText = row.total_tokens !== null ? String(row.total_tokens) : 'unknown';
+  return `${lastText} / ${totalText}`;
+}
+
+function buildTurnDiagnosticsDetails(label, summaryOverall, key) {
+  const rows = normalizeTurnDiagnostics(summaryOverall);
+  if (!rows) return null;
+  const stats = summarizeTurnDiagnostics(rows);
+  const details = document.createElement('details');
+  details.className = 'hp-turn-diag';
+  details.dataset.diagKey = key;
+  details.open = turnDiagOpenKeys.has(key);
+  details.addEventListener('toggle', () => {
+    if (details.open) turnDiagOpenKeys.add(key);
+    else turnDiagOpenKeys.delete(key);
+  });
+
+  const summary = document.createElement('summary');
+  summary.className = 'hp-turn-diag-summary';
+  const sumParts = [`${label} turn diagnostics`, `${stats.total} ${stats.total === 1 ? 'task' : 'tasks'}`];
+  sumParts.push(`${stats.outcomes.exact} exact`);
+  if (stats.outcomes.incorrect) sumParts.push(`${stats.outcomes.incorrect} incorrect`);
+  if (stats.outcomes.malformed) sumParts.push(`${stats.outcomes.malformed} malformed`);
+  if (stats.outcomes.empty) sumParts.push(`${stats.outcomes.empty} empty`);
+  if (stats.retries_reported > 0 && stats.retries_sum > 0) {
+    sumParts.push(`${stats.retries_sum} confirmed ${stats.retries_sum === 1 ? 'retry' : 'retries'} (${stats.retried_tasks} ${stats.retried_tasks === 1 ? 'task' : 'tasks'})`);
+  }
+  if (stats.exhausted_count > 0) sumParts.push(`${stats.exhausted_count} exhausted`);
+  summary.textContent = sumParts.join(' · ');
+  details.append(summary);
+
+  const metrics = document.createElement('dl');
+  metrics.className = 'hp-turn-diag-metrics';
+  const addMetric = (term, val) => {
+    const wrap = document.createElement('div');
+    const dt = document.createElement('dt');
+    dt.textContent = term;
+    const dd = document.createElement('dd');
+    dd.textContent = val;
+    wrap.append(dt, dd);
+    metrics.append(wrap);
+  };
+  addMetric(
+    'Visible outcomes',
+    `${stats.outcomes.exact} exact · ${stats.outcomes.incorrect} incorrect · ${stats.outcomes.malformed} malformed · ${stats.outcomes.empty} empty`
+  );
+  addMetric(
+    'Reported calls',
+    stats.calls_reported > 0
+      ? `${stats.calls_sum} assistant turns (${stats.calls_reported}/${stats.total} reported)`
+      : 'Not reported'
+  );
+  const lastMetric = stats.last_reported > 0
+    ? `max ${stats.last_max} (${stats.last_reported}/${stats.total})`
+    : 'not reported';
+  const totalMetric = stats.total_reported > 0
+    ? `sum ${stats.total_sum} (${stats.total_reported}/${stats.total})`
+    : 'not reported';
+  addMetric('Output tokens', `Last: ${lastMetric} · Total: ${totalMetric}`);
+  const failedRecText = stats.failed_recovery_reported > 0
+    ? `${formatDiagApproxSeconds(stats.failed_recovery_sum_ms)} (${stats.failed_recovery_reported}/${stats.outcomes.empty} empty)`
+    : (stats.outcomes.empty === 0 ? 'no empty rows' : 'not reported');
+  const otherRecText = stats.other_recovery_reported > 0
+    ? ` · Non-empty recovery (approx.): ${formatDiagApproxSeconds(stats.other_recovery_sum_ms)} (${stats.other_recovery_reported} non-empty)`
+    : '';
+  addMetric(
+    'Elapsed vs approx. recovery',
+    `Elapsed: ${stats.elapsed_reported > 0 ? `${formatDiagSeconds(stats.elapsed_sum_seconds)} (${stats.elapsed_reported}/${stats.total})` : 'not reported'} · ` +
+    `Failed recovery (empty only, approx.): ${failedRecText}${otherRecText}`
+  );
+  let retryText = 'Not reported';
+  if (stats.retries_reported > 0) {
+    retryText = `${stats.retries_sum} confirmed across ${stats.retried_tasks} ${stats.retried_tasks === 1 ? 'task' : 'tasks'} (${stats.retries_reported}/${stats.total} reported)`;
+    const reasonBits = [];
+    for (const [code, text] of Object.entries(TURN_DIAG_REASONS)) {
+      if (stats.reasons[code] > 0) reasonBits.push(`${stats.reasons[code]} ${text}`);
+    }
+    if (stats.unknown_reason_retried > 0) reasonBits.push(`${stats.unknown_reason_retried} reason unknown`);
+    if (reasonBits.length) retryText += ` · ${reasonBits.join(', ')}`;
+  }
+  addMetric('Confirmed retries & reason', retryText);
+  let retriedOutcomeText;
+  if (stats.retries_reported === 0) {
+    retriedOutcomeText = `Unavailable (retry count unrecorded for all ${stats.total} ${stats.total === 1 ? 'task' : 'tasks'})`;
+  } else if (stats.retried_tasks === 0) {
+    retriedOutcomeText = stats.retries_unrecorded_tasks > 0
+      ? `No confirmed positive-retry tasks (${stats.retries_unrecorded_tasks} ${stats.retries_unrecorded_tasks === 1 ? 'task' : 'tasks'} unrecorded)`
+      : `None (0/${stats.total} tasks had confirmed retries)`;
+  } else {
+    const ro = stats.retried_outcomes;
+    const denom = stats.retried_tasks;
+    retriedOutcomeText =
+      `${ro.exact} exact · ${ro.incorrect} incorrect · ${ro.malformed} malformed · ${ro.empty} empty ` +
+      `(of ${denom} retried ${denom === 1 ? 'task' : 'tasks'}, not events)`;
+    if (stats.retries_unrecorded_tasks > 0) {
+      retriedOutcomeText += ` · ${stats.retries_unrecorded_tasks} ${stats.retries_unrecorded_tasks === 1 ? 'task' : 'tasks'} unrecorded`;
+    }
+  }
+  addMetric('Retried task outcomes', retriedOutcomeText);
+  addMetric(
+    'Exhaustion',
+    stats.exhausted_count > 0
+      ? `${stats.exhausted_count} exhausted (terminal reasoning-only length stop) · ${stats.total - stats.exhausted_count} unknown`
+      : `Unknown (${stats.total} not reported · exhausted = terminal reasoning-only length stop)`
+  );
+  details.append(metrics);
+
+  const note = document.createElement('p');
+  note.className = 'hp-turn-diag-note';
+  note.textContent =
+    'Retried task outcomes count tasks with confirmed retries > 0 by final visible result (not retry events and not causal proof). ' +
+    'Recovery (~s) is approximate CLI time from the first observed retry warning until process exit and may appear on any outcome; ' +
+    'the failed-recovery sum counts empty rows only. Exhausted means a terminal reasoning-only length stop. Unknown values are not inferred.';
+  details.append(note);
+
+  const scroller = document.createElement('div');
+  scroller.className = 'hp-turn-diag-scroll';
+  scroller.setAttribute('role', 'region');
+  scroller.setAttribute('aria-label', `${label} per-task turn diagnostics`);
+  scroller.tabIndex = 0;
+
+  const table = document.createElement('table');
+  table.className = 'hp-turn-diag-table';
+  const caption = document.createElement('caption');
+  caption.textContent = `${label} per-task diagnostics in task order. Unknown values are not inferred.`;
+  table.append(caption);
+
+  const thead = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  for (const heading of ['Task', 'Visible result', 'Exhausted', 'Calls', 'Retries / reason', 'Last / total out', 'Elapsed', 'Recovery (~s)']) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = heading;
+    headRow.append(th);
+  }
+  thead.append(headRow);
+  table.append(thead);
+
+  const tbody = document.createElement('tbody');
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    const taskCell = document.createElement('th');
+    taskCell.scope = 'row';
+    taskCell.textContent = row.task_id;
+    const outcomeCell = document.createElement('td');
+    const badge = document.createElement('span');
+    badge.className = `hp-diag-outcome ${row.outcome}`;
+    badge.textContent = TURN_DIAG_OUTCOMES[row.outcome];
+    outcomeCell.append(badge);
+    const exhCell = document.createElement('td');
+    exhCell.className = row.exhausted === true ? 'hp-diag-exhausted' : 'hp-diag-unknown';
+    exhCell.textContent = row.exhausted === true ? 'Exhausted' : 'Unknown';
+    if (row.exhausted === true) exhCell.title = 'Terminal reasoning-only length stop';
+    const callsCell = document.createElement('td');
+    callsCell.className = row.calls === null ? 'hp-diag-unknown' : '';
+    callsCell.textContent = row.calls !== null ? String(row.calls) : 'Unknown';
+    const retryCell = document.createElement('td');
+    retryCell.className = (row.retries === null && row.reason === null) ? 'hp-diag-unknown' : '';
+    retryCell.textContent = formatDiagRetriesCell(row);
+    const tokCell = document.createElement('td');
+    tokCell.className = (row.last_tokens === null && row.total_tokens === null) ? 'hp-diag-unknown' : '';
+    tokCell.textContent = formatDiagTokensCell(row);
+    const elapsedCell = document.createElement('td');
+    elapsedCell.className = row.elapsed_seconds === null ? 'hp-diag-unknown' : '';
+    elapsedCell.textContent = formatDiagSeconds(row.elapsed_seconds);
+    const recCell = document.createElement('td');
+    recCell.className = row.recovery_ms === null ? 'hp-diag-unknown' : '';
+    recCell.textContent = formatDiagApproxSeconds(row.recovery_ms);
+    if (row.recovery_ms !== null) {
+      recCell.title = `Approximate CLI time from first observed retry warning until process exit (${row.recovery_ms} ms)`;
+    }
+    tr.append(taskCell, outcomeCell, exhCell, callsCell, retryCell, tokCell, elapsedCell, recCell);
+    tbody.append(tr);
+  }
+  table.append(tbody);
+  scroller.append(table);
+  details.append(scroller);
+  return details;
+}
+
+function renderProposalTurnDiagnostics(card, isHarder, val) {
+  const propCard = card.querySelector('.auto-climb-proposal-card');
+  if (!propCard) return;
+  let host = document.getElementById('auto-climb-prop-turn-diagnostics');
+  const overall = isHarder ? val.harder_practice?.baseline_summary?.overall : null;
+  const rows = normalizeTurnDiagnostics(overall);
+  if (!rows) {
+    if (host) {
+      host.hidden = true;
+      if (host.dataset.diagSig) {
+        host.dataset.diagSig = '';
+        host.replaceChildren();
+      }
+    }
+    return;
+  }
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'auto-climb-prop-turn-diagnostics';
+    host.className = 'hp-turn-diag-host';
+    const storageNotice = document.getElementById('auto-climb-prop-storage-needed');
+    if (storageNotice && storageNotice.parentNode === propCard) {
+      propCard.insertBefore(host, storageNotice);
+    } else {
+      propCard.append(host);
+    }
+  }
+  const runId = typeof val.harder_practice?.baseline_run_id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(val.harder_practice.baseline_run_id)
+    ? val.harder_practice.baseline_run_id
+    : 'baseline';
+  const key = `prop:${runId}`;
+  const sig = `${key}:${JSON.stringify(rows)}`;
+  host.hidden = false;
+  if (host.dataset.diagSig !== sig) {
+    host.dataset.diagSig = sig;
+    const node = buildTurnDiagnosticsDetails('Baseline', overall, key);
+    host.replaceChildren(...(node ? [node] : []));
+  }
 }
 
 function renderAutoClimb() {
@@ -5059,6 +5533,8 @@ function renderAutoClimb() {
       const parts = [];
       if (prop.rationale) parts.push(prop.rationale);
       if (prop.prediction) parts.push(`Prediction: ${prop.prediction}`);
+      const baseLine = isHarder ? harderFailureBreakdown(val.harder_practice?.baseline_summary?.overall) : '';
+      if (baseLine) parts.push(`Baseline breakdown: ${baseLine}.`);
       propWhy.textContent = parts.join(' ');
     }
     const propCost = document.getElementById('auto-climb-prop-cost');
@@ -5067,7 +5543,9 @@ function renderAutoClimb() {
     if (propCheck) propCheck.textContent = prop.verification || '';
     const propStorageNotice = document.getElementById('auto-climb-prop-storage-needed');
     if (propStorageNotice) propStorageNotice.hidden = !prop.storage_needed;
+    renderProposalTurnDiagnostics(card, isHarder, val);
   } else {
+    renderProposalTurnDiagnostics(card, false, {});
     if (autoClimbCountdownTimer) {
       clearInterval(autoClimbCountdownTimer);
       autoClimbCountdownTimer = null;
@@ -5155,9 +5633,12 @@ function renderAutoClimb() {
 
     const histList = document.getElementById('auto-climb-history-list');
     const histCount = document.getElementById('auto-climb-history-count');
-    if (histCount) histCount.textContent = (val.history || []).length;
-    if (histList && val.history) {
-      histList.replaceChildren(...val.history.map(item => {
+    const histItems = Array.isArray(val.history) ? val.history : [];
+    if (histCount) histCount.textContent = histItems.length;
+    const histSig = JSON.stringify(histItems);
+    if (histList && val.history && histList.dataset.turnDiagSig !== histSig) {
+      histList.dataset.turnDiagSig = histSig;
+      histList.replaceChildren(...histItems.map((item, idx) => {
         const div = document.createElement('div');
         div.className = 'history-item';
         const verdictClass = item.verdict || 'unknown';
@@ -5192,6 +5673,27 @@ function renderAutoClimb() {
           const pr = (cmp.partial_regressions || []).join(', ') || 'none';
           compEl.textContent = `Exact gains: ${g} · Exact regressions: ${r} · Partial gains: ${pg} · Partial regressions: ${pr}`;
           div.append(compEl);
+          const baseDiag = harderFailureBreakdown(cmp.baseline?.overall);
+          const retDiag = harderFailureBreakdown(cmp.retest?.overall);
+          if (baseDiag || retDiag) {
+            const diagEl = document.createElement('p');
+            diagEl.className = 'history-evidence';
+            const segs = [];
+            if (baseDiag) segs.push(`Baseline: ${baseDiag}`);
+            if (retDiag) segs.push(`Retest: ${retDiag}`);
+            diagEl.textContent = segs.join(' | ');
+            div.append(diagEl);
+          }
+          if (item.mode === 'harder-practice') {
+            const baseRunId = typeof item.evidence_run_ids?.harder_practice_baseline === 'string'
+              ? item.evidence_run_ids.harder_practice_baseline : `idx-${idx}`;
+            const retRunId = typeof item.evidence_run_ids?.harder_practice_retest === 'string'
+              ? item.evidence_run_ids.harder_practice_retest : `idx-${idx}`;
+            const baseDetails = buildTurnDiagnosticsDetails('Baseline', cmp.baseline?.overall, `hist:${baseRunId}:baseline`);
+            if (baseDetails) div.append(baseDetails);
+            const retDetails = buildTurnDiagnosticsDetails('Retest', cmp.retest?.overall, `hist:${retRunId}:retest`);
+            if (retDetails) div.append(retDetails);
+          }
         }
         const collect = value => {
           if (typeof value === 'string') return [value];

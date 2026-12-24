@@ -13,6 +13,8 @@ from pathlib import Path
 import re
 from typing import Any
 
+from . import budgeted, turn_diagnostics
+
 FIXTURE_PATH = Path(__file__).with_name("data") / "assistant-trials" / "harder-extension-practice.json"
 FIXTURE_SCHEMA = "argos-harder-practice-fixture/1"
 SUITE = "extension"
@@ -325,6 +327,26 @@ def _safe_text(value: Any, limit: int) -> str:
     return cleaned[:limit]
 
 
+_MALFORMED_PARSE_STATUSES = frozenset((
+    "invalid_json",
+    "multiple_json_blocks",
+    "json_not_object",
+))
+
+
+def _is_verified_empty_item(item: dict[str, Any]) -> bool:
+    """Require full budgeted.valid_usage(), matching session ID, and no conflicting usage."""
+    if item.get("parse_status") != "empty_response" or "generation_usage" in item:
+        return False
+    eu = item.get("empty_turn_usage")
+    sid = item.get("assistant_session_id")
+    return (
+        budgeted.valid_usage(eu)
+        and isinstance(sid, str) and bool(sid)
+        and eu["session_id"] == sid
+    )
+
+
 def summarize_results(items: list[dict[str, Any]], tasks_by_id: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """Build aggregate-only exact/partial/output-issue summary (no raw replies or answer keys)."""
     def bucket(subset: list[dict[str, Any]]) -> dict[str, Any]:
@@ -334,6 +356,49 @@ def summarize_results(items: list[dict[str, Any]], tasks_by_id: dict[str, dict[s
         f_tot = sum(int(it.get("fields_total") or 0) for it in subset)
         parse_errs = sum(1 for it in subset if it.get("parse_status") != "ok")
         multi_json = sum(1 for it in subset if it.get("parse_status") == "multiple_json_blocks")
+        verified_empty = 0
+        unverified_empty = 0
+        malformed = 0
+        wrong_answer = 0
+        partial_wrong = 0
+        obs_last: list[int] = []
+        obs_total: list[int] = []
+        empty_last: list[int] = []
+        empty_total: list[int] = []
+        for it in subset:
+            ps = it.get("parse_status")
+            eu = it.get("empty_turn_usage")
+            gu = it.get("generation_usage")
+            has_empty_key = "empty_turn_usage" in it
+            has_gen_key = "generation_usage" in it
+            if ps == "empty_response":
+                if _is_verified_empty_item(it):
+                    verified_empty += 1
+                    obs_last.append(eu["output_tokens"])
+                    obs_total.append(eu["total_output_tokens"])
+                    empty_last.append(eu["output_tokens"])
+                    empty_total.append(eu["total_output_tokens"])
+                else:
+                    unverified_empty += 1
+            elif ps in _MALFORMED_PARSE_STATUSES:
+                malformed += 1
+                if not has_empty_key and has_gen_key and budgeted.valid_generation_usage(gu):
+                    obs_last.append(gu["last_output_tokens"])
+                    obs_total.append(gu["total_output_tokens"])
+            elif ps == "ok":
+                if it.get("passed") is not True:
+                    if int(it.get("fields_passed") or 0) > 0:
+                        partial_wrong += 1
+                    else:
+                        wrong_answer += 1
+                if not has_empty_key and has_gen_key and budgeted.valid_generation_usage(gu):
+                    obs_last.append(gu["last_output_tokens"])
+                    obs_total.append(gu["total_output_tokens"])
+            elif not has_empty_key and has_gen_key and budgeted.valid_generation_usage(gu):
+                obs_last.append(gu["last_output_tokens"])
+                obs_total.append(gu["total_output_tokens"])
+        observed_turns = len(obs_last)
+        empty_observed = len(empty_last)
         mean_partial = round(
             100.0 * sum((int(it.get("fields_passed") or 0) / int(it["fields_total"])) for it in subset if it.get("fields_total")) / total,
             1,
@@ -346,6 +411,23 @@ def summarize_results(items: list[dict[str, Any]], tasks_by_id: dict[str, dict[s
             "mean_partial_pct": mean_partial,
             "parse_errors": parse_errs,
             "multi_json_blocks": multi_json,
+            "verified_empty_replies": verified_empty,
+            "unverified_empty_replies": unverified_empty,
+            "malformed_replies": malformed,
+            "wrong_replies": wrong_answer + partial_wrong,
+            "wrong_answer_replies": wrong_answer,
+            "partial_replies": partial_wrong,
+            "observed_tokens": {
+                "observed_turns": observed_turns,
+                "unrecorded_turns": total - observed_turns,
+                "last_call_output_tokens_sum": sum(obs_last) if observed_turns else None,
+                "last_call_output_tokens_max": max(obs_last) if observed_turns else None,
+                "total_output_tokens_sum": sum(obs_total) if observed_turns else None,
+                "empty_observed_count": empty_observed,
+                "empty_last_call_output_tokens_sum": sum(empty_last) if empty_observed else None,
+                "empty_last_call_output_tokens_max": max(empty_last) if empty_observed else None,
+                "empty_total_output_tokens_sum": sum(empty_total) if empty_observed else None,
+            },
         }
 
     by_category: dict[str, dict[str, Any]] = {}
@@ -361,7 +443,7 @@ def summarize_results(items: list[dict[str, Any]], tasks_by_id: dict[str, dict[s
             if tasks_by_id.get(it.get("task_id"), {}).get("focus_area") == area
         ])
     return {
-        "overall": bucket(items),
+        "overall": {**bucket(items), "turn_diagnostics": turn_diagnostics.summarize(items)},
         "by_category": by_category,
         "by_focus": by_focus,
         "missed_task_ids": [it["task_id"] for it in items if it.get("passed") is not True],
@@ -375,7 +457,8 @@ def build_choice_prompt(failure_summary: dict[str, Any]) -> str:
         for s in PROMPT_STRATEGIES
     ]
     facts = {
-        "overall": failure_summary["overall"],
+        # Argos sees aggregate counts only, never the per-question rows.
+        "overall": {k: v for k, v in failure_summary["overall"].items() if k != "turn_diagnostics"},
         "by_focus": failure_summary["by_focus"],
         "by_category": failure_summary["by_category"],
         "missed_count": len(failure_summary.get("missed_task_ids", [])),
@@ -385,7 +468,11 @@ def build_choice_prompt(failure_summary: dict[str, Any]) -> str:
         "practice questions next. Do not call tools, do not edit any file, and do not propose model changes. "
         "Inspect the aggregate baseline failures below (no answers are shown), pick the single strategy ID "
         "that best targets the main failure pattern, explain briefly why, and state a testable prediction "
-        "for the paired retest.\n\n"
+        "for the paired retest. "
+        "Verified empty replies (incomplete turns with no visible reply and observed output tokens), "
+        "malformed JSON replies, and wrong/partial JSON replies are counted separately. "
+        "Do not assume a fixed token limit or claim token exhaustion from output counts alone; "
+        "treat missing token counts as unrecorded.\n\n"
         f"ALLOWED STRATEGIES:\n{json.dumps(options, indent=2)}\n\n"
         f"BASELINE FAILURE SUMMARY:\n{json.dumps(facts, sort_keys=True)}\n\n"
         "Return ONLY a single JSON object with these keys:\n"

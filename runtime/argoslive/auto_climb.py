@@ -2745,6 +2745,16 @@ class Controller:
                 return False
             if not harder_practice.validate_scored_item(item, task_map[item['task_id']]):
                 return False
+            if 'reasoning_length_stop' in item and (
+                    item['reasoning_length_stop'] is not True or 'empty_turn_usage' not in item):
+                return False
+            if 'recovery' in item:
+                from .turn_diagnostics import matches_usage
+                usage = item.get('empty_turn_usage') or item.get('generation_usage')
+                if not matches_usage(item['recovery'], usage, item.get('elapsed_seconds')):
+                    return False
+            if 'empty_turn_usage' in item and 'generation_usage' in item:
+                return False
             if 'empty_turn_usage' in item:
                 eu = item.get('empty_turn_usage')
                 rec_model = ((record.get('model_identity') or {}).get('session_active_model') or {}).get('model')
@@ -2756,6 +2766,10 @@ class Controller:
                     return False
             elif require_verified_digest and item.get('parse_status') == 'empty_response':
                 return False
+            if 'generation_usage' in item:
+                if (item.get('parse_status') == 'empty_response'
+                        or not budgeted.valid_generation_usage(item.get('generation_usage'))):
+                    return False
         if require_verified_digest and record.get('status') == 'completed':
             exp_digest = (self.session.get('active_model') or {}).get('digest')
             ver_digest = record.get('verified_model_digest')
@@ -2885,8 +2899,17 @@ class Controller:
 
                 start_t = self.clock()
                 empty_usage = None
+                recovery = None
+                is_openclaw = isinstance(self.runner, assistant_trial.OpenClawRunner)
                 try:
-                    if isinstance(self.runner, assistant_trial.OpenClawRunner):
+                    if is_openclaw:
+                        self.runner.set_failure_context(
+                            suite=fixture['suite'],
+                            suite_version=fixture['version'],
+                            run_id=run_id,
+                            item_id=task['id'],
+                            category=task['category'],
+                        )
                         turn_res = self.runner.turn(prompt_msg, timeout=remaining)
                     else:
                         turn_res = self.runner.turn(prompt_msg)
@@ -2922,7 +2945,13 @@ class Controller:
                         }
                     else:
                         raise
+                finally:
+                    if is_openclaw:
+                        self.runner.failure_context = {}
+                        recovery = getattr(self.runner, 'practice_recovery', None)
+                        self.runner.practice_recovery = None
 
+                gen_usage = None
                 if isinstance(turn_res, dict):
                     reported = turn_res.get('model')
                     if require_digest and reported != expected_model:
@@ -2934,6 +2963,8 @@ class Controller:
                     reply_text = turn_res.get('text', '')
                     elapsed = turn_res.get('elapsed_seconds', round(self.clock() - start_t, 2))
                     turn_session_id = turn_res.get('session_id')
+                    if empty_usage is None and budgeted.valid_generation_usage(turn_res.get('generation_usage')):
+                        gen_usage = dict(turn_res['generation_usage'])
                 elif isinstance(turn_res, str) and not require_digest:
                     reply_text = turn_res
                     elapsed = round(self.clock() - start_t, 2)
@@ -2947,7 +2978,7 @@ class Controller:
                 sc = harder_practice.score_task_reply(task, reply_text)
                 runner_session_id = turn_session_id or getattr(self.runner, 'session_id', None) or f'hp-turn-{idx}'
                 reply_summary = (
-                    f"0/{sc['fields_total']} fields · empty_response ({empty_usage['output_tokens']} output tokens, incomplete turn)"
+                    f"0/{sc['fields_total']} fields · verified empty reply ({empty_usage['output_tokens']} observed output tokens, incomplete turn)"
                     if empty_usage is not None else
                     f"{sc['fields_passed']}/{sc['fields_total']} fields · {sc['failure_reason']}"
                 )
@@ -2984,6 +3015,18 @@ class Controller:
                 if empty_usage is not None:
                     receipt['empty_turn_usage'] = dict(empty_usage)
                     item_entry['empty_turn_usage'] = dict(empty_usage)
+                elif gen_usage is not None:
+                    receipt['generation_usage'] = dict(gen_usage)
+                    item_entry['generation_usage'] = dict(gen_usage)
+                if recovery and recovery[0] == runner_session_id:
+                    from .turn_diagnostics import matches_usage
+                    usage = empty_usage or gen_usage
+                    if empty_usage and recovery[2]:
+                        item_entry['reasoning_length_stop'] = True
+                        receipt['reasoning_length_stop'] = True
+                    if matches_usage(recovery[1], usage, elapsed):
+                        item_entry['recovery'] = dict(recovery[1])
+                        receipt['recovery'] = dict(recovery[1])
                 self.current_receipts.append(receipt)
                 record['items'].append(item_entry)
                 record['completed_task_count'] = len(record['items'])
@@ -3079,6 +3122,7 @@ class Controller:
                     return
                 hp['baseline_run_id'] = base_rec['run_id']
                 base_sum = harder_practice.summarize_results(base_rec['items'], tasks_by_id)
+                hp['baseline_summary'] = base_sum
                 bo = base_sum['overall']
                 level = {
                     'practice_passed': bo['exact_passed'],
@@ -3093,6 +3137,7 @@ class Controller:
                 self._save_session()
             else:
                 base_sum = harder_practice.summarize_results(base_rec['items'], tasks_by_id)
+                hp['baseline_summary'] = base_sum
 
             # Stop honestly if baseline passed all 30 questions (do NOT count as tier saturation).
             if base_sum['overall']['exact_passed'] == len(fixture['tasks']):
@@ -3136,6 +3181,7 @@ class Controller:
                     self._check_budget_exhaustion(slice_start_time)
                     return
                 if isinstance(self.runner, assistant_trial.OpenClawRunner):
+                    self.runner.failure_context = {}
                     turn_res = self.runner.turn(choice_prompt, timeout=remaining)
                 else:
                     turn_res = self.runner.turn(choice_prompt)
@@ -3320,6 +3366,8 @@ class Controller:
                 f"({d['exact_passed']:+d}), partial {bo['mean_partial_pct']:.1f}%→{ro['mean_partial_pct']:.1f}% "
                 f"({d['mean_partial_pct']:+.1f} pts); {len(comparison['gains'])} exact gain(s), "
                 f"{len(comparison['regressions'])} exact regression(s). "
+                f"Baseline: {bo['verified_empty_replies']} verified empty, {bo['malformed_replies']} malformed, {bo['wrong_replies']} wrong; "
+                f"retest: {ro['verified_empty_replies']} verified empty, {ro['malformed_replies']} malformed, {ro['wrong_replies']} wrong. "
                 "Prompt prefix was temporary; no instruction, model, or validation state changed."
             )
             history_entry = {
@@ -3375,6 +3423,7 @@ class Controller:
         finally:
             with self.lock:
                 if scoped_openclaw:
+                    self.runner.failure_context = {}
                     if had_model_tag:
                         self.runner.model_tag = prev_model_tag
                     elif hasattr(self.runner, 'model_tag'):
