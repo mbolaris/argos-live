@@ -394,7 +394,10 @@ process.stdout.write(JSON.stringify(out));
             tdp = Path(td)
             leak_js = tdp / "leak.js"
             leak_js.write_text(leak_harness, encoding="utf-8")
-            leak_res = subprocess.run([node, str(leak_js), str(STATIC_DIR / "tests.js")], capture_output=True, text=True, check=True, timeout=20)
+            leak_res = subprocess.run(
+                [node, str(leak_js), str(STATIC_DIR / "tests.js")],
+                capture_output=True, text=True, encoding="utf-8", check=True, timeout=20,
+            )
             self.assertEqual(json.loads(leak_res.stdout), [], "tests.js leaked globals onto window/globalThis")
 
             harness_path = tdp / "harness.js"
@@ -402,7 +405,7 @@ process.stdout.write(JSON.stringify(out));
             res = subprocess.run(
                 [node, str(harness_path)],
                 input=json.dumps({"hash_samples": samples, "cases": parity_cases}),
-                capture_output=True, text=True, check=True, timeout=20,
+                capture_output=True, text=True, encoding="utf-8", check=True, timeout=20,
             )
 
         out = json.loads(res.stdout)
