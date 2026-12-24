@@ -752,6 +752,227 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
         self.assertEqual(runner_n.model_tag, "untouched-tag")
         ctrl_n.close()
 
+    def test_verified_empty_reply_scored_as_zero_and_unverified_fails_closed(self) -> None:
+        digest_a = "sha256:" + "a" * 64
+        empty_sha = hashlib.sha256(b"").hexdigest()
+
+        def make_usage(session_id: str, *, model: str = "test-model", provider: str = "ollama",
+                       output_tokens: int = 4096, incomplete: bool = True, no_reply: bool = True,
+                       replay_invalid: bool = True, extra: dict | None = None) -> dict:
+            val = {
+                "session_id": session_id,
+                "provider": provider,
+                "model": model,
+                "output_tokens": output_tokens,
+                "total_output_tokens": output_tokens,
+                "assistant_turns": 1,
+                "incomplete_turn": incomplete,
+                "no_visible_reply": no_reply,
+                "replay_invalid": replay_invalid,
+            }
+            if extra:
+                val.update(extra)
+            return val
+
+        class EmptyTurnOpenClawRunner(OpenClawRunner):
+            def __init__(self, home: Path, inner: MockHarderRunner, *,
+                         raise_map: dict[int, TrialTurnError], on_call=None):
+                super().__init__(home)
+                self._inner = inner
+                self.expected_model = "test-model"
+                self.expected_provider = "ollama"
+                self.model_tag = None
+                self.raise_map = raise_map
+                self.on_call = on_call
+                self.call_count = 0
+
+            def turn(self, prompt: str, timeout: float | None = None):
+                self._inner.cancel_event = self.cancel_event
+                self.call_count += 1
+                if self.on_call:
+                    self.on_call(self.call_count, prompt)
+                if self.call_count in self.raise_map:
+                    raise self.raise_map[self.call_count]
+                res = self._inner.turn(prompt)
+                if "model" not in res:
+                    res["model"] = "test-model"
+                res["provider"] = "ollama"
+                return res
+
+        def join_worker(ctrl: auto_climb.Controller) -> None:
+            w = ctrl.worker
+            if w is not None:
+                w.join(timeout=10.0)
+                self.assertFalse(w.is_alive())
+
+        # 1. Positive: verified empty-reply on baseline turn #8 and retest turn #3 (call #34) ->
+        #    scored as empty_response zero in denominator with genuine session_id & usage, no retry.
+        h_ok, s_ok = self._new_env()
+        u_base = make_usage("sess-empty-base-08")
+        u_ret = make_usage("sess-empty-ret-03")
+        inner_ok = MockHarderRunner(self.fixture, self.answers)
+        runner_ok = EmptyTurnOpenClawRunner(
+            h_ok, inner_ok,
+            raise_map={
+                8: TrialTurnError("empty-reply", usage=u_base),
+                34: TrialTurnError("empty-reply", usage=u_ret),
+            },
+        )
+        ctrl_ok = auto_climb.Controller(s_ok, home=h_ok, runner=runner_ok, sleep_fn=lambda _: None)
+        ctrl_ok._live_model_digest = lambda _tag: digest_a
+        ctrl_ok.start_harder_practice()
+        _wait_until(lambda: ctrl_ok.snapshot()["phase"] == "countdown")
+        ctrl_ok.try_now(ctrl_ok.snapshot()["countdown"]["action_id"])
+        _wait_until(lambda: ctrl_ok.snapshot()["phase"] == "options-exhausted")
+        join_worker(ctrl_ok)
+
+        self.assertEqual(runner_ok.call_count, 61)  # 30 + 1 + 30, ZERO retries
+        hp = ctrl_ok.session["harder_practice"]
+        base_rec = ctrl_ok.session["suite_runs"][hp["baseline_run_id"]]
+        ret_rec = ctrl_ok.session["suite_runs"][hp["retest_run_id"]]
+        b8 = base_rec["items"][7]
+        r3 = ret_rec["items"][2]
+        for item, exp_u in ((b8, u_base), (r3, u_ret)):
+            self.assertFalse(item["passed"])
+            self.assertEqual(item["fields_passed"], 0)
+            self.assertEqual(item["field_score"], 0.0)
+            self.assertEqual(item["parse_status"], "empty_response")
+            self.assertEqual(item["failure_reason"], "empty_response")
+            self.assertEqual(item["answer_sha256"], empty_sha)
+            self.assertEqual(item["assistant_session_id"], exp_u["session_id"])
+            self.assertEqual(item["empty_turn_usage"], exp_u)
+        cmp = ctrl_ok.snapshot()["history"][0]["comparison"]
+        self.assertEqual(cmp["baseline"]["overall"]["total_tasks"], 30)
+        self.assertEqual(cmp["retest"]["overall"]["total_tasks"], 30)
+        self.assertGreaterEqual(cmp["baseline"]["overall"]["parse_errors"], 1)
+        self.assertGreaterEqual(cmp["retest"]["overall"]["parse_errors"], 1)
+        ctrl_ok.close()
+
+        # 2. Tampered saved empty_response item (dropped or mutated empty_turn_usage) fails closed on resume.
+        for tamper_name, tamper in (
+            ("drop_usage", lambda it: it.pop("empty_turn_usage", None)),
+            ("mutate_model", lambda it: it["empty_turn_usage"].update({"model": "other-model"})),
+            ("mutate_session", lambda it: it["empty_turn_usage"].update({"session_id": "different-session"})),
+        ):
+            with self.subTest(tamper_name=tamper_name):
+                ht, st = self._new_env()
+                rt = EmptyTurnOpenClawRunner(
+                    ht, MockHarderRunner(self.fixture, self.answers),
+                    raise_map={8: TrialTurnError("empty-reply", usage=make_usage("sess-empty-t"))},
+                )
+                ct = auto_climb.Controller(st, home=ht, runner=rt, sleep_fn=lambda _: None)
+                ct._live_model_digest = lambda _tag: digest_a
+                ct.start_harder_practice()
+                _wait_until(lambda: ct.snapshot()["phase"] == "countdown")
+                ct.pause()
+                b_rec = ct.session["suite_runs"][ct.session["harder_practice"]["baseline_run_id"]]
+                tamper(b_rec["items"][7])
+                b_rec["record_sha256"] = auto_climb._suite_run_digest(b_rec)
+                with self.assertRaises(auto_climb.Refused):
+                    ct.resume()
+                self.assertEqual(ct.snapshot()["phase"], "blocked")
+                self.assertEqual(ct.snapshot()["failure_code"], "invalid-suite-run-ledger")
+                ct.close()
+
+        # 3. Negatives: unverified usage, wrong model/provider, selector empty-reply -> ALL fail closed.
+        bad_cases = [
+            ("missing_usage", 8, TrialTurnError("empty-reply")),
+            ("incomplete_false", 8, TrialTurnError("empty-reply", usage=make_usage("s1", incomplete=False))),
+            ("no_reply_false", 8, TrialTurnError("empty-reply", usage=make_usage("s2", no_reply=False))),
+            ("zero_tokens", 8, TrialTurnError("empty-reply", usage=make_usage("s3", output_tokens=0))),
+            ("extra_key", 8, TrialTurnError("empty-reply", usage=make_usage("s4", extra={"raw": "nope"}))),
+            ("wrong_model", 8, TrialTurnError("empty-reply", usage=make_usage("s5", model="wrong-model"))),
+            ("wrong_provider", 8, TrialTurnError("empty-reply", usage=make_usage("s6", provider="ollama-archive"))),
+            ("selector_empty", 31, TrialTurnError("empty-reply", usage=make_usage("s7"))),
+        ]
+        for label, call_num, exc in bad_cases:
+            with self.subTest(label=label):
+                hb, sb = self._new_env()
+                rb = EmptyTurnOpenClawRunner(hb, MockHarderRunner(self.fixture, self.answers), raise_map={call_num: exc})
+                cb = auto_climb.Controller(sb, home=hb, runner=rb, sleep_fn=lambda _: None)
+                cb._live_model_digest = lambda _tag: digest_a
+                cb.start_harder_practice()
+                _wait_until(lambda: cb.snapshot()["phase"] == "blocked")
+                join_worker(cb)
+                self.assertEqual(cb.snapshot()["failure_code"], "empty-reply")
+                self.assertIsNone(cb.session["harder_practice"]["comparison"])
+                cb.close()
+
+        # 4. Non-OpenClawRunner mock raising empty-reply even with valid usage still fails closed.
+        hn, sn = self._new_env()
+        class NonOpenClawEmpty(MockHarderRunner):
+            def turn(self, prompt: str):
+                if len(self.calls) == 1:
+                    self.calls.append(prompt)
+                    raise TrialTurnError("empty-reply", usage=make_usage("s-mock"))
+                return super().turn(prompt)
+        rn = NonOpenClawEmpty(self.fixture, self.answers)
+        cn = auto_climb.Controller(sn, home=hn, runner=rn, sleep_fn=lambda _: None)
+        cn.start_harder_practice()
+        _wait_until(lambda: cn.snapshot()["phase"] == "blocked")
+        join_worker(cn)
+        self.assertEqual(cn.snapshot()["failure_code"], "empty-reply")
+        cn.close()
+
+        # 5. Live digest drift on verified empty-reply fails closed (model-drift, item NOT scored).
+        hd, sd = self._new_env()
+        rd = EmptyTurnOpenClawRunner(
+            hd, MockHarderRunner(self.fixture, self.answers),
+            raise_map={3: TrialTurnError("empty-reply", usage=make_usage("s-drift"))},
+        )
+        cd = auto_climb.Controller(sd, home=hd, runner=rd, sleep_fn=lambda _: None)
+        cd._live_model_digest = lambda _tag: (digest_a if rd.call_count < 3 else None)
+        cd.start_harder_practice()
+        _wait_until(lambda: cd.snapshot()["phase"] == "blocked")
+        join_worker(cd)
+        self.assertEqual(cd.snapshot()["failure_code"], "model-drift")
+        run_rec = next(iter(cd.session["suite_runs"].values()))
+        self.assertEqual(len(run_rec["items"]), 2)
+        cd.close()
+
+        # 6. Cancel during verified empty-reply does NOT score the cancelled attempt.
+        hc, sc = self._new_env()
+        cancel_ev = threading.Event()
+        rc = EmptyTurnOpenClawRunner(
+            hc, MockHarderRunner(self.fixture, self.answers),
+            raise_map={3: TrialTurnError("empty-reply", usage=make_usage("s-cancel"))},
+        )
+        cc = auto_climb.Controller(sc, home=hc, runner=rc, sleep_fn=lambda _: None)
+        cc._live_model_digest = lambda _tag: digest_a
+        def trigger_cancel(n, _p):
+            if n == 3 and not cancel_ev.is_set():
+                cancel_ev.set()
+                cc.pause_event.set()
+                cc.cancel_event.set()
+        rc.on_call = trigger_cancel
+        cc.start_harder_practice()
+        _wait_until(lambda: cancel_ev.is_set())
+        cc.pause()
+        run_rec = next(iter(cc.session["suite_runs"].values()))
+        self.assertEqual(len(run_rec["items"]), 2)
+        cc.close()
+
+        # 7. Budget exhausted on turn #30 verified empty-reply -> budget-exhausted, no choice/comparison.
+        hbu, sbu = self._new_env()
+        now = [0.0]
+        rbu = EmptyTurnOpenClawRunner(
+            hbu, MockHarderRunner(self.fixture, self.answers),
+            raise_map={30: TrialTurnError("empty-reply", usage=make_usage("s-b30"))},
+            on_call=lambda n, _p: now.__setitem__(0, 3601.0) if n == 30 else None,
+        )
+        cbu = auto_climb.Controller(sbu, home=hbu, runner=rbu, clock=lambda: now[0], sleep_fn=lambda _: None)
+        cbu._live_model_digest = lambda _tag: digest_a
+        cbu.start_harder_practice({"max_duration_seconds": 3600})
+        _wait_until(lambda: cbu.snapshot()["phase"] == "budget-exhausted")
+        join_worker(cbu)
+        self.assertEqual(rbu.call_count, 30)
+        self.assertIsNone(cbu.session["harder_practice"]["choice"])
+        self.assertIsNone(cbu.session["harder_practice"]["comparison"])
+        run_rec = next(iter(cbu.session["suite_runs"].values()))
+        self.assertEqual(len(run_rec["items"]), 30)
+        self.assertEqual(run_rec["items"][29]["parse_status"], "empty_response")
+        cbu.close()
+
     def test_validate_scored_item_and_tampered_resume_ledger(self) -> None:
         task = self.fixture["tasks"][0]
         sc = harder_practice.score_task_reply(task, json.dumps(self.answers[task["id"]]))

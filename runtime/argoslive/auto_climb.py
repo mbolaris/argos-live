@@ -26,7 +26,7 @@ import time
 import traceback
 import uuid
 
-from . import assistant_trial, catalog, evolution_recorder, harder_practice, hw, model_selection, model_verify, ollama, starter, storage
+from . import assistant_trial, budgeted, catalog, evolution_recorder, harder_practice, hw, model_selection, model_verify, ollama, starter, storage
 from .assistant_trial import (
     agents_path,
     changed_trial_files,
@@ -2745,6 +2745,17 @@ class Controller:
                 return False
             if not harder_practice.validate_scored_item(item, task_map[item['task_id']]):
                 return False
+            if 'empty_turn_usage' in item:
+                eu = item.get('empty_turn_usage')
+                rec_model = ((record.get('model_identity') or {}).get('session_active_model') or {}).get('model')
+                if (item.get('parse_status') != 'empty_response'
+                        or not budgeted.valid_usage(eu)
+                        or eu.get('session_id') != item.get('assistant_session_id')
+                        or eu.get('provider') != 'ollama'
+                        or not rec_model or eu.get('model') != rec_model):
+                    return False
+            elif require_verified_digest and item.get('parse_status') == 'empty_response':
+                return False
         if require_verified_digest and record.get('status') == 'completed':
             exp_digest = (self.session.get('active_model') or {}).get('digest')
             ver_digest = record.get('verified_model_digest')
@@ -2873,6 +2884,7 @@ class Controller:
                 }
 
                 start_t = self.clock()
+                empty_usage = None
                 try:
                     if isinstance(self.runner, assistant_trial.OpenClawRunner):
                         turn_res = self.runner.turn(prompt_msg, timeout=remaining)
@@ -2883,7 +2895,33 @@ class Controller:
                         break
                     if getattr(exc, 'code', None) == 'turn-timeout' and self._check_budget_exhaustion(slice_start_time):
                         break
-                    raise
+                    usage = getattr(exc, 'usage', None)
+                    if (require_digest
+                            and comparison_role in ('harder_practice_baseline', 'harder_practice_retest')
+                            and getattr(exc, 'code', None) == 'empty-reply'
+                            and budgeted.valid_usage(usage)
+                            and usage.get('provider') == 'ollama'
+                            and expected_model and usage.get('model') == expected_model):
+                        drift = self._harder_drift_reason()
+                        if drift:
+                            self.session['phase'] = 'blocked'
+                            self.session['failure_code'] = drift[0]
+                            self.session['message'] = drift[1]
+                            record['status'] = 'partial'
+                            record['finished_at'] = datetime.now(timezone.utc).isoformat()
+                            record['interruption'] = drift[1]
+                            self._store_suite_run(record)
+                            return None
+                        empty_usage = dict(usage)
+                        turn_res = {
+                            'text': '',
+                            'elapsed_seconds': round(max(0.0, self.clock() - start_t), 2),
+                            'session_id': usage['session_id'],
+                            'provider': usage['provider'],
+                            'model': usage['model'],
+                        }
+                    else:
+                        raise
 
                 if isinstance(turn_res, dict):
                     reported = turn_res.get('model')
@@ -2903,11 +2941,16 @@ class Controller:
                 else:
                     raise TrialTurnError('model-mismatch' if require_digest else 'invalid-reply')
 
-                if not isinstance(reply_text, str) or not reply_text.strip():
+                if empty_usage is None and (not isinstance(reply_text, str) or not reply_text.strip()):
                     raise TrialTurnError('empty-reply')
 
                 sc = harder_practice.score_task_reply(task, reply_text)
                 runner_session_id = turn_session_id or getattr(self.runner, 'session_id', None) or f'hp-turn-{idx}'
+                reply_summary = (
+                    f"0/{sc['fields_total']} fields · empty_response ({empty_usage['output_tokens']} output tokens, incomplete turn)"
+                    if empty_usage is not None else
+                    f"{sc['fields_passed']}/{sc['fields_total']} fields · {sc['failure_reason']}"
+                )
                 receipt = {
                     'id': task['id'],
                     'kind': task['category'],
@@ -2919,14 +2962,13 @@ class Controller:
                     'fields_total': sc['fields_total'],
                     'parse_status': sc['parse_status'],
                     'reply': {
-                        'text': f"{sc['fields_passed']}/{sc['fields_total']} fields · {sc['failure_reason']}",
+                        'text': reply_summary,
                         'elapsed_seconds': elapsed,
                         'session_id': runner_session_id,
                     },
                     'elapsed_seconds': elapsed,
                 }
-                self.current_receipts.append(receipt)
-                record['items'].append({
+                item_entry = {
                     'task_id': task['id'],
                     'passed': bool(sc['exact_pass']),
                     'checks': sc['checks'],
@@ -2938,7 +2980,12 @@ class Controller:
                     'answer_sha256': hashlib.sha256(reply_text.encode('utf-8')).hexdigest(),
                     'elapsed_seconds': elapsed,
                     'assistant_session_id': runner_session_id,
-                })
+                }
+                if empty_usage is not None:
+                    receipt['empty_turn_usage'] = dict(empty_usage)
+                    item_entry['empty_turn_usage'] = dict(empty_usage)
+                self.current_receipts.append(receipt)
+                record['items'].append(item_entry)
                 record['completed_task_count'] = len(record['items'])
                 self._store_suite_run(record)
                 self.current_progress['latest'] = receipt
