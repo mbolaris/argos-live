@@ -30,6 +30,7 @@ from harder_pilot.extension_tasks import (
 )
 from harder_pilot.extension_verify import (
     solve_ex_ar_01,
+    solve_ex_ar_08,
     verify_all_extension_tasks,
 )
 from harder_pilot.tasks import TASKS, tasks_sha256
@@ -111,16 +112,58 @@ class HarderExtensionTaskTests(unittest.TestCase):
         answers = verify_all_extension_tasks()
         md_tasks = [t for t in EXTENSION_TASKS if t["category"] == "multi_document_investigation"]
         self.assertEqual(len(md_tasks), 10)
+        giveaway_re = re.compile(
+            r"(?i)(distractor|post-window|outside window|inside 48|06:30 pst|15:15 pst|"
+            r"not an invoice|october rental|annex stock only|double-entered|neighbor batch|"
+            r"superseded by #|not yet written off|include opening|include initial|"
+            r"exclude west branch|exclude pine|exclude r\. lim|exclude dome 2|exclude lot k-10)"
+        )
         for task in md_tasks:
             tid = task["task_id"]
-            doc_ids = re.findall(r"\[DOC-\d+\]", task["prompt"])
+            prompt = task["prompt"]
+            doc_ids = re.findall(r"\[DOC-\d+\]", prompt)
             self.assertEqual(len(doc_ids), len(set(doc_ids)), f"duplicate DOC marker in {tid}")
             self.assertGreaterEqual(len(doc_ids), 8, f"{tid} has fewer than 8 records")
             self.assertLessEqual(len(doc_ids), 12, f"{tid} has more than 12 records")
-            self.assertIn("evidence_ids, cite", task["prompt"], f"{tid} missing inclusion rule")
-            self.assertIn("exclude", task["prompt"].lower(), f"{tid} missing exclusion rule")
+            self.assertIn("Citation rule (evidence_ids):", prompt, f"{tid} missing generic citation rule")
+            self.assertIn("Exclude ", prompt, f"{tid} missing generic exclusion rule")
+            self.assertIsNone(giveaway_re.search(prompt), f"giveaway hint found in {tid}")
             for eid in answers[tid]["evidence_ids"]:
-                self.assertIn(f"[{eid}]", task["prompt"])
+                self.assertIn(f"[{eid}]", prompt)
+
+        # Verify multi-step cross-record docs include calculated fields beyond counting exclusions.
+        by_id = {t["task_id"]: t for t in md_tasks}
+        self.assertEqual(answers["ex-md-02"]["cedar_bf"], 360)
+        self.assertEqual(answers["ex-md-02"]["shortfall_below_400_bf"], 40)
+        self.assertEqual(answers["ex-md-03"]["stoneware_bags"], 63)
+        self.assertEqual(answers["ex-md-03"]["reorder_needed_bags"], 12)
+        self.assertEqual(answers["ex-md-06"]["lot_k1_kg"], 174)
+        self.assertEqual(answers["ex-md-06"]["full_12kg_batches"], 14)
+        self.assertEqual(answers["ex-md-06"]["leftover_kg"], 6)
+        self.assertEqual(answers["ex-md-07"]["net_eligible_usd"], 754)
+        self.assertEqual(answers["ex-md-07"]["reimbursable_usd"], 680)
+        self.assertEqual(answers["ex-md-07"]["over_cap_usd"], 74)
+        self.assertEqual(answers["ex-md-08"]["tubes_26in"], 79)
+        self.assertEqual(answers["ex-md-08"]["full_bins_of_12"], 6)
+        self.assertEqual(answers["ex-md-08"]["loose_tubes"], 7)
+        self.assertEqual(answers["ex-md-10"]["verified_reams_80g"], 267)
+        self.assertEqual(answers["ex-md-10"]["overflow_reams_above_250"], 17)
+        self.assertIn("one of refund_approved, insufficient_evidence, denied", by_id["ex-md-04"]["prompt"])
+        self.assertIn("one of none, deposit_receipt, signed_checkin_form, late_fee_clearance, damage_inspection", by_id["ex-md-04"]["prompt"])
+        self.assertIn("one of online, offline, swapped, decommissioned", by_id["ex-md-05"]["prompt"])
+        self.assertIn("one of none, motor_calibration, manual_lock_check, roller_repair", by_id["ex-md-09"]["prompt"])
+
+    def test_ex_ar_07_wording_and_ex_ar_08_redesign(self) -> None:
+        by_id = {t["task_id"]: t for t in EXTENSION_TASKS}
+        self.assertIn("cannot lead n4", by_id["ex-ar-07"]["prompt"].lower())
+        self.assertIn("backup on n4", by_id["ex-ar-07"]["prompt"].lower())
+        self.assertEqual(
+            set(by_id["ex-ar-08"]["response_fields"].keys()),
+            {"bay_1_team", "bay_3_sensor", "sonar_mass_kg", "vision_bay"},
+        )
+        self.assertIn("exclusive or", by_id["ex-ar-08"]["prompt"].lower())
+        self.assertEqual(len(solve_ex_ar_08(relaxed=False)), 1)
+        self.assertGreaterEqual(len(solve_ex_ar_08(relaxed=True)), 2)
 
     def test_negative_controls_prompt_copy_feasibility_and_scoring(self) -> None:
         answers = verify_all_extension_tasks()
@@ -141,7 +184,7 @@ class HarderExtensionTaskTests(unittest.TestCase):
             self.assertTrue(perfect["exact_pass"], f"golden failed for {tid}: {perfect}")
             self.assertEqual(perfect["field_score"], 1.0)
         self.assertEqual(copied_passed, 0)
-        self.assertEqual(total_fields, 121)
+        self.assertEqual(total_fields, 123)
 
         # Ambiguity negative control: dropping distance constraint leaves >= 2 solutions.
         self.assertEqual(len(solve_ex_ar_01(relaxed=False)), 1)

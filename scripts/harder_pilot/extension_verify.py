@@ -159,38 +159,47 @@ def solve_ex_ar_07() -> list[dict[str, Any]]:
     return sols
 
 
-def solve_ex_ar_08() -> list[dict[str, Any]]:
+def solve_ex_ar_08(relaxed: bool = False) -> list[dict[str, Any]]:
     teams = ["Apex", "Bolt", "Crest", "Drift"]
     sensors = ["lidar", "sonar", "thermal", "vision"]
-    frames = ["alloy", "carbon", "plywood", "steel"]
-    volts = [24, 36, 48, 60]
+    masses = [10, 12, 14, 16]
+    bays = [1, 2, 3, 4]
     sols = []
     for sp in itertools.permutations(sensors):
         s_of = dict(zip(teams, sp))
-        if s_of["Apex"] != "thermal" or s_of["Crest"] != "sonar" or s_of["Bolt"] == "sonar":
-            continue
-        for fp in itertools.permutations(frames):
-            f_of = dict(zip(teams, fp))
-            if f_of["Bolt"] != "carbon" or f_of["Apex"] == "steel":
+        lid_t = next(t for t in teams if s_of[t] == "lidar")
+        thm_t = next(t for t in teams if s_of[t] == "thermal")
+        snr_t = next(t for t in teams if s_of[t] == "sonar")
+        vis_t = next(t for t in teams if s_of[t] == "vision")
+        for bp in itertools.permutations(bays):
+            b_of = dict(zip(teams, bp))
+            if b_of[lid_t] != b_of["Drift"] + 1:
                 continue
-            vis_t = next(t for t in teams if s_of[t] == "vision")
-            if f_of[vis_t] != "alloy":
+            if b_of["Bolt"] not in (2, 4):
                 continue
-            ply_t = next(t for t in teams if f_of[t] == "plywood")
-            lid_t = next(t for t in teams if s_of[t] == "lidar")
-            for vp in itertools.permutations(volts):
-                v_of = dict(zip(teams, vp))
-                if v_of[lid_t] != 48 or v_of["Crest"] != 36:
+            if (s_of["Apex"] == "sonar") == (b_of["Apex"] == 4):
+                continue
+            for mp in itertools.permutations(masses):
+                m_of = dict(zip(teams, mp))
+                b1_t = next(t for t in teams if b_of[t] == 1)
+                b2_t = next(t for t in teams if b_of[t] == 2)
+                b3_t = next(t for t in teams if b_of[t] == 3)
+                if m_of[b1_t] + m_of[b2_t] != 22:
                     continue
-                if not (v_of[ply_t] > v_of["Crest"]):
+                if m_of[thm_t] != m_of["Crest"] + 2:
                     continue
-                if not (v_of["Drift"] < v_of["Bolt"]):
+                if not (m_of["Bolt"] < m_of[vis_t]):
+                    continue
+                heavy_t = next(t for t in teams if m_of[t] == 16)
+                if abs(b_of[snr_t] - b_of[heavy_t]) != 2:
+                    continue
+                if not relaxed and not (m_of["Apex"] > m_of["Drift"]):
                     continue
                 sols.append({
-                    "lidar_team": lid_t,
-                    "drift_frame": f_of["Drift"],
-                    "vision_voltage_v": v_of[vis_t],
-                    "plywood_sensor": s_of[ply_t],
+                    "bay_1_team": b1_t,
+                    "bay_3_sensor": s_of[b3_t],
+                    "sonar_mass_kg": m_of[snr_t],
+                    "vision_bay": b_of[vis_t],
                 })
     return sols
 
@@ -471,28 +480,42 @@ def solve_ex_rp_10() -> list[dict[str, Any]]:
 
 def _reconcile_doc(key: str) -> dict[str, Any]:
     if key == "ex-md-01":
-        # Opening(120) + Restock corrected(32) - Checkout(25) + Reversal(25) - Discard(14) = 138
-        net = 120 + 32 - 25 + 25 - 14
+        # 1 pack = 10 packets: Opening(12*10=120) + Restock revised(3*10+2=32) - Checkout(25) + Reversal(25) - Discard(14) = 138
+        opening = 12 * 10
+        restock_eff = 3 * 10 + 2
+        net = opening + restock_eff - 25 + 25 - 14
         return {
             "net_packets": net,
             "has_unsigned_note": True,
             "evidence_ids": ["DOC-01", "DOC-03", "DOC-04", "DOC-05", "DOC-07", "DOC-08"],
         }
     if key == "ex-md-02":
-        # Corrected opening(480) - Sale(120) + Return(30) - Transfer(80) + Reversal(80) = 390
-        bf = 480 - 120 + 30 - 80 + 80
+        # 1 bundle = 25 bf. Opening #Y-10 (500) -> #Y-10C (480) -> #Y-10D (460).
+        # Sale #C4 (120) -> #C4-C (4*25=100); Return #C4-RET = 25% of 100 = 25.
+        # Transfer #T-2 (3*25=75); Partial reversal #T-2R (2*25=50).
+        opening = 460
+        sale_eff = 4 * 25
+        sale_ret = sale_eff // 4
+        transfer_out = 3 * 25
+        transfer_ret = 2 * 25
+        bf = opening - sale_eff + sale_ret - transfer_out + transfer_ret
         return {
             "cedar_bf": bf,
-            "excluded_post_window_count": 1,
-            "evidence_ids": ["DOC-01", "DOC-02", "DOC-04", "DOC-05", "DOC-06", "DOC-07"],
+            "shortfall_below_400_bf": max(0, 400 - bf),
+            "evidence_ids": ["DOC-01", "DOC-02", "DOC-04", "DOC-05", "DOC-06", "DOC-07", "DOC-08", "DOC-09"],
         }
     if key == "ex-md-03":
-        # Opening(60) - Draw(18) + Restock(24) - Return(5) = 61
-        bags = 60 - 18 + 24 - 5
+        # 1 pallet = 12 bags, 1 box = 4 bags.
+        # Opening(5*12=60) - Draw(4*4+2=18) + Restock revised(2*12+4=28) - Return(25% of 28=7) = 63.
+        opening = 5 * 12
+        draw = 4 * 4 + 2
+        restock_eff = 2 * 12 + 4
+        restock_ret = restock_eff // 4
+        bags = opening - draw + restock_eff - restock_ret
         return {
             "stoneware_bags": bags,
-            "voided_duplicate_count": 1,
-            "evidence_ids": ["DOC-01", "DOC-03", "DOC-06", "DOC-07"],
+            "reorder_needed_bags": max(0, 75 - bags),
+            "evidence_ids": ["DOC-01", "DOC-03", "DOC-06", "DOC-07", "DOC-08"],
         }
     if key == "ex-md-04":
         return {
@@ -509,29 +532,48 @@ def _reconcile_doc(key: str) -> dict[str, Any]:
             "evidence_ids": ["DOC-01", "DOC-03", "DOC-04", "DOC-05", "DOC-07", "DOC-08"],
         }
     if key == "ex-md-06":
-        # 300 - 60 + 60 - 45 - 80 + 25 - 12 = 188
-        kg = 300 - 60 + 60 - 45 - 80 + 25 - 12
+        # 1 sack = 15 kg. Opening #IN-1 (300) -> #IN-1C (285) -> #IN-1D (290).
+        # Draw #RD-1 (4*15=60) cancelled by #RD-1C (+60). Draw #RD-2 (3*15=45).
+        # Transfer #TR-4 (5*15=75); Partial reversal #TR-4R (20% of 75=15). Moisture #ML-1 (-11).
+        opening = 290
+        rd1 = 4 * 15
+        rd2 = 3 * 15
+        tr4 = 5 * 15
+        tr4_rev = tr4 // 5
+        kg = opening - rd1 + rd1 - rd2 - tr4 + tr4_rev - 11
         return {
             "lot_k1_kg": kg,
-            "reversal_doc_count": 2,
-            "evidence_ids": ["DOC-01", "DOC-03", "DOC-04", "DOC-05", "DOC-07", "DOC-08", "DOC-09"],
+            "full_12kg_batches": kg // 12,
+            "leftover_kg": kg % 12,
+            "evidence_ids": ["DOC-01", "DOC-03", "DOC-04", "DOC-05", "DOC-06", "DOC-07", "DOC-09", "DOC-10", "DOC-11"],
         }
     if key == "ex-md-07":
-        # 480 - 55 + 190 + 40 - 40 + 130 = 745
-        usd = 480 - 55 + 190 + 40 - 40 + 130
+        # Cap #GA-1 (650) -> #GA-2 (680).
+        # #IV-101 revised to 460 by #IV-101C; #CM-11 = -10% of 460 = -46.
+        # #IV-103 = 210; #SC-4 = +40; #SC-4R = -40; #IV-104 = 130.
+        iv101_eff = 460
+        cm11 = iv101_eff // 10
+        net = (iv101_eff - cm11) + 210 + 40 - 40 + 130
+        cap = 680
         return {
-            "eligible_usd": usd,
-            "excluded_out_of_window_count": 2,
-            "unsigned_item_excluded": True,
-            "evidence_ids": ["DOC-02", "DOC-04", "DOC-05", "DOC-06", "DOC-07", "DOC-09"],
+            "net_eligible_usd": net,
+            "reimbursable_usd": min(net, cap),
+            "over_cap_usd": max(0, net - cap),
+            "evidence_ids": ["DOC-03", "DOC-04", "DOC-06", "DOC-07", "DOC-08", "DOC-09", "DOC-10", "DOC-11", "DOC-12"],
         }
     if key == "ex-md-08":
-        # 90 + 28 - 40 + 14 - 9 = 83
-        tubes = 90 + 28 - 40 + 14 - 9
+        # 1 carton = 10 tubes.
+        # Opening(9*10=90) + Donation revised(3*10=30) - Return(1/5 of 30=6) - Swap(4*10=40) + PartialRev(14) - WriteOff revised(9) = 79.
+        opening = 9 * 10
+        don_eff = 3 * 10
+        don_ret = don_eff // 5
+        swap = 4 * 10
+        tubes = opening + don_eff - don_ret - swap + 14 - 9
         return {
             "tubes_26in": tubes,
-            "writeoff_count": 9,
-            "evidence_ids": ["DOC-01", "DOC-03", "DOC-04", "DOC-05", "DOC-07", "DOC-09"],
+            "full_bins_of_12": tubes // 12,
+            "loose_tubes": tubes % 12,
+            "evidence_ids": ["DOC-01", "DOC-03", "DOC-04", "DOC-05", "DOC-06", "DOC-08", "DOC-10", "DOC-11"],
         }
     if key == "ex-md-09":
         return {
@@ -541,13 +583,18 @@ def _reconcile_doc(key: str) -> dict[str, Any]:
             "evidence_ids": ["DOC-01", "DOC-04", "DOC-05", "DOC-06", "DOC-07", "DOC-09"],
         }
     if key == "ex-md-10":
-        # 200 + 108 - 50 + 50 - 18 = 290
-        reams = 200 + 108 - 50 + 50 - 18
+        # 1 skid = 40 reams, 1 case = 5 reams.
+        # Opening(5*40=200) + PO revised by #PO-11D (20*5=100) - Return(15% of 100=15) - TR7(10*5=50) + TR7R(50) - SP3(18) = 267.
+        opening = 5 * 40
+        po_eff = 20 * 5
+        po_ret = (po_eff * 15) // 100
+        tr7 = 10 * 5
+        reams = opening + po_eff - po_ret - tr7 + tr7 - 18
         return {
             "verified_reams_80g": reams,
             "unverified_disposal_pending": True,
-            "out_of_window_count": 2,
-            "evidence_ids": ["DOC-01", "DOC-03", "DOC-05", "DOC-06", "DOC-07", "DOC-08", "DOC-10"],
+            "overflow_reams_above_250": max(0, reams - 250),
+            "evidence_ids": ["DOC-01", "DOC-03", "DOC-05", "DOC-06", "DOC-07", "DOC-08", "DOC-09", "DOC-10", "DOC-11"],
         }
     raise ValueError(f"unknown doc key: {key}")
 

@@ -8,10 +8,10 @@ Standalone, Python 3.11+ stdlib-only 30-task **practice** extension suite kept s
 | --- | --- | --- |
 | Version | `argos-harder-pilot/1.0.1` | `argos-harder-extension/1.0.0` |
 | Task count | 30 (10/10/10, `practice` only) | 30 (10/10/10, `practice` only) |
-| `tasks_sha256` | `01ca37a9631dd1e7d1acdc3a296fb754deb66fee558ca7d42e8b3b407474ed88` | `07b4057b0c04e25fc770b1feea56980d7754c864c1a0f9cbb1f32b8635ecf5e7` |
+| `tasks_sha256` | `01ca37a9631dd1e7d1acdc3a296fb754deb66fee558ca7d42e8b3b407474ed88` | `537aff743611a59da8a6d37a574dbeb1ccb4605bd0e1b77c1e3ea72172bfa900` |
 | Default `num_predict` | `512` (`fa05229de7f4e09d`) | `2048` (`388b27052bb2ef9e`) |
-| Total scored fields | 116 | 121 |
-| Prompt-copy control | `0 / 116` | `0 / 121` |
+| Total scored fields | 116 | 123 |
+| Prompt-copy control | `0 / 116` | `0 / 123` |
 
 Pilot `1.0.1` files (`scripts/harder_pilot/{__init__,tasks,verify}.py` and `tests/test_harder_pilot.py`) are untouched.
 
@@ -19,9 +19,9 @@ Pilot `1.0.1` files (`scripts/harder_pilot/{__init__,tasks,verify}.py` and `test
 
 - **`advanced_reasoning` (10 tasks):** tier 1 = 3, tier 2 = 4, tier 3 = 3 (`ex-ar-01`..`ex-ar-10`).
 - **`resource_planning` (10 tasks):** tier 1 = 3, tier 2 = 4, tier 3 = 3 (`ex-rp-01`..`ex-rp-10`). Feasibility flags balanced **2 `true` / 2 `false`** (`ex-rp-01`, `ex-rp-10` `true`; `ex-rp-02`, `ex-rp-04` `false`) with counterfactual outputs on infeasible tasks.
-- **`multi_document_investigation` (10 tasks):** tier 1 = 1, tier 2 = 4, tier 3 = 5 (`ex-md-01`..`ex-md-10`). Every task includes **8–12 dated fictional records**, competing serial/lot distractors, revisions/reversals/voided duplicates, eligibility windows (including UTC→PST conversion), unsigned notes, and/or missing proof.
+- **`multi_document_investigation` (10 tasks):** tier 1 = 1, tier 2 = 4, tier 3 = 5 (`ex-md-01`..`ex-md-10`). Every task includes **8–12 dated fictional records** with raw source metadata only (no labeled distractors, cutoff hints, or pre-converted UTC→PST timestamps), generic audit-trail and inherited-scope citation rules distinguishing excluded-from-arithmetic vs included-in-citations, and explicit legal strings for all categorical answers. Six tasks (`ex-md-02`, `03`, `06`, `07`, `08`, `10`) require multi-step cross-record reconciliation (unit conversion, competing overlapping amendments, percentage/fractional returns after revised quantities, 2-hop inherited scope, allocation/shelf caps, and derived bin/batch/shortfall/overflow fields).
 
-All prompts are fictional non-safety contexts with type-only output key specs (no filled JSON examples).
+All prompts are fictional non-safety contexts with type-only output key specs (no filled JSON examples). `ex-ar-07` explicitly permits Hana as backup on `n4` while barring her from leading `n4`. `ex-ar-08` uses a distinct spatial dock-bay constraint topology (adjacency, bay-pair sum, mass difference, exclusive OR, parity, distance).
 
 ## Mapping to All Ten Shared Pilot `2048` Misses
 
@@ -65,5 +65,5 @@ python3 -B scripts/harder_pilot_runner.py --suite extension --run \
 ## Handoff
 
 - **Added/updated paths:** `scripts/harder_pilot/extension_tasks.py`, `scripts/harder_pilot/extension_verify.py`, `scripts/harder_pilot_runner.py`, `tests/test_harder_extension.py`, `docs/HARDER-EXTENSION-BENCHMARK.md`.
-- **Checks:** offline solver uniqueness (30/30), prompt-copy control (`0/121`), binding revised-constraint checks, CLI `--verify-only` / `--dry-run`, cross-suite resume rejection, loopback mock run with `num_predict=2048`, Python 3.11 AST check, and full `tests/test_harder_pilot.py` + `tests/test_harder_extension.py` unittest pass.
+- **Checks:** offline solver uniqueness (30/30), `ex-ar-07` / `ex-ar-08` review checks (`solve_ex_ar_08(relaxed=True)` returns 2), `ex-md-*` hint-stripping and multi-step math checks, prompt-copy control (`0/123`), binding revised-constraint checks, CLI `--verify-only` / `--dry-run`, cross-suite resume rejection, loopback mock run with `num_predict=2048`, Python 3.11 AST check, and full `tests/test_harder_pilot.py` + `tests/test_harder_extension.py` unittest pass.
 - **Not done yet:** no push, no Toronado staging, and no live Ollama run. Wait for review and authorization before deploying to Toronado.

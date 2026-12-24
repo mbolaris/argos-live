@@ -207,7 +207,7 @@ EXTENSION_TASKS: list[dict[str, Any]] = [
             "1. Each observer leads exactly 1 night.\n"
             "2. Lina cannot lead n1 or n2.\n"
             "3. Mateo leads immediately after Kofi (night[Mateo] = night[Kofi] + 1).\n"
-            "4. Hana is NOT on n4.\n"
+            "4. Hana cannot lead n4 (she may still serve as backup on n4).\n"
             "5. Kofi cannot lead n1.\n"
             "6. Backup on n2 must be someone who did NOT lead n1 or n2 and is NOT Lina.\n"
             "7. Backup on n4 must be the observer who led n1.\n\n"
@@ -231,28 +231,28 @@ EXTENSION_TASKS: list[dict[str, Any]] = [
         "tier": 3,
         "partition": "practice",
         "maps_from": "ar-10",
-        "title": "Four-team robotics fair grid",
+        "title": "Four-bay robotics dock constraint puzzle",
         "prompt": (
-            "Four club teams (Apex, Bolt, Crest, Drift) each have a UNIQUE sensor {lidar, sonar, thermal, vision}, "
-            "UNIQUE frame {alloy, carbon, plywood, steel}, and UNIQUE battery voltage {24, 36, 48, 60} V.\n"
+            "Four robotics club teams (Apex, Bolt, Crest, Drift) park in dock bays numbered 1 to 4 left-to-right "
+            "(one team per bay). Each team has a UNIQUE sensor {lidar, sonar, thermal, vision} and UNIQUE bot mass "
+            "{10, 12, 14, 16} kg.\n"
             "Clues:\n"
-            "1. The lidar team runs a 48 V battery.\n"
-            "2. Bolt uses a carbon frame and does NOT use sonar.\n"
-            "3. The plywood team runs a strictly higher voltage than Crest.\n"
-            "4. Apex uses the thermal sensor.\n"
-            "5. Crest uses sonar and a 36 V battery.\n"
-            "6. Drift runs a strictly lower voltage than Bolt.\n"
-            "7. The vision team uses an alloy frame.\n"
-            "8. Apex does NOT use a steel frame.\n\n"
+            "1. The lidar bot sits in the bay immediately to the right of Drift (bay[lidar] = bay[Drift] + 1).\n"
+            "2. The two bots in bays 1 and 2 have a combined mass of exactly 22 kg.\n"
+            "3. The thermal bot is exactly 2 kg heavier than Crest (mass[thermal] = mass[Crest] + 2).\n"
+            "4. Exclusive OR: either Apex uses sonar OR Apex is in bay 4, but NOT both.\n"
+            "5. Bolt is strictly lighter than the vision bot AND Bolt sits in an even-numbered bay (2 or 4).\n"
+            "6. The sonar bot is separated from the 16 kg bot by exactly one bay (|bay[sonar] - bay[16 kg]| = 2).\n"
+            "7. Apex is strictly heavier than Drift.\n\n"
             "Return ONLY a JSON object with these keys and types:\n"
-            "- \"lidar_team\": string (team name)\n"
-            "- \"drift_frame\": string (one of alloy, carbon, plywood, steel)\n"
-            "- \"vision_voltage_v\": integer (one of 24, 36, 48, 60)\n"
-            "- \"plywood_sensor\": string (one of lidar, sonar, thermal, vision)"
+            "- \"bay_1_team\": string (one of Apex, Bolt, Crest, Drift)\n"
+            "- \"bay_3_sensor\": string (one of lidar, sonar, thermal, vision)\n"
+            "- \"sonar_mass_kg\": integer (one of 10, 12, 14, 16)\n"
+            "- \"vision_bay\": integer (one of 1, 2, 3, 4)"
         ),
         "response_fields": {
-            "lidar_team": "str", "drift_frame": "str",
-            "vision_voltage_v": "int", "plywood_sensor": "str",
+            "bay_1_team": "str", "bay_3_sensor": "str",
+            "sonar_mass_kg": "int", "vision_bay": "int",
         },
         "spec": {"solver": "ex_ar_08"},
     },
@@ -576,8 +576,8 @@ EXTENSION_TASKS: list[dict[str, Any]] = [
     },
     # ------------------------------------------------------------------
     # Category 3: multi_document_investigation (10 tasks: 1 tier-1, 4 tier-2, 5 tier-3)
-    # Each has 8–12 realistic dated fictional records, revisions/reversals,
-    # eligibility windows, near-match distractors, and/or missing proof.
+    # Each has 8–12 dated fictional records with raw source metadata only
+    # (no labeled distractors, cutoff hints, or pre-converted timestamps).
     # ------------------------------------------------------------------
     {
         "task_id": "ex-md-01",
@@ -587,19 +587,23 @@ EXTENSION_TASKS: list[dict[str, Any]] = [
         "maps_from": "md-05",
         "title": "Seed library Lot B packet inventory",
         "prompt": (
-            "Reconcile net usable packets on hand for Main Branch Lot B ONLY as of 2026-12-10 17:00.\n"
-            "Rules: Count only signed Main Branch records for Lot B dated on or before 2026-12-10 17:00. "
-            "A signed correction supersedes an older figure on the same slip only; a reversed checkout restores stock.\n"
-            "In evidence_ids, cite ALL signed Main Branch Lot B records that affect the net total as of cutoff "
-            "(include opening ledger, restock, original checkout, checkout reversal, typo correction, and moisture discard; "
-            "exclude West Branch Lot B2 distractors, unsigned notes, and post-cutoff receipts).\n\n"
-            "[DOC-01] 2026-12-01 09:00 | Signed Main Branch Ledger #SL-1: Lot B opening count = 120 packets.\n"
-            "[DOC-02] 2026-12-02 11:00 | Signed West Branch Ledger #WB-9: Lot B2 opening count = 85 packets.\n"
-            "[DOC-03] 2026-12-03 14:15 | Signed Main Branch Restock #SL-2: Added 40 packets to Lot B.\n"
-            "[DOC-04] 2026-12-04 10:00 | Signed Main Branch Checkout #SL-3: Checked out 25 packets from Lot B.\n"
-            "[DOC-05] 2026-12-05 15:30 | Signed Reversal #SL-3R: Full reversal of Checkout #SL-3 (25 Lot B packets returned unopened).\n"
+            "Reconcile net usable packets on hand for Main Branch Lot B as of 2026-12-10 17:00.\n"
+            "Unit conversion: 1 pack = 10 packets.\n"
+            "Arithmetic rules: Apply only signed, non-VOID records in scope dated <= 2026-12-10 17:00. "
+            "A later signed correction referencing an earlier slip supersedes that slip's quantity (do not double-count both); "
+            "a signed reversal offsets the referenced transaction. Non-authoritative notes do not alter stock.\n"
+            "Citation rule (evidence_ids): Cite ALL signed, non-VOID records dated <= cutoff that belong to the target scope, "
+            "including records inheriting scope by referencing an in-scope slip and including earlier records that were later "
+            "reversed or superseded (audit trail, even when net arithmetic impact is zero or replaced). Exclude other branches/lots, "
+            "VOID slips, non-authoritative notes, and records dated after cutoff.\n"
+            "Set has_unsigned_note to true if any unsigned note referencing the target scope is dated <= cutoff.\n\n"
+            "[DOC-01] 2026-12-01 09:00 | Signed Main Branch Ledger #SL-1: Lot B opening = 12 packs.\n"
+            "[DOC-02] 2026-12-02 11:00 | Signed West Branch Ledger #WB-9: Lot B2 opening = 85 packets.\n"
+            "[DOC-03] 2026-12-03 14:15 | Signed Main Branch Restock #SL-2: Added 4 packs to Lot B.\n"
+            "[DOC-04] 2026-12-04 10:00 | Signed Main Branch Checkout #SL-3: Issued 25 packets from Lot B.\n"
+            "[DOC-05] 2026-12-05 15:30 | Signed Reversal #SL-3R (re: #SL-3): Full reversal; all issued units returned unopened.\n"
             "[DOC-06] 2026-12-06 16:00 | Unsigned sticky note on drawer: \"Maybe borrowed 10 packets from Lot B?\"\n"
-            "[DOC-07] 2026-12-07 09:30 | Signed Correction #SL-2C (supersedes quantity on #SL-2 only): Actual Lot B restock was 32 packets, not 40.\n"
+            "[DOC-07] 2026-12-07 09:30 | Signed Correction #SL-2C (re: #SL-2): Supersedes #SL-2 quantity; actual received was 3 packs plus 2 loose packets.\n"
             "[DOC-08] 2026-12-09 13:00 | Signed Main Branch Discard #SL-4: Discarded 14 damp packets from Lot B.\n\n"
             "Return ONLY a JSON object with these keys and types:\n"
             "- \"net_packets\": integer (packets)\n"
@@ -617,26 +621,32 @@ EXTENSION_TASKS: list[dict[str, Any]] = [
         "maps_from": "md-05",
         "title": "Lumber co-op cedar board-feet ledger",
         "prompt": (
-            "Calculate verified Cedar board-feet (bf) on hand in the Main Yard within the reporting window 2026-12-01 through 2026-12-10 inclusive.\n"
-            "Rules: Exclude Pine (even with matching order number), voided/cancelled transfers that never moved wood (or reversed back fully), "
-            "informal emails, and receipts dated after 2026-12-10. A signed correction replaces only the referenced line.\n"
-            "In evidence_ids, cite ALL signed Cedar Main Yard records within 2026-12-01..2026-12-10 that contribute to or cancel/adjust the balance "
-            "(exclude Pine distractors, post-window receipts, and informal emails).\n\n"
-            "[DOC-01] 2026-12-01 08:00 | Signed Yard Tally #Y-10: Cedar opening stock = 500 bf.\n"
-            "[DOC-02] 2026-12-02 10:30 | Signed Sale Slip #C4: Sold 120 bf of Cedar.\n"
-            "[DOC-03] 2026-12-02 11:00 | Signed Sale Slip #P4: Sold 90 bf of Pine (order #C4 neighbor batch).\n"
-            "[DOC-04] 2026-12-03 13:00 | Signed Transfer #T-2: Moved 80 bf of Cedar to Annex.\n"
-            "[DOC-05] 2026-12-04 14:20 | Signed Return #C4-RET: Returned 30 bf of undamaged Cedar from #C4 to Main Yard.\n"
-            "[DOC-06] 2026-12-05 09:00 | Signed Transfer Reversal #T-2R: Full cancellation of #T-2; all 80 bf Cedar remained in Main Yard.\n"
-            "[DOC-07] 2026-12-06 16:40 | Signed Tally Correction #Y-10C: Supersedes #Y-10 opening count; actual Cedar opening was 480 bf.\n"
-            "[DOC-08] 2026-12-08 15:00 | Informal email: \"I think we still have about 420 bf cedar left.\"\n"
-            "[DOC-09] 2026-12-11 09:00 | Signed Delivery #D-9: Received 100 bf Cedar (post-window, outside Dec 01–Dec 10).\n\n"
+            "Calculate verified Cedar board-feet (bf) on hand in Main Yard for reporting window 2026-12-01 through 2026-12-10 inclusive, "
+            "and shortfall_below_400_bf = max(0, 400 - cedar_bf).\n"
+            "Unit conversion: 1 bundle = 25 bf.\n"
+            "Arithmetic rules: Apply only signed, non-VOID in-scope records dated within 2026-12-01..2026-12-10. "
+            "When multiple signed amendments supersede the same base line, only the latest signed amendment governs that line. "
+            "Percentage returns apply to the effective (post-amendment) quantity of the referenced transaction.\n"
+            "Citation rule (evidence_ids): Cite ALL signed, non-VOID records dated within the window that belong to Main Yard Cedar, "
+            "including records inheriting scope by referencing an in-scope slip and including superseded or partially reversed records "
+            "retained for the audit trail (even when their original figure is replaced or offset in arithmetic). "
+            "Exclude other species/locations, VOID slips, informal notes, and out-of-window records.\n\n"
+            "[DOC-01] 2026-12-01 08:00 | Signed Main Yard Tally #Y-10: Cedar opening stock = 20 bundles.\n"
+            "[DOC-02] 2026-12-02 10:30 | Signed Main Yard Sale #C4: Sold 120 bf Cedar.\n"
+            "[DOC-03] 2026-12-02 11:00 | Signed Main Yard Sale #P4: Sold 90 bf Pine (batch ref #C4-adj).\n"
+            "[DOC-04] 2026-12-03 13:00 | Signed Main Yard Transfer #T-2: Moved 3 bundles Cedar to Annex.\n"
+            "[DOC-05] 2026-12-04 09:30 | Signed Tally Amendment #Y-10C (re: #Y-10): Supersedes opening count; revised total = 480 bf.\n"
+            "[DOC-06] 2026-12-04 14:20 | Signed Sale Amendment #C4-C (re: #C4): Supersedes quantity; revised total = 4 bundles.\n"
+            "[DOC-07] 2026-12-05 09:00 | Signed Transfer Reversal #T-2R (re: #T-2): Partial cancellation; 2 bundles returned to Main Yard.\n"
+            "[DOC-08] 2026-12-06 16:40 | Signed Tally Amendment #Y-10D (re: #Y-10C): Supersedes #Y-10C; recount opening balance = 460 bf.\n"
+            "[DOC-09] 2026-12-07 11:15 | Signed Return #C4-RET (re: #C4): Returned 25% of the effective #C4 quantity in undamaged condition.\n"
+            "[DOC-10] 2026-12-11 09:00 | Signed Main Yard Delivery #D-9: Received 4 bundles Cedar.\n\n"
             "Return ONLY a JSON object with these keys and types:\n"
             "- \"cedar_bf\": integer (board-feet)\n"
-            "- \"excluded_post_window_count\": integer (records)\n"
+            "- \"shortfall_below_400_bf\": integer (board-feet, 0 if at or above 400)\n"
             "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
-        "response_fields": {"cedar_bf": "int", "excluded_post_window_count": "int", "evidence_ids": "str_set"},
+        "response_fields": {"cedar_bf": "int", "shortfall_below_400_bf": "int", "evidence_ids": "str_set"},
         "spec": {"solver": "ex_doc", "key": "ex-md-02"},
     },
     {
@@ -647,27 +657,30 @@ EXTENSION_TASKS: list[dict[str, Any]] = [
         "maps_from": "md-05",
         "title": "Ceramics studio stoneware clay-bag audit",
         "prompt": (
-            "Compute verified stoneware clay bags on hand at Main Studio as of 2026-12-15 17:00.\n"
-            "Rules: Count only signed Main Studio stoneware records dated <= 2026-12-15 17:00. "
-            "Voided duplicates do not count; exclude Annex studio, porcelain clay, and unsigned chalkboard notes.\n"
-            "In evidence_ids, cite ALL valid non-voided signed Main Studio stoneware records on or before cutoff "
-            "(include opening count, draws, restock, and return; exclude voided duplicates, porcelain/Annex distractors, "
-            "unsigned notes, and post-cutoff slips).\n\n"
-            "[DOC-01] 2026-12-01 09:00 | Signed Main Studio Inventory #CS-1: Stoneware opening = 60 bags.\n"
-            "[DOC-02] 2026-12-03 10:00 | Signed Main Studio Inventory #CP-1: Porcelain opening = 25 bags.\n"
-            "[DOC-03] 2026-12-05 14:00 | Signed Kiln Room Draw #KD-1: Pulled 18 stoneware bags for Main Studio class.\n"
-            "[DOC-04] 2026-12-05 14:05 | Duplicate Slip #KD-1-DUP (VOIDED): Pulled 18 stoneware bags (double-entered, stamped VOID).\n"
-            "[DOC-05] 2026-12-07 11:30 | Signed Annex Transfer #AX-4: Annex received 12 stoneware bags from vendor (Annex stock only).\n"
-            "[DOC-06] 2026-12-09 16:00 | Signed Restock #RS-5: Vendor delivered 24 stoneware bags to Main Studio.\n"
-            "[DOC-07] 2026-12-11 12:00 | Signed Return #RS-5R: Returned 5 cracked stoneware bags from #RS-5 to vendor.\n"
-            "[DOC-08] 2026-12-14 15:00 | Unsigned chalkboard note: \"Took 4 bags maybe?\"\n"
-            "[DOC-09] 2026-12-16 09:00 | Signed Draw #KD-2: Pulled 10 stoneware bags (after Dec 15 17:00 cutoff).\n\n"
+            "Compute verified stoneware clay bags on hand at Main Studio as of 2026-12-15 17:00, "
+            "and reorder_needed_bags = max(0, 75 - stoneware_bags) to reach the 75-bag target reserve.\n"
+            "Unit conversion: 1 pallet = 12 bags; 1 box = 4 bags.\n"
+            "Arithmetic rules: Apply only signed, non-VOID in-scope records dated <= 2026-12-15 17:00. "
+            "A signed correction supersedes the referenced slip's quantity. Percentage returns apply to the effective quantity of the referenced slip.\n"
+            "Citation rule (evidence_ids): Cite ALL signed, non-VOID records dated <= cutoff belonging to Main Studio stoneware "
+            "(directly or via inherited reference to an in-scope slip), including superseded originals kept for the audit trail. "
+            "Exclude other studios/clay types, VOID slips, unsigned notes, and records dated after cutoff.\n\n"
+            "[DOC-01] 2026-12-01 09:00 | Signed Main Studio Count #CS-1: Stoneware opening = 5 pallets.\n"
+            "[DOC-02] 2026-12-03 10:00 | Signed Main Studio Count #CP-1: Porcelain opening = 25 bags.\n"
+            "[DOC-03] 2026-12-05 14:00 | Signed Kiln Draw #KD-1: Pulled 4 boxes plus 2 loose bags stoneware for Main Studio.\n"
+            "[DOC-04] 2026-12-05 14:05 | Slip #KD-1-DUP | Status: VOID | Kiln Draw #KD-1: Pulled 4 boxes plus 2 loose bags stoneware.\n"
+            "[DOC-05] 2026-12-07 11:30 | Signed Annex Delivery #AX-4: Received 1 pallet stoneware.\n"
+            "[DOC-06] 2026-12-09 16:00 | Signed Restock #RS-5: Main Studio received 2 pallets stoneware.\n"
+            "[DOC-07] 2026-12-10 10:30 | Signed Restock Correction #RS-5C (re: #RS-5): Supersedes quantity; actual delivery was 2 pallets plus 1 box.\n"
+            "[DOC-08] 2026-12-11 12:00 | Signed Return #RS-5R (re: #RS-5): Returned 25% of the effective #RS-5 quantity (cracked).\n"
+            "[DOC-09] 2026-12-14 15:00 | Unsigned chalkboard note: \"Took 1 box?\"\n"
+            "[DOC-10] 2026-12-16 09:00 | Signed Kiln Draw #KD-2: Pulled 10 bags stoneware for Main Studio.\n\n"
             "Return ONLY a JSON object with these keys and types:\n"
             "- \"stoneware_bags\": integer (bags)\n"
-            "- \"voided_duplicate_count\": integer (slips)\n"
+            "- \"reorder_needed_bags\": integer (bags, 0 if at or above 75)\n"
             "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
-        "response_fields": {"stoneware_bags": "int", "voided_duplicate_count": "int", "evidence_ids": "str_set"},
+        "response_fields": {"stoneware_bags": "int", "reorder_needed_bags": "int", "evidence_ids": "str_set"},
         "spec": {"solver": "ex_doc", "key": "ex-md-03"},
     },
     {
@@ -678,27 +691,28 @@ EXTENSION_TASKS: list[dict[str, Any]] = [
         "maps_from": "new_missing_window",
         "title": "Boathouse kayak deposit refund audit",
         "prompt": (
-            "Boathouse refund rule for renter R. Lin (kayak #K-14, rented 2026-11-10 10:00 PST): "
-            "Approve \"refund_approved\" ONLY if ALL THREE exist: (a) signed deposit receipt, (b) signed undamaged check-in "
-            "dated within 48 hours of checkout (<= 2026-11-12 10:00 PST; convert UTC to PST by subtracting 8 h), "
-            "and (c) zero unpaid damage/late fee. Otherwise return \"insufficient_evidence\" if proof is missing, or \"denied\" if a fee/late violation is verified.\n"
-            "In evidence_ids, cite ALL signed/official records for R. Lin's Nov 10 #K-14 rental "
-            "(deposit receipt, fee adjustment, automated gate scan, manager note on missing check-in form, and refund request; "
-            "(exclude R. Lim distractors, prior-month rentals, and unsigned dock notes).\n\n"
-            "[DOC-01] 2026-10-10 10:00 PST | Signed Deposit Receipt #D-110: R. Lin paid $100 for kayak #K-14 (October rental, closed).\n"
-            "[DOC-02] 2026-11-10 10:00 PST | Signed Deposit Receipt #D-204: R. Lin paid $120 deposit for kayak #K-14.\n"
-            "[DOC-03] 2026-11-10 10:15 PST | Signed Deposit Receipt #D-205: R. Lim paid $120 deposit for kayak #K-18.\n"
-            "[DOC-04] 2026-11-11 09:00 PST | Signed Fee Adjustment #F-12: $15 late-return fee waived; balance owed $0 on #D-204.\n"
-            "[DOC-05] 2026-11-11 16:00 PST | Signed Paddle Fee #F-13: $20 paddle replacement charged to R. Lim (#D-205).\n"
-            "[DOC-06] 2026-11-12 14:30 UTC | Automated Gate Sensor #G-7 (signed export): Kayak #K-14 tag scanned back at dock (06:30 PST Nov 12, inside 48 h).\n"
-            "[DOC-07] 2026-11-12 07:00 PST | Unsigned sticky note on rack: \"K-14 looked okay.\"\n"
-            "[DOC-08] 2026-11-12 09:30 PST | Signed Manager Note #M-9: Staff did NOT complete the signed undamaged hull check-in form for #K-14 yet.\n"
-            "[DOC-09] 2026-11-12 18:00 PST | Signed Refund Request #RR-4: R. Lin requests $120 deposit refund on #D-204.\n"
+            "Evaluate the deposit refund for renter R. Lin's kayak #K-14 rental #R-204 (checkout 2026-11-10 10:00 PST; UTC-8, so PST = UTC - 8 hours).\n"
+            "Decision rule: Return \"refund_approved\" ONLY if ALL THREE exist for #R-204: (a) signed deposit receipt, "
+            "(b) signed undamaged hull check-in dated within 48 hours of checkout, and (c) zero unpaid damage or late fee. "
+            "There is no filing deadline for submitting a refund request; the 48-hour deadline applies only to the undamaged check-in. "
+            "Return \"denied\" if a disqualifying fee or late violation is verified; otherwise return \"insufficient_evidence\" when required proof is missing.\n"
+            "Citation rule (evidence_ids): Cite ALL signed or official automated records belonging to rental #R-204 "
+            "(directly or via inherited reference to #R-204 or its deposit receipt), including signed status notes and refund requests. "
+            "Exclude other rentals/renters, VOID slips, and unsigned or informal records.\n\n"
+            "[DOC-01] 2026-10-10 10:00 PST | Signed Deposit Receipt #D-110 (rental #R-110): R. Lin paid $100 for kayak #K-14.\n"
+            "[DOC-02] 2026-11-10 10:00 PST | Signed Deposit Receipt #D-204 (rental #R-204): R. Lin paid $120 for kayak #K-14.\n"
+            "[DOC-03] 2026-11-10 10:15 PST | Signed Deposit Receipt #D-205 (rental #R-205): R. Lim paid $120 for kayak #K-18.\n"
+            "[DOC-04] 2026-11-11 09:00 PST | Signed Fee Adjustment #F-12 (re: #D-204): $15 late fee waived; balance owed $0.\n"
+            "[DOC-05] 2026-11-11 16:00 PST | Signed Paddle Fee #F-13 (re: #D-205): $20 paddle replacement billed.\n"
+            "[DOC-06] 2026-11-12 14:30 UTC | Automated Gate Scan #G-7 (official export, re: #R-204): Kayak #K-14 tag scanned at return dock.\n"
+            "[DOC-07] 2026-11-12 07:00 PST | Unsigned sticky note on rack: \"K-14 looked fine.\"\n"
+            "[DOC-08] 2026-11-12 09:30 PST | Signed Manager Note #M-9 (re: #R-204): Signed undamaged hull check-in form has not been completed.\n"
+            "[DOC-09] 2026-11-12 18:00 PST | Signed Refund Request #RR-4 (re: #D-204): Deposit refund requested for $120.\n"
             "[DOC-10] 2026-11-13 08:00 PST | Informal email from neighbor: \"I saw R. Lin bring the boat back early.\"\n\n"
             "Return ONLY a JSON object with these keys and types:\n"
             "- \"verdict\": string (one of refund_approved, insufficient_evidence, denied)\n"
             "- \"deposit_amount_usd\": integer (dollars)\n"
-            "- \"missing_item\": string (one of none, deposit_receipt, signed_checkin_form, fee_waiver)\n"
+            "- \"missing_item\": string (one of none, deposit_receipt, signed_checkin_form, late_fee_clearance, damage_inspection)\n"
             "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
         "response_fields": {
@@ -715,25 +729,27 @@ EXTENSION_TASKS: list[dict[str, Any]] = [
         "maps_from": "new_serial_revision",
         "title": "Radio club repeater RPT-204 service audit",
         "prompt": (
-            "Determine the verified firmware version, operational status, and confirmed install date (YYYY-MM-DD) for repeater serial RPT-204 ONLY "
-            "as of 2026-12-12 18:00.\n"
-            "Rules: Exclude RPT-204B distractors, cancelled swap orders, post-cutoff logs, and informal chat rumors. "
-            "A newer signed test/patch supersedes an older entry on RPT-204 only.\n"
-            "In evidence_ids, cite ALL signed RPT-204 records dated <= 2026-12-12 18:00 "
-            "(include initial bench log, patch tickets, swap order, swap cancellation, and install signoff).\n\n"
+            "Determine the effective firmware_version, operational status, and confirmed install_date (YYYY-MM-DD) "
+            "for repeater serial RPT-204 as of 2026-12-12 18:00.\n"
+            "State rules: Consider only signed, non-VOID in-scope records dated <= 2026-12-12 18:00. "
+            "A newer signed patch/signoff supersedes earlier versions on the same unit; a signed cancellation voids the referenced swap order.\n"
+            "Citation rule (evidence_ids): Cite ALL signed, non-VOID records dated <= cutoff belonging to RPT-204 "
+            "(directly or via multi-hop reference to an in-scope record), including earlier superseded logs/patches and cancelled "
+            "orders together with their cancellation (audit trail, even when not reflected in final state). "
+            "Exclude other serials (including records inheriting scope from another serial), VOID slips, unverified rumors, and records dated after cutoff.\n\n"
             "[DOC-01] 2026-12-01 09:00 | Signed Bench Log #BL-1: RPT-204 running firmware v2.1; passed receive check.\n"
             "[DOC-02] 2026-12-02 10:00 | Signed Bench Log #BL-2: RPT-204B running firmware v3.0; installed at Hill Site.\n"
-            "[DOC-03] 2026-12-04 11:00 | Signed Patch Ticket #PT-5: Upgraded RPT-204 from v2.1 to v2.3.\n"
+            "[DOC-03] 2026-12-04 11:00 | Signed Patch Ticket #PT-5 (re: #BL-1): Upgraded firmware from v2.1 to v2.3.\n"
             "[DOC-04] 2026-12-05 14:00 | Signed Swap Order #SW-8: Planned swap of RPT-204 with spare RPT-209.\n"
-            "[DOC-05] 2026-12-06 08:30 | Signed Swap Cancellation #SW-8C: Cancelled #SW-8; RPT-204 stayed assigned.\n"
-            "[DOC-06] 2026-12-07 12:00 | Club chat rumor: \"Someone flashed RPT-204 to v3.0 last night.\"\n"
-            "[DOC-07] 2026-12-08 15:00 | Signed Patch Ticket #PT-9: Upgraded RPT-204 from v2.3 to v2.4.\n"
+            "[DOC-05] 2026-12-06 08:30 | Signed Cancellation #SW-8C (re: #SW-8): Cancelled order; original unit remains assigned.\n"
+            "[DOC-06] 2026-12-07 12:00 | Club chat message (unverified): \"Someone flashed RPT-204 to v3.0 last night.\"\n"
+            "[DOC-07] 2026-12-08 15:00 | Signed Patch Ticket #PT-9 (re: #PT-5): Upgraded firmware from v2.3 to v2.4.\n"
             "[DOC-08] 2026-12-09 16:00 | Signed Install Signoff #IS-3: RPT-204 (v2.4) mounted at Ridge Site and verified online.\n"
-            "[DOC-09] 2026-12-10 10:00 | Signed Patch Ticket #PT-10: RPT-204B patched to v3.1.\n"
-            "[DOC-10] 2026-12-14 09:00 | Signed Patch Ticket #PT-11: RPT-204 upgraded to v2.5 (after Dec 12 cutoff).\n\n"
+            "[DOC-09] 2026-12-10 10:00 | Signed Patch Ticket #PT-10 (re: #BL-2): Upgraded firmware to v3.1.\n"
+            "[DOC-10] 2026-12-14 09:00 | Signed Patch Ticket #PT-11: RPT-204 upgraded to v2.5.\n\n"
             "Return ONLY a JSON object with these keys and types:\n"
             "- \"firmware_version\": string (format: v followed by major.minor digits)\n"
-            "- \"status\": string (one of online, offline, swapped)\n"
+            "- \"status\": string (one of online, offline, swapped, decommissioned)\n"
             "- \"install_date\": string (YYYY-MM-DD)\n"
             "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
@@ -751,26 +767,37 @@ EXTENSION_TASKS: list[dict[str, Any]] = [
         "maps_from": "md-05",
         "title": "Coffee roastery green-bean Lot K-1 balance",
         "prompt": (
-            "Calculate net verified green-bean kilograms on hand at the Roastery for Lot K-1 ONLY as of 2026-12-18 18:00.\n"
-            "Rules: Exclude Lot K-10 and Lot K-2 distractors, unsigned notes, and post-cutoff receipts. "
-            "Apply signed roast cancellations, partial transfer reversals, and weight corrections strictly to Lot K-1.\n"
-            "In evidence_ids, cite ALL signed Roastery Lot K-1 records dated <= 2026-12-18 18:00 that affect or reverse the Lot K-1 balance.\n\n"
-            "[DOC-01] 2026-12-01 08:00 | Signed Intake #IN-1: Lot K-1 opening weight = 300 kg.\n"
-            "[DOC-02] 2026-12-02 09:00 | Signed Intake #IN-2: Lot K-10 opening weight = 250 kg.\n"
-            "[DOC-03] 2026-12-03 10:00 | Signed Roast Draw #RD-1: Pulled 60 kg from Lot K-1.\n"
-            "[DOC-04] 2026-12-04 11:00 | Signed Roast Cancel #RD-1C: Cancelled #RD-1; all 60 kg returned unroasted to Lot K-1.\n"
-            "[DOC-05] 2026-12-06 13:00 | Signed Roast Draw #RD-2: Roasted 45 kg from Lot K-1.\n"
-            "[DOC-06] 2026-12-07 14:00 | Signed Roast Draw #RD-3: Roasted 30 kg from Lot K-2.\n"
-            "[DOC-07] 2026-12-09 15:00 | Signed Transfer #TR-4: Sent 80 kg of Lot K-1 to Downtown Cafe.\n"
-            "[DOC-08] 2026-12-11 16:00 | Signed Partial Reversal #TR-4R: Cafe rejected 25 kg of #TR-4; 25 kg returned to Roastery Lot K-1.\n"
-            "[DOC-09] 2026-12-13 12:00 | Signed Moisture Loss Log #ML-1: Adjusted Lot K-1 down by 12 kg.\n"
-            "[DOC-10] 2026-12-19 08:00 | Signed Intake #IN-5: Added 50 kg to Lot K-1 (after Dec 18 cutoff).\n\n"
+            "Calculate net verified green-bean kilograms on hand at the Roastery for Lot K-1 as of 2026-12-18 18:00, "
+            "plus full_12kg_batches = floor(lot_k1_kg / 12) and leftover_kg = lot_k1_kg mod 12.\n"
+            "Unit conversion: 1 sack = 15 kg.\n"
+            "Arithmetic rules: Apply only signed, non-VOID in-scope records dated <= 2026-12-18 18:00. "
+            "When multiple signed amendments supersede the same opening entry, only the latest signed amendment governs. "
+            "A full cancellation zeroes the referenced draw; a percentage reversal returns that percentage of the referenced transfer to the Roastery.\n"
+            "Citation rule (evidence_ids): Cite ALL signed, non-VOID records dated <= cutoff belonging to Roastery Lot K-1 "
+            "(directly or via inherited reference to an in-scope slip), including superseded opening/amendment entries and "
+            "cancelled or partially reversed records retained for the audit trail. Exclude other lots, VOID slips, informal notes, and records after cutoff.\n\n"
+            "[DOC-01] 2026-12-01 08:00 | Signed Intake #IN-1: Roastery Lot K-1 opening = 20 sacks.\n"
+            "[DOC-02] 2026-12-02 09:00 | Signed Intake #IN-2: Roastery Lot K-10 opening = 250 kg.\n"
+            "[DOC-03] 2026-12-03 10:00 | Signed Roast Draw #RD-1: Pulled 4 sacks from Lot K-1.\n"
+            "[DOC-04] 2026-12-03 16:00 | Signed Intake Amendment #IN-1C (re: #IN-1): Supersedes #IN-1; revised opening = 285 kg.\n"
+            "[DOC-05] 2026-12-04 11:00 | Signed Cancellation #RD-1C (re: #RD-1): Cancelled draw; full quantity returned unroasted.\n"
+            "[DOC-06] 2026-12-05 09:00 | Signed Intake Amendment #IN-1D (re: #IN-1C): Supersedes #IN-1C; final opening weight = 290 kg.\n"
+            "[DOC-07] 2026-12-06 13:00 | Signed Roast Draw #RD-2: Roasted 3 sacks from Lot K-1.\n"
+            "[DOC-08] 2026-12-07 14:00 | Signed Roast Draw #RD-3: Roasted 2 sacks from Lot K-2.\n"
+            "[DOC-09] 2026-12-09 15:00 | Signed Transfer #TR-4: Sent 5 sacks of Lot K-1 to Downtown Cafe.\n"
+            "[DOC-10] 2026-12-11 16:00 | Signed Partial Reversal #TR-4R (re: #TR-4): Returned 20% of #TR-4 quantity to Roastery.\n"
+            "[DOC-11] 2026-12-13 12:00 | Signed Moisture Log #ML-1: Lot K-1 shrinkage = 11 kg.\n"
+            "[DOC-12] 2026-12-19 08:00 | Signed Intake #IN-5: Added 50 kg to Lot K-1.\n\n"
             "Return ONLY a JSON object with these keys and types:\n"
             "- \"lot_k1_kg\": integer (kg)\n"
-            "- \"reversal_doc_count\": integer (signed reversal/cancel records on Lot K-1)\n"
+            "- \"full_12kg_batches\": integer (batches)\n"
+            "- \"leftover_kg\": integer (kg)\n"
             "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
-        "response_fields": {"lot_k1_kg": "int", "reversal_doc_count": "int", "evidence_ids": "str_set"},
+        "response_fields": {
+            "lot_k1_kg": "int", "full_12kg_batches": "int",
+            "leftover_kg": "int", "evidence_ids": "str_set",
+        },
         "spec": {"solver": "ex_doc", "key": "ex-md-06"},
     },
     {
@@ -781,32 +808,36 @@ EXTENSION_TASKS: list[dict[str, Any]] = [
         "maps_from": "new_window_reconcile",
         "title": "Library archive grant GR-22A reimbursement",
         "prompt": (
-            "Compute total ELIGIBLE reimbursement dollars for grant code GR-22A within the inclusive invoice window "
+            "Compute net_eligible_usd, reimbursable_usd, and over_cap_usd for grant code GR-22A within the inclusive window "
             "2026-11-05 through 2026-11-20.\n"
-            "Rules: Count only signed vendor invoices (not quotes!) charged to GR-22A with invoice date in 2026-11-05..2026-11-20 inclusive. "
-            "Apply signed credit memos and shipping reversals tied to eligible GR-22A invoices. Exclude GR-22B, out-of-window invoices, quotes, and unsigned slips.\n"
-            "In evidence_ids, cite ALL signed invoices, credit memos, shipping charges, and fee reversals for GR-22A inside the eligible window (exclude quotes, "
-            "unsigned slips, wrong-grant items, and out-of-window invoices).\n\n"
-            "[DOC-01] 2026-11-01 | Vendor Quote #Q-1 (NOT an invoice): GR-22A microfiche reels quoted $500.\n"
-            "[DOC-02] 2026-11-06 | Signed Invoice #IV-101 (GR-22A): Microfiche reels $480.\n"
-            "[DOC-03] 2026-11-07 | Signed Invoice #IV-102 (GR-22B): Shelving brackets $200.\n"
-            "[DOC-04] 2026-11-10 | Signed Credit Memo #CM-11 (applies to #IV-101, GR-22A): Damaged reel credit -$55.\n"
-            "[DOC-05] 2026-11-12 | Signed Invoice #IV-103 (GR-22A): Archival sleeves $190.\n"
-            "[DOC-06] 2026-11-13 | Signed Shipping Charge #SC-4 (GR-22A, on #IV-103): Express fee $40.\n"
-            "[DOC-07] 2026-11-15 | Signed Fee Reversal #SC-4R (GR-22A, on #SC-4): Full refund of $40 express fee.\n"
-            "[DOC-08] 2026-11-17 | Unsigned petty-cash slip (GR-22A): \"Labels $25 — receipt lost.\"\n"
-            "[DOC-09] 2026-11-19 | Signed Invoice #IV-104 (GR-22A): Reader bulb kit $130.\n"
-            "[DOC-10] 2026-11-22 | Signed Invoice #IV-105 (GR-22A): Rush binder $85 (outside window, after Nov 20).\n"
-            "[DOC-11] 2026-11-04 | Signed Invoice #IV-100 (GR-22A): Prep folder set $60 (outside window, before Nov 05).\n\n"
+            "Accounting rules: Count only signed, non-VOID vendor invoices (not quotes/estimates) and linked charges/credits/reversals "
+            "in scope dated within 2026-11-05..2026-11-20. When multiple signed notices set the allocation cap, the latest signed notice governs. "
+            "Percentage credits apply to the effective (post-amendment) total of the referenced invoice. "
+            "reimbursable_usd = min(net_eligible_usd, effective_cap_usd); over_cap_usd = max(0, net_eligible_usd - effective_cap_usd).\n"
+            "Citation rule (evidence_ids): Cite ALL signed, non-VOID records dated within the window belonging to GR-22A "
+            "(directly or via single/multi-hop reference to an in-scope record), including superseded cap/invoice notices and "
+            "offset charges/reversals kept for the audit trail. Exclude quotes, other grant codes, VOID slips, and out-of-window records.\n\n"
+            "[DOC-01] 2026-11-01 | Vendor Quote #Q-1: GR-22A microfiche reels estimated $500.\n"
+            "[DOC-02] 2026-11-04 | Signed Invoice #IV-100 (GR-22A): Prep folder set $60.\n"
+            "[DOC-03] 2026-11-05 | Signed Grant Cap Notice #GA-1 (GR-22A): Maximum reimbursable allocation = $650.\n"
+            "[DOC-04] 2026-11-06 | Signed Invoice #IV-101 (GR-22A): Microfiche reels $500.\n"
+            "[DOC-05] 2026-11-07 | Signed Invoice #IV-102 (GR-22B): Shelving brackets $200.\n"
+            "[DOC-06] 2026-11-08 | Signed Invoice Amendment #IV-101C (re: #IV-101): Supersedes invoice total; corrected amount = $460.\n"
+            "[DOC-07] 2026-11-10 | Signed Credit Memo #CM-11 (re: #IV-101): Damaged-reel discount of 10% of the effective #IV-101 total.\n"
+            "[DOC-08] 2026-11-12 | Signed Invoice #IV-103 (GR-22A): Archival sleeves $210.\n"
+            "[DOC-09] 2026-11-13 | Signed Shipping Charge #SC-4 (re: #IV-103): Express fee $40.\n"
+            "[DOC-10] 2026-11-15 | Signed Fee Reversal #SC-4R (re: #SC-4): Full refund of express fee.\n"
+            "[DOC-11] 2026-11-17 | Signed Grant Cap Amendment #GA-2 (re: #GA-1): Supersedes cap; GR-22A allocation raised to $680.\n"
+            "[DOC-12] 2026-11-19 | Signed Invoice #IV-104 (GR-22A): Reader bulb kit $130.\n\n"
             "Return ONLY a JSON object with these keys and types:\n"
-            "- \"eligible_usd\": integer (dollars)\n"
-            "- \"excluded_out_of_window_count\": integer (GR-22A invoices outside Nov 05–Nov 20)\n"
-            "- \"unsigned_item_excluded\": boolean\n"
+            "- \"net_eligible_usd\": integer (dollars)\n"
+            "- \"reimbursable_usd\": integer (dollars)\n"
+            "- \"over_cap_usd\": integer (dollars, 0 if within cap)\n"
             "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
         "response_fields": {
-            "eligible_usd": "int", "excluded_out_of_window_count": "int",
-            "unsigned_item_excluded": "bool", "evidence_ids": "str_set",
+            "net_eligible_usd": "int", "reimbursable_usd": "int",
+            "over_cap_usd": "int", "evidence_ids": "str_set",
         },
         "spec": {"solver": "ex_doc", "key": "ex-md-07"},
     },
@@ -818,28 +849,36 @@ EXTENSION_TASKS: list[dict[str, Any]] = [
         "maps_from": "md-05",
         "title": "Bicycle co-op 26-inch inner tube inventory",
         "prompt": (
-            "Compute verified 26-inch INNER TUBES on hand at the Commuter Hub as of 2026-12-16 17:00.\n"
-            "Rules: Count only non-voided signed Commuter Hub records for 26-inch inner tubes dated <= 2026-12-16 17:00. "
-            "Exclude 700c tubes, 26-inch outer tires, unsigned tallies, voided duplicates, and post-cutoff deliveries.\n"
-            "In evidence_ids, cite ALL valid non-voided signed Commuter Hub 26-inch inner tube records dated <= 2026-12-16 17:00 "
-            "(include opening count, donations, corrections, swaps, partial reversals, and write-offs).\n\n"
-            "[DOC-01] 2026-12-01 09:00 | Signed Hub Count #BH-1: 26-inch inner tubes = 90.\n"
-            "[DOC-02] 2026-12-02 10:00 | Signed Hub Count #BH-2: 700c inner tubes = 70.\n"
-            "[DOC-03] 2026-12-03 11:00 | Signed Donation #DN-5: 35 26-inch inner tubes received.\n"
-            "[DOC-04] 2026-12-04 12:00 | Signed Correction #DN-5C: Supersedes #DN-5 count; actual donation was 28 26-inch inner tubes.\n"
-            "[DOC-05] 2026-12-06 14:00 | Signed Bulk Swap #BS-2: Sent 40 26-inch inner tubes to South Shop.\n"
-            "[DOC-06] 2026-12-07 15:00 | Duplicate Slip #BS-2-DUP (VOIDED): Sent 40 26-inch inner tubes (stamped VOID).\n"
-            "[DOC-07] 2026-12-08 16:00 | Signed Partial Reversal #BS-2R: South Shop returned 14 of the 26-inch inner tubes from #BS-2.\n"
-            "[DOC-08] 2026-12-10 10:30 | Signed Intake #OT-1: Received 20 26-inch outer tires.\n"
-            "[DOC-09] 2026-12-12 13:00 | Signed Write-Off #WO-3: Discarded 9 dry-rotted 26-inch inner tubes.\n"
-            "[DOC-10] 2026-12-14 15:00 | Unsigned counter tally sheet: \"About 85 tubes left.\"\n"
-            "[DOC-11] 2026-12-17 09:00 | Signed Delivery #DL-8: Received 24 26-inch inner tubes (after Dec 16 cutoff).\n\n"
+            "Compute verified 26-inch inner tubes on hand at Commuter Hub as of 2026-12-16 17:00, "
+            "plus full_bins_of_12 = floor(tubes_26in / 12) and loose_tubes = tubes_26in mod 12.\n"
+            "Unit conversion: 1 carton = 10 tubes.\n"
+            "Arithmetic rules: Apply only signed, non-VOID in-scope records dated <= 2026-12-16 17:00. "
+            "A signed correction supersedes the referenced slip's quantity. Fractional returns apply to the effective quantity of the referenced slip.\n"
+            "Citation rule (evidence_ids): Cite ALL signed, non-VOID records dated <= cutoff belonging to Commuter Hub 26-inch inner tubes "
+            "(directly or via inherited reference to an in-scope slip), including superseded originals retained for the audit trail. "
+            "Exclude other tube sizes/parts/locations, VOID slips, unsigned notes, and records dated after cutoff.\n\n"
+            "[DOC-01] 2026-12-01 09:00 | Signed Hub Count #BH-1: 26-inch inner tubes = 9 cartons.\n"
+            "[DOC-02] 2026-12-02 10:00 | Signed Hub Count #BH-2: 700c inner tubes = 7 cartons.\n"
+            "[DOC-03] 2026-12-03 11:00 | Signed Hub Donation #DN-5: Received 4 cartons of 26-inch inner tubes.\n"
+            "[DOC-04] 2026-12-04 12:00 | Signed Correction #DN-5C (re: #DN-5): Supersedes quantity; actual received = 3 cartons.\n"
+            "[DOC-05] 2026-12-05 10:00 | Signed Return #DN-5R (re: #DN-5): Returned 1/5 of the effective #DN-5 quantity (pinhole defect).\n"
+            "[DOC-06] 2026-12-06 14:00 | Signed Hub Swap #BS-2: Sent 4 cartons of 26-inch inner tubes to South Shop.\n"
+            "[DOC-07] 2026-12-07 15:00 | Slip #BS-2-DUP | Status: VOID | Hub Swap #BS-2: Sent 4 cartons of 26-inch inner tubes.\n"
+            "[DOC-08] 2026-12-08 16:00 | Signed Partial Reversal #BS-2R (re: #BS-2): South Shop returned 14 units.\n"
+            "[DOC-09] 2026-12-10 10:30 | Signed Hub Intake #OT-1: Received 20 26-inch outer tires.\n"
+            "[DOC-10] 2026-12-12 13:00 | Signed Write-Off #WO-3: Discarded 12 dry-rotted 26-inch inner tubes.\n"
+            "[DOC-11] 2026-12-13 09:30 | Signed Correction #WO-3C (re: #WO-3): Supersedes #WO-3; actual discarded = 9 units.\n"
+            "[DOC-12] 2026-12-17 09:00 | Signed Hub Delivery #DL-8: Received 2 cartons of 26-inch inner tubes.\n\n"
             "Return ONLY a JSON object with these keys and types:\n"
             "- \"tubes_26in\": integer (tubes)\n"
-            "- \"writeoff_count\": integer (tubes discarded)\n"
+            "- \"full_bins_of_12\": integer (bins)\n"
+            "- \"loose_tubes\": integer (tubes)\n"
             "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
-        "response_fields": {"tubes_26in": "int", "writeoff_count": "int", "evidence_ids": "str_set"},
+        "response_fields": {
+            "tubes_26in": "int", "full_bins_of_12": "int",
+            "loose_tubes": "int", "evidence_ids": "str_set",
+        },
         "spec": {"solver": "ex_doc", "key": "ex-md-08"},
     },
     {
@@ -850,25 +889,25 @@ EXTENSION_TASKS: list[dict[str, Any]] = [
         "maps_from": "new_conflict_missing",
         "title": "Observatory Dome 1 shutter clearance audit",
         "prompt": (
-            "Audit whether Observatory Dome 1 is CLEARED to open for night observing as of 2026-12-15 17:00 PST (UTC-8).\n"
-            "Rules: Dome 1 is cleared ONLY when BOTH a signed motor calibration after repair AND a signed manual lock-check signoff "
-            "exist for Dome 1 (exclude Dome 2 distractors, cancelled visits, superseded memos, and informal rumors). "
-            "Convert UTC timestamps to PST by subtracting 8 hours.\n"
-            "In evidence_ids, cite ALL non-superseded signed Dome 1 records dated <= 2026-12-15 17:00 PST that establish the repair, "
-            "cancelled visit, calibration, and missing lock check (include the initial fault log, tech dispatch, cancellation, repair ticket, calibration, "
-            "and duty officer note on missing lock check).\n\n"
+            "Audit whether Observatory Dome 1 is cleared to open as of 2026-12-15 17:00 PST (UTC-8, so PST = UTC - 8 hours).\n"
+            "Clearance rule: cleared is true ONLY when BOTH a signed post-repair motor calibration AND a signed manual lock-check signoff "
+            "exist for Dome 1 at or before cutoff (2026-12-15 17:00 PST).\n"
+            "Citation rule (evidence_ids): Cite ALL signed, non-VOID records dated <= cutoff belonging to Dome 1 "
+            "(directly or via single/multi-hop reference to an in-scope record), including cancelled dispatches and their cancellations "
+            "as well as signed status notes. Exclude other domes (including records inheriting scope from another dome), "
+            "VOID slips, unsigned/draft notes, informal emails, and records dated after cutoff.\n\n"
             "[DOC-01] 2026-12-12 09:00 PST | Signed Fault Log #FL-1: Dome 1 shutter jammed on north rail.\n"
             "[DOC-02] 2026-12-12 11:00 PST | Signed Fault Log #FL-2: Dome 2 shutter belt replaced and cleared.\n"
-            "[DOC-03] 2026-12-12 13:00 PST | Informal email guess: \"Probably just frost on Dome 1.\"\n"
-            "[DOC-04] 2026-12-13 08:00 PST | Signed Tech Dispatch #TD-3: Scheduled vendor visit for Dome 1 on Dec 13.\n"
-            "[DOC-05] 2026-12-13 10:00 PST | Signed Cancellation #TD-3C: Vendor visit #TD-3 cancelled; no work done Dec 13.\n"
-            "[DOC-06] 2026-12-14 21:00 UTC | Signed Repair Ticket #RT-8: Dome 1 roller bracket replaced (13:00 PST Dec 14).\n"
-            "[DOC-07] 2026-12-14 23:15 UTC | Signed Calibration Log #CL-4: Dome 1 drive motor calibrated post-repair (15:15 PST Dec 14).\n"
-            "[DOC-08] 2026-12-14 16:00 PST | Signed Lock Check #LC-9: Dome 2 manual lock check PASSED.\n"
-            "[DOC-09] 2026-12-15 10:00 PST | Signed Duty Officer Note #DO-2: Dome 1 post-repair manual lock-check signoff is STILL MISSING.\n"
+            "[DOC-03] 2026-12-12 13:00 PST | Informal email: \"Probably just frost on Dome 1.\"\n"
+            "[DOC-04] 2026-12-13 08:00 PST | Signed Tech Dispatch #TD-3: Vendor visit scheduled for Dome 1.\n"
+            "[DOC-05] 2026-12-13 10:00 PST | Signed Cancellation #TD-3C (re: #TD-3): Visit cancelled; no work performed.\n"
+            "[DOC-06] 2026-12-14 21:00 UTC | Signed Repair Ticket #RT-8 (re: #FL-1): Roller bracket replaced.\n"
+            "[DOC-07] 2026-12-14 23:15 UTC | Signed Calibration Log #CL-4 (re: #RT-8): Drive motor calibrated post-repair.\n"
+            "[DOC-08] 2026-12-14 16:00 PST | Signed Lock Check #LC-9 (re: #FL-2): Manual lock check passed.\n"
+            "[DOC-09] 2026-12-15 10:00 PST | Signed Duty Officer Note #DO-2: Dome 1 post-repair manual lock-check signoff not yet filed.\n"
             "[DOC-10] 2026-12-15 12:00 PST | Unsigned whiteboard note: \"Dome 1 good to go!\"\n"
-            "[DOC-11] 2026-12-15 14:00 PST | Outdated preliminary memo (superseded by #CL-4): \"Dome 1 motor still uncalibrated.\"\n"
-            "[DOC-12] 2026-12-16 02:00 UTC | Signed Weather Log #WL-1: Clear skies forecast (18:00 PST Dec 15, after cutoff).\n\n"
+            "[DOC-11] 2026-12-15 14:00 PST | Unsigned draft memo: \"Dome 1 motor still uncalibrated.\"\n"
+            "[DOC-12] 2026-12-16 02:00 UTC | Signed Weather Log #WL-1: Clear skies forecast for Dome 1.\n\n"
             "Return ONLY a JSON object with these keys and types:\n"
             "- \"cleared\": boolean\n"
             "- \"missing_proof\": string (one of none, motor_calibration, manual_lock_check, roller_repair)\n"
@@ -889,34 +928,40 @@ EXTENSION_TASKS: list[dict[str, Any]] = [
         "maps_from": "md-05",
         "title": "Print-shop quarterly Ream-80g paper audit",
         "prompt": (
-            "Audit verified Ream-80g paper stock on hand at Main Shop within fiscal window 2026-10-01 through 2026-12-15 inclusive.\n"
-            "Rules: Count only signed Main Shop Ream-80g records dated in 2026-10-01..2026-12-15 inclusive. "
-            "Exclude Ream-100g, West Annex stock, unsigned pallet notes, and out-of-window orders. "
-            "An unsigned or missing disposal slip means that batch is NOT deducted from verified stock — flag unverified_disposal_pending: true.\n"
-            "In evidence_ids, cite ALL signed Main Shop Ream-80g records inside 2026-10-01..2026-12-15 (include opening count, purchases, "
-            "credit addendum, transfer, transfer reversal, signed write-off, and manager note about the missing disposal slip).\n\n"
-            "[DOC-01] 2026-10-01 | Signed Main Shop Audit #PA-1: Opening Ream-80g = 200 reams.\n"
-            "[DOC-02] 2026-10-08 | Signed West Annex Audit #WA-1: West Annex Ream-80g = 110 reams.\n"
-            "[DOC-03] 2026-10-15 | Signed Purchase #PO-11 (Main Shop): Received 120 reams Ream-80g.\n"
-            "[DOC-04] 2026-10-20 | Signed Purchase #PO-12 (Main Shop): Received 80 reams Ream-100g.\n"
-            "[DOC-05] 2026-11-02 | Signed Credit Addendum #PO-11C (supersedes #PO-11 quantity): Actual delivery was 108 reams Ream-80g.\n"
-            "[DOC-06] 2026-11-10 | Signed Transfer #TR-7 (Main Shop): Sent 50 reams Ream-80g to Event Desk.\n"
-            "[DOC-07] 2026-11-14 | Signed Reversal #TR-7R (Main Shop): Full cancellation; 50 reams Ream-80g returned to Main Shop.\n"
-            "[DOC-08] 2026-11-22 | Signed Spoilage Write-Off #SP-3 (Main Shop): Removed 18 water-spotted reams Ream-80g.\n"
-            "[DOC-09] 2026-12-01 | Unsigned pallet sticky note: \"Set aside 12 reams?\"\n"
-            "[DOC-10] 2026-12-08 | Signed Manager Note #MN-6 (Main Shop): 15 damaged Ream-80g reams await signed disposal slip (NOT yet written off).\n"
-            "[DOC-11] 2026-12-18 | Signed Purchase #PO-19 (Main Shop): Received 60 reams Ream-80g (outside window, after Dec 15).\n"
-            "[DOC-12] 2026-09-28 | Signed Purchase #PO-09 (Main Shop): Received 40 reams Ream-80g (outside window, before Oct 01).\n\n"
+            "Audit verified Ream-80g paper stock on hand at Main Shop for fiscal window 2026-10-01 through 2026-12-15 inclusive, "
+            "and overflow_reams_above_250 = max(0, verified_reams_80g - 250) above the 250-ream shelf capacity.\n"
+            "Unit conversion: 1 skid = 40 reams; 1 case = 5 reams.\n"
+            "Arithmetic rules: Apply only signed, non-VOID in-scope records dated within 2026-10-01..2026-12-15. "
+            "When multiple signed addenda supersede the same purchase, only the latest signed addendum governs. "
+            "Percentage returns apply to the effective quantity of the referenced purchase. "
+            "Items awaiting a signed disposal slip are NOT deducted from verified stock; set unverified_disposal_pending to true "
+            "if any signed in-window in-scope record reports a pending unexecuted disposal.\n"
+            "Citation rule (evidence_ids): Cite ALL signed, non-VOID records dated within the window belonging to Main Shop Ream-80g "
+            "(directly or via single/multi-hop reference to an in-scope slip), including superseded originals/addenda, reversed transfers "
+            "and their reversals, and signed pending-disposal notes (audit trail, even when net arithmetic impact is zero or replaced). "
+            "Exclude other paper weights/branches, VOID slips, unsigned notes, and out-of-window records.\n\n"
+            "[DOC-01] 2026-10-01 | Signed Main Shop Audit #PA-1: Opening Ream-80g = 5 skids.\n"
+            "[DOC-02] 2026-10-08 | Signed West Annex Audit #WA-1: Ream-80g = 110 reams.\n"
+            "[DOC-03] 2026-10-15 | Signed Purchase #PO-11 (Main Shop): Received 24 cases Ream-80g.\n"
+            "[DOC-04] 2026-10-20 | Signed Purchase #PO-12 (Main Shop): Received 16 cases Ream-100g.\n"
+            "[DOC-05] 2026-10-28 | Signed Addendum #PO-11C (re: #PO-11): Supersedes quantity; actual received = 22 cases.\n"
+            "[DOC-06] 2026-11-02 | Signed Addendum #PO-11D (re: #PO-11C): Supersedes #PO-11C; final verified delivery = 20 cases.\n"
+            "[DOC-07] 2026-11-06 | Signed Return #PO-11R (re: #PO-11): Returned 15% of the effective #PO-11 quantity (torn wrap).\n"
+            "[DOC-08] 2026-11-10 | Signed Transfer #TR-7 (Main Shop): Sent 10 cases Ream-80g to Event Desk.\n"
+            "[DOC-09] 2026-11-14 | Signed Reversal #TR-7R (re: #TR-7): Full cancellation; entire transfer returned.\n"
+            "[DOC-10] 2026-11-22 | Signed Write-Off #SP-3 (Main Shop): Removed 18 water-spotted reams Ream-80g.\n"
+            "[DOC-11] 2026-12-08 | Signed Manager Note #MN-6 (Main Shop): 15 damaged Ream-80g reams await signed disposal slip.\n"
+            "[DOC-12] 2026-12-18 | Signed Purchase #PO-19 (Main Shop): Received 12 cases Ream-80g.\n\n"
             "Return ONLY a JSON object with these keys and types:\n"
             "- \"verified_reams_80g\": integer (reams)\n"
             "- \"unverified_disposal_pending\": boolean\n"
-            "- \"out_of_window_count\": integer (Main Shop Ream-80g orders outside Oct 01–Dec 15)\n"
+            "- \"overflow_reams_above_250\": integer (reams, 0 if at or below 250)\n"
             "- \"evidence_ids\": array of strings (document IDs, order ignored)"
         ),
         "response_fields": {
             "verified_reams_80g": "int",
             "unverified_disposal_pending": "bool",
-            "out_of_window_count": "int",
+            "overflow_reams_above_250": "int",
             "evidence_ids": "str_set",
         },
         "spec": {"solver": "ex_doc", "key": "ex-md-10"},
