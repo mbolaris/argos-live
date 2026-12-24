@@ -56,6 +56,16 @@ two-sentence summary proxy as `documents-short`; it does not judge full summary 
 file reading. Both forms are calibrated against the pinned hosted CPU model. Those scores are
 specific to that model and runtime, not evidence about every deployed model.
 
+**Right information found.** Assistant runs of either document suite also save an `information`
+count beside the strict score. The strict score needs the exact wording and fields: `20 May 2026`
+fails when the key is `20 May`, and `not_stated` fails when the reply also quotes the sentence that
+proves it. The second count accepts those. It needs the right date with no other date, the right
+condition with a real passage sentence that states it, or a clear statement that the passage does
+not say. The rules are fixed text checks with no model judge, and an unusual paraphrase can be
+misread. The strict score, suite version, qualification and keep policy are unchanged, and nothing
+uses the new count to keep a change. `scripts/score-document-information.py RESULTS_DIR` applies it
+to runs that were saved before it existed.
+
 **Hosted practice samples, December 3, 2026:** both forms were run twice on the pinned
 `ollama/qwen3:4b-instruct-2507-q4_K_M`, at temperature 0, with the same fixed hash-ranked practice
 subset on each run.

@@ -290,6 +290,25 @@ documents-long and 20 to 22 for mission-budget.
 
 A campaign on documents-long would therefore mostly reward output format.
 
+The runtime now has a separate right-information count for document suites
+(`document_information.py`). Applied to all 42 complete documents-long runs saved on
+Toronado, it gives:
+
+| Runs | Strict score | Right information | Of which `quote` |
+| --- | --- | --- | --- |
+| Qwen3.8, November 22 to 26 (34 runs) | 24 to 37 | 34 to 38 | 4 to 8 |
+| Qwen3.8, December 22 and 23 (6 runs) | 24 to 27 | 31 to 33 | 1 to 3 |
+| Qwen4, December 23 (2 runs) | 21, 23 | 37, 38 | 7, 8 |
+
+It agrees with the manual reading above on all four comparison runs. That is not an
+independent check: the same reviewer wrote the rules after seeing these replies.
+
+Most of November's strict-score movement was output format. The December drop for
+Qwen3.8 is different: answer, not_stated and summary items still hold the right
+information every time, but it now names the wrong condition on most `quote` items.
+The cause is not known. The new count is not on Toronado, in the dashboard pages or
+in any keep decision.
+
 Qwen4 then ran the tool suites and mission-ops once each. The Qwen3.8 column is the
 December 22 baseline.
 
