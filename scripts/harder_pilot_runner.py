@@ -27,8 +27,44 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from harder_pilot import PILOT_VERSION
+from harder_pilot.extension_tasks import (
+    EXTENSION_TASKS,
+    EXTENSION_VERSION,
+    extension_public_tasks,
+    extension_task_categories,
+    extension_tasks_sha256,
+)
+from harder_pilot.extension_verify import verify_all_extension_tasks
 from harder_pilot.tasks import TASKS, public_tasks, task_categories, tasks_sha256
 from harder_pilot.verify import score_response, verify_all_tasks
+
+ALLOWED_SUITES = ("pilot", "extension")
+
+
+def _resolve_suite(suite: str) -> dict[str, Any]:
+    if suite == "pilot":
+        return {
+            "suite": "pilot",
+            "version": PILOT_VERSION,
+            "tasks": TASKS,
+            "public_tasks": public_tasks,
+            "tasks_sha256": tasks_sha256,
+            "categories": task_categories,
+            "verify_all": verify_all_tasks,
+            "default_num_predict": 512,
+        }
+    if suite == "extension":
+        return {
+            "suite": "extension",
+            "version": EXTENSION_VERSION,
+            "tasks": EXTENSION_TASKS,
+            "public_tasks": extension_public_tasks,
+            "tasks_sha256": extension_tasks_sha256,
+            "categories": extension_task_categories,
+            "verify_all": verify_all_extension_tasks,
+            "default_num_predict": 2048,
+        }
+    raise ValueError(f"unknown suite: {suite!r} (expected one of {ALLOWED_SUITES})")
 
 DEFAULT_ENDPOINT = "http://127.0.0.1:11436/api/chat"
 DEFAULT_MODELS = (
@@ -174,8 +210,9 @@ def load_progress(
     expected_version: str,
     expected_sha: str,
     expected_settings_sig: str,
+    expected_suite: str = "pilot",
 ) -> tuple[set[tuple[str, str]], list[dict[str, Any]], dict[str, str]]:
-    """Load existing progress JSONL, enforcing version, hash, settings, and digest consistency."""
+    """Load existing progress JSONL, enforcing suite, version, hash, settings, and digest consistency."""
     if not path.exists():
         return set(), [], {}
     done: set[tuple[str, str]] = set()
@@ -187,6 +224,9 @@ def load_progress(
         row = json.loads(line)
         if not isinstance(row, dict):
             raise ValueError(f"{path}:{lineno}: progress row must be a JSON object")
+        row_suite = row.get("suite") or "pilot"
+        if row_suite != expected_suite:
+            raise ValueError(f"{path}:{lineno}: suite mismatch on resume ({row_suite!r} != {expected_suite!r})")
         if row.get("pilot_version") != expected_version:
             raise ValueError(f"{path}:{lineno}: pilot_version mismatch on resume")
         if row.get("tasks_sha256") != expected_sha:
@@ -262,11 +302,13 @@ def summarize_rows(
     model_digests: dict[str, str],
     seed: int,
     num_predict: int = 512,
+    suite: str = "pilot",
     run_status: str,
     stop_reason: str = "",
 ) -> dict[str, Any]:
+    spec = _resolve_suite(suite)
     by_model: dict[str, Any] = {}
-    cats = task_categories()
+    cats = spec["categories"]()
 
     def bucket_stats(items: list[dict[str, Any]]) -> dict[str, Any]:
         total = len(items)
@@ -314,8 +356,8 @@ def summarize_rows(
             },
         }
 
-    return {
-        "pilot_version": PILOT_VERSION,
+    summary_out: dict[str, Any] = {
+        "pilot_version": spec["version"],
         "tasks_sha256": tasks_sha,
         "settings_signature": settings_sig,
         "settings": dict(FIXED_SETTINGS, num_predict=_validate_num_predict(num_predict), seed=seed),
@@ -326,6 +368,9 @@ def summarize_rows(
         "reasoning_logged": False,
         "models": by_model,
     }
+    if suite != "pilot":
+        summary_out["suite"] = suite
+    return summary_out
 
 
 def _unload_model(chat_url: str, model: str, timeout: float) -> bool:
@@ -376,6 +421,8 @@ def _run_single_task(
     *,
     seed: int,
     num_predict: int = 512,
+    suite: str = "pilot",
+    pilot_version: str = PILOT_VERSION,
     timeout: float,
     tasks_sha: str,
     settings_sig: str,
@@ -396,7 +443,7 @@ def _run_single_task(
         },
     }
     base_record: dict[str, Any] = {
-        "pilot_version": PILOT_VERSION,
+        "pilot_version": pilot_version,
         "tasks_sha256": tasks_sha,
         "settings_signature": settings_sig,
         "recorded_at": _utc_now_iso(),
@@ -425,6 +472,8 @@ def _run_single_task(
         "eval_tokens": None,
         "total_tokens": None,
     }
+    if suite != "pilot":
+        base_record["suite"] = suite
     t0 = time.monotonic()
     try:
         status_code, resp = _http_json(chat_url, method="POST", body=req_body, timeout=timeout)
@@ -502,7 +551,8 @@ def run_pilot(
     summary_path: Path | None = None,
     stop_file: Path | None = None,
     seed: int = 42,
-    num_predict: int = 512,
+    num_predict: int | None = None,
+    suite: str = "pilot",
     timeout: float = 180.0,
     probe_timeout: float = 15.0,
     unload_timeout: float = 30.0,
@@ -512,7 +562,8 @@ def run_pilot(
     _unload_wait_s: float = 15.0,
     _unload_poll_interval: float = 0.5,
 ) -> tuple[int, dict[str, Any]]:
-    num_predict = _validate_num_predict(num_predict)
+    spec = _resolve_suite(suite)
+    num_predict = _validate_num_predict(spec["default_num_predict"] if num_predict is None else num_predict)
     if not (1.0 <= timeout <= 600.0):
         raise ValueError("timeout must be within [1, 600] seconds")
     if not (1.0 <= probe_timeout <= 60.0):
@@ -524,10 +575,11 @@ def run_pilot(
     if not model_list:
         raise ValueError("at least one model is required")
 
-    answers = verify_all_tasks()
-    tasks_sha = tasks_sha256()
+    answers = spec["verify_all"]()
+    tasks_sha = spec["tasks_sha256"]()
+    suite_version = spec["version"]
     settings_sig = build_settings_signature(seed, num_predict)
-    selected_tasks = TASKS[:limit] if limit is not None else list(TASKS)
+    selected_tasks = spec["tasks"][:limit] if limit is not None else list(spec["tasks"])
 
     out_dir.mkdir(parents=True, exist_ok=True)
     prog = progress_path or (out_dir / "progress.jsonl")
@@ -536,9 +588,10 @@ def run_pilot(
 
     done_keys, rows, prior_digests = load_progress(
         prog,
-        expected_version=PILOT_VERSION,
+        expected_version=suite_version,
         expected_sha=tasks_sha,
         expected_settings_sig=settings_sig,
+        expected_suite=suite,
     )
     model_digests: dict[str, str] = dict(prior_digests)
 
@@ -551,14 +604,14 @@ def run_pilot(
     except ValueError as exc:
         summary = summarize_rows(
             rows, models=model_list, tasks_sha=tasks_sha, settings_sig=settings_sig,
-            model_digests=model_digests, seed=seed, num_predict=num_predict, run_status="error", stop_reason=f"tags_malformed:{exc}",
+            model_digests=model_digests, seed=seed, num_predict=num_predict, suite=suite, run_status="error", stop_reason=f"tags_malformed:{exc}",
         )
         _write_private_json(summ, summary)
         return 2, summary
     except Exception as exc:
         summary = summarize_rows(
             rows, models=model_list, tasks_sha=tasks_sha, settings_sig=settings_sig,
-            model_digests=model_digests, seed=seed, num_predict=num_predict, run_status="error", stop_reason=f"tags_unavailable:{type(exc).__name__}",
+            model_digests=model_digests, seed=seed, num_predict=num_predict, suite=suite, run_status="error", stop_reason=f"tags_unavailable:{type(exc).__name__}",
         )
         _write_private_json(summ, summary)
         return 2, summary
@@ -567,7 +620,7 @@ def run_pilot(
     if missing:
         summary = summarize_rows(
             rows, models=model_list, tasks_sha=tasks_sha, settings_sig=settings_sig,
-            model_digests=model_digests, seed=seed, num_predict=num_predict, run_status="error", stop_reason=f"models_missing:{','.join(missing)}",
+            model_digests=model_digests, seed=seed, num_predict=num_predict, suite=suite, run_status="error", stop_reason=f"models_missing:{','.join(missing)}",
         )
         _write_private_json(summ, summary)
         return 2, summary
@@ -631,6 +684,8 @@ def run_pilot(
                     answers[task["task_id"]],
                     seed=seed,
                     num_predict=num_predict,
+                    suite=suite,
+                    pilot_version=suite_version,
                     timeout=timeout,
                     tasks_sha=tasks_sha,
                     settings_sig=settings_sig,
@@ -677,6 +732,7 @@ def run_pilot(
         model_digests=model_digests,
         seed=seed,
         num_predict=num_predict,
+        suite=suite,
         run_status=run_status,
         stop_reason=stop_reason,
     )
@@ -691,6 +747,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--dry-run", action="store_true", help="Verify tasks and print frozen metadata/plan without HTTP calls.")
     mode.add_argument("--run", action="store_true", help="Run sequential model blocks against http://127.0.0.1:11436/api/chat.")
 
+    parser.add_argument("--suite", choices=ALLOWED_SUITES, default="pilot", help="Benchmark suite to verify or run (default: pilot; extension defaults to num-predict 2048).")
     parser.add_argument("--endpoint", default=DEFAULT_ENDPOINT, help="Direct Ollama archive URL (127.0.0.1:11436/api/chat only).")
     parser.add_argument("--models", nargs="+", default=list(DEFAULT_MODELS), help="Sequential model list to evaluate.")
     parser.add_argument("--out-dir", type=Path, default=Path("output/harder-pilot"), help="Output directory for private JSONL & summary.")
@@ -698,43 +755,53 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--summary", type=Path, default=None, help="Explicit summary JSON path.")
     parser.add_argument("--stop-file", type=Path, default=None, help="Stop file checked before each block and task.")
     parser.add_argument("--seed", type=int, default=42, help="Fixed generation seed (default: 42).")
-    parser.add_argument("--num-predict", type=int, choices=ALLOWED_NUM_PREDICT, default=512, help="Output token cap (default: 512; use 2048 only for separate sensitivity checks).")
+    parser.add_argument("--num-predict", type=int, choices=ALLOWED_NUM_PREDICT, default=None, help="Output token cap (defaults: 512 for pilot, 2048 for extension).")
     parser.add_argument("--timeout", type=float, default=180.0, help="Per-task request timeout in seconds (1..600).")
     parser.add_argument("--probe-timeout", type=float, default=15.0, help="Timeout for /api/tags and /api/ps probes.")
     parser.add_argument("--max-consecutive-errors", type=int, default=3, help="Stop fail-fast after N consecutive transport/HTTP/mismatch errors.")
     parser.add_argument("--limit", type=int, default=None, help="Optional max tasks per model (for smoke checks).")
     args = parser.parse_args(argv)
 
-    answers = verify_all_tasks()
-    sha = tasks_sha256()
-    sig = build_settings_signature(args.seed, args.num_predict)
+    spec = _resolve_suite(args.suite)
+    num_predict = spec["default_num_predict"] if args.num_predict is None else args.num_predict
+    suite_tasks = spec["tasks"]
+    suite_public = spec["public_tasks"]()
+    answers = spec["verify_all"]()
+    sha = spec["tasks_sha256"]()
+    sig = build_settings_signature(args.seed, num_predict)
 
     if args.verify_only:
-        print(json.dumps({
+        payload: dict[str, Any] = {
             "status": "verified",
-            "pilot_version": PILOT_VERSION,
+            "pilot_version": spec["version"],
             "task_count": len(answers),
-            "categories": {c: sum(1 for t in TASKS if t["category"] == c) for c in task_categories()},
-            "tiers": {str(tr): sum(1 for t in TASKS if t["tier"] == tr) for tr in (1, 2, 3)},
+            "categories": {c: sum(1 for t in suite_tasks if t["category"] == c) for c in spec["categories"]()},
+            "tiers": {str(tr): sum(1 for t in suite_tasks if t["tier"] == tr) for tr in (1, 2, 3)},
             "partition": "practice",
             "tasks_sha256": sha,
-        }, indent=2))
+        }
+        if args.suite != "pilot":
+            payload["suite"] = args.suite
+        print(json.dumps(payload, indent=2))
         return 0
 
     validate_endpoint(args.endpoint)
     if args.dry_run:
-        print(json.dumps({
+        payload = {
             "status": "dry_run",
-            "pilot_version": PILOT_VERSION,
+            "pilot_version": spec["version"],
             "endpoint": args.endpoint,
             "models": args.models,
-            "task_count": len(public_tasks()[:args.limit] if args.limit is not None else public_tasks()),
+            "task_count": len(suite_public[:args.limit] if args.limit is not None else suite_public),
             "tasks_sha256": sha,
             "settings_signature": sig,
-            "settings": dict(FIXED_SETTINGS, num_predict=args.num_predict, seed=args.seed),
+            "settings": dict(FIXED_SETTINGS, num_predict=num_predict, seed=args.seed),
             "out_dir": str(args.out_dir),
             "stop_file": str(args.stop_file or (args.out_dir / "STOP")),
-        }, indent=2))
+        }
+        if args.suite != "pilot":
+            payload["suite"] = args.suite
+        print(json.dumps(payload, indent=2))
         return 0
 
     code, summary = run_pilot(
@@ -745,7 +812,8 @@ def main(argv: list[str] | None = None) -> int:
         summary_path=args.summary,
         stop_file=args.stop_file,
         seed=args.seed,
-        num_predict=args.num_predict,
+        num_predict=num_predict,
+        suite=args.suite,
         timeout=args.timeout,
         probe_timeout=args.probe_timeout,
         max_consecutive_errors=args.max_consecutive_errors,
