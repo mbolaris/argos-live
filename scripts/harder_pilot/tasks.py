@@ -261,8 +261,9 @@ TASKS: list[dict[str, Any]] = [
         "partition": "practice",
         "title": "Shelter generator fuel delivery reconciliation",
         "prompt": (
-            "Determine the net liters of diesel verified as delivered to Westside Shelter on Dec 10 and cite the "
-            "authoritative evidence IDs (do NOT cite superseded, unsigned, or rumor notes).\n"
+            "Determine the net liters of diesel verified as delivered to Westside Shelter on Dec 10. "
+            "In evidence_ids, cite ALL signed delivery and return records that determine the net delivered total "
+            "(exclude whiteboard notes, unverified texts, and unsent drafts).\n"
             "Rules: Signed receipts and signed return slips supersede whiteboard notes and informal estimates.\n\n"
             "[DOC-01] 2026-12-10 08:15 | Whiteboard photo note (unsigned): \"Expecting about 240 L diesel today.\"\n"
             "[DOC-02] 2026-12-10 10:05 | Signed Fuel Delivery Receipt #441 (Driver K. Patel / Lead N. Brooks): "
@@ -285,7 +286,8 @@ TASKS: list[dict[str, Any]] = [
         "title": "Clinic vaccine fridge excursion audit",
         "prompt": (
             "Audit whether the clinic fridge exceeded 8.0°C (strictly > 8.0°C counts as excursion) on Nov 18. "
-            "Cite ONLY the authoritative evidence IDs that establish the peak valid reading and calibration correction.\n"
+            "In evidence_ids, cite BOTH the signed logger export and the signed calibration certificate that establish "
+            "the calibrated peak reading (exclude uncalibrated checks and verbal remarks).\n"
             "Rules: Calibrated logger data adjusted by the signed calibration memo supersedes uncalibrated visual checks and draft logs.\n\n"
             "[DOC-01] 2026-11-18 07:00 | Door clipboard check (uncalibrated dial): \"Reads ~6.5°C.\"\n"
             "[DOC-02] 2026-11-18 15:40 | Digital Logger #B2 export (signed by Pharm. T. Vega): "
@@ -307,7 +309,8 @@ TASKS: list[dict[str, Any]] = [
         "title": "Water main shutoff local-time reconciliation",
         "prompt": (
             "Determine the verified LOCAL time (PST, UTC-8) when Oak Street Main Valve #12 was actually shut off on Dec 03, "
-            "the confirmed leak zone, and the authoritative evidence IDs.\n"
+            "and the confirmed leak zone. In evidence_ids, cite BOTH the signed automated pressure sensor log and the signed "
+            "crew valve card (exclude neighborhood chat, preliminary dispatch notes, and unposted drafts).\n"
             "Rules: Convert UTC timestamps to PST (subtract 8 hours). Signed crew valve cards and automated pressure sensor logs "
             "supersede neighborhood chat and preliminary estimates.\n\n"
             "[DOC-01] 2026-12-03 18:50 PST | Neighborhood chat post: \"Water died around 6:30 PM on Maple?\"\n"
@@ -332,7 +335,8 @@ TASKS: list[dict[str, Any]] = [
         "prompt": (
             "Local rule: Confirm \"theft\" ONLY if BOTH a signed access log shows unauthorized entry AND a signed shelf recount "
             "confirms missing stock. Otherwise return verdict \"insufficient_evidence\" and specify what record type is missing.\n"
-            "Cite ONLY the authoritative records showing the discrepancy and unresolved status.\n\n"
+            "In evidence_ids, cite ALL signed inventory records that establish the discrepancy (receiving invoice, distribution log, "
+            "and shelf recount) PLUS the keyholder note explaining why the access log is missing (exclude unsent drafts).\n\n"
             "[DOC-01] 2026-12-01 09:00 | Signed Receiving Invoice #P-88: 24 cans of infant formula placed on Shelf C.\n"
             "[DOC-02] 2026-12-02 17:30 | Signed Volunteer Distribution Log #D-12: 6 cans distributed to 3 families.\n"
             "[DOC-03] 2026-12-03 08:00 | Signed Shelf Recount #R-04 (Coord. M. Hill): 14 cans remaining on Shelf C (4 unaccounted).\n"
@@ -353,7 +357,9 @@ TASKS: list[dict[str, Any]] = [
         "title": "Firewood dry-cord ledger across revisions",
         "prompt": (
             "Calculate verified DRY firewood tenths-of-a-cord (e.g., 2.5 cords = 25) currently on hand at Depot North, "
-            "plus unverified/pending tenths-of-a-cord loaned out without signature. Cite ONLY authoritative signed records affecting the total.\n"
+            "and report whether an unsigned unverified loan note exists (unverified_note_exists: boolean).\n"
+            "In evidence_ids, cite ALL signed records that affect Depot North's dry-cord total (initial ledger, moisture re-test, "
+            "transfer receipt, measurement correction, and signed loan slip; exclude unsigned sticky notes).\n"
             "Rules: Wood >= 20% moisture is NOT dry. A newer signed re-test supersedes an older test for the SAME lot only.\n\n"
             "[DOC-01] 2026-11-01 | Signed Depot Ledger #L1: Lot A = 4.0 cords (18% moisture), Lot B = 3.0 cords (24% moisture), Lot C = 2.0 cords (16% moisture).\n"
             "[DOC-02] 2026-11-20 | Signed Moisture Re-Test #M9: Lot B dried to 19% moisture (now dry).\n"
@@ -374,8 +380,9 @@ TASKS: list[dict[str, Any]] = [
         "partition": "practice",
         "title": "Truck 2 brake repair clearance",
         "prompt": (
-            "Determine whether Truck 2 is CLEARED for road service as of Dec 12 17:00, the single blocking issue (or \"none\"), "
-            "and the authoritative evidence IDs.\n"
+            "Determine whether Truck 2 is CLEARED for road service as of Dec 12 17:00 and the single blocking issue (or \"none\"). "
+            "In evidence_ids, cite ALL signed records establishing the replacement part arrival, installation work order, and active "
+            "safety hold (exclude whiteboard notes, the superseded wrong-SKU order, and unsigned voicemails).\n"
             "Rules: Truck 2 is cleared ONLY when signed work order confirms correct part installed AND signed supervisor hold is lifted.\n\n"
             "[DOC-01] 2026-12-11 09:00 | Whiteboard status: \"Truck 2 ready Friday morning.\"\n"
             "[DOC-02] 2026-12-11 13:20 | Parts Invoice #BR-10: Ordered front caliper SKU CAL-400.\n"
@@ -396,8 +403,9 @@ TASKS: list[dict[str, Any]] = [
         "partition": "practice",
         "title": "Solar battery outage root cause",
         "prompt": (
-            "Identify the verified failing component behind the Dec 08 02:10 shed power cutoff, the cutoff time (HH:MM), "
-            "and cite ONLY the authoritative evidence IDs.\n"
+            "Identify the verified failing component behind the Dec 08 02:10 shed power cutoff and the cutoff time (HH:MM). "
+            "In evidence_ids, cite ALL signed electrical logs and the swap ticket that establish the cutoff time, failing battery cell, "
+            "and replacement (exclude speculative emails and visual checks showing no fault).\n"
             "Rules: Automated BMS/inverter logs and signed inspection/ticket records supersede speculative emails and hearsay.\n\n"
             "[DOC-01] 2026-12-08 06:00 | Email (Tech guess before opening shed): \"Probably bad weather drained solar panels.\"\n"
             "[DOC-02] 2026-12-08 07:10 | Inverter Event Log #INV-3 (signed export): AC output dropped at 02:10; DC bus voltage collapsed from 51.2 V to 38.4 V; solar array output was 0 W overnight as expected.\n"
@@ -419,7 +427,9 @@ TASKS: list[dict[str, Any]] = [
         "prompt": (
             "During the 06:00–06:30 radio net on Dec 14, determine: (1) which stations (from North, South, East, West) "
             "are VERIFIED online at net close (06:30), (2) which station has status \"unknown\" due to log dropout, "
-            "(3) last verified contact timestamp (HH:MM) for West, and (4) authoritative evidence IDs.\n"
+            "and (3) last verified contact timestamp (HH:MM) for West.\n"
+            "In evidence_ids, cite ALL signed net/relay records: both opening check-in logs, the dropout correction memo, "
+            "and the closing roll call (exclude informal rumors).\n"
             "Rules: A signed correction supersedes an erroneous operator entry. A log dropout means status during that window is \"unknown\", NOT offline.\n\n"
             "[DOC-01] 2026-12-14 06:05 | Net Control Log #NC-1 (signed): North checked in OK (06:02). South checked in OK (06:04).\n"
             "[DOC-02] 2026-12-14 06:12 | Relay B Log #RB-1 (signed): East checked in OK (06:09). West checked in OK (06:11).\n"
@@ -441,8 +451,10 @@ TASKS: list[dict[str, Any]] = [
         "title": "Well pump boil-water advisory status",
         "prompt": (
             "Determine whether the community well boil-water advisory is STILL ACTIVE on Dec 09 18:00, "
-            "the latest verified coliform CFU/100mL reading, the exact missing evidence needed to lift the advisory, "
-            "and the authoritative evidence IDs.\n"
+            "the latest verified coliform CFU/100mL reading, and the exact missing evidence needed to lift the advisory.\n"
+            "In evidence_ids, cite ALL current authoritative records establishing the active advisory and pending test status: "
+            "the signed lab addendum, the county notice, the chlorination log, and the sample courier receipt "
+            "(exclude the superseded typo preliminary report and unofficial flyers).\n"
             "Rules: Advisory lifts ONLY when a signed lab report shows 0 CFU/100mL on a post-chlorination re-test. "
             "Lab addenda supersede preliminary typos.\n\n"
             "[DOC-01] 2026-12-06 10:00 | Preliminary Lab Report #LAB-31: Reported 12 CFU/100mL coliform.\n"
@@ -466,8 +478,9 @@ TASKS: list[dict[str, Any]] = [
         "prompt": (
             "Audit the chain of custody for Portable Welder #W-09 across four sites (Shop, Barn, Pier, Yard). "
             "Determine: (1) latest signed verified location, (2) whether custody chain is \"complete\" or \"broken\", "
-            "(3) which transfer step is missing a signature (format \"From_to_To\" or \"none\"), and (4) authoritative evidence IDs "
-            "(exclude voided duplicates).\n"
+            "and (3) which transfer step is missing a signature (format \"From_to_To\" or \"none\").\n"
+            "In evidence_ids, cite ALL valid signed transfer slips and date corrections confirming custody and the gap "
+            "(exclude voided duplicates and unsigned notes).\n"
             "Rules: Every physical move between two sites requires a signed handoff slip; backdated corrections supersede older dates on the same slip ID only.\n\n"
             "[DOC-01] 2026-12-01 | Signed Slip #H1: Shop -> Barn (received by E. Gomez).\n"
             "[DOC-02] 2026-12-02 | Duplicate Slip #H1-DUP (VOIDED): Shop -> Pier (clerk entered wrong destination, stamped VOID).\n"
@@ -517,7 +530,8 @@ TASKS: list[dict[str, Any]] = [
             "- Wood bundle: 10 heat units, $8 each (max stock 4 bundles)\n"
             "- Propane bottle: 15 heat units, $15 each (max stock 3 bottles)\n"
             "- Electric heater block: 5 heat units, originally $3 each — REVISED rate after tariff spike: $5 each (max stock 10 blocks)\n"
-            "Hard cap: total budget is $55, and keep AT LEAST 1 propane bottle as stove-independent backup. "
+            "Hard cap: total budget is $55. You MUST purchase AT LEAST 1 propane bottle AND count its 15 heat units "
+            "toward the >= 60 heat requirement and $55 budget. "
             "Find the unique combination that meets >= 60 heat units at MINIMUM total cost.\n\n"
             "Return ONLY a JSON object:\n"
             "Format example (placeholders only): {\"wood\": 0, \"propane\": 0, \"electric\": 0, \"min_cost\": 0}"
@@ -552,19 +566,20 @@ TASKS: list[dict[str, Any]] = [
         "category": "resource_planning",
         "tier": 2,
         "partition": "practice",
-        "title": "Water purification with infant-formula rule",
+        "title": "Workshop liquid-grade batch allocation",
         "prompt": (
-            "Purify 120 L of safe water today: 30 L MUST be safe for infant formula, and 90 L is for general use.\n"
-            "Methods (integer 10-L batches only):\n"
-            "- Chlorine tab batch (10 L): $2/batch, max 8 batches. REVISED rule: CANNOT be used for infant formula!\n"
-            "- Propane boil batch (10 L): $5/batch, max 5 batches (safe for infant formula). Hard reserve: at most 4 batches today so stove keeps cooking fuel.\n"
-            "- Ceramic filter batch (10 L): $4/batch, max 6 batches (safe for infant formula).\n"
-            "Find the MINIMUM total cost in dollars to meet both 30 L infant-safe and 90 L general-use demand, "
-            "and report chlorine_batches, boil_batches, and filter_batches.\n\n"
+            "Prepare 120 L of fictional workshop fluids today: 30 L MUST meet Grade A (precision CNC coolant spec), "
+            "and 90 L is for Grade B (general parts wash).\n"
+            "Processing methods (integer 10-L batches only):\n"
+            "- Standard additive batch (10 L): $2/batch, max 8 batches. REVISED rule: CANNOT be used for Grade A!\n"
+            "- Distillation batch (10 L): $5/batch, max 5 batches (approved for Grade A). Hard cap: at most 4 batches today due to tank limit.\n"
+            "- Deionizer cartridge batch (10 L): $4/batch, max 6 batches (approved for Grade A).\n"
+            "Find the MINIMUM total cost in dollars to supply both 30 L Grade A and 90 L Grade B, "
+            "and report additive_batches, distill_batches, and deionizer_batches.\n\n"
             "Return ONLY a JSON object:\n"
-            "Format example (placeholders only): {\"min_cost\": 0, \"chlorine_batches\": 0, \"boil_batches\": 0, \"filter_batches\": 0}"
+            "Format example (placeholders only): {\"min_cost\": 0, \"additive_batches\": 0, \"distill_batches\": 0, \"deionizer_batches\": 0}"
         ),
-        "response_fields": {"min_cost": "int", "chlorine_batches": "int", "boil_batches": "int", "filter_batches": "int"},
+        "response_fields": {"min_cost": "int", "additive_batches": "int", "distill_batches": "int", "deionizer_batches": "int"},
         "spec": {"solver": "rp_water"},
     },
     {
@@ -600,9 +615,10 @@ TASKS: list[dict[str, Any]] = [
             "Usable floor: bank must NEVER fall below 20% SOC (600 Wh remaining) at end of day.\n"
             "Original cooler draw: A = 45 Wh/h, B = 55 Wh/h. "
             "REVISED ambient heat wave adds +20% draw to BOTH coolers (multiply each hourly rate by 1.2).\n"
-            "Solar input starts cloudy: receives 4 hours at 180 Wh/h before nightfall (total solar added once during the 24 h).\n"
-            "Compute total_draw_wh, ending_wh (starting from 3000 Wh, capped at 3000 Wh), "
-            "margin_above_floor_wh (ending_wh - 600; negative if below floor), and feasible (ending_wh >= 600).\n\n"
+            "Solar input starts cloudy: receives 4 hours at 180 Wh/h (720 Wh total), credited ONCE right after hour 12 "
+            "(bank energy is capped at 3000 Wh whenever solar is credited).\n"
+            "Compute total_draw_wh, ending_wh at hour 24, "
+            "margin_above_floor_wh (ending_wh - 600; negative if below floor), and feasible (stays >= 600 Wh at hour 12 before solar and at hour 24).\n\n"
             "Return ONLY a JSON object:\n"
             "Format example (placeholders only): {\"total_draw_wh\": 0, \"ending_wh\": 0, \"margin_above_floor_wh\": 0, \"feasible\": true}"
         ),
@@ -666,8 +682,9 @@ TASKS: list[dict[str, Any]] = [
             "- Group B: 5 people, small children (MUST be in Family zone), no pets\n"
             "- Group C: 3 people, has dog (needs pets allowed)\n"
             "- Group D: originally 2 people — REVISED to 4 people, no outlet needed, no pets, prefers quiet or general ONLY if Family cannot fit.\n"
-            "Check if ALL groups fit simultaneously without exceeding zone capacities; also find the unique assignment where Group D goes to the "
-            "zone with the MOST spare beds remaining AFTER placing Groups A, B, C, and D.\n\n"
+            "Check all feasible assignments placing Groups A, B, C, and D without exceeding zone capacities; "
+            "choose the unique feasible assignment that MAXIMIZES the spare beds remaining in Group D's OWN assigned zone "
+            "(compared across feasible assignments — Group D's zone does not need to have more spare beds than every other zone).\n\n"
             "Return ONLY a JSON object:\n"
             "Format example (placeholders only): {\"group_a_zone\": \"Zone\", \"group_d_zone\": \"Zone\", \"quiet_spare\": 0, \"total_spare\": 0}"
         ),

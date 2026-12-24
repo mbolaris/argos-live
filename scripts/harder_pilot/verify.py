@@ -476,7 +476,7 @@ def solve_rp_water() -> list[dict[str, Any]]:
                 if b + f < 3:
                     continue
                 cost = 2 * cl + 5 * b + 4 * f
-                sol = {"min_cost": cost, "chlorine_batches": cl, "boil_batches": b, "filter_batches": f}
+                sol = {"min_cost": cost, "additive_batches": cl, "distill_batches": b, "deionizer_batches": f}
                 if best_cost is None or cost < best_cost:
                     best_cost = cost
                     best_sols = [sol]
@@ -508,15 +508,17 @@ def solve_rp_pantry() -> list[dict[str, Any]]:
 
 
 def solve_rp_battery() -> list[dict[str, Any]]:
-    # (45 + 55) * 1.2 = 120 Wh/h * 24 = 2880 Wh.
-    total_draw = int(round((45 + 55) * 1.2 * 24))
-    solar = 4 * 180
-    ending = min(3000, 3000 - total_draw + solar)
+    # (45 + 55) * 1.2 = 120 Wh/h. Solar (720 Wh) credited once right after hour 12 (capped at 3000 Wh).
+    hourly_draw = int(round((45 + 55) * 1.2))
+    total_draw = hourly_draw * 24
+    mid_before_solar = 3000 - hourly_draw * 12
+    mid_after_solar = min(3000, mid_before_solar + 4 * 180)
+    ending = mid_after_solar - hourly_draw * 12
     return [{
         "total_draw_wh": total_draw,
         "ending_wh": ending,
         "margin_above_floor_wh": ending - 600,
-        "feasible": ending >= 600,
+        "feasible": mid_before_solar >= 600 and ending >= 600,
     }]
 
 

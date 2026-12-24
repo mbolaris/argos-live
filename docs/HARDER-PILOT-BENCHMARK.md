@@ -24,7 +24,7 @@ services, existing tests, or heldout transfer exams.
 | --- | ---: | --- | --- |
 | `advanced_reasoning` | 10 | 2 / 5 / 3 | Shift/bench constraints, DAG torque-wrench scheduling, witness deduction, graph coloring, river skiff invariants, keypad deduction, clinic cooldown roster, cistern propagation, 4-home logic grid |
 | `multi_document_investigation` | 10 | 2 / 5 / 3 | Fuel returns, calibrated fridge excursion, UTC/PST shutoff, missing access-log corroboration, revised firewood ledger, brake safety hold, BMS root cause, radio dropout gap, boil-water addendum, welder chain of custody |
-| `resource_planning` | 10 | 2 / 5 / 3 | Extended generator reserve, tariff-spike heating budget, revised convoy payload, infant-safe water plan, perishable pantry stove cap, heat-wave battery SOC, AA cell rotation, backordered pump repair, revised shelter zones, closed-road fridge route |
+| `resource_planning` | 10 | 2 / 5 / 3 | Extended generator reserve, tariff-spike heating budget, revised convoy payload, workshop liquid-grade batch plan, perishable pantry stove cap, heat-wave battery SOC (solar credited after hour 12), AA cell rotation, backordered pump repair, revised shelter zones, closed-road fridge route |
 
 All `multi_document_investigation` string fields list allowed short enum values
 in the prompt so wording differences never masquerade as difficulty. Unseen

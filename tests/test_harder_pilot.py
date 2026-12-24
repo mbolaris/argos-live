@@ -56,6 +56,26 @@ class HarderPilotTaskTests(unittest.TestCase):
         for cat, tiers in tiers_by_cat.items():
             self.assertEqual(tiers, {1, 2, 3}, f"{cat} must span tiers 1, 2, and 3")
 
+    def test_review_refinements_no_health_claims_and_explicit_evidence_roles(self) -> None:
+        by_id = {t["task_id"]: t for t in TASKS}
+        rp04 = by_id["rp-04"]
+        for banned in ("infant", "formula", "chlorine", "purify", "safe water"):
+            self.assertNotIn(banned, rp04["prompt"].lower())
+        self.assertEqual(
+            set(rp04["response_fields"].keys()),
+            {"min_cost", "additive_batches", "distill_batches", "deionizer_batches"},
+        )
+        self.assertIn("count its 15 heat units", by_id["rp-02"]["prompt"].lower())
+        self.assertIn("right after hour 12", by_id["rp-06"]["prompt"].lower())
+        self.assertIn("group d's own assigned zone", by_id["rp-09"]["prompt"].lower())
+        self.assertNotIn("loaned out without signature", by_id["md-05"]["prompt"].lower())
+        self.assertIn("unverified_note_exists: boolean", by_id["md-05"]["prompt"].lower())
+        self.assertIn("both opening check-in logs", by_id["md-08"]["prompt"].lower())
+        for i in range(1, 11):
+            tid = f"md-{i:02d}"
+            self.assertIn("evidence_ids, cite", by_id[tid]["prompt"])
+            self.assertIn("exclude", by_id[tid]["prompt"].lower())
+
     def test_negative_ambiguous_puzzle_has_multiple_solutions(self) -> None:
         sols = solve_radio_shifts(constraints_variant="ambiguous")
         self.assertGreater(len(sols), 1)
