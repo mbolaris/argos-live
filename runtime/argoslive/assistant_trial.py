@@ -656,6 +656,7 @@ class OpenClawRunner:
         self.model_tag = None
         self.recipe = None
         self.failure_context = {}
+        self.practice_recovery = None
 
     def set_failure_context(self, *, suite, suite_version, run_id, item_id, category):
         """Attach bounded public identifiers to the private diagnostic for the next turn."""
@@ -665,6 +666,7 @@ class OpenClawRunner:
                for value in fields.values()):
             raise ValueError('Evaluation failure context is invalid')
         self.failure_context = fields
+        self.practice_recovery = None
 
     def bootstrap_templates(self):
         """Load the pinned OpenClaw workspace defaults without copying user data."""
@@ -764,6 +766,10 @@ class OpenClawRunner:
                    '--message', text, '--timeout', str(timeout), '--json']
         from .workload_recovery import spawn
         stdout = stderr = b''
+        observer = None
+        if self.failure_context.get('suite') == 'extension':
+            from .practice_recovery import RecoveryObserver, reasoning_length_stop
+            observer = RecoveryObserver(session, self.expected_model)
         with spawn(self.home, 'evaluation-turn', command, env=env, cwd=workspace, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               start_new_session=os.name == 'posix') as process:
             deadline = time.monotonic() + timeout
@@ -794,10 +800,15 @@ class OpenClawRunner:
                     raise TrialTurnError('cancelled' if cancelled else 'turn-timeout')
                 try:
                     stdout, stderr = process.communicate(timeout=.2)
+                    if observer:
+                        self.practice_recovery = (session, observer.finish(stderr, time.monotonic()),
+                                                  reasoning_length_stop(stdout, session, self.expected_model))
                     break
                 except subprocess.TimeoutExpired as error:
                     stdout = error.output if isinstance(error.output, bytes) else stdout
                     stderr = error.stderr if isinstance(error.stderr, bytes) else stderr
+                    if observer:
+                        observer.observe(stderr, time.monotonic())
                     continue
         if process.returncode or len(stdout) > 1024**2:
             self._record_turn_failure(stdout, stderr, session=session, returncode=process.returncode,
