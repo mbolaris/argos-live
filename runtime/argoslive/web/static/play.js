@@ -321,6 +321,10 @@
     if (puzzle) play(puzzle); else shelf();
   }
   async function start() {
+    if (argos.route('faceoff')) {
+      $('to-faceoff').firstChild.href = argos.href('faceoff');
+      $('to-faceoff').hidden = false;
+    }
     const response = await fetch('/api/play', { cache: 'no-store', headers: argos.token ? { 'X-Argos-Token': argos.token } : {} });
     if (!response.ok) throw Error();
     const data = await response.json();
