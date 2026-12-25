@@ -37,6 +37,9 @@
   --status-superseded: #a8a4c6;
 }
 
+/* Firefox on the image draws scrollbars white, even with a dark color-scheme. Every scrolling area inherits this. */
+html { scrollbar-color: #4f7896 transparent; }
+
 .workspace-activity {
   margin: 0 0 18px;
   padding: 9px 14px;

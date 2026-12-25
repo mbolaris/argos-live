@@ -26,6 +26,10 @@ def missing(text):
 
 
 class PageSymbolTests(unittest.TestCase):
+    def test_every_page_gets_dark_scrollbars(self):
+        shared = (WEB / 'static/workspace.css').read_text(encoding='utf-8')
+        self.assertRegex(shared, r'(?m)^html \{[^}]*scrollbar-color: #[0-9a-f]{6} transparent;')
+
     def test_pages_use_only_symbols_the_image_can_draw(self):
         pages = [path for path in WEB.rglob('*') if path.suffix in ('.html', '.js', '.css')]
         self.assertGreater(len(pages), 10)
