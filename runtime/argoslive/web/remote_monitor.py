@@ -13,6 +13,7 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
+from argoslive.evaluation_context import chat_model
 from argoslive.web import telemetry, test_view
 
 ASSETS = Path(__file__).with_name('static')
@@ -960,6 +961,7 @@ class RemoteMonitorHandler(BaseHTTPRequestHandler):
                 state = self.server.startup.snapshot() if self.server.startup else {}
                 metrics = state.get('metrics') or {}
                 sample['assistant'] = {'phase': state.get('phase'), 'model': state.get('model'),
+                    'chat_model': chat_model(getattr(self.server, 'owner_home', None) or Path.home()) or state.get('model'),
                     'generation_tokens_per_second': metrics.get('generation_tokens_per_second'),
                     'time_to_first_token_seconds': metrics.get('time_to_first_token_seconds')}
             except (OSError, ValueError, TypeError, AttributeError):

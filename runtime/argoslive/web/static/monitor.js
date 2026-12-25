@@ -2676,7 +2676,10 @@ function showTelemetry(t) {
   const assistant = t.assistant || {};
   put('token-rate', Number.isFinite(assistant.generation_tokens_per_second) ? assistant.generation_tokens_per_second.toFixed(1) : '—');
   put('first-token', Number.isFinite(assistant.time_to_first_token_seconds) ? assistant.time_to_first_token_seconds.toFixed(1) : '—');
-  put('assistant-state', safe(assistant.phase || 'unknown', 64)); put('assistant-model', safe(assistant.model || 'Model unavailable', 256));
+  put('assistant-state', safe(assistant.phase || 'unknown', 64)); put('assistant-model', safe(assistant.chat_model || assistant.model || 'Model unavailable', 256));
+  // The speed comes from the start-up check, which runs the test model.
+  const measured = assistant.chat_model && assistant.model && assistant.chat_model !== assistant.model ? ` · ${safe(assistant.model, 256)}` : '';
+  put('token-rate-unit', 'tokens/s' + measured); put('first-token-unit', 'seconds' + measured);
   put('cpu-load', Number.isFinite(t.cpu_load_1m) ? t.cpu_load_1m.toFixed(2) : '—');
   history.push({temp: gpu?.temperature_c, util: gpu?.utilization_percent});
   if (history.length > 120) history.shift();
