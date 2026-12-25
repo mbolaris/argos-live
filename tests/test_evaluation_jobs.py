@@ -240,6 +240,40 @@ class EvaluationJobTests(unittest.TestCase):
         self.assertEqual(json.loads(marker.read_text())['state'], 'quarantined')
         with self.assertRaises(ValueError):
             Jobs(self.home).start()
+        # A verified reset releases that reservation, and then tests may run again.
+        marker.write_text(json.dumps({**json.loads(marker.read_text()), 'state': 'released'}))
+        self.assert_next_test_runs()
+        self.assertEqual(jobs.status(job_id)['result']['state'], 'cancelled')
+        self.assertFalse(jobs.status(job_id)['recovery_required'])
+
+    def assert_next_test_runs(self):
+        self.gate.set()
+        again = self.make_jobs()
+        finished = again.wait(again.start()['job_id'], seconds=10)
+        self.assertEqual(finished['result']['coverage']['completed'], 20)
+
+    def test_a_killed_host_blocks_tests_only_until_its_reservation_is_released(self):
+        jobs = self.make_jobs()
+        self.gate.set()
+        job_id = jobs.start()['job_id']
+        jobs.threads[job_id].join(timeout=10)
+        # What a killed process leaves: a running job and an active reservation.
+        killed = {**jobs.read(jobs.path(job_id)), 'state': 'running', 'settled': False}
+        killed.pop('result_id')
+        jobs.write(jobs.path(job_id), killed)
+        jobs.write(jobs.root / 'current.json', {'job_id': job_id, 'state': 'running'})
+        marker = self.home / '.local/state/argos-live/workload/reservation.json'
+        released = json.loads(marker.read_text())
+        for blocked in ({'state': 'active'}, {'state': 'quarantined'}, {'id': 'f' * 32},
+                        {'generation': released['generation'] - 1}):
+            marker.write_text(json.dumps({**released, **blocked}))
+            with self.assertRaises(ValueError, msg=str(blocked)):
+                Jobs(self.home).start()
+            self.assertEqual(jobs.read(jobs.path(job_id))['state'], 'running')
+        marker.write_text(json.dumps(released))
+        self.assert_next_test_runs()
+        self.assertEqual(jobs.status(job_id)['status'], 'failed')
+        self.assertEqual(jobs.status(job_id)['error_category'], 'Interrupted')
 
 
 if __name__ == '__main__':

@@ -123,7 +123,7 @@ class Jobs:
                 with worker_lock(self.root):
                     prior_path = self.root / 'current.json'
                     prior = self.read(prior_path) if prior_path.exists() else {}
-                    if prior.get('state') in ('running', 'quarantined'):
+                    if prior.get('state') in ('running', 'quarantined') and not self._settle_recovered(prior):
                         raise workload.Busy(recovery=True)
                     total = (12 if suite == 'speed' else len(item_ids) if item_ids is not None else
                              len(bench_openclaw.suite_content(suite, home=self.home)[1]))
@@ -239,6 +239,36 @@ class Jobs:
             thread.join()
             raise errors[0]
         return self.status(job_id)
+
+    def _settle_recovered(self, prior):
+        """Close an interrupted job once its own machine reservation was released.
+
+        Caller holds the job lock, so no host thread still owns the job. Only
+        a verified reset or reboot recovery releases an interrupted
+        reservation, and nothing newer is admitted before that. This reads
+        that proof; it never infers that work has stopped.
+        """
+        try:
+            record = self.read(self.path(prior['job_id']))
+            reservation = read_json(storage.safe_local(
+                self.home / '.local/state/argos-live/workload/reservation.json'))
+            owned, current = record['reservation_generation'], reservation['generation']
+            if (record['job_id'] != prior['job_id'] or type(owned) is not int or type(current) is not int or
+                    current < owned or
+                    (current == owned and (reservation['id'] != record['reservation_id'] or
+                                           reservation['state'] != 'released'))):
+                return False
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+        if record['state'] == 'running':
+            record.update(state='failed', error_category='Interrupted')
+        elif record['state'] == 'quarantined':
+            # Keep the saved result and why it was held.
+            record.update(state='recovered')
+        record['settled'] = True
+        self.write(self.path(prior['job_id']), record)
+        self.write(self.root / 'current.json', {'job_id': prior['job_id'], 'state': record['state']})
+        return True
 
     def status(self, job_id):
         record = self.read(self.path(job_id))
