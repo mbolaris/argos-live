@@ -9,11 +9,13 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'runtime'), str(ROOT / 'scripts')]
-from argoslive.web import phone_workspace, remote_monitor, server, workspace  # noqa: E402
+from argoslive.web import faceoff, phone_workspace, remote_monitor, server, workspace  # noqa: E402
+from argoslive.ollama import Cancelled  # noqa: E402
 from harder_pilot import extension_tasks, extension_verify  # noqa: E402
 
 
@@ -24,6 +26,20 @@ class Startup:
     def snapshot(self):
         return dict(phase='ready', gateway_ready=True, model='qwen3.8:27b', managed=True, active=True,
                     model_reply_verified=True, message='Ready')
+
+
+class Models:
+    """Two pretend models. The first of each round waits, so the check can see the names stay hidden."""
+    def list(self):
+        return {'models': [dict(name=name, size=18_000_000_000) for name in ('chat-model:30b', 'qwen3.8:27b')]}
+
+    def chat(self, model, messages, *, callback, cancel, **_options):
+        for word in ('A ', 'fixture ', 'answer.'):
+            time.sleep(.3)
+            if cancel.is_set():
+                raise Cancelled('stopped')
+            callback({'message': {'content': word}})
+        return {'text': 'A fixture answer.', 'final': {'done_reason': 'stop', 'eval_count': 30, 'eval_duration': 10**9}}
 
 
 def answers():
@@ -45,7 +61,9 @@ def main():
         (home / '.openclaw').mkdir()
         (home / '.openclaw/openclaw.json').write_text(json.dumps({'agents': {
             'defaults': {'model': {'primary': 'ollama/qwen3.8:27b'}},
-            'list': [{'id': 'main', 'model': {'primary': 'ollama-archive/chat-model:30b'}}]}}), encoding='utf-8')
+            'list': [{'id': 'main', 'model': {'primary': 'ollama/chat-model:30b'}}]},
+            'models': {'providers': {'ollama': {'models': [{'id': 'chat-model:30b'}, {'id': 'qwen3.8:27b', 'reasoning': True}]}}}}),
+            encoding='utf-8')
         startup = Startup(home)
         run = dict(id='fixture', title='argos-openclaw-ability/quick/1.0.0', model='ollama/qwen3.8:27b',
                    status='complete', completed=20, total=20, updated='2026-12-25T12:00:00Z', issues=0)
@@ -53,6 +71,7 @@ def main():
         desktop = server.DashboardServer(port=0, startup=startup,
                                          chat_provider=lambda: 'http://127.0.0.1:18789/chat#token=fixture')
         desktop.owner_home = home
+        desktop.face_off = faceoff.FaceOff(home, client=Models())
         phone = remote_monitor.RemoteMonitorServer(proctor_campaign=None, port=0, startup=startup,
                                                    store=SimpleNamespace(list=lambda: {'runs': []}),
                                                    allowed_login='owner@example.test')

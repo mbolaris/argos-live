@@ -76,6 +76,7 @@ test('activeKey names each page, and the phone root is Home', () => {
   assert.equal(getActiveKey('/', '#improve-title', true), 'selfImprove');
   assert.equal(getActiveKey('/deck', '', true), 'deck');
   assert.equal(getActiveKey('/play', '', false), 'play');
+  assert.equal(getActiveKey('/faceoff', '', true), 'faceoff');
   assert.equal(getActiveKey('/models', '', false), 'models');
   assert.equal(getActiveKey('/monitor', '', true), 'watch');
   assert.equal(getActiveKey('/', '', false), 'home');

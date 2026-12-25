@@ -128,14 +128,43 @@ try {
     await page.reload();
     await light.getByText('No answer').waitFor();
   };
+  const faceoff = async () => {
+    const page = await open('desktop', '/play');
+    await page.locator('#to-faceoff a').click();
+    await page.locator('#setup').waitFor();
+    check(await page.locator('[aria-current]').textContent().then(t => t.includes('Play')), 'Face-off is not shown as part of Play');
+    check(await page.locator('#first').inputValue() === 'chat-model:30b' && await page.locator('#second').inputValue() === 'qwen3.8:27b', 'Face-off did not suggest the chat and test models');
+    const sent = [];
+    page.on('response', async response => { if (response.url().includes('/api/faceoff')) sent.push(await response.text().catch(() => '')); });
+    await page.locator('#question').fill('Why is <b>this</b> safe?');
+    await page.locator('#setup .go').click();
+    await page.locator('#says').getByText('Both answers are in').waitFor();
+    check(await page.locator('#asked').textContent() === 'Why is <b>this</b> safe?', 'The question was not shown as typed');
+    const secret = /Chat Model|Qwen|chat-model|qwen|seconds/;
+    check(sent.length > 1 && !sent.some(text => secret.test(text)) && !secret.test(await page.locator('#round').innerText()), 'A name leaked before the vote');
+    await page.setViewportSize({width: 360, height: 740});
+    await fits(page, 'Face-off');
+    await page.locator('#act').getByRole('button', {name: 'B is better'}).click();
+    await page.locator('#says').getByText('You picked').waitFor();
+    check(await page.locator('.answer.winner').count() === 1 && await page.locator('#scores tr').count() === 2, 'The vote was not shown');
+    await fits(page, 'Face-off result');
+    await page.getByRole('button', {name: 'Ask another question'}).click();
+    await page.locator('#question').fill('Stop me');
+    await page.locator('#setup .go').click();
+    await page.getByRole('button', {name: 'Stop this round'}).click();
+    await page.locator('#says').getByText('You stopped this round.').waitFor();
+    const phone = await open('phone', '/play');
+    await phone.locator('.card').first().waitFor();
+    check(!await phone.locator('#to-faceoff').isVisible(), 'The phone offers Face-off, which it cannot run');
+  };
   const settings = async () => {
     const page = await open('desktop', '/settings');
     await page.locator('#assistant-status').waitFor({state: 'visible'});
     check(!await page.locator('.mission-heading').isVisible(), 'Settings still shows the long page');
   };
-  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings()]);
+  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff()]);
   check(!errors.length, errors.join('\n'));
-  console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light');
+  console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off');
 } finally {
   if (browser) await browser.close();
   server.stdin.end();

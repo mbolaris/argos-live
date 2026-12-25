@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="argos-token" content="__SESSION_TOKEN__">
+  <meta name="theme-color" content="#070d15">
+  <title>Face-off · Argos Live</title>
+  <link rel="icon" href="/favicon.svg?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/workspace.css?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/places.css?token=__SESSION_TOKEN__">
+  <script defer src="/workspace.js?token=__SESSION_TOKEN__"></script>
+  <script defer src="/faceoff.js?token=__SESSION_TOKEN__"></script>
+</head>
+<body class="place">
+<main>
+  <h1>Which model answers better?</h1>
+  <p class="lead">Ask one question. Two models answer it, and you pick the better answer before you find out who wrote which.</p>
+  <form id="setup" class="setup" hidden>
+    <label for="question">Your question</label>
+    <textarea id="question" rows="3" maxlength="2000" required></textarea>
+    <div class="chips" id="ideas" role="group" aria-label="Example questions"></div>
+    <div class="pair">
+      <label>One model <select id="first"></select></label>
+      <label>Another model <select id="second"></select></label>
+    </div>
+    <button class="go">Start the face-off</button>
+  </form>
+  <section id="round" hidden>
+    <h2 id="asked" tabindex="-1"></h2>
+    <p id="says" class="says" role="status"></p>
+    <div id="answers" class="duel"></div>
+    <div id="act" class="act"></div>
+  </section>
+  <p id="trouble" role="alert" hidden></p>
+  <section id="standings" class="standings" hidden>
+    <h2>Your score so far</h2>
+    <table><thead><tr><th scope="col">Model</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Tied</th></tr></thead><tbody id="scores"></tbody></table>
+  </section>
+</main>
+</body>
+</html>
