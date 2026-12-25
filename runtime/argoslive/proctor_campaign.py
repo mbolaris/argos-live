@@ -439,7 +439,7 @@ class Controller:
         message = MESSAGES.get(phase, 'Proctor campaign status unavailable.')
         if phase == 'idle' and not can_start:
             if not storage_confirmed:
-                message = 'Confirm encrypted persistent storage for Argos models, profile, results, and settings.'
+                message = 'Confirm permanent storage for Argos models, and encrypted permanent storage for its profile, results, and settings.'
             elif workload_state == 'quarantined':
                 message = 'A prior host workload needs safe recovery before another campaign can start.'
             elif workload_state == 'unverified':
@@ -646,7 +646,7 @@ class Controller:
                     assistant.get('model_reply_verified') is not True):
                 raise Refused('Start Argos and wait for its verified reply before starting Proctor.')
             if not self._persistent_storage_ready(fresh=True):
-                raise Refused('Confirm encrypted persistent storage for Argos models, profile, results, and settings.')
+                raise Refused('Confirm permanent storage for Argos models, and encrypted permanent storage for its profile, results, and settings.')
             model_blocked = self._model_blocked_reason(assistant)
             if model_blocked is not None:
                 raise Refused(model_blocked)
@@ -712,10 +712,13 @@ class Controller:
             locations = view.get('locations', []) if isinstance(view, dict) else []
             by_key = {item.get('key'): item.get('backing') for item in locations
                       if isinstance(item, dict)}
-            required = ('models', 'profile', 'results', 'settings')
+            # Model files are public downloads, so their drive only has to survive a
+            # restart. Everything the owner writes or Argos records stays encrypted.
+            required = {'models': False, 'profile': True, 'results': True, 'settings': True}
             safe = bool(isinstance(view, dict) and view.get('confirmed') is True and all(
-                isinstance(by_key.get(key), dict) and by_key[key].get('encrypted') is True and
-                by_key[key].get('persistent') is True for key in required))
+                isinstance(by_key.get(key), dict) and by_key[key].get('persistent') is True and
+                (by_key[key].get('encrypted') is True or not private)
+                for key, private in required.items()))
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             safe = False
         with self.lock:

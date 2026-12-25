@@ -333,15 +333,27 @@ class ProctorCampaignControllerTests(unittest.TestCase):
         self.storage_status = lambda: {'confirmed': False, 'locations': []}
         with self.assertRaises(proctor_campaign.Refused):
             self.controller.start(task, criteria)
-        self.storage_status = lambda: {'confirmed': True, 'locations': [
-            {'key': key, 'backing': {'encrypted': key != 'results', 'persistent': True}}
-            for key in ('models', 'profile', 'results', 'settings')]}
-        with self.assertRaises(proctor_campaign.Refused):
-            self.controller.start(task, criteria)
+        for wrong in ({'encrypted': False}, {'encrypted': None}, {'persistent': False}, {'persistent': None}):
+            for bad in ('models', 'profile', 'results', 'settings'):
+                if bad == 'models' and 'encrypted' in wrong:
+                    continue
+                self.storage_status = lambda: {'confirmed': True, 'locations': [
+                    {'key': key, 'backing': {'encrypted': True, 'persistent': True, **(wrong if key == bad else {})}}
+                    for key in ('models', 'profile', 'results', 'settings')]}
+                with self.subTest(bad=bad, wrong=wrong), self.assertRaisesRegex(proctor_campaign.Refused, 'storage'):
+                    self.controller.start(task, criteria)
         self.storage_status = self.persistent_storage
         self.startup.lab_active = True
         with self.assertRaises(proctor_campaign.Refused):
             self.controller.start(task, criteria)
+
+    def test_model_files_may_sit_on_a_permanent_unencrypted_drive(self):
+        self.storage_status = lambda: {'confirmed': True, 'locations': [
+            {'key': key, 'backing': {'encrypted': key != 'models', 'persistent': True}}
+            for key in ('models', 'profile', 'results', 'settings')]}
+        status = self.controller.snapshot()
+        self.assertTrue(status['storage_confirmed'])
+        self.assertTrue(status['can_start'])
 
     def test_task_not_measured_is_explained_without_calling_it_a_failure(self):
         self.controller.runner = lambda _home, **_callbacks: {
