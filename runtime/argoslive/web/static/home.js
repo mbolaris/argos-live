@@ -307,7 +307,7 @@
       {key: 'watch', icon: '◉', title: 'Watch · Live feed', desc: 'Follow running evaluations, GPU sensors, speed, and scores.', tags: 'live monitor gpu vram telemetry speed machine'},
       ...(isDesktop ? [{key: 'evaluate', icon: '▣', title: 'Evaluate (Shakedown)', desc: 'Start a benchmark lap, queue builds, and inspect scorecards.', tags: 'shakedown benchmark lap exam room packs'}] : []),
       {key: 'arena', icon: '▥', title: 'Model Arena', desc: 'Compare matched local models side by side across suites.', tags: 'models matrix compare leaderboard scores'},
-      {key: 'evolution', icon: '⟐', title: 'Evolution', desc: 'Replay experiments, paired cases, and keep/restore verdicts.', tags: 'experiment proposal replay diff verdict'},
+      {key: 'evolution', icon: '◬', title: 'Evolution', desc: 'Replay experiments, paired cases, and keep/restore verdicts.', tags: 'experiment proposal replay diff verdict'},
       {key: 'practice', icon: '◇', title: 'Practice ledger', desc: 'Reviewed preparedness scenarios, dimensions, and failure tags.', tags: 'reviews ledger preparedness failures'},
       {key: 'lab', icon: '⌁', title: 'Test lab', desc: 'Run orbit coverage rings and per-case drill-down.', tags: 'orbit rings cases coverage'},
       {key: 'library', icon: '▤', title: isDesktop ? 'Archive' : 'Archive map', desc: 'Offline reference SSD inventory, guides, and search.', tags: 'atlas ssd storage kiwix guides offline'},
@@ -941,7 +941,7 @@
       track.append(fill);
       progress.append(track, make('span', 'timeline-count', total ? `${completed} / ${total} ${run.status === 'complete' ? 'completed' : 'recorded'}` : `${completed} recorded`));
       body.append(top, info, progress);
-      const toggle = make('button', 'timeline-open', '＋');
+      const toggle = make('button', 'timeline-open', '+');
       toggle.type = 'button';
       toggle.setAttribute('aria-label', `Show details for ${humanRunTitle(run.title)}`);
       toggle.setAttribute('aria-expanded', 'false');
@@ -952,7 +952,7 @@
       details.append(make('span', '', run.score ? `Recorded grade · ${run.score}` : 'No linked grade yet.'));
       function show(open) {
         details.hidden = !open;
-        toggle.textContent = open ? '−' : '＋';
+        toggle.textContent = open ? '−' : '+';
         toggle.setAttribute('aria-expanded', String(open));
       }
       show(expanded.has(run.id));
