@@ -100,6 +100,10 @@ def project(session):
         yield row
 
 
+# Phases in which nothing more happens to the proposal without a new session.
+CLOSED_PHASES = {'idle', 'plateau', 'options-exhausted', 'budget-exhausted', 'stopped', 'blocked'}
+
+
 def active_proposal(home):
     """Read-only non-sensitive summary of the current Auto Climb proposal/phase."""
     try:
@@ -116,6 +120,7 @@ def active_proposal(home):
             'active_model': _safe_short(session.get('active_model'), 80),
             'updated': _safe_short(session.get('created_at'), 40),
             'has_proposal': proposal is not None,
+            'open': proposal is not None and bool(phase) and phase not in CLOSED_PHASES,
         }
         reason = _safe_short(session.get('stopping_reason'), 120)
         if reason:

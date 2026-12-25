@@ -55,6 +55,9 @@
     if (text.toLowerCase().startsWith('model comparison · ')) {
       return 'Model comparison · ' + humanRunTitle(text.slice('model comparison · '.length));
     }
+    // OpenClaw runs are recorded as argos-openclaw-ability/<test>/<version>.
+    const test = text.match(/^argos-openclaw-ability\/([^/]+)/i);
+    if (test) return humanRunTitle(/^(quick|standard|full)$/i.test(test[1]) ? 'ability/' + test[1] : test[1]);
     if (/^ability\/quick(\/|$)/i.test(text)) return 'Quick check';
     if (/^ability\/standard(\/|$)/i.test(text) || /^standard$/i.test(text)) return 'Standard check';
     if (/^ability\/full(\/|$)/i.test(text)) return 'Full check';
@@ -216,7 +219,7 @@
     if (Number.isFinite(asst.generation_tokens_per_second)) {
       $('hw-speed').textContent = `${asst.generation_tokens_per_second.toFixed(1)} tok/s`;
       $('hw-speed-sub').textContent = Number.isFinite(asst.time_to_first_token_seconds)
-        ? `TTFT ${asst.time_to_first_token_seconds.toFixed(1)}s`
+        ? `TTFT ${asst.time_to_first_token_seconds.toFixed(1)}s${asst.model && lastActivity?.assistant && asst.model !== lastActivity.assistant ? ' · ' + modelLabel(asst.model) : ''}`
         : 'Last startup reply';
     } else {
       $('hw-speed').textContent = '—';
@@ -367,6 +370,12 @@
     load({forceInsights: true}).finally(() => window.setTimeout(() => btn.classList.remove('is-spinning'), 350));
   });
 
+  // A stopped or finished session keeps its last proposal on file; that is history, not work in progress.
+  function openExperiment(data) {
+    const exp = data?.activeExperiment;
+    return exp?.has_proposal && exp.open !== false ? exp : null;
+  }
+
   function buildStations(data, runs) {
     const running = runs.filter(r => r.status === 'running');
     const latest = runs[0] || null;
@@ -379,7 +388,7 @@
     const arenaModels = Object.keys(arenaData?.models || {}).filter(k => arenaRuns.some(r => r.model === k));
 
     const evo = data.evolution || null;
-    const activeExp = data.activeExperiment || null;
+    const activeExp = openExperiment(data);
     const exps = Array.isArray(data.experiments) ? data.experiments : [];
     const latestExp = evo?.latest || exps.at(-1) || null;
 
@@ -600,7 +609,7 @@
     // Pick the most relevant default station if user hasn't clicked one yet
     if (!userPickedStation || !stations[selectedStation]) {
       if (runs.some(r => r.status === 'running')) selectedStation = 'watch';
-      else if (data.activeExperiment?.has_proposal) selectedStation = 'evolution';
+      else if (openExperiment(data)) selectedStation = 'evolution';
       else if (arenaData?.runs?.length) selectedStation = 'arena';
       else selectedStation = 'core';
     }
@@ -689,7 +698,7 @@
   function renderSnapshot(data, runs) {
     const grid = $('snapshot-grid');
     grid.replaceChildren();
-    const activeExp = data.activeExperiment || null;
+    const activeExp = openExperiment(data);
     const exps = Array.isArray(data.experiments) ? data.experiments : [];
     const latestExp = exps.at(-1) || null;
     const running = runs.filter(r => r.status === 'running');
@@ -1118,11 +1127,12 @@
       tone: 'idle',
       title: ready ? 'Ready to chat' : 'Idle · Records loaded',
       summary: ready
-        ? `${assistant || 'Assistant'} is available. No evaluation is running in the monitored queues.`
+        ? `${assistant || 'Your assistant'} answers your chat. No monitored evaluation is running.`
         : 'No evaluation is running. Chat readiness is unconfirmed in this view.',
       progress: null,
       actions: [['watch', '#insights-section', 'Open Watch insights →'], ['evolution', '', 'Evolution →'], ['arena', '', 'Model Arena →']],
       heroHasWatchInsights: true,
+      canChat: ready,
     };
   }
 
@@ -1140,8 +1150,8 @@
     if (wr && Number.isInteger(wr.correct) && Number.isInteger(wr.scored_total) && wr.scored_total > 0) {
       const parts = String(wr.suite_version || '').split('/').filter(Boolean);
       const sName = wr.suite ? String(wr.suite).replace(/^openclaw-/, '') : (parts.at(-2) || 'Evaluation');
-      resTitle.textContent = `${wr.correct} / ${wr.scored_total} · ${sName}`;
-      resSub.textContent = [wr.model || 'Model not reported', wr.complete ? 'complete' : 'partial', wr.created ? relative(dateValue(wr.created)) : ''].filter(Boolean).join(' · ');
+      resTitle.textContent = `${wr.correct} / ${wr.scored_total} · ${humanRunTitle(/^(quick|standard|full)$/i.test(sName) ? 'ability/' + sName : sName)}`;
+      resSub.textContent = [modelLabel(wr.model) || 'Model not reported', wr.complete ? 'complete' : 'partial', wr.created ? relative(dateValue(wr.created)) : ''].filter(Boolean).join(' · ');
     } else if (latest) {
       resTitle.textContent = humanRunTitle(latest.title);
       resSub.textContent = [modelLabel(latest.model) || 'Model not recorded', latest.score || statusLabel(latest.status)].filter(Boolean).join(' · ');
@@ -1166,6 +1176,24 @@
     }
   }
 
+  async function openChat() {
+    const button = $('hero-chat');
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/assistant/chat', {cache: 'no-store', headers: {'X-Argos-Token': token}});
+      if (!response.ok) throw new Error('Chat is not ready');
+      const url = new URL((await response.json()).url);
+      if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.pathname !== '/chat' || url.username || url.password) {
+        throw new Error('Unexpected chat address');
+      }
+      window.location.assign(url.href);
+    } catch (_) {
+      $('hero-summary').textContent = 'Chat could not be opened. Check the assistant in Mission control.';
+      button.disabled = false;
+    }
+  }
+  $('hero-chat')?.addEventListener('click', openChat);
+
   function showNow(data, runs) {
     const hero = resolveHeroState(data, runs, watchInsightsData, {
       watchFetchedAt: watchInsightsFetchedAt,
@@ -1175,6 +1203,12 @@
     if (heroEl) heroEl.dataset.tone = hero.tone;
     $('hero-title').textContent = hero.title;
     $('hero-summary').textContent = hero.summary;
+    const chatButton = $('hero-chat');
+    if (chatButton) {
+      chatButton.hidden = !(hero.canChat && token && token !== '__SESSION_TOKEN__');
+      document.querySelector('.hero-actions a').classList.toggle('button-primary', chatButton.hidden);
+      document.querySelector('.hero-actions a').classList.toggle('button-ghost', !chatButton.hidden);
+    }
     const progEl = $('now-progress');
     progEl.hidden = !hero.progress;
     if (hero.progress) {

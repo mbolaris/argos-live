@@ -3,11 +3,11 @@
 <title>Practice evaluations · Argos Live</title>
 <link rel="stylesheet" href="/tests.css?token=__SESSION_TOKEN__"><link rel="stylesheet" href="/practice.css?token=__SESSION_TOKEN__">
 <script defer src="/practice.js?token=__SESSION_TOKEN__"></script><script defer src="/workspace.js?token=__SESSION_TOKEN__"></script></head>
-<body><main><header><a href="/?token=__SESSION_TOKEN__">◈ &nbsp; Argos Live</a><nav><a class="minor" href="/tests?token=__SESSION_TOKEN__">Test lab</a></nav><span id="status" role="status">Loading…</span></header>
+<body class="hp-tests-page"><main><header><a href="/?token=__SESSION_TOKEN__">◈ &nbsp; Argos Live</a><nav><a class="minor" href="/tests?token=__SESSION_TOKEN__">Test lab</a></nav><span id="status" role="status">Loading…</span></header>
 <div class="top"><div><small>OFFLINE PREPAREDNESS</small><h1>Practice evaluations</h1></div>
 <label>Review <select id="kind" aria-label="Filter by review kind"><option value="">All reviews</option><option value="human">Human only</option><option value="provisional-assistant">Provisional assistant</option><option value="handoff-transcription">From handoffs</option></select></label></div>
 <p id="legend"><span class="legend-item"><i class="pass"></i>Pass</span><span class="legend-item"><i class="partial"></i>Partial</span><span class="legend-item"><i class="error"></i>Fail</span><span class="legend-item"><i class="critical"></i>Critical failure</span></p>
-<article id="live-panel" hidden><h2>Live evaluations</h2><p>Candidate suite queues on the model-SSD lab gateway. The archive gateway must stay idle; any model seen there is a routing violation. Refreshes every 5 s.</p><div id="live"></div></article>
+<article id="live-panel" hidden><h2 id="live-title">Live evaluations</h2><p>Candidate suite queues on the model-SSD lab gateway. The archive gateway must stay idle; any model seen there is a routing violation. Refreshes every 5 s.</p><div id="live"></div></article>
 <section id="models" aria-label="Totals by model"></section>
 <article id="suites-panel" hidden><h2>Suites by model</h2><p>Non-practice suites (refusal, challenge, math, archive). Each harness is listed apart: lab runs on 11436 are not comparable with archive-gateway runs. Timeouts and run failures stay in the attempts.</p><div id="suites" role="table"></div></article>
 <article><h2>Failure categories</h2><p>Stages tagged with each category, all included runs. A stage can carry several categories.</p><div id="categories" role="table"></div></article>

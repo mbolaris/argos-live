@@ -20,6 +20,8 @@ test('formatSuiteTitle replaces raw suite identifiers with readable labels', () 
   assert.equal(helpers.formatSuiteTitle('ability/standard/1.0.0'), 'Standard check');
   assert.equal(helpers.formatSuiteTitle('ability/full/1.0.0'), 'Full check');
   assert.equal(helpers.formatSuiteTitle('documents/1.0.0'), 'Short document check');
+  assert.equal(helpers.formatSuiteTitle('argos-openclaw-ability/documents-long-clear/1.0.0'), 'Documents long clear');
+  assert.equal(helpers.formatSuiteTitle('argos-openclaw-ability/quick/1.0.0'), 'Quick check');
   assert.equal(helpers.formatSuiteTitle('openclaw-owner-recovery-decision/1'), 'Owner recovery decision');
   assert.equal(helpers.formatSuiteTitle('Model comparison · field-math'), 'Model comparison · Field math');
   assert.equal(helpers.formatSuiteTitle('argos-larch-row-ice-storm-v1/1'), 'Larch row ice storm');

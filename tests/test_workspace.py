@@ -1,6 +1,7 @@
 import json
 import re
 import sys
+import tempfile
 import threading
 import unittest
 from http.client import HTTPConnection
@@ -174,11 +175,36 @@ class WorkspaceTests(unittest.TestCase):
             self.assertTrue(link.startswith('/') and not link.startswith('//'))
             self.assertNotIn(':', link)
 
+    def test_flight_deck_names_the_model_that_answers_chat(self):
+        with tempfile.TemporaryDirectory() as home:
+            config = Path(home) / '.openclaw/openclaw.json'
+            config.parent.mkdir()
+            app = SimpleNamespace(owner_home=Path(home),
+                                  startup=SimpleNamespace(snapshot=lambda: dict(model='test:1b', gateway_ready=True)))
+            for roster, expected in (
+                    ({'defaults': {'model': {'primary': 'ollama/test:1b'}},
+                      'list': [{'id': 'main', 'model': 'ollama-archive/chat:30b'}]}, 'chat:30b'),
+                    ({'defaults': {'model': {'primary': 'ollama/hf.co/a/b:q4'}}, 'entries': {'main': {}}}, 'hf.co/a/b:q4'),
+                    ({'defaults': {}}, 'test:1b')):
+                config.write_text(json.dumps({'agents': roster}), encoding='utf-8')
+                result = workspace.snapshot(app, lambda _: {})
+                self.assertEqual((result['assistant'], result['testModel']), (expected, 'test:1b'))
+        # The phone view has no startup controller and must not guess.
+        self.assertIsNone(workspace.snapshot(SimpleNamespace(), lambda _: {})['assistant'])
+
+    def test_pages_using_the_test_lab_styles_opt_in_to_them(self):
+        for page in sorted(server.ASSETS.glob('*.html')):
+            text = page.read_text(encoding='utf-8')
+            head = text.split('<body', 1)[0]
+            if '/tests.css' in head:
+                self.assertRegex(text, r'<body[^>]*class="[^"]*hp-tests-page', page.name)
+
     def test_review_identity_and_separate_assistant(self):
         row = dict(id='x', model='test', status='complete', updated='2026-01-01')
         review = dict(run_id='x', model='test', review_kind='human', partial=0,
                       fail=0, critical_failures=0, **{'pass': 2})
-        app = SimpleNamespace(startup=SimpleNamespace(snapshot=lambda: dict(model='assistant', gateway_ready=True)))
+        app = SimpleNamespace(owner_home=Path('no-such-home'),
+                              startup=SimpleNamespace(snapshot=lambda: dict(model='assistant', gateway_ready=True)))
         with patch.object(workspace.activity, 'snapshot', return_value={'runs': [row]}), patch.object(
                 workspace.practice_view, 'snapshot', return_value={'runs': [review, dict(review, run_id='other', model='wrong')]}), patch.object(
                 workspace.arena_view, 'snapshot', return_value={'summary': {'state': 'idle', 'schedule_retired': True}, 'checked': 1, 'available': True}), patch.object(

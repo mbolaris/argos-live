@@ -719,6 +719,21 @@ try {
   await deckPage.locator('#mission-return').click();
   await deckPage.waitForFunction(() => location.pathname === '/' &&
     [...document.querySelectorAll('#argos-workspace-nav a[aria-current="page"]')].map(n => n.dataset.workspaceKey).join(',') === 'mission');
+  // A page that loses its stylesheet still loads, as black text on the dark background.
+  const pageToken = new URL(url).searchParams.get('token');
+  for (const path of ['/home', '/', '/monitor', '/shakedown', '/arena', '/evolution', '/tests', '/practice', '/archive', '/atlas']) {
+    await deckPage.goto(new URL(`${path}?token=${pageToken}`, url).href);
+    const contrast = await deckPage.evaluate(() => {
+      const luminance = color => {
+        const [r, g, b] = color.match(/[\d.]+/g).slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+        return .2126 * r + .7152 * g + .0722 * b;
+      };
+      const heading = document.querySelector('main h1, main h2, h1');
+      const text = luminance(getComputedStyle(heading).color), back = luminance(getComputedStyle(document.body).backgroundColor);
+      return (Math.max(text, back) + .05) / (Math.min(text, back) + .05);
+    });
+    if (!(contrast >= 4.5)) throw new Error(`${path} heading is unreadable: contrast ${contrast.toFixed(1)}`);
+  }
   await deckPage.close();
   if (errors.length) throw new Error('Managed browser script failed');
   console.log('PASS: dashboard cards, explicit chat action, one-click SSH recovery bound to signed status/boot, healthy/unavailable states fail closed, live Proctor question/timer/answer/score/latency, Home ready/approval fixtures, keyboard-operated collapsed recovery disclosure, polling-preserved disclosure and focus, responsive layout, no script errors. Chromium proxy; Firefox/physical acceptance pending.');

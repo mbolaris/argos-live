@@ -10,6 +10,7 @@ import threading
 from urllib.parse import parse_qs, quote, urlsplit
 
 from argoslive import addons, evolution
+from argoslive.evaluation_context import chat_model
 from argoslive.ability import object_pairs
 from argoslive.web import status as live_status
 from argoslive.web import telemetry as live_telemetry
@@ -457,8 +458,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == '/api/improve':
             self.reply(200, improve.snapshot(self.server.startup.home if self.server.startup else None), head=head)
         elif path == '/api/startup':
-            self.reply(200, self.server.startup.snapshot() if self.server.startup else
-                       {'schema': 'argos-startup/1', 'managed': False}, head=head)
+            self.reply(200, {**self.server.startup.snapshot(), 'chat_model': chat_model(self.server.owner_home)}
+                       if self.server.startup else {'schema': 'argos-startup/1', 'managed': False}, head=head)
         elif path == '/api/benchmarks' or path.startswith('/api/benchmarks/'):
             try:
                 if path == '/api/benchmarks':

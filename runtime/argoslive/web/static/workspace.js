@@ -52,6 +52,9 @@
       const rest = text.slice('model comparison · '.length);
       return 'Model comparison · ' + formatSuiteTitle(rest);
     }
+    // OpenClaw runs are recorded as argos-openclaw-ability/<test>/<version>.
+    const test = text.match(/^argos-openclaw-ability\/([^/]+)/i);
+    if (test) return formatSuiteTitle(/^(quick|standard|full)$/i.test(test[1]) ? 'ability/' + test[1] : test[1]);
     if (/^ability\/quick(\/|$)/i.test(text)) return 'Quick check';
     if (/^ability\/standard(\/|$)/i.test(text) || low === 'standard') return 'Standard check';
     if (/^ability\/full(\/|$)/i.test(text)) return 'Full check';

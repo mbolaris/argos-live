@@ -276,7 +276,7 @@
     byId('no-build-changes').hidden = result.loadout_diff.length > 0;
 
     const rows = byId('comparison-rows');
-    rows.replaceChildren(...result.rows.map(item => {
+    const renderRow = item => {
       const line = document.createElement('li');
       const label = document.createElement('strong');
       label.textContent = item.label;
@@ -296,7 +296,14 @@
         line.append(detail);
       }
       return line;
-    }));
+    };
+    // Tests with nothing to compare are one folded line, not a wall of "not available".
+    const compared = result.rows.filter(item => item.verdict !== 'not-available');
+    const uncompared = result.rows.filter(item => item.verdict === 'not-available');
+    rows.replaceChildren(...compared.map(renderRow));
+    byId('uncompared').hidden = !uncompared.length;
+    byId('uncompared-summary').textContent = `${uncompared.length} ${uncompared.length === 1 ? 'test' : 'tests'} cannot be compared between these builds`;
+    byId('uncompared-rows').replaceChildren(...uncompared.map(renderRow));
     const move = result.next_move;
     byId('next-move').hidden = !move;
     if (move) byId('next-move-description').textContent = move.description;
