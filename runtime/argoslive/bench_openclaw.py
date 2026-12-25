@@ -181,10 +181,29 @@ def changed_inputs(workspace, saved):
     return changed
 
 
+def suite_configuration(home, suite, version, *, model_tag=None, recipe=None):
+    """The settings this suite runs with, refused here when it cannot use them.
+
+    The fixed-budget suite sets its own answer limit in the private copy. The
+    receipt keeps the fingerprint of the owner's settings, which is what
+    campaigns and the change journal compare.
+    """
+    configured = configuration_receipt(home, model_tag=model_tag, recipe=recipe)
+    if suite != budgeted.SUITE:
+        return configured
+    fixed = (configured if recipe is not None else
+             configuration_receipt(home, model_tag=model_tag, output_tokens=budgeted.OUTPUT_TOKENS))
+    budgeted.require_configuration(fixed, budgeted.contract_for_version(version))
+    return dict(fixed, sha256=configured['sha256'])
+
+
 def run(*, suite='quick', home=None, runner=None, progress=None, clock=time.monotonic, cancel=None,
         delegation=None, results_dir=None, model_tag=None, recipe=None):
     """Evaluate and publish the outcome before returning/releasing admission."""
     home = Path.home() if home is None else Path(home)
+    if suite == budgeted.SUITE:
+        # A refusal inside the reservation would leave a quarantine.
+        suite_configuration(home, suite, ability.load(suite)['version'], model_tag=model_tag, recipe=recipe)
     with reserve(home, 'evaluation', delegation=delegation) as slot:
         result = _run(suite=suite, home=home, runner=runner, progress=progress, clock=clock, cancel=cancel,
                       model_tag=model_tag, recipe=recipe)
@@ -234,10 +253,8 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
     if recipe is not None:
         from . import recipe as recipe_mod
         recipe = recipe_mod.validate(recipe)
-    configuration = configuration_receipt(home, model_tag=model_tag, recipe=recipe)
+    configuration = suite_configuration(home, suite, data['version'], model_tag=model_tag, recipe=recipe)
     budget_contract = budgeted.contract_for_version(data['version']) if suite == budgeted.SUITE else None
-    if suite == budgeted.SUITE:
-        budgeted.require_configuration(configuration, budget_contract)
     selected_model_digest = named_model_digest(configuration, model_tag)
     owner_configuration = owner_configuration_sha256(home, model_tag=model_tag)
     workspace_context = workspace_context_receipt(workspace)
@@ -282,6 +299,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
         runner.cancel_event = cancel
         runner.model_tag = model_tag
         runner.recipe = recipe
+        runner.output_tokens = budgeted.OUTPUT_TOKENS if suite == budgeted.SUITE else None
     started = clock()
     result = {
         'schema': 'argos-bench/1', 'id': secrets.token_hex(16),
@@ -549,8 +567,9 @@ def main(argv=None, *, delegation=None):
         # inside the reservation would leave a quarantine although no work was
         # ever launched.
         try:
-            named_model_digest(configuration_receipt(args.home, model_tag=args.model_tag, recipe=recipe),
-                               args.model_tag)
+            version = ability.load(args.suite)['version'] if args.suite == budgeted.SUITE else None
+            named_model_digest(suite_configuration(args.home, args.suite, version, model_tag=args.model_tag,
+                                                   recipe=recipe), args.model_tag)
         except ValueError:
             # Another run may have stopped the model server: that is busy, and
             # callers retry it, rather than a missing model.

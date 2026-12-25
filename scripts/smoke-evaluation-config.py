@@ -154,6 +154,18 @@ def run(cli):
                     got != {'temperature': 0.7, 'num_predict': 2048} or captured[0].get('think') not in (None, False)):
                 raise ValueError('Tune-up settings did not reach the model: ' + json.dumps(
                     {**got, 'think': captured[0].get('think') if captured else 'no request'}, sort_keys=True))
+            # A test with a fixed answer limit keeps it whatever the owner allows.
+            config['agents']['defaults']['models']['ollama/fixture:latest']['params']['maxTokens'] = 8192
+            path.write_text(json.dumps(config))
+            for limit, wanted in ((None, 8192), (4096, 4096)):
+                start = len(requests)
+                runner = OpenClawRunner(home, executable=cli)
+                runner.expected_model, runner.output_tokens = 'fixture:latest', limit
+                limited = runner.turn('Say READY.', timeout=90)
+                sent = [row.get('options', {}).get('num_predict') for row in requests[start:]]
+                if limited['text'].strip() != 'READY' or sent != [wanted] or failures:
+                    raise ValueError(f'Answer limit {limit} sent {sent} instead of {wanted}')
+                reports.append({'fixed_limit': limit, 'sent': sent})
             reports.append({'tune_up': True, 'options': got, 'think': captured[0].get('think')})
     finally:
         server.shutdown()
