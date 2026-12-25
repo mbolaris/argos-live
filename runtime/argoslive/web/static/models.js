@@ -6,6 +6,11 @@
   settings.href = argos.href('settings');
   settings.textContent = argos.desktop ? 'Change models and settings' : 'Phone chat and controls';
 
+  if (argos.route('tuneup')) {
+    $('to-tuneup').firstChild.href = argos.href('tuneup');
+    $('to-tuneup').hidden = false;
+  }
+
   const tools = [
     ['evaluate', 'Pick a test and start it.'],
     ['watch', 'Follow a test question by question, with heat and memory.'],

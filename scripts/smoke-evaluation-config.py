@@ -136,6 +136,25 @@ def run(cli):
                     raise ValueError('Isolation or selection failed')
                 reports.append({'reasoning': reasoning, 'options': expected, 'think': request.get('think'),
                     'tool_schemas': False, 'receipt': configuration_receipt(home)})
+            # Tune-up keeps a change beside the model's other default settings.
+            # Prove the three it writes reach the model.
+            config = copy.deepcopy(base)
+            config['agents']['list'][0].pop('params')
+            config['agents']['list'][0].pop('models')
+            config['agents']['defaults']['models'] = {'ollama/fixture:latest': {
+                'params': {'think': False, 'temperature': 0.7, 'maxTokens': 2048}}}
+            path.write_text(json.dumps(config))
+            start = len(requests)
+            runner = OpenClawRunner(home, executable=cli)
+            runner.expected_model = 'fixture:latest'
+            answer = runner.turn('Say READY.', timeout=90)
+            captured = requests[start:]
+            got = {key: captured[0].get('options', {}).get(key) for key in ('temperature', 'num_predict')} if captured else {}
+            if (answer['text'].strip() != 'READY' or len(captured) != 1 or failures or
+                    got != {'temperature': 0.7, 'num_predict': 2048} or captured[0].get('think') not in (None, False)):
+                raise ValueError('Tune-up settings did not reach the model: ' + json.dumps(
+                    {**got, 'think': captured[0].get('think') if captured else 'no request'}, sort_keys=True))
+            reports.append({'tune_up': True, 'options': got, 'think': captured[0].get('think')})
     finally:
         server.shutdown()
         server.server_close()

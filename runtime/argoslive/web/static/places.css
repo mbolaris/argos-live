@@ -113,12 +113,21 @@
 #round { margin-top: 30px; } .duel { margin-top: 18px; align-items: start; }
 .answer { padding: 24px; border: 2px solid transparent; border-radius: 16px; background: #101d2b; } .answer.winner { border-color: var(--amber); }
 .answer h3 { font-size: 24px; } .answer .text { margin-top: 12px; white-space: pre-wrap; } .place .pending, .place .facts { color: var(--soft); } .facts { font-size: 16px; }
+.dials { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.dials fieldset { margin: 0; padding: 20px; border: 1px solid var(--rule); border-radius: 16px; min-width: 0; } .dials legend { padding: 0 8px; font-weight: 600; }
+.dials p { margin: 0 0 14px; color: var(--soft); font-size: 16px; } .dials .chips { align-items: center; }
+#job { margin-top: 30px; } #job .says { font-size: 28px; } #job[data-call="better"] .says { color: var(--teal); } #why { max-width: 760px; }
+.sides { display: grid; gap: 22px; margin: 20px 0; } .side h3 { display: inline; font-size: 20px; } .side .count { display: inline; margin-left: 14px; color: var(--soft); }
+.marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.marks i { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--rule); border-radius: 8px; font-style: normal; font-weight: 700; }
+.marks .hit { border-color: var(--teal); color: var(--teal); } .marks .miss { color: var(--soft); } .marks .asking { border: 2px solid var(--amber); }
+.kept { margin-top: 20px; }
 .standings { margin-top: 48px; } .standings table { margin-top: 12px; border-collapse: collapse; }
 .standings :is(th, td) { padding: 9px 26px 9px 0; border-bottom: 1px solid var(--rule); text-align: left; font-weight: 400; } .standings thead th { color: var(--soft); }
 
 @media (max-width: 900px) { .table { grid-template-columns: minmax(0, 1fr); } .table.code .lock { order: -1; } }
 @media (max-width: 700px) {
-  .pair, .duel { grid-template-columns: minmax(0, 1fr); } .standings :is(th, td) { padding-right: 14px; }
+  .pair, .duel, .dials { grid-template-columns: minmax(0, 1fr); } .standings :is(th, td) { padding-right: 14px; }
   .place main { padding: 26px 18px 40px; }
   .split, .duty { grid-template-columns: 1fr; }
   .duty { padding: 22px 20px; }

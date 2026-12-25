@@ -16,7 +16,7 @@ from argoslive.evaluation_context import chat_model
 from argoslive.ability import object_pairs
 from argoslive.web import status as live_status
 from argoslive.web import telemetry as live_telemetry
-from argoslive.web import arena_view, faceoff, improve, models, play, practice_view, suite_scores, test_view, workspace
+from argoslive.web import arena_view, faceoff, improve, models, play, practice_view, suite_scores, test_view, tuneup, workspace
 from argoslive.web.archive import ArchiveView
 from argoslive.web.benchmarks import View as BenchmarkView
 from argoslive.shakedown.scorecard import View as ShakedownView
@@ -31,6 +31,8 @@ FILES = {**workspace.ASSETS, '/': ('index.html', 'text/html; charset=utf-8'),
          '/settings': ('index.html', 'text/html; charset=utf-8'),
          '/faceoff': ('faceoff.html', 'text/html; charset=utf-8'),
          '/faceoff.js': ('faceoff.js', 'text/javascript; charset=utf-8'),
+         '/tuneup': ('tuneup.html', 'text/html; charset=utf-8'),
+         '/tuneup.js': ('tuneup.js', 'text/javascript; charset=utf-8'),
          '/navigation.js': ('navigation.js', 'text/javascript; charset=utf-8'),
          '/navigation.css': ('navigation.css', 'text/css; charset=utf-8'),
          '/tests': ('tests.html', 'text/html; charset=utf-8'),
@@ -106,7 +108,10 @@ class DashboardServer(ThreadingHTTPServer):
                       shakedown.home if shakedown and hasattr(shakedown, 'home') else
                       exam_room.home if exam_room and hasattr(exam_room, 'home') else Path.home())
         self.owner_home = owner_home
-        self.face_off = faceoff.FaceOff(owner_home)
+        # Both load models onto the one graphics card, so only one of them runs at a time.
+        working = lambda game: game.worker is not None and game.worker.is_alive()
+        self.face_off = faceoff.FaceOff(owner_home, busy=lambda: working(self.tune_up))
+        self.tune_up = tuneup.TuneUp(owner_home, busy=lambda: working(self.face_off))
         self.shakedown = shakedown or ShakedownView(self.benchmarks.store, home=owner_home)
         self.exam_room = exam_room or ProctorExamRoomView(owner_home)
         self.lap_controller = lap_controller or LapController(owner_home)
@@ -202,6 +207,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, play.snapshot(self.server.owner_home), head=head)
             except (OSError, ValueError, TypeError, KeyError):
                 self.reply(503, {'error': 'Puzzles unavailable'}, head=head)
+            return
+        if path == '/api/tuneup':
+            self.reply(200, self.server.tune_up.snapshot(), head=head)
             return
         if path == '/api/faceoff':
             self.reply(200, self.server.face_off.snapshot(), head=head)
@@ -628,7 +636,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path == '/settings':  # The same controls as the main page, without the rest of it.
                     body = body.replace(b'<body', b'<body data-view="settings"', 1).replace(
                         b'id="workbench"', b'id="workbench" open', 1)
-                if path in ('/', '/settings', '/home', '/play', '/faceoff', '/models', '/deck', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
+                if path in ('/', '/settings', '/home', '/play', '/faceoff', '/tuneup', '/models', '/deck', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
                     body = body.replace(b'__SESSION_TOKEN__', quote(self.server.token).encode('ascii'))
                     body = body.replace(b'/navigation.js', b'/workspace.js').replace(b'/navigation.css', b'/workspace.css')
             except OSError:
@@ -661,28 +669,34 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 self.reply(503, {'error': 'Puzzle progress could not be saved'})
             return
-        if path in ('/api/faceoff/start', '/api/faceoff/vote', '/api/faceoff/stop'):
-            game = self.server.face_off
-            fields, act = {'start': ({'question', 'models'}, lambda body: game.start(**body)),
-                           'vote': ({'round', 'pick'}, lambda body: game.vote(body['round'], body['pick'])),
-                           'stop': (set(), lambda _body: game.stop())}[path.rpartition('/')[2]]
+        game, tune = self.server.face_off, self.server.tune_up
+        actions = {'/api/faceoff/start': ({'question', 'models'}, lambda body: game.start(**body)),
+                   '/api/faceoff/vote': ({'round', 'pick'}, lambda body: game.vote(body['round'], body['pick'])),
+                   '/api/faceoff/stop': (set(), lambda _body: game.stop()),
+                   '/api/tuneup/start': ({'model', 'dial', 'choice'}, lambda body: tune.start(**body)),
+                   '/api/tuneup/keep': ({'job'}, lambda body: tune.keep(body['job'])),
+                   '/api/tuneup/undo': (set(), lambda _body: tune.undo()),
+                   '/api/tuneup/stop': (set(), lambda _body: tune.stop())}
+        if path in actions:
+            fields, act = actions[path]
             try:
                 lengths = self.headers.get_all('Content-Length') or []
                 if (self.headers.get('Transfer-Encoding') is not None or len(lengths) != 1 or not lengths[0].isdigit()
                         or not 1 <= int(lengths[0]) <= 16384 or self.headers.get('Content-Type') != 'application/json'):
-                    raise ValueError('A face-off request is required')
+                    raise ValueError('A valid request is required')
                 self.connection.settimeout(3)
                 body = json.loads(self.rfile.read(int(lengths[0])), object_pairs_hook=object_pairs)
                 if not isinstance(body, dict) or set(body) != fields:
-                    raise ValueError('A face-off request is required')
+                    raise ValueError('A valid request is required')
                 current = act(body)
-                self.reply(200, {'round': current, 'scores': faceoff.scores(faceoff.results(game.home))})
+                self.reply(200, tune.snapshot() if path.startswith('/api/tuneup/') else
+                           {'round': current, 'scores': faceoff.scores(faceoff.results(game.home))})
             except faceoff.Refused as error:
                 self.reply(409, {'error': str(error)})
             except (ValueError, TypeError):
-                self.reply(400, {'error': 'A face-off request is required'})
+                self.reply(400, {'error': 'A valid request is required'})
             except OSError:
-                self.reply(503, {'error': 'The result could not be saved. Try again.'})
+                self.reply(503, {'error': 'That could not be saved. Try again.'})
             return
         if path in ('/api/shakedown/queue/start', '/api/shakedown/queue/cancel'):
             try:

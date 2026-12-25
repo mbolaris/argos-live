@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="argos-token" content="__SESSION_TOKEN__">
+  <meta name="theme-color" content="#070d15">
+  <title>Tune-up · Argos Live</title>
+  <link rel="icon" href="/favicon.svg?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/workspace.css?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/places.css?token=__SESSION_TOKEN__">
+  <script defer src="/workspace.js?token=__SESSION_TOKEN__"></script>
+  <script defer src="/tuneup.js?token=__SESSION_TOKEN__"></script>
+</head>
+<body class="place">
+<main>
+  <h1>Can you make a model better?</h1>
+  <p class="lead">Change one thing. The model answers the same questions with and without your change, and you see whether it helped.</p>
+  <p id="kept" class="kept" hidden><span></span> <button type="button" class="quiet">Undo it</button></p>
+  <form id="setup" class="setup" hidden>
+    <label>Model <select id="model"></select></label>
+    <div id="dials" class="dials"></div>
+    <p id="cost"></p>
+    <button class="go" disabled>Test this change</button>
+  </form>
+  <section id="job" hidden>
+    <h2 id="what" tabindex="-1"></h2>
+    <p id="says" class="says" role="status"></p>
+    <div id="sides" class="sides"></div>
+    <p id="why"></p>
+    <div id="act" class="act"></div>
+  </section>
+  <p id="trouble" role="alert" hidden></p>
+</main>
+</body>
+</html>

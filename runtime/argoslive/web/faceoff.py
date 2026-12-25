@@ -65,8 +65,9 @@ def scores(rows):
 
 
 class FaceOff:
-    def __init__(self, home, *, client=None, clock=time.monotonic, flip=lambda: secrets.randbelow(2) == 1):
-        self.home, self.clock, self.flip = Path(home), clock, flip
+    def __init__(self, home, *, client=None, clock=time.monotonic, flip=lambda: secrets.randbelow(2) == 1,
+                 busy=lambda: False):
+        self.home, self.clock, self.flip, self.busy = Path(home), clock, flip, busy
         # A large model can take minutes to load from a slow drive.
         self.client = client or Client(timeout=300)
         self.lock = threading.Lock()
@@ -139,6 +140,8 @@ class FaceOff:
     def _require_no_test(self):
         if workload.held(self.home):
             raise Refused('A test is running, and Face-off would disturb it. Try again when it finishes.')
+        if self.busy():
+            raise Refused('A tune-up is running, and Face-off would disturb it. Try again when it finishes.')
 
     def _run(self, current, cancel):
         try:

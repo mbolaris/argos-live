@@ -157,14 +157,41 @@ try {
     await phone.locator('.card').first().waitFor();
     check(!await phone.locator('#to-faceoff').isVisible(), 'The phone offers Face-off, which it cannot run');
   };
+  const tuneup = async () => {
+    const page = await open('desktop', '/models');
+    await page.locator('#to-tuneup a').click();
+    await page.locator('#setup').waitFor();
+    check(await page.locator('[aria-current]').textContent().then(t => t.includes('Models')), 'Tune-up is not shown as part of Models');
+    const go = page.locator('#setup .go');
+    check(await go.isDisabled(), 'Tune-up can start before a change is picked');
+    await page.locator('#model').selectOption('chat-model:30b');
+    await page.getByText('This model decides that for itself.').waitFor();
+    await page.locator('#model').selectOption('qwen3.8:27b');
+    await page.getByRole('button', {name: '8,192 tokens'}).click();
+    await page.getByRole('button', {name: 'Off', exact: true}).click();
+    check(await page.locator('.dials [aria-pressed="true"]').count() === 1, 'Tune-up allowed two changes at once');
+    await go.click();
+    await page.locator('#says').getByText('Worse.', {exact: true}).waitFor();
+    check((await page.locator('#why').textContent()).includes('It got 12 of 20 right with your change and 20 without it.'), 'The verdict does not explain itself');
+    await page.setViewportSize({width: 360, height: 740});
+    await fits(page, 'Tune-up verdict');
+    await page.getByRole('button', {name: 'Keep this change'}).click();
+    await page.locator('#kept').getByText('thinking on → off').waitFor();
+    await page.locator('#kept').getByRole('button', {name: 'Undo it'}).click();
+    await page.locator('#setup').waitFor();
+    await page.locator('#kept').waitFor({state: 'hidden'});
+    await page.locator('#model').selectOption('qwen3.8:27b');
+    await page.getByRole('button', {name: 'On (now)'}).waitFor();
+    await fits(page, 'Tune-up');
+  };
   const settings = async () => {
     const page = await open('desktop', '/settings');
     await page.locator('#assistant-status').waitFor({state: 'visible'});
     check(!await page.locator('.mission-heading').isVisible(), 'Settings still shows the long page');
   };
-  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff()]);
+  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup()]);
   check(!errors.length, errors.join('\n'));
-  console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off');
+  console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off, tune-up kept and undone');
 } finally {
   if (browser) await browser.close();
   server.stdin.end();
