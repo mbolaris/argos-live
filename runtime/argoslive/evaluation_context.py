@@ -17,6 +17,7 @@ import sqlite3
 from urllib.parse import urlsplit
 
 from . import storage
+from .ollama import Client, OllamaError
 
 EXECUTION_PATH = 'openclaw embedded; ephemeral state; tools denied; v2'
 WORKSPACE_FILES = ('AGENTS.md', 'SOUL.md', 'IDENTITY.md', 'USER.md', 'TOOLS.md')
@@ -59,11 +60,8 @@ def parameters(value):
     return copy.deepcopy(value)
 
 
-def chat_model(home):
-    """The model that answers the owner's chat, or None when it cannot be read.
-
-    Argos's own test selection can differ from the main assistant's model.
-    """
+def chat_identity(home):
+    """The provider and tag that answer the owner's chat, or None when unreadable."""
     try:
         config = json.loads(storage.safe_local(Path(home) / '.openclaw/openclaw.json').read_bytes())
         roster = config['agents']
@@ -76,7 +74,40 @@ def chat_model(home):
         return None
     if not tag or len(tag) > 200 or not tag.isprintable():
         return None
-    return tag if provider in ('ollama', 'ollama-archive', 'llamacpp') else identity
+    return provider, tag
+
+
+def chat_model(home):
+    """The model that answers the owner's chat, or None when it cannot be read.
+
+    Argos's own test selection can differ from the main assistant's model.
+    """
+    found = chat_identity(home)
+    if found is None:
+        return None
+    return found[1] if found[0] in ('ollama', 'ollama-archive', 'llamacpp') else '/'.join(found)
+
+
+def free_card_for_chat(home, client=None):
+    """Unload the test server's models when a different local server answers chat.
+
+    One server makes room for its own models, but it cannot evict another
+    server's. A model left loaded for its five idle minutes pushes the chat
+    model onto the processor. Ollama lets a running reply finish first. This is
+    a courtesy to chat, so a failure never affects the caller's result.
+    """
+    found = chat_identity(home)
+    if found is None or found[0] not in ('ollama-archive', 'llamacpp'):
+        return []
+    client = client or Client(timeout=5)
+    freed = []
+    try:
+        for row in client.ps().get('models') or []:
+            client.unload(row['name'])
+            freed.append(row['name'])
+    except (OllamaError, OSError, ValueError, KeyError, TypeError):
+        pass
+    return freed
 
 
 def campaign_model_blocker(config, model):

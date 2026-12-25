@@ -5,7 +5,7 @@ import threading
 import time
 import traceback
 
-from . import auto_setup, catalog, model_context, model_verify, starter, storage
+from . import auto_setup, catalog, evaluation_context, model_context, model_verify, starter, storage
 from .bench_speed import measurement
 from .owned_gateway import OwnedOrigin, owned as gateway_owned, private_log
 from .starter import backend_owned
@@ -232,6 +232,7 @@ class Controller:
                 value = measurement(reply, client.ps().get('models', []), model)
                 with self.lock:
                     self.metrics = value
+                evaluation_context.free_card_for_chat(self.home, client)
                 self.interrupted()
                 self.transition('gateway')
                 with self.gateway(self.home, cancel=self.stop_event.is_set) as origin:

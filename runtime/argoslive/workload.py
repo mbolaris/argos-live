@@ -15,7 +15,7 @@ import hmac
 from dataclasses import dataclass, field
 import sys
 
-from . import storage
+from . import evaluation_context, storage
 from .pull_jobs import WorkerBusy, read_json, worker_lock, write_json
 
 PROCESS_NONCE = secrets.token_hex(32)
@@ -904,5 +904,8 @@ def reserve(home, kind, *, delegation=None):
             elif current['state'] == 'released' and kind == 'controller':
                 from .workload_recovery import successful_controller
                 successful_controller(home, current)
+            if current['state'] == 'released' and kind in ('controller', 'evaluation', 'proctor'):
+                # Still inside the lock, so no new test can be loading a model.
+                evaluation_context.free_card_for_chat(home)
     finally:
         lock.__exit__(None, None, None)
