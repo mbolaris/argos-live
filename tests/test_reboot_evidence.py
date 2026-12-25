@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -29,7 +30,8 @@ class RebootEvidenceTests(unittest.TestCase):
         value = json.loads((self.models / rb.MARKER).read_text())
         self.assertEqual(set(value), {'schema', 'id', 'boot_id'})
         self.assertEqual(value['boot_id'], BOOT1)
-        self.assertEqual((self.models / rb.MARKER).stat().st_mode & 0o077, 0)
+        if os.name != 'nt':  # Windows does not report owner-only file modes
+            self.assertEqual((self.models / rb.MARKER).stat().st_mode & 0o077, 0)
 
     def test_never_overwrites_an_existing_marker(self):
         rb.start(self.home, self.dirs, current=BOOT1)
