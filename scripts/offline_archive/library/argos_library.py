@@ -9,6 +9,9 @@ Python 3.9 or newer. Two loopback servers keep book pages away from the app:
 
 Nothing here contacts the internet or writes to the archive. The Models page, which
 shows and tries the language models on the drives, is in model_archive.py.
+
+The "Your area" shelf shows the owner's own Markdown guides. They are read from a folder in
+the owner's home, never from the archive drive or this project.
 """
 import argparse
 import datetime
@@ -33,7 +36,7 @@ from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
@@ -64,12 +67,19 @@ ARGOS_LINK = b'<a class="argos" href="/" title="Back to Argos">Argos</a>'
 MAX_STATE = 2_000_000
 MAX_SAVED = 2000
 MAX_TRAIL = 400
+MAX_TICKS = 1000
 MAX_POST = 20_000
 MAX_CHAT_POST = 400_000
 HTML_SCAN = 600_000
+# The owner's own guides: Markdown files and the pictures they show, all in one folder.
+LOCAL_FOLDER = 'Documents/Local survival guides'
+LOCAL_PICTURES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp'}
+MAX_LOCAL_GUIDES = 200
+MAX_LOCAL_PICTURE = 20_000_000
 
 # A book joins the first shelf whose pattern matches its name.
 SHELVES = [
+    ('local', 'Your area', 'Guides written for where you live, kept in your own Documents folder.', None),
     ('guides', 'Field guides', 'Checked guides and the source documents behind them.', None),
     ('kitchen', 'Kitchen', 'Recipes, cooking reference and historical cookbooks.',
      r'^cooking\.stackexchange|^zimgit-food|preppingfood'),
@@ -177,6 +187,58 @@ def page_title(title, path):
     return title or path
 
 
+def read_local(name, text):
+    """One of the owner's guides. It may open with a short block of `name: value` lines."""
+    lines, facts = text.replace('\r\n', '\n').lstrip('\ufeff').split('\n'), {}
+    if lines[0].strip() == '---' and '---' in [line.strip() for line in lines[1:20]]:
+        end = next(i for i, line in enumerate(lines[1:20], 1) if line.strip() == '---')
+        facts = {key.strip().lower(): clean(value, 400) for key, mark, value in
+                 (line.partition(':') for line in lines[1:end]) if mark}
+        lines = lines[end + 1:]
+    sections = [['', []]]
+    for line in lines:
+        head = re.match(r'#{1,6}\s+(.*?)\s*#*$', line)
+        if head:
+            sections.append([plain(head[1]), []])
+        elif not re.fullmatch(r'[\s|:-]*', line):  # Blank lines, rules and the line under a table's headings
+            line = re.sub(r'^\s*(?:[-*+>]|\d+[.)])\s+', '', line)
+            row = line.strip()
+            if row.startswith('|') and row.endswith('|'):
+                line = re.sub(r'\s*[|]\s*', ' · ', row.strip('| ')) + ';'
+            sections[-1][1].append(line)
+    sections = [(head, plain(' '.join(own))) for head, own in sections]
+    heading = next((head for head, _ in sections if head), '')
+    title = facts.get('title') or heading or PurePosixPath(name).stem.replace('-', ' ').replace('_', ' ')
+    opening = next((own for _, own in sections if len(own) > 60), '')
+    shown = re.search(r'!\[[^\]]*\]\(([^/\\:)\s]+)\)', '\n'.join(lines))
+    return {'path': f'local/{name}', 'title': clean(title), 'short': clean(facts.get('short') or title, 60),
+            'summary': facts.get('summary') or opening[:300], 'source': facts.get('source', ''),
+            'license': facts.get('license', ''), 'kind': 'local', 'topic': 'local', 'pdf': '',
+            'picture': unquote(shown[1]) if shown and PurePosixPath(shown[1]).suffix.lower() in LOCAL_PICTURES else '',
+            'title_words': set(fold(title + ' ' + facts.get('short', ''))), 'sections': sections,
+            'stems': {stem(word) for head, own in sections for word in fold(head + ' ' + own)},
+            'content': '\n'.join(lines).strip('\n')}
+
+
+def plain(text):
+    """Markdown without its marks, for lists and search."""
+    text = re.sub(r'!\[[^\]]*\]\([^)]*\)|\s*\[\d+\](?!\()', '', text)
+    text = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', text)
+    return clean(re.sub(r'\*\*|`|(?<!\w)[*_](?=\w)|(?<=[\w.!?])[*_](?!\w)', '', text), 200_000)
+
+
+def excerpt(text, wanted, size=300):
+    """The part of a section where the searched words sit closest together."""
+    words = [(m.start(), stem(''.join(fold(m[0])))) for m in re.finditer(r'\w+', text)]
+    hits = [(at, word) for at, word in words if word in wanted]
+    if not hits:
+        return text[:size]
+    best = max(hits, key=lambda hit: (len({w for at, w in hits if hit[0] <= at < hit[0] + size - 40}), -hit[0]))
+    begin = max(0, best[0] - 40)
+    begin = text.rfind(' ', 0, begin) + 1 if begin else 0
+    return ('… ' if begin else '') + text[begin:begin + size].strip()
+
+
 class Card(HTMLParser):
     """Take a page's title, opening text and first real picture."""
     SKIP = {'script', 'style', 'table', 'nav', 'header', 'footer', 'sup', 'noscript', 'svg', 'button', 'form', 'aside'}
@@ -266,8 +328,10 @@ def read_card(text, book, path):
 
 
 class Library:
-    def __init__(self, roots, state_dir, kiwix=('127.0.0.1', 8080)):
+    def __init__(self, roots, state_dir, kiwix=('127.0.0.1', 8080), local=None):
         self.roots = [Path(root) for root in roots]
+        self.local = Path(local) if local else None
+        self._local = {}
         self.root = self.roots[0]
         self.kiwix = kiwix
         self.state_dir = Path(state_dir)
@@ -385,7 +449,73 @@ class Library:
 
     @staticmethod
     def public(entry):
-        return {k: v for k, v in entry.items() if k not in ('words', 'title_words', 'stems')}
+        return {k: v for k, v in entry.items() if k not in ('words', 'title_words', 'stems', 'sections', 'content')}
+
+    # -- the owner's own guides ----------------------------------------------
+
+    def local_file(self, name, suffixes):
+        """A plain file directly inside the owner's folder, or nothing."""
+        if self.local is None or not name or name != PurePosixPath(name).name or '\\' in name or name.startswith('.'):
+            return None
+        path = self.local / name
+        if path.suffix.lower() not in suffixes or path.is_symlink() or not path.is_file():
+            return None
+        return path
+
+    def local_guides(self):
+        """Read the folder each time, so a new or changed guide shows at once."""
+        try:
+            names = sorted(p.name for p in self.local.iterdir()) if self.local else []
+        except OSError:
+            names = []
+        fresh, guides = {}, []
+        for name in names:
+            path = self.local_file(name, ('.md',))
+            if path is None or name.lower() == 'readme.md' or len(guides) >= MAX_LOCAL_GUIDES:
+                continue
+            try:
+                facts = path.stat()
+                stamp = facts.st_mtime_ns, facts.st_size
+                known = self._local.get(name)
+                if not known or known[0] != stamp:
+                    with path.open('rb') as stream:
+                        known = stamp, read_local(name, stream.read(MAX_STATE).decode('utf-8', 'replace'))
+            except OSError:
+                continue
+            fresh[name] = known
+            guides.append({**known[1], 'changed': datetime.date.fromtimestamp(facts.st_mtime).isoformat()})
+        self._local = fresh
+        return guides
+
+    def match_local(self, query, limit):
+        """Search every word of the owner's guides, and point at the section that answers best."""
+        content = {stem(w) for w in fold(self.keywords(query))} or {stem(w) for w in fold(query) if len(w) > 1}
+        ranked = []
+        for entry in self.local_guides():
+            hits = content & entry['stems']
+            if not hits or len(hits) < (len(content) + 1) // 2:
+                continue
+
+            def worth(section):
+                # The title covers the whole guide, so it says nothing about its first section.
+                head = set() if section[0] == entry['title'] else {stem(w) for w in fold(section[0])}
+                own = [stem(w) for w in fold(section[1])]
+                return len(content & head.union(own)), len(content & head), sum(w in content for w in own)
+
+            head, own = max((s for s in entry['sections'] if not re.match(r'(?:sources?|references?)\b', s[0], re.I)),
+                            key=worth, default=('', ''))
+            in_title = len(content & {stem(w) for w in entry['title_words']})
+            ranked.append((-len(hits), -in_title, entry['path'],
+                           {**self.public(entry), 'summary': excerpt(own, content) or entry['summary'],
+                            'at': '' if head == entry['title'] else head}))
+        ranked.sort(key=lambda item: item[:3])
+        return [item[3] for item in ranked[:limit]]
+
+    def picture(self, name):
+        path = self.local_file(name, LOCAL_PICTURES)
+        if path is None or path.stat().st_size > MAX_LOCAL_PICTURE:
+            raise NotFound('No such picture.')
+        return path.read_bytes(), LOCAL_PICTURES[path.suffix.lower()]
 
     # -- answers for the interface -------------------------------------------
 
@@ -400,17 +530,24 @@ class Library:
         except Unavailable as exc:
             guides, kitchen = [], []
             problems.append(str(exc))
+        local = self.local_guides()
         shelves = []
         for key, name, note, _ in SHELVES:
             own = [b for b in books if b['shelf'] == key]
             count = sum(b['article_count'] for b in own)
-            if key == 'guides':
+            if key == 'local':
+                count = len(local)
+            elif key == 'guides':
                 count = len(guides)
             elif key == 'kitchen':
                 count += len(kitchen)
             if count:
                 shelves.append({'id': key, 'name': name, 'note': note, 'pages': count, 'books': [
                     {k: b[k] for k in ('slug', 'name', 'title', 'language')} | {'pages': b['article_count']} for b in own]})
+            if count and key == 'local':
+                shelves[-1]['guides'] = [{k: g[k] for k in ('path', 'title', 'short', 'summary')} for g in local]
+            elif count and key == 'guides':
+                shelves[-1]['topics'] = sorted({g['topic'] for g in guides} - {'documents'})
         drives = []
         for root in self.roots:
             if root.is_mount():
@@ -492,6 +629,8 @@ class Library:
         else:
             if shelf not in {key for key, *_ in SHELVES}:
                 raise ValueError('Unknown shelf.')
+            if shelf == 'local':  # Works without the book server, and even without the archive drive.
+                return payload | {'guides': self.match_local(query, limit)}
             if shelf in ('guides', 'kitchen'):
                 guides, kitchen = self.index()
                 payload['guides'] = self.match_entries(guides if shelf == 'guides' else kitchen, query, limit)
@@ -542,8 +681,10 @@ class Library:
             guides = self.match_entries([g for g in self.index()[0] if g['kind'] == 'guide'], query, 2)
         except Unavailable:
             guides = []
-        return [{'guide': g['path'], 'title': g['title'], 'source': 'Field guide', 'shelf': 'guides'}
-                for g in guides] + chosen[:9]
+        own = [{'guide': g['path'], 'title': g['title'], 'at': g['at'], 'source': 'Your area', 'shelf': 'local'}
+               for g in self.match_local(query, 2)]
+        return own + [{'guide': g['path'], 'title': g['title'], 'source': 'Field guide', 'shelf': 'guides'}
+                      for g in guides] + chosen[:9]
 
     def card(self, book, path):
         self.known(book)
@@ -581,6 +722,12 @@ class Library:
         return {**best, 'shelf': book['shelf'], 'source': book['title']}
 
     def surprise(self, shelf=None):
+        if shelf == 'local':
+            guides = self.local_guides()
+            if not guides:
+                raise NotFound('That shelf is empty.')
+            entry = random.choice(guides)
+            return {'guide': entry['path'], 'title': entry['title'], 'text': entry['summary'], 'shelf': shelf}
         if shelf in ('guides', 'kitchen'):
             guides, kitchen = self.index()
             entry = random.choice(guides if shelf == 'guides' else [k for k in kitchen if k['kind'] == 'recipe'] or kitchen)
@@ -670,6 +817,11 @@ class Library:
                 'results': [{**self.public(e), 'used': used} for *_, used, e in ranked[:limit]]}
 
     def guide(self, relative):
+        if relative.startswith('local/'):
+            entry = next((g for g in self.local_guides() if g['path'] == relative), None)
+            if entry is None:
+                raise NotFound('That guide is not in your folder.')
+            return {**self.public(entry), 'content': entry['content'], 'truncated': False}
         guides, kitchen = self.index()
         entry = next((e for e in guides + kitchen if e['path'] == relative), None)
         if entry is None:
@@ -747,7 +899,8 @@ class Library:
     def state(self):
         with self.lock:
             value = self._load(self.state_dir / 'state.json')
-        return {'saved': value.get('saved') or [], 'trail': value.get('trail') or [], 'races': value.get('races') or []}
+        return {'saved': value.get('saved') or [], 'trail': value.get('trail') or [], 'races': value.get('races') or [],
+                'ticks': value.get('ticks') or []}
 
     @staticmethod
     def item(value):
@@ -774,7 +927,7 @@ class Library:
         with self.lock:
             if path.exists() and not self._load(path):
                 raise ValueError('The saved list cannot be read, so it was left alone.')
-            value = {'saved': [], 'trail': [], 'races': [], **self._load(path)}
+            value = {'saved': [], 'trail': [], 'races': [], 'ticks': [], **self._load(path)}
             if action == 'save':
                 item = self.item(change.get('item'))
                 old = next((s for s in value['saved'] if self.same(s, item)), {})
@@ -792,6 +945,14 @@ class Library:
                     value['trail'] = [{**item, 'at': now}, *value['trail']][:MAX_TRAIL]
             elif action == 'clear-trail':
                 value['trail'] = []
+            elif action == 'tick':
+                # One line of a checklist in a guide, remembered by its words so an edited guide stays right.
+                tick = {'guide': clean(change.get('guide'), 400), 'text': clean(change.get('text'), 400)}
+                if not tick['guide'] or not tick['text'] or type(change.get('on')) is not bool:
+                    raise ValueError('Not a checklist line.')
+                value['ticks'] = [t for t in value['ticks'] if t != tick]
+                if change['on']:
+                    value['ticks'] = [*value['ticks'], tick][-MAX_TICKS:]
             elif action == 'race':
                 clicks, seconds = change.get('clicks'), change.get('seconds')
                 if (type(clicks) is not int or type(seconds) is not int
@@ -802,7 +963,7 @@ class Library:
             else:
                 raise ValueError('Unknown change.')
             self._store(path, value)
-        return {'saved': value['saved'], 'trail': value['trail'], 'races': value['races']}
+        return {key: value[key] for key in ('saved', 'trail', 'races', 'ticks')}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -889,6 +1050,10 @@ class AppHandler(Handler):
                       f"img-src 'self' data: {pages}; frame-src {pages}; base-uri 'none'; form-action 'none'; "
                       f"frame-ancestors 'none'")
             return self.static(STATIC[path], [('Content-Security-Policy', policy)], base)
+        if path.startswith('/local/'):
+            body, kind = library.picture(unquote(path[len('/local/'):]))
+            return self.send(200, body, kind, [('Content-Security-Policy', "default-src 'none'"),
+                                               ('Cross-Origin-Resource-Policy', 'same-origin')])
         routes = {
             '/api/library': lambda: library.overview() | {'pages_origin': self.pages_origin()},
             '/api/search': lambda: library.search(query.get('q'), query.get('shelf'), query.get('book'), query.get('limit', 6)),
@@ -899,6 +1064,7 @@ class AppHandler(Handler):
             '/api/race': library.race,
             '/api/pantry': lambda: library.pantry(query.get('items')),
             '/api/guides': lambda: [library.public(g) for g in library.index()[0]],
+            '/api/local': lambda: [library.public(g) for g in library.local_guides()],
             '/api/guide': lambda: library.guide(query.get('path', '')),
             '/api/resolve': lambda: library.resolve(query.get('url')),
             '/api/state': library.state,
@@ -1126,11 +1292,12 @@ def main():
     parser.add_argument('--root', action='append', help='archive drive; repeat for more drives')
     parser.add_argument('--models', action='append', help='drive holding language models; repeat for more drives')
     parser.add_argument('--state', default=str(state), help='where saved pages are kept')
+    parser.add_argument('--local', default=str(Path.home() / LOCAL_FOLDER), help='folder with your own Markdown guides')
     parser.add_argument('--port', type=int, default=8090, help='app port; book pages use the next port')
     parser.add_argument('--kiwix-port', type=int, default=8080)
     options = parser.parse_args()
     roots = options.root or ['/mnt/argos-archive', '/mnt/argos-archive2']
-    library = Library(roots, options.state, ('127.0.0.1', options.kiwix_port))
+    library = Library(roots, options.state, ('127.0.0.1', options.kiwix_port), options.local)
     models = ModelArchive(options.models or ['/mnt/argos-models', '/mnt/argos-archive'], options.state)
     app, pages = make_servers(library, options.port, options.port + 1, read_remote(Path(options.state) / 'remote.json'), models)
     # End like Ctrl+C when asked to stop, so a model server we started is not left running.
