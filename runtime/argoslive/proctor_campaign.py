@@ -508,6 +508,7 @@ class Controller:
             'can_start': can_start, 'can_recover': can_recover,
             'model_blocked_reason': model_blocked,
             'workload_state': workload_state,
+            'workload_running': workload.running(reservation),
             'recovery_required': recovery_required,
             'cross_boot_recovery_pending': cross_boot_recovery_pending,
             'recovery_watch_id': readonly_recovery_watch_id if steady_recovery else None,

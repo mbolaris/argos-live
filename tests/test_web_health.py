@@ -1,10 +1,12 @@
 """The one attention light: it must come on for real failures and go out again."""
 from datetime import datetime, timedelta, timezone
+import os
 from pathlib import Path
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'runtime'))
+from argoslive import workload
 from argoslive.web import health
 
 NOW = datetime(2026, 12, 25, 14, tzinfo=timezone.utc)
@@ -71,6 +73,17 @@ class HealthTests(unittest.TestCase):
         # A test that is simply running also holds the reservation.
         self.assertEqual(self.kinds(campaign={'recovery_required': True}, rows=[run('running', minutes=1)]), [])
         self.assertEqual(self.kinds(campaign={'recovery_required': True, 'active': True}), [])
+        # One started outside this app has no row here, only a live process.
+        self.assertEqual(self.kinds(campaign={'recovery_required': True, 'workload_running': True}), [])
+        self.assertEqual(self.kinds(campaign={'recovery_required': True, 'workload_running': False}), ['campaign'])
+
+    def test_a_reservation_counts_as_running_only_while_its_process_lives(self):
+        mine = {'state': 'active', 'pid': os.getpid(), 'worker_identity': workload.worker_identity(os.getpid())}
+        self.assertTrue(workload.running(mine))
+        for change in ({'state': 'quarantined'}, {'state': 'released'}, {'worker_identity': {'boot_id': 'earlier'}},
+                       {'worker_identity': None}, {'pid': 2 ** 30}, {'pid': None}):
+            self.assertFalse(workload.running(mine | change), change)
+        self.assertFalse(workload.running({}))
 
     def test_a_check_that_could_not_run_is_never_reported_as_fine(self):
         self.assertEqual(check(gaps=['Evolution summary unavailable.'])['state'], 'unknown')
