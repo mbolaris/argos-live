@@ -147,6 +147,26 @@ class TuneUpTests(unittest.TestCase):
         with self.assertRaises(faceoff.Refused):
             tune.undo()
 
+    def test_undo_leaves_nothing_behind_for_a_model_without_saved_settings(self):
+        tune = self.tune()
+        config = json.loads(self.path.read_text())
+        entry = 'ollama/plain:1b'
+        for start in (None, {}, {'alias': 'Plain'}, {'params': {}}):
+            config['agents']['defaults']['models'].pop(entry, None)
+            if start is not None:
+                config['agents']['defaults']['models'][entry] = start
+            self.path.write_text(json.dumps(config))
+            tune.keep(self.finish(tune, 'variety', 1, 'plain:1b')['id'])
+            tune.undo()
+            self.assertEqual(json.loads(self.path.read_text()), config, start)
+        # A setting made after keeping survives the undo.
+        tune.keep(self.finish(tune, 'variety', 1, 'plain:1b')['id'])
+        later = json.loads(self.path.read_text())
+        later['agents']['defaults']['models'][entry]['params']['seed'] = 7
+        self.path.write_text(json.dumps(later))
+        tune.undo()
+        self.assertEqual(json.loads(self.path.read_text())['agents']['defaults']['models'][entry]['params'], {'seed': 7})
+
     def test_undo_puts_back_a_value_that_was_set(self):
         tune = self.tune()
         tune.keep(self.finish(tune)['id'])

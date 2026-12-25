@@ -268,10 +268,10 @@ class TuneUp:
                 self.job['kept'] = False
             return self._public()
 
-    def _write(self, model, dial, expected, value, did, *, remove=False):
+    def _write(self, model, dial, expected, value, did, *, remove=None):
         """Change one value in the assistant's settings, and tell the change journal it was meant.
 
-        Returns whether the value was absent before, so that undo can take it out again.
+        Returns the outermost part that was absent before, so that undo can take exactly that out again.
         """
         self._require_quiet()
         path = storage.safe_local(self.home / CONFIG)
@@ -284,12 +284,24 @@ class TuneUp:
             (row for row in agents.get('list', []) if row.get('id') == 'main'), {})
         if key in (main.get('params') or {}) or key in ((main.get('models') or {}).get('ollama/' + model, {}).get('params') or {}):
             raise Refused('This setting is fixed elsewhere in the assistant’s settings, so Tune-up cannot change it.')
-        params = agents['defaults'].setdefault('models', {}).setdefault('ollama/' + model, {}).setdefault('params', {})
-        absent = key not in params
-        if remove:
-            params.pop(key, None)
-        else:
-            params[key] = value
+        home = agents['defaults']
+        absent, params = None, home
+        for part in ('models', 'ollama/' + model, 'params'):
+            if absent is None and part not in params:
+                absent = part
+            params = params.setdefault(part, {})
+        if absent is None and key not in params:
+            absent = key
+        params[key] = value
+        if remove is not None:
+            # Take out what keeping added, and any holder that leaves empty, but nothing set since.
+            del params[key]
+            holders = [(home, 'models'), (home['models'], 'ollama/' + model), (home['models']['ollama/' + model], 'params')]
+            parts = [part for _holder, part in holders]
+            for holder, part in reversed(holders[parts.index(remove):] if remove in parts else []):
+                if holder[part]:
+                    break
+                del holder[part]
         if models(config)[model]['now'][dial] != value:
             raise Refused('This setting is fixed elsewhere in the assistant’s settings, so Tune-up cannot change it.')
         evaluation_context.parameters(params)
