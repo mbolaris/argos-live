@@ -1,0 +1,143 @@
+// Home, Play and Models in a real browser against the real desktop and phone servers.
+// It solves all 30 puzzles at phone size. Failures name a puzzle but never its answer.
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+
+const require = createRequire(resolve(process.env.ARGOS_BROWSER_RUNTIME || 'tests/browser-runtime/package.json'));
+const { chromium } = require('playwright-core');
+const [python, ...pythonArgs] = (process.env.ARGOS_PYTHON || 'python3').split(' ');
+const server = spawn(python, [...pythonArgs, '-u', 'scripts/serve-places-fixture.py'], {stdio: ['pipe', 'pipe', 'inherit']});
+const check = (ok, message) => { if (!ok) throw new Error(message); };
+let browser;
+try {
+  const info = JSON.parse(await new Promise((done, reject) => {
+    const timer = setTimeout(() => reject(new Error('Fixture server timed out')), 20000);
+    createInterface({input: server.stdout}).once('line', line => { clearTimeout(timer); done(line); });
+    server.once('error', reject);
+  }));
+  browser = await chromium.launch({headless: true});
+  const errors = [];
+  const login = {'Tailscale-User-Login': info.login, 'X-Forwarded-Proto': 'https'};
+  const open = async (kind, path) => {
+    const phone = kind === 'phone';
+    const context = await browser.newContext(phone ? {viewport: {width: 360, height: 740}, hasTouch: true, extraHTTPHeaders: login}
+      : {viewport: {width: 1280, height: 860}});
+    const page = await context.newPage();
+    page.on('pageerror', error => errors.push(`${kind} ${path}: ${error.message}`));
+    const [name, hash] = path.split('#');
+    await page.goto(`http://127.0.0.1:${info[kind]}${name}${phone ? '' : '?token=' + info.token}${hash ? '#' + hash : ''}`);
+    return page;
+  };
+  const fits = async (page, name) => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' is wider than the screen');
+  const enter = async (page, puzzle) => {
+    const answer = info.answers[puzzle.id];
+    for (const [i, field] of puzzle.fields.entries()) {
+      const value = answer[field.key];
+      if (puzzle.kind === 'code') {
+        const dial = page.locator('.dial').nth(i);
+        for (let turns = 0; turns < 9 && await dial.locator('output').textContent() !== String(value); turns++) await dial.locator('button').last().click();
+        continue;
+      }
+      if (puzzle.kind === 'board') { await page.locator('.chips button').getByText(value, {exact: true}).click(); continue; }
+      const group = page.locator('.answers > fieldset').nth(i);
+      if (field.type === 'str_set') for (const id of value) await page.locator('.record').nth(puzzle.docs.findIndex(doc => doc.id === id)).click();
+      else if (field.type === 'bool') await group.getByRole('button', {name: value ? 'Yes' : 'No', exact: true}).click();
+      else if (field.options) await group.locator('.chips button').nth(field.options.indexOf(value)).click();
+      else await group.locator('input').fill(String(value));
+    }
+  };
+
+  const phonePlay = async () => {
+    const page = await open('phone', '/play');
+    await page.locator('.card').first().waitFor();
+    await fits(page, 'Play');
+    const puzzles = await page.evaluate(async () => (await (await fetch('/api/play')).json()).puzzles);
+    check(puzzles.length === 30, 'Play did not offer 30 puzzles');
+    for (const puzzle of puzzles) {
+      await page.evaluate(id => { location.hash = id; }, puzzle.id);
+      await page.locator('#board h1').getByText(puzzle.title, {exact: true}).waitFor();
+      if (puzzle.id === 'ex-ar-02') {
+        await page.locator('.act .go').click();
+        await page.locator('.says').getByText('of 3 right').waitFor();
+        check(await page.locator('.won').count() === 0, 'A wrong code opened the lock');
+      }
+      await enter(page, puzzle);
+      check(await page.locator('.clashes').count() === 0, puzzle.id + ' clue marks disagree with the solution');
+      await page.locator('.act .go').click();
+      await page.locator('.won').waitFor({timeout: 5000}).catch(() => { throw new Error(puzzle.id + ' could not be solved'); });
+      await fits(page, puzzle.id);
+    }
+    await page.goto(new URL('/play', page.url()).href);
+    await page.locator('#score .you dd').getByText('30 of 30').waitFor();
+  };
+  const desktopPlay = async () => {
+    const page = await open('desktop', '/play#ex-ar-01');
+    await page.locator('#board h1').waitFor();
+    const puzzle = await page.evaluate(async token => (await (await fetch('/api/play', {headers: {'X-Argos-Token': token}})).json()).puzzles[0], info.token);
+    await enter(page, puzzle);
+    await page.locator('.act .go').click();
+    await page.locator('.won').waitFor();
+    // Another browser on the same computer sees the saved result.
+    const again = await open('desktop', '/play');
+    await again.locator('#score .you dd').getByText('1 of 30').waitFor();
+  };
+  const homes = async () => {
+    const page = await open('desktop', '/home');
+    await page.locator('#who').getByText('Chat Model will answer.').waitFor();
+    await page.locator('#now').getByText('Argos is idle').waitFor();
+    await page.locator('#challenge-title').getByText('Open the kiln').waitFor();
+    const asked = [];
+    await page.route('http://127.0.0.1:18789/**', route => { asked.push(route.request().url()); return route.fulfill({contentType: 'text/html', body: '<title>chat</title>'}); });
+    await page.locator('#question').fill('Is it 5 & 6?');
+    await page.locator('.ask .go').click();
+    await page.waitForURL('http://127.0.0.1:18789/**');
+    check(new URL(asked[0]).searchParams.get('draft') === 'Is it 5 & 6?' && new URL(page.url()).hash === '#token=fixture', 'Chat did not receive the question');
+
+    const phone = await open('phone', '/');
+    // Phone chat goes to the test model, so Home must not name the desktop one.
+    await phone.locator('#who').getByText('Qwen3.8 will answer.').waitFor();
+    await fits(phone, 'Phone Home');
+    const nav = phone.locator('#argos-workspace-nav');
+    check((await nav.locator('.argos-workspace-links a').allTextContents()).map(t => t.replace(/[^A-Za-z]/g, '')).join() === 'Home,Play,Models,Library', 'The menu does not have the four places');
+    for (const [name, title] of [['Play', 'Can you beat the models?'], ['Models', 'Models']]) {
+      await nav.getByRole('link', {name}).tap();
+      await phone.locator('main h1').getByText(title, {exact: true}).waitFor();
+      check(await nav.locator('[aria-current]').count() === 1, name + ' did not mark one place');
+    }
+  };
+  const health = async () => {
+    const page = await open('desktop', '/evolution');
+    const light = page.locator('#argos-health');
+    await light.getByText('All good').waitFor();
+    await page.route('**/api/activity', async route => {
+      const body = await (await route.fetch()).json();
+      body.health = {state: 'attention', count: 1, unchecked: [], items: [{kind: 'experiment', view: 'evolution', when: null,
+        title: 'An experiment stopped early', name: 'Fixture', detail: 'It did not finish'}]};
+      return route.fulfill({json: body});
+    });
+    await page.reload();
+    await light.getByText('1 problem', {exact: true}).waitFor();
+    await light.click();
+    await page.locator('#health-items li').getByText('An experiment stopped early').waitFor();
+    await page.locator('#health-items a').click();
+    await page.waitForURL('**/evolution?*');
+    await page.unrouteAll({behavior: 'ignoreErrors'});
+    await page.route('**/api/activity', route => route.fulfill({status: 503, json: {}}));
+    await page.reload();
+    await light.getByText('No answer').waitFor();
+  };
+  const settings = async () => {
+    const page = await open('desktop', '/settings');
+    await page.locator('#assistant-status').waitFor({state: 'visible'});
+    check(!await page.locator('.mission-heading').isVisible(), 'Settings still shows the long page');
+  };
+  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings()]);
+  check(!errors.length, errors.join('\n'));
+  console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light');
+} finally {
+  if (browser) await browser.close();
+  server.stdin.end();
+  server.kill();
+}

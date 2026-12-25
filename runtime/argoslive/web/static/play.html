@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="argos-token" content="__SESSION_TOKEN__">
+  <meta name="theme-color" content="#070d15">
+  <title>Play · Argos Live</title>
+  <link rel="icon" href="/favicon.svg?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/workspace.css?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/places.css?token=__SESSION_TOKEN__">
+  <script defer src="/workspace.js?token=__SESSION_TOKEN__"></script>
+  <script defer src="/play.js?token=__SESSION_TOKEN__"></script>
+</head>
+<body class="place">
+<main>
+  <div id="shelf">
+    <h1>Can you beat the models?</h1>
+    <p class="lead">The same 30 puzzles Argos’s models had to solve. They got one try each. You get as many as you like.</p>
+    <dl id="score" class="score"></dl>
+    <div id="filters" class="filters" role="group" aria-label="Show puzzles"></div>
+    <div id="cards" class="cards"></div>
+  </div>
+  <article id="board" hidden></article>
+  <p id="trouble" role="alert" hidden></p>
+</main>
+</body>
+</html>

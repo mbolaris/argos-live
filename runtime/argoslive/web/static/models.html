@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="argos-token" content="__SESSION_TOKEN__">
+  <meta name="theme-color" content="#070d15">
+  <title>Models · Argos Live</title>
+  <link rel="icon" href="/favicon.svg?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/workspace.css?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/places.css?token=__SESSION_TOKEN__">
+  <script defer src="/workspace.js?token=__SESSION_TOKEN__"></script>
+  <script defer src="/models.js?token=__SESSION_TOKEN__"></script>
+</head>
+<body class="place">
+<main>
+  <h1>Models</h1>
+  <section class="duty">
+    <div><h2>Answers your chat</h2><p id="chat-model" class="model">Checking…</p><p id="chat-tag" class="tag"></p></div>
+    <div><h2>Used for tests</h2><p id="test-model" class="model">Checking…</p><p id="test-tag" class="tag"></p></div>
+    <p><a id="to-settings"></a></p>
+  </section>
+  <section id="health" class="health" tabindex="-1">
+    <h2>Is everything working?</h2>
+    <p id="health-says" role="status">Checking…</p>
+    <ul id="health-items"></ul>
+  </section>
+  <section id="advanced">
+    <h2>Advanced</h2>
+    <p class="lead">Tests, results and experiments, for when you want to see how it works.</p>
+    <div id="tools" class="tools"></div>
+  </section>
+</main>
+</body>
+</html>

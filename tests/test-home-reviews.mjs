@@ -3,7 +3,7 @@ import {strict as assert} from 'node:assert';
 import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 
-const source = readFileSync(new URL('../runtime/argoslive/web/static/home.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../runtime/argoslive/web/static/deck.js', import.meta.url), 'utf8');
 const group = runInNewContext(source.slice(source.indexOf('function groupReviews'), source.indexOf('const suiteName')) + '\ngroupReviews');
 const base = {model:'test', suite:'outage', rubric_version:'1', suite_version:'1', stages:4,
   pass:2, recorded:'2026-01-01T00:00:00Z', run_id:'first', offline:false, review_kind:'human'};

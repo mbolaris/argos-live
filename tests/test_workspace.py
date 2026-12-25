@@ -81,7 +81,8 @@ class WorkspaceTests(unittest.TestCase):
                 for page in sorted(links):
                     self.assertEqual(get(page, {})[0], 403, page)
                     status, raw = get(page, {'X-Argos-Token': app.token})
-                    self.assertEqual(status, 200, page)
+                    # Library goes on to Argos Library, or to the archive page without it.
+                    self.assertEqual(status, 302 if page == '/library' else 200, page)
                     self.assertNotIn(b'__SESSION_TOKEN__', raw)
                     # Each page's own scripts and styles must be served too.
                     pages |= set(re.findall(r'(?:src|href)="(/[\w./-]+\.(?:js|css))', raw.decode()))
@@ -96,7 +97,7 @@ class WorkspaceTests(unittest.TestCase):
         from argoslive.web import phone_workspace, remote_monitor
         script = (server.ASSETS / 'workspace.js').read_text(encoding='utf-8')
         links = set(re.findall(r"phone: '([^'#]+)", script))
-        self.assertTrue({'/', '/watch', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/controls'} <= links)
+        self.assertTrue({'/', '/play', '/models', '/deck', '/watch', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/controls'} <= links)
         # Argos Library and Model Arena answer under their own Tailscale Serve mounts, not this server.
         links.discard('/library/')
         links.discard('/model-arena/')
@@ -151,18 +152,20 @@ class WorkspaceTests(unittest.TestCase):
     def test_phone_menu_opens_the_library_and_model_arena_by_relative_paths(self):
         """The phone reaches Argos Library and Model Arena on the same address, so the links name no host."""
         script = (server.ASSETS / 'workspace.js').read_text(encoding='utf-8')
-        books = re.search(r"books: \{ desktop: (\w+), phone: '([^']*)', label: '([^']*)'", script)
+        books = re.search(r"books: \{ desktop: '([^']*)', phone: '([^']*)', label: '([^']*)'", script)
         self.assertIsNotNone(books)
-        self.assertEqual(books.groups(), ('null', '/library/', 'Library'))
-        self.assertIn("'books'", re.search(r'const primaryKeys = \[([^\]]*)\]', script)[1])
+        self.assertEqual(books.groups(), ('/library', '/library/', 'Library'))
+        self.assertEqual(re.search(r'const tabs = \[([^\]]*)\]', script)[1], "'home', 'play', 'models', 'books'")
         model_arena = re.search(r"modelArena: \{ desktop: (\w+), phone: '([^']*)', label: '([^']*)'", script)
         self.assertIsNotNone(model_arena)
         self.assertEqual(model_arena.groups(), ('null', '/model-arena/', 'Model Arena'))
-        self.assertIn("'modelArena'", re.search(r'const secondaryKeys = \[([^\]]*)\]', script)[1])
-        # The desktop dashboard has neither mount, so the menu leaves out keys without a route.
-        self.assertIn('primaryKeys.filter(shown)', script)
-        self.assertIn('secondaryKeys.filter(shown)', script)
-        # Only one menu entry is called Library; the Argos archive page is Archive, as on the desktop menu.
+        # Models lists every advanced page, and leaves out ones without a route here.
+        models = (server.ASSETS / 'models.js').read_text(encoding='utf-8')
+        advanced = set(re.findall(r"^    \['(\w+)',", models, re.M))
+        routes = set(re.findall(r'^    (\w+): \{ desktop:', script, re.M))
+        self.assertEqual(routes - advanced, {'home', 'play', 'models', 'books', 'settings', 'chat'})
+        self.assertIn('if (!route', models)
+        # Only one menu entry is called Library.
         self.assertEqual(re.findall(r"label: 'Library'", script), ["label: 'Library'"])
         nav = (server.ASSETS / 'navigation.js').read_text(encoding='utf-8')
         phone_pages = re.search(r'const pages = watchOnly \? (\[.*?\]\]) :', nav)[1]

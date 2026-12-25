@@ -1,5 +1,6 @@
 """Loopback dashboard foundation. No model/configuration mutation endpoints."""
 import argparse
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -8,13 +9,14 @@ import secrets
 import sqlite3
 import threading
 from urllib.parse import parse_qs, quote, unquote, urlsplit
+from urllib.request import ProxyHandler, build_opener
 
 from argoslive import addons, evolution
 from argoslive.evaluation_context import chat_model
 from argoslive.ability import object_pairs
 from argoslive.web import status as live_status
 from argoslive.web import telemetry as live_telemetry
-from argoslive.web import arena_view, improve, models, practice_view, suite_scores, test_view, workspace
+from argoslive.web import arena_view, improve, models, play, practice_view, suite_scores, test_view, workspace
 from argoslive.web.archive import ArchiveView
 from argoslive.web.benchmarks import View as BenchmarkView
 from argoslive.shakedown.scorecard import View as ShakedownView
@@ -26,6 +28,7 @@ from argoslive.proctor.exam_room import View as ProctorExamRoomView
 
 ASSETS = Path(__file__).with_name('static')
 FILES = {**workspace.ASSETS, '/': ('index.html', 'text/html; charset=utf-8'),
+         '/settings': ('index.html', 'text/html; charset=utf-8'),
          '/navigation.js': ('navigation.js', 'text/javascript; charset=utf-8'),
          '/navigation.css': ('navigation.css', 'text/css; charset=utf-8'),
          '/tests': ('tests.html', 'text/html; charset=utf-8'),
@@ -59,7 +62,19 @@ FILES = {**workspace.ASSETS, '/': ('index.html', 'text/html; charset=utf-8'),
          '/prototype.css': ('prototype.css', 'text/css; charset=utf-8')}
 
 
+LIBRARY = 'http://127.0.0.1:8090/'
+
+
+def library_answers(url=LIBRARY):
+    try:
+        with build_opener(ProxyHandler({})).open(url, timeout=1.5) as response:
+            return b'<title>Argos Library</title>' in response.read(4096)
+    except (OSError, ValueError, HTTPException):
+        return False
+
+
 class DashboardServer(ThreadingHTTPServer):
+    request_queue_size = 64  # The default of 5 turns pages away when several open at once.
     daemon_threads = True
     allow_reuse_address = False
 
@@ -169,6 +184,22 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         path = urlsplit(self.path).path
+        if path == '/library':
+            # Argos Library is its own program and may not be installed here.
+            target = LIBRARY if library_answers() else '/archive?token=' + quote(self.server.token)
+            self.send_response(302)
+            for name, value in (('Location', target), ('Content-Length', '0'), ('Cache-Control', 'no-store'),
+                                ('Referrer-Policy', 'no-referrer'), ('Connection', 'close')):
+                self.send_header(name, value)
+            self.end_headers()
+            self.close_connection = True
+            return
+        if path == '/api/play':
+            try:
+                self.reply(200, play.snapshot(self.server.owner_home), head=head)
+            except (OSError, ValueError, TypeError, KeyError):
+                self.reply(503, {'error': 'Puzzles unavailable'}, head=head)
+            return
         if path == '/api/atlas':
             from .atlas import inventory
             try:
@@ -588,7 +619,10 @@ class Handler(BaseHTTPRequestHandler):
             filename, mime = FILES[path]
             try:
                 body = (ASSETS / filename).read_bytes()
-                if path in ('/', '/home', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
+                if path == '/settings':  # The same controls as the main page, without the rest of it.
+                    body = body.replace(b'<body', b'<body data-view="settings"', 1).replace(
+                        b'id="workbench"', b'id="workbench" open', 1)
+                if path in ('/', '/settings', '/home', '/play', '/models', '/deck', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
                     body = body.replace(b'__SESSION_TOKEN__', quote(self.server.token).encode('ascii'))
                     body = body.replace(b'/navigation.js', b'/workspace.js').replace(b'/navigation.css', b'/workspace.css')
             except OSError:
@@ -605,6 +639,22 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized(mutation=True):
             return
         path = urlsplit(self.path).path
+        if path == '/api/play':
+            try:
+                lengths = self.headers.get_all('Content-Length') or []
+                if (self.headers.get('Transfer-Encoding') is not None or len(lengths) != 1 or not lengths[0].isdigit()
+                        or not 1 <= int(lengths[0]) <= 200 or self.headers.get('Content-Type') != 'application/json'):
+                    raise ValueError('A puzzle result is required')
+                self.connection.settimeout(3)
+                body = json.loads(self.rfile.read(int(lengths[0])), object_pairs_hook=object_pairs)
+                if not isinstance(body, dict) or set(body) != {'task', 'solved', 'hint'}:
+                    raise ValueError('A puzzle result is required')
+                self.reply(200, {'progress': play.record(self.server.owner_home, **body)})
+            except (ValueError, TypeError):
+                self.reply(400, {'error': 'A puzzle result is required'})
+            except OSError:
+                self.reply(503, {'error': 'Puzzle progress could not be saved'})
+            return
         if path in ('/api/shakedown/queue/start', '/api/shakedown/queue/cancel'):
             try:
                 if path.endswith('/start'):

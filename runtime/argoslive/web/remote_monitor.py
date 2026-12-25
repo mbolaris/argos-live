@@ -837,6 +837,7 @@ def tailscale_login():
 
 
 class RemoteMonitorServer(ThreadingHTTPServer):
+    request_queue_size = 64  # The default of 5 turns pages away when several open at once.
     """Private activity projections and separately authorized phone controls."""
     daemon_threads = True
     allow_reuse_address = False

@@ -109,5 +109,12 @@
       return reply.limited?'Output limit reached.':'';
     });
   };
+  const asked=sessionStorage.getItem('argos.ask');
+  if(asked){get('message').value=asked;get('asked').textContent='Your question is ready below once this phone is approved.';}
+  get('message').form.addEventListener('submit',()=>sessionStorage.removeItem('argos.ask'));
+  addEventListener('argos-activity',e=>{
+    const tag=e.detail&&e.detail.testModel;
+    get('phone-model').textContent=tag?'Answers here come from '+(window.argosWorkspace?.friendlyModel(tag)||tag)+'. ':'';
+  });
   check();
 })();

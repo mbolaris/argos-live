@@ -1,9 +1,10 @@
 """Add Mission Control to the standalone private monitor before serve_forever."""
+from pathlib import Path
 import re
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from argoslive import evolution
-from argoslive.web import workspace, practice_view, arena_view
+from argoslive.web import arena_view, play, practice_view, workspace
 
 
 def install(server):
@@ -36,7 +37,7 @@ def install(server):
                 body = body.replace(b'/navigation.js', b'/workspace.js').replace(b'/navigation.css', b'/workspace.css')
                 body = body.replace(b'href="/">Live feed', b'href="/watch">Live feed')
                 return self.reply(200, body, mime)
-            if path not in ('/api/activity', '/api/practice', '/api/practice/live', '/api/arena', '/api/evolution') and not path.startswith('/api/evolution/'):
+            if path not in ('/api/activity', '/api/play', '/api/practice', '/api/practice/live', '/api/arena', '/api/evolution') and not path.startswith('/api/evolution/'):
                 return super().do_GET()
             if not self.authorized():
                 return
@@ -73,6 +74,8 @@ def install(server):
                     result = arena_view.snapshot()
                 elif path == '/api/activity':
                     result = workspace.snapshot(self.server, watch_payload)
+                elif path == '/api/play':
+                    result = play.snapshot(getattr(self.server, 'owner_home', None) or Path.home())
                 elif path == '/api/practice':
                     result = practice_view.snapshot()
                 else:

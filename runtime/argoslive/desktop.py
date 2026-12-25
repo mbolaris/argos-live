@@ -53,8 +53,8 @@ def session_url(value):
 def dashboard_url(url, view=None):
     """Build a known dashboard view URL without changing its session token."""
     if view is None:
-        session_url({'schema': 'argos-desktop-session/1', 'url': url})
-        return url
+        origin, token = session_url({'schema': 'argos-desktop-session/1', 'url': url})
+        return f'{origin}/home?token={quote(token)}'
     if view != 'lab':
         raise ValueError('Unknown desktop view')
     origin, token = session_url({'schema': 'argos-desktop-session/1', 'url': url})

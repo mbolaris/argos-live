@@ -1221,9 +1221,9 @@
   }
 
   if (!headers['X-Argos-Token']) {
-    $('history-link').href = '/#journey';
-    $('home-link').href = '/';
-    document.querySelectorAll('.arena-jump a[data-nav="home"]').forEach(a => { a.href = '/'; });
+    $('history-link').href = '/deck#journey';
+    $('home-link').href = '/deck';
+    document.querySelectorAll('.arena-jump a[data-nav="home"]').forEach(a => { a.href = '/deck'; });
   }
   $('suite').addEventListener('change', e => {
     stopReplay();

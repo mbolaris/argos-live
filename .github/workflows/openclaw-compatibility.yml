@@ -39,6 +39,8 @@ on:
       - runtime/argoslive/proctor_match.py
       - runtime/argoslive/proctor_campaign.py
       - scripts/smoke-journey-browser.mjs
+      - scripts/smoke-places-browser.mjs
+      - scripts/serve-places-fixture.py
       - scripts/smoke-mission-first.mjs
       - scripts/serve-journey-fixture.py
       - runtime/argoslive/web/**
@@ -92,6 +94,8 @@ on:
       - runtime/argoslive/proctor_match.py
       - runtime/argoslive/proctor_campaign.py
       - scripts/smoke-journey-browser.mjs
+      - scripts/smoke-places-browser.mjs
+      - scripts/serve-places-fixture.py
       - scripts/smoke-mission-first.mjs
       - scripts/serve-journey-fixture.py
       - runtime/argoslive/web/**
@@ -184,6 +188,7 @@ jobs:
           scripts/ci-annotate-failure.sh 'Proctor match browser smoke' node scripts/smoke-proctor-match.mjs
           scripts/ci-annotate-failure.sh 'Exam room browser smoke' node scripts/smoke-exam-room-browser.mjs
           scripts/ci-annotate-failure.sh 'Journey browser smoke' node scripts/smoke-journey-browser.mjs
+          scripts/ci-annotate-failure.sh 'Home, Play and Models browser smoke' node scripts/smoke-places-browser.mjs
           scripts/ci-annotate-failure.sh 'Mission-first browser smoke' node scripts/smoke-mission-first.mjs
           scripts/ci-annotate-failure.sh 'Focused mission browser smoke' node scripts/smoke-mission-focus.mjs
           scripts/ci-annotate-failure.sh 'Everyday assistant trial browser smoke' node scripts/smoke-assistant-trial.mjs
