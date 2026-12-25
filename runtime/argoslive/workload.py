@@ -798,6 +798,18 @@ def delegated(root, kind, capability):
         lock.__exit__(None, None, None)
 
 
+def held(home):
+    """Report whether a live process holds the workload lock, without changing any record."""
+    root = storage.safe_local(Path(home) / '.local/state/argos-live/workload')
+    if not (root / '.worker-lock').exists():
+        return False
+    try:
+        with worker_lock(root):
+            return False
+    except ValueError:
+        return True
+
+
 @contextmanager
 def reserve(home, kind, *, delegation=None):
     if kind not in {'controller', 'evaluation', 'proctor', 'log', 'maintenance'}:
