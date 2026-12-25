@@ -18,7 +18,7 @@ from .bench_ability import summaries
 from .results import Store
 from .evaluation_context import (EXECUTION_PATH, configuration_receipt, owner_configuration_sha256,
                                  workspace_context_receipt)
-from .workload import Busy, reserve
+from .workload import Busy, held, reserve
 
 
 PROTECTED_LIMIT = 1024 ** 2
@@ -67,6 +67,22 @@ def model_manifest_digest(identity):
     if isinstance(digest, str) and re.fullmatch(r'[0-9a-f]{64}', digest):
         digest = 'sha256:' + digest
     return digest if isinstance(digest, str) and MODEL_DIGEST.fullmatch(digest) else None
+
+
+def named_model_digest(configuration, model_tag):
+    """Return the explicitly named model's digest, or refuse a model that cannot be identified."""
+    if model_tag is None:
+        return None
+    primary = configuration['model']['primary']
+    if primary.startswith('ollama/'):
+        digest = model_manifest_digest(primary)
+        if digest is None:
+            raise ValueError('Selected exact model is not installed with a verified digest, or the '
+                             "assistant's model server is not running; no model pull was attempted")
+        return digest
+    if not primary.startswith('llamacpp/'):
+        raise ValueError('Selected model provider has no supported local identity receipt')
+    return None
 
 
 def suite_content(suite, home=None):
@@ -222,13 +238,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
     budget_contract = budgeted.contract_for_version(data['version']) if suite == budgeted.SUITE else None
     if suite == budgeted.SUITE:
         budgeted.require_configuration(configuration, budget_contract)
-    selected_model_digest = None
-    if model_tag is not None and configuration['model']['primary'].startswith('ollama/'):
-        selected_model_digest = model_manifest_digest(configuration['model']['primary'])
-        if selected_model_digest is None:
-            raise ValueError('Selected exact model is not installed with a verified digest; no model pull was attempted')
-    elif model_tag is not None and not configuration['model']['primary'].startswith('llamacpp/'):
-        raise ValueError('Selected model provider has no supported local identity receipt')
+    selected_model_digest = named_model_digest(configuration, model_tag)
     owner_configuration = owner_configuration_sha256(home, model_tag=model_tag)
     workspace_context = workspace_context_receipt(workspace)
     backend_receipt = None
@@ -534,10 +544,19 @@ def main(argv=None, *, delegation=None):
     except code_sandbox.Unavailable as error:
         print(json.dumps({'status': 'unavailable', 'message': str(error)}))
         return 69
-    # Refuse unusable settings before admission. Raising inside the reservation
-    # would leave a quarantine although no work was ever launched.
-    configuration_receipt(args.home, model_tag=args.model_tag, recipe=recipe)
     try:
+        # Refuse unusable settings or a missing model before admission. Raising
+        # inside the reservation would leave a quarantine although no work was
+        # ever launched.
+        try:
+            named_model_digest(configuration_receipt(args.home, model_tag=args.model_tag, recipe=recipe),
+                               args.model_tag)
+        except ValueError:
+            # Another run may have stopped the model server: that is busy, and
+            # callers retry it, rather than a missing model.
+            if delegation is None and held(args.home):
+                raise Busy() from None
+            raise
         with graceful_termination() as cancel, reserve(args.home, 'evaluation', delegation=delegation) as slot:
             # Admission precedes even live-board publication; a rejected request
             # must not overwrite the first run's progress or save a partial run.

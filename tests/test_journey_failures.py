@@ -66,6 +66,7 @@ class GateTests(Base):
         self.assertEqual(leftovers, [], 'a failed write check must clean up after itself')
 
     @unittest.skipIf(hasattr(os, 'geteuid') and os.geteuid() == 0, 'root ignores directory permissions; run as an unprivileged user')
+    @unittest.skipIf(os.name == 'nt', 'Windows ignores the read-only mode on a directory')
     def test_read_only_store_is_refused_without_writing(self):
         models = self.confirm()
         models.chmod(stat.S_IRUSR | stat.S_IXUSR)
@@ -169,7 +170,7 @@ class GateTests(Base):
         with mock.patch.object(sv, 'write_json', side_effect=replace_then_fail_always):
             with self.assertRaises(OSError):
                 run()
-        self.assertEqual(json.loads(self.state_file().read_text())['storage'], row['path'])
+        self.assertEqual(Path(json.loads(self.state_file().read_text())['storage']), Path(row['path']))
         self.assertTrue((Path(row['path']) / '.argos-storage-id').is_file(), 'a destination the configuration uses is not deleted')
 
     def test_drive_without_room_is_never_offered(self):

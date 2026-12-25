@@ -37,12 +37,13 @@ class ImprovementPluginBundleTests(unittest.TestCase):
 
     def test_generated_manifest_covers_the_code_bundle_and_detects_drift(self):
         source = ROOT / 'openclaw-plugin/argos-improve'
-        self.assertEqual(refresh.inventory(source),
-                         json.loads((source / 'files.sha256.json').read_text()))
+        committed = json.loads((source / 'files.sha256.json').read_text(encoding='utf-8'))
         with tempfile.TemporaryDirectory() as temporary:
+            # inventory() writes the manifest it returns, so only ever run it on a copy.
             target = Path(temporary) / 'plugin'
             shutil.copytree(source, target, ignore=shutil.ignore_patterns('node_modules', 'files.sha256.json'))
             actual = refresh.inventory(target)
+            self.assertEqual(actual, committed)
             self.assertIn('skills/argos-improvement/SKILL.md', actual)
             self.assertFalse(any(name.startswith('node_modules/') for name in actual))
             self.assertFalse(any(name.startswith('runtime/') for name in actual))
@@ -51,9 +52,9 @@ class ImprovementPluginBundleTests(unittest.TestCase):
             self.assertNotEqual(actual['index.js'], changed['index.js'])
 
     def test_agent_skill_teaches_the_host_verified_experiment_path(self):
-        skill = (ROOT / 'openclaw-plugin/argos-improve/skills/argos-improvement/SKILL.md').read_text()
-        guide = (ROOT / 'runtime/argoslive/data/SELF-IMPROVEMENT-AGENTS.md').read_text()
-        plugin = (ROOT / 'openclaw-plugin/argos-improve/index.js').read_text()
+        skill = (ROOT / 'openclaw-plugin/argos-improve/skills/argos-improvement/SKILL.md').read_text(encoding='utf-8')
+        guide = (ROOT / 'runtime/argoslive/data/SELF-IMPROVEMENT-AGENTS.md').read_text(encoding='utf-8')
+        plugin = (ROOT / 'openclaw-plugin/argos-improve/index.js').read_text(encoding='utf-8')
         for text in (skill, guide):
             for tool in ('argos_inspect', 'argos_audit_instructions', 'argos_edit_instructions', 'argos_resolve_instructions'):
                 self.assertIn(tool, text)

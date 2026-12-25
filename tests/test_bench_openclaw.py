@@ -502,6 +502,31 @@ class OpenClawBenchmarkTests(unittest.TestCase):
             bench_openclaw.main(['--home', str(Path.home()), '--json'])
         reserve.assert_not_called()
 
+    def test_a_missing_named_model_never_takes_the_workload_reservation(self):
+        arguments = ['--home', str(Path.home()), '--model-tag', 'qwen3:4b-instruct-2507-q4_K_M', '--json']
+        record = Path.home() / '.local/state/argos-live/workload/reservation.json'
+        before = record.read_bytes() if record.exists() else None
+        with patch.object(bench_openclaw, 'model_manifest_digest', return_value=None), \
+                patch.object(bench_openclaw, '_run') as run, \
+                self.assertRaisesRegex(ValueError, 'model server is not running'):
+            bench_openclaw.main(arguments)
+        run.assert_not_called()
+        self.assertEqual(record.read_bytes() if record.exists() else None, before)
+        with bench_openclaw.reserve(Path.home(), 'evaluation') as slot:
+            slot.complete()
+
+    def test_a_model_server_stopped_by_another_run_is_reported_as_busy(self):
+        import contextlib
+        import io
+        arguments = ['--home', str(Path.home()), '--model-tag', 'qwen3:4b-instruct-2507-q4_K_M', '--json']
+        output = io.StringIO()
+        with bench_openclaw.reserve(Path.home(), 'evaluation') as slot:
+            with patch.object(bench_openclaw, 'model_manifest_digest', return_value=None), \
+                    contextlib.redirect_stdout(output):
+                self.assertEqual(bench_openclaw.main(arguments), 75)
+            slot.complete()
+        self.assertEqual(json.loads(output.getvalue())['status'], 'busy')
+
     def test_configuration_comparison_requires_one_change_and_labels_evidence(self):
         import copy
         first = bench_openclaw.run(runner=FakeOpenClaw())
