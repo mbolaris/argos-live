@@ -16,17 +16,21 @@ from argoslive import ability, evaluation_context, harder_practice, instruction_
 from argoslive.model_selection import replace_raw
 from argoslive.ollama import Cancelled, Client, OllamaError
 from argoslive.pull_jobs import write_json
-from argoslive.web import play
+from argoslive.web import play, tuneup_puzzles
 from argoslive.web.faceoff import Refused
 
 SAVED = '.local/state/argos-live/tune-up.json'
 CONFIG = '.openclaw/openclaw.json'
-TEST = 'tune-up/1'
+TEST = 'tune-up/2'
 KEPT_RUNS = 200
 # Medium questions separate small models. The puzzles trip up large ones that answer without thinking.
-MEDIUM = tuple(f'{kind}-{n}' for n in ('03', '07') for kind in ('calc', 'logic', 'format', 'record', 'action'))
-PUZZLES = ('ex-ar-02', 'ex-ar-05', 'ex-ar-08', 'ex-ar-10', 'ex-rp-01',
-           'ex-rp-03', 'ex-rp-07', 'ex-md-01', 'ex-md-03', 'ex-md-10')
+MEDIUM = ('calc-03', 'logic-03', 'format-03', 'record-03')
+PUZZLES = ('ex-ar-02', 'ex-rp-03', 'ex-rp-07', 'ex-md-01')
+# These leave large models room to improve. Each is a kind, a level and a number. Choose levels by difficulty and
+# use fresh numbers: picking the very questions a model missed would make any change look like an improvement.
+HARD = (('product', 5, 1), ('crew', 2, 1), ('tour', 2, 1), ('machine', 4, 1), ('load', 4, 1), ('paths', 3, 1),
+        ('machine', 4, 2), ('load', 4, 2), ('paths', 3, 2), ('crew', 3, 1), ('tour', 3, 1), ('tour', 3, 2))
+TOTAL = len(MEDIUM) + len(PUZZLES) + len(HARD)
 # Each dial: the setting's name in the assistant's own file, and the choices offered.
 DIALS = {'thinking': ('think', (True, False)),
          'room': ('maxTokens', (1024, 2048, 4096, 8192)),
@@ -44,7 +48,9 @@ def questions():
              for key in MEDIUM] +
             [dict(id=key, prompt=puzzles[key]['prompt'],
                   right=lambda text, task=puzzles[key]: harder_practice.score_task_reply(task, text)['exact_pass'])
-             for key in PUZZLES])
+             for key in PUZZLES] +
+            [dict(id=row['id'], prompt=row['prompt'], right=lambda text, row=row: tuneup_puzzles.right(row['answer'], text))
+             for row in (tuneup_puzzles.make(*key) for key in HARD)])
 
 
 def models(config):
@@ -114,7 +120,7 @@ class TuneUp:
         with self.lock:
             job = self._public()
         available = self.installed()
-        value = dict(job=job, questions=len(MEDIUM) + len(PUZZLES), dials={key: list(row[1]) for key, row in DIALS.items()},
+        value = dict(job=job, questions=TOTAL, dials={key: list(row[1]) for key, row in DIALS.items()},
                      kept=self._undoable())
         if available is None:
             return {**value, 'offline': True, 'models': []}
@@ -159,7 +165,7 @@ class TuneUp:
             self._require_quiet()
             self.cancel = threading.Event()
             self.job = dict(id=secrets.token_hex(8), model=model, dial=dial, was=row['now'][dial], now=choice,
-                            phase='testing', side='before', reused=False, total=len(MEDIUM) + len(PUZZLES),
+                            phase='testing', side='before', reused=False, total=TOTAL,
                             before=[], after=[], verdict=None, kept=False, problem=None)
             self.worker = threading.Thread(target=self._run, args=(self.job, row, self.cancel), daemon=True,
                                            name='argos-tune-up')

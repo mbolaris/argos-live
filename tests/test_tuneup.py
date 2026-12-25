@@ -1,4 +1,5 @@
 import json
+import re
 from http.client import HTTPConnection
 from pathlib import Path
 import sys
@@ -11,10 +12,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'runtime'))
 from argoslive import evaluation_context, instruction_changes
 from argoslive.ollama import Cancelled, NotRunning
-from argoslive.web import faceoff, server, tuneup
+from argoslive.web import faceoff, server, tuneup, tuneup_puzzles as puzzles
 
 TAG = 'one:7b'
-KEYS = [*tuneup.MEDIUM, *tuneup.PUZZLES]
+KEYS = [*tuneup.MEDIUM, *tuneup.PUZZLES, *('-'.join(map(str, row)) for row in tuneup.HARD)]
 
 
 def run(right, seconds=1):
@@ -75,6 +76,48 @@ class QuestionTests(unittest.TestCase):
             if row['id'] in items:  # Never the half kept back for campaigns.
                 self.assertEqual(items[row['id']]['scorer']['partition'], 'practice')
                 self.assertTrue(row['right'](items[row['id']]['reference']) is True, row['id'])
+
+
+class HardPuzzleTests(unittest.TestCase):
+    def test_each_is_repeatable_and_marked_by_its_own_answer(self):
+        for key in tuneup.HARD:
+            row = puzzles.make(*key)
+            self.assertEqual(row, puzzles.make(*key))
+            self.assertNotIn('trial', row['id'])
+            self.assertTrue(puzzles.right(row['answer'], 'Working...\n**ANSWER: ' + row['answer'].replace(',', ', ') + '**'))
+            self.assertFalse(puzzles.right(row['answer'], 'ANSWER: 99999999'))
+            self.assertFalse(puzzles.right(row['answer'], 'I think it is ' + row['answer']))
+
+    def test_marking_reads_the_last_answer_line(self):
+        self.assertTrue(puzzles.right('1234', 'ANSWER: 5\nNo, wait.\nANSWER: 1,234 km'))
+        self.assertFalse(puzzles.right('5', 'ANSWER: 5\nNo, wait.\nANSWER: 1,234 km'))
+        self.assertTrue(puzzles.right('12,3,4', 'ANSWER: 12, 3, 4'))
+        self.assertFalse(puzzles.right('12,3,4', 'ANSWER: 12, 3'))
+        self.assertFalse(puzzles.right('12', 'ANSWER: 12 or 13'))
+
+    def test_answers_agree_with_a_second_way_of_working_them_out(self):
+        numbers = lambda text: [int(n) for n in re.findall(r'\d+', text)]
+        for number in range(1, 4):
+            row = puzzles.make('product', 5, number)
+            a, b, c, d = numbers(row['prompt'])
+            self.assertEqual(int(row['answer']), (a % d * (b % d) + c) % d)
+            row = puzzles.make('paths', 3, number)
+            size = numbers(row['prompt'])[0]
+            shut = {tuple(map(int, pair)) for pair in re.findall(r'\((\d+),(\d+)\)', row['prompt'])}
+
+            def routes(r, c):
+                if r > size or c > size or (r, c) in shut:
+                    return 0
+                return 1 if (r, c) == (size, size) else routes(r + 1, c) + routes(r, c + 1)
+            self.assertEqual(int(row['answer']), routes(1, 1))
+            row = puzzles.make('load', 4, number)
+            weight, size = numbers(row['prompt'])[:2]
+            best = {(0, 0): 0}
+            for w, s, v in ((int(w), int(s), int(v)) for w, s, v in re.findall(r'(\d+) kg, (\d+) litres, value (\d+)', row['prompt'])):
+                for (used, full), value in list(best.items()):
+                    if used + w <= weight and full + s <= size:
+                        best[used + w, full + s] = max(best.get((used + w, full + s), 0), value + v)
+            self.assertEqual(int(row['answer']), max(best.values()))
 
 
 class TuneUpTests(unittest.TestCase):
