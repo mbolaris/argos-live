@@ -85,11 +85,12 @@ def run(cli):
             workspace.mkdir(parents=True, mode=0o700)
             (workspace / 'AGENTS.md').write_text('Reply READY to protocol fixture requests.')
             path = workspace.parent / 'openclaw.json'
-            base = conversation_config('unused:latest', workspace)
+            base = conversation_config('fixture:latest', workspace)
             defaults = base['agents']['defaults']
             defaults['params'] = {'temperature': 0.11}
             defaults['models'] = {'ollama/fixture:latest': {'params': {'temperature': 0.22, 'topP': 0.8}}}
-            base['agents']['list'] = [{'id': 'main', 'model': 'ollama/fixture:latest',
+            # Chat's own model has no metadata here, so a test that followed it would fail.
+            base['agents']['list'] = [{'id': 'main', 'model': 'ollama/chat-only:latest',
                 'params': {'temperature': 0.44},
                 'models': {'ollama/fixture:latest': {'params': {'temperature': 0.33, 'maxTokens': 73,
                                                                'thinking': 'low', 'num_ctx': 16384}}}}]

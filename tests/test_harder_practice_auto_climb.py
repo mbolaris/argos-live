@@ -675,11 +675,12 @@ class HarderPracticeAutoClimbTests(unittest.TestCase):
                 res["provider"] = self.reply_provider
                 return res
 
-        # 1. Confirm main's archive override fails without explicit model_tag.
+        # 1. The archive override on main belongs to chat only.
         h_ok, _ = self._new_env()
         write_archive_main_config(h_ok)
-        with self.assertRaisesRegex(ValueError, "Choose an exact configured local model identity"):
-            evaluation_context.configuration(h_ok, model_tag=None)
+        # Without a tag the default model is tested, never the chat override.
+        self.assertEqual(evaluation_context.configuration(h_ok, model_tag=None)["agents"]["defaults"]["model"],
+                         {"primary": f"ollama/{active_tag}"})
 
         def _wait_worker_done(ctrl: auto_climb.Controller, timeout: float = 10.0) -> None:
             worker = ctrl.worker

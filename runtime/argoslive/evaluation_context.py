@@ -80,19 +80,19 @@ def chat_model(home):
 
 
 def campaign_model_blocker(config, model):
-    """Why an improvement campaign would refuse the owner's selected model, or None.
+    """Why an improvement campaign would refuse the default model, or None.
 
-    Campaigns run the main assistant's own selection, so this applies the same
-    projection and equality check as the private campaign profile, before chat
-    is paused.
+    Campaigns test the default model whatever answers chat, so this applies the
+    same projection and equality check as the private campaign profile, before
+    chat is paused.
     """
     try:
         if configuration_from(config)['agents']['defaults']['model']['primary'] == f'ollama/{model}':
             return None
     except (AttributeError, KeyError, TypeError, ValueError):
         pass
-    return (f'Improvement campaigns cannot use the model the assistant is set to. '
-            f'Select {model} for the assistant to run one; chat is not affected.')
+    return (f'Improvement campaigns cannot use the default model in the assistant settings. '
+            f'Set the default to {model} to run one; chat is not affected.')
 
 
 def configuration(home, *, model_tag=None, recipe=None):
@@ -107,7 +107,10 @@ def configuration_from(original, *, model_tag=None, recipe=None):
     roster = original['agents']
     main = (roster['entries'].get('main', {}) if 'entries' in roster else
             next((row for row in roster.get('list', []) if row.get('id') == 'main'), {}))
-    selected = main.get('model', defaults['model'])
+    # Tests and campaigns measure the default model, which startup requires to
+    # match Argos's own selection. The main agent's override is the owner's
+    # choice for chat, so changing it neither redirects nor blocks a test.
+    selected = defaults['model']
     active_primary = selected if isinstance(selected, str) else selected['primary']
     if not isinstance(active_primary, str) or '/' not in active_primary:
         raise ValueError('Evaluation requires a configured local model identity')
@@ -243,9 +246,10 @@ def configuration_receipt(home, *, model_tag=None, recipe=None):
 def owner_configuration_sha256(home, *, model_tag=None):
     """Fingerprint the owner's own settings, to notice an edit during a run.
 
-    A run that names its model does not use the owner's selection, so that
-    selection may be one evaluations cannot run, such as an archive model. It
-    is still fingerprinted; the named model has its own full receipt.
+    A run that names its model does not use the default, so the default may be
+    one evaluations cannot run, such as an archive model. It is still
+    fingerprinted; the named model has its own full receipt. The model that
+    answers chat plays no part in a test, so it is left out.
     """
     original = json.loads(storage.safe_local(Path(home) / '.openclaw/openclaw.json').read_bytes())
     try:
@@ -253,10 +257,7 @@ def owner_configuration_sha256(home, *, model_tag=None):
     except ValueError:
         if model_tag is None:
             raise
-    roster = original['agents']
-    main = (roster['entries'].get('main', {}) if 'entries' in roster else
-            next((row for row in roster.get('list', []) if row.get('id') == 'main'), {}))
-    selection = {'main': main.get('model'), 'defaults': roster['defaults'].get('model')}
+    selection = {'defaults': original['agents']['defaults'].get('model')}
     return hashlib.sha256(('unsupported-selection:' + json.dumps(selection, sort_keys=True)).encode()).hexdigest()
 
 
