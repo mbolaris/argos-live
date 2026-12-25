@@ -461,6 +461,47 @@ class OpenClawBenchmarkTests(unittest.TestCase):
         self.assertEqual(value['failure_code'], 'configuration-changed-during-run')
         self.assertEqual(json.loads(path.read_bytes())['agents']['defaults']['params'], {'temperature': 0.123})
 
+    def select_archive_model(self, model='ollama-archive/example-archive:30b'):
+        path = Path.home() / '.openclaw/openclaw.json'
+        value = json.loads(path.read_bytes())
+        value['agents'].setdefault('entries', {}).setdefault('main', {})['model'] = model
+        path.write_text(json.dumps(value), encoding='utf-8')
+
+    def named_run(self, runner):
+        class Named(runner):
+            def turn(self, prompt):
+                return {**super().turn(prompt), 'model': 'qwen3:4b-instruct-2507-q4_K_M'}
+        with patch.object(bench_openclaw, 'model_manifest_digest', return_value='sha256:' + 'a' * 64):
+            return bench_openclaw._run(home=Path.home(), runner=Named(),
+                                       model_tag='qwen3:4b-instruct-2507-q4_K_M')
+
+    def test_a_named_model_runs_while_the_owner_uses_an_archive_model(self):
+        matched = self.named_run(FakeOpenClaw)
+        self.select_archive_model()
+        value = self.named_run(FakeOpenClaw)
+        self.assertEqual((value['state'], value.get('failure_code')), ('completed', None))
+        self.assertEqual(value['prompt_fingerprint']['evaluation_config_sha256'],
+                         matched['prompt_fingerprint']['evaluation_config_sha256'])
+        with self.assertRaisesRegex(ValueError, 'exact configured local model'):
+            bench_openclaw._run(home=Path.home(), runner=FakeOpenClaw())
+
+    def test_changing_the_archive_selection_during_a_named_run_invalidates_it(self):
+        self.select_archive_model()
+        change = self.select_archive_model
+        class Changing(FakeOpenClaw):
+            def turn(self, prompt):
+                change('ollama-archive/another-archive:30b')
+                return super().turn(prompt)
+        value = self.named_run(Changing)
+        self.assertEqual((value['state'], value['failure_code']),
+                         ('failed', 'configuration-changed-during-run'))
+
+    def test_refused_settings_never_take_the_workload_reservation(self):
+        self.select_archive_model()
+        with patch.object(bench_openclaw, 'reserve') as reserve, self.assertRaises(ValueError):
+            bench_openclaw.main(['--home', str(Path.home()), '--json'])
+        reserve.assert_not_called()
+
     def test_configuration_comparison_requires_one_change_and_labels_evidence(self):
         import copy
         first = bench_openclaw.run(runner=FakeOpenClaw())
