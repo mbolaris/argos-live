@@ -3,8 +3,9 @@ const $ = id => document.getElementById(id);
 const main = $('main');
 const app = {library: null, state: {saved: [], trail: [], races: []}, reader: null, race: null, run: 0, pages: '', shelf: {}, books: {}};
 const PHONE = matchMedia('(max-width: 640px), (max-height: 480px)');
-const ORDER = ['guides', 'encyclopedia', 'howto', 'repair', 'health', 'kitchen', 'land', 'science', 'places', 'books', 'watch', 'words', 'computing', 'more'];
-const HUE = {guides: 38, encyclopedia: 208, howto: 160, repair: 18, health: 350, kitchen: 28, land: 96, science: 252, places: 186, books: 8, watch: 300, words: 226, computing: 142, more: 210};
+const NARROW = matchMedia('(max-width: 900px), (max-height: 480px)');
+const ORDER = ['local', 'guides', 'encyclopedia', 'howto', 'repair', 'health', 'kitchen', 'land', 'science', 'places', 'books', 'watch', 'words', 'computing', 'more'];
+const HUE = {local: 172, guides: 38, encyclopedia: 208, howto: 160, repair: 18, health: 350, kitchen: 28, land: 96, science: 252, places: 186, books: 8, watch: 300, words: 226, computing: 142, more: 210};
 
 // --- small helpers ---------------------------------------------------------
 function h(tag, props = {}, ...kids) {
@@ -19,6 +20,18 @@ function h(tag, props = {}, ...kids) {
   for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) node.append(kid);
   return node;
 }
+const answers = new Map();
+function recall(path, params) {
+  // Searches do not change while the page is open, so Back shows them at once.
+  const key = `${path}?${new URLSearchParams(params)}`;
+  if (!answers.has(key)) {
+    if (answers.size > 200) answers.clear();
+    const answer = api(path, params);
+    answers.set(key, answer);
+    answer.catch(() => answers.delete(key));
+  }
+  return answers.get(key);
+}
 async function api(path, params = {}, body = null) {
   const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null)).toString();
   const options = body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {};
@@ -31,7 +44,7 @@ async function api(path, params = {}, body = null) {
 }
 const segments = path => path.split('/').map(encodeURIComponent).join('/');
 const pageUrl = (book, path, anchor) => `${app.pages}/content/${encodeURIComponent(book)}/${segments(path)}${anchor ? '#' + anchor : ''}`;
-const link = item => item.guide ? `#/guide/${segments(item.guide)}` : `#/read/${encodeURIComponent(item.book)}/${segments(item.path)}${item.anchor ? '?at=' + encodeURIComponent(item.anchor) : ''}`;
+const link = item => item.guide ? `#/guide/${segments(item.guide)}${item.at ? '?at=' + encodeURIComponent(item.at) : ''}` : `#/read/${encodeURIComponent(item.book)}/${segments(item.path)}${item.anchor ? '?at=' + encodeURIComponent(item.anchor) : ''}`;
 const searchLink = params => `#/search?${new URLSearchParams(params)}`;
 const big = n => n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} million` : n.toLocaleString();
 const clicks = n => `${n} ${n === 1 ? 'click' : 'clicks'}`;
@@ -87,6 +100,10 @@ function spineName(book) {
 function spine(name, href, width, height, light, extra = {}) {
   return h('a', {class: 'spine', href, style: {'--w': `${width}px`, '--t': `${height}%`, '--l': `${light}%`}, ...extra}, h('span', {}, name));
 }
+const TOPICS = {documents: 'Source documents', agriculture: 'Growing food'};
+const TOPIC_SPINES = ['water', 'medicine', 'food', 'shelter', 'repair', 'energy', 'radio'];
+const topicName = id => TOPICS[id] || id[0].toUpperCase() + id.slice(1);
+const topicLink = id => `#/shelf/guides${id ? '?topic=' + encodeURIComponent(id) : ''}`;
 function bookcase() {
   return h('div', {class: 'case'}, ORDER.map(id => app.shelf[id]).filter(Boolean).map(shelf => {
     const spines = shelf.books.map(book => {
@@ -94,16 +111,21 @@ function bookcase() {
       return spine(spineName(book), `#/read/${encodeURIComponent(book.slug)}/`, Math.round(26 + size * 4.5), Math.round(62 + size * 5.4),
         30 + (book.slug.length * 7) % 17, {title: `${book.title}: ${big(book.pages)} entries`});
     });
-    if (shelf.id === 'guides') spines.push(...['Water', 'Medicine', 'Food', 'Repair', 'Energy', 'Radio'].map((name, i) =>
-      spine(name, '#/shelf/guides', 31, 70 + (i * 7) % 16, 34 + (i * 5) % 12, {tabindex: '-1', 'aria-hidden': 'true'})));
+    if (shelf.id === 'local') spines.push(...shelf.guides.map((guide, i) =>
+      spine(guide.short, link({guide: guide.path}), 44, 92 - (i * 5) % 14, 30 + (i * 4) % 12, {title: guide.title})));
+    if (shelf.id === 'guides') spines.push(...TOPIC_SPINES.filter(id => shelf.topics.includes(id)).map((id, i) =>
+      spine(topicName(id), topicLink(id), 31, 70 + (i * 7) % 16, 34 + (i * 5) % 12)));
     if (shelf.id === 'kitchen') spines.unshift(spine('Argos Kitchen', '#/cook', 48, 88, 38));
     return h('section', {class: 'shelf', style: {...tint(shelf.id), '--books': spines.length}},
       h('div', {class: 'spines'}, spines),
       h('a', {class: 'plank', href: `#/shelf/${shelf.id}`}, h('b', {}, shelf.name), h('span', {}, big(shelf.pages))));
   }));
 }
+const localPicture = name => `__BASE__/local/${encodeURIComponent(name)}`;
+const longDay = day => new Date(`${day}T12:00`).toLocaleDateString([], {year: 'numeric', month: 'long', day: 'numeric'});
 function pickCard(pick, linked = true) {
-  const image = pick.image ? h('img', {src: app.pages + pick.image, alt: '', loading: 'lazy', onerror: event => event.target.remove()}) : null;
+  const source = pick.image ? app.pages + pick.image : pick.picture ? localPicture(pick.picture) : '';
+  const image = source ? h('img', {src: source, alt: '', loading: 'lazy', onerror: event => event.target.remove()}) : null;
   return h(linked ? 'a' : 'div', {class: `pick${image ? '' : ' plain'}`, href: linked ? link(pick) : null, style: tint(pick.shelf)}, image,
     h('span', {class: 'pick-text'}, h('small', {}, pick.label || shelfName(pick.shelf)), h('b', {}, pick.title), pick.text ? h('span', {class: 'lead'}, pick.text) : ''));
 }
@@ -129,12 +151,12 @@ async function home() {
 }
 
 // --- search ----------------------------------------------------------------
-const KIND = {recipe: 'Recipe', reference: 'Cooking reference', historical: 'Historical cookbook', guide: 'Field guide', document: 'Source document'};
+const KIND = {local: 'Your area', recipe: 'Recipe', reference: 'Cooking reference', historical: 'Historical cookbook', guide: 'Field guide', document: 'Source document'};
 function resultRow(row, query) {
   const guide = row.kind !== undefined;
-  return h('li', {}, h('a', {class: 'result', href: link(guide ? {guide: row.path} : row)},
+  return h('li', {}, h('a', {class: 'result', href: link(guide ? {guide: row.path, at: row.at} : row)},
     h('b', {}, marked(row.title, query)), h('span', {class: 'lead'}, marked(guide ? row.summary : row.text, query)),
-    h('small', {}, guide ? KIND[row.kind] : bookName(row.book))));
+    h('small', {}, guide ? `${KIND[row.kind]}${row.at ? `: ${row.at}` : ''}` : bookName(row.book))));
 }
 async function results(params) {
   const run = app.run;
@@ -154,7 +176,7 @@ async function results(params) {
     lists.append(section);
     const limit = only || book ? 40 : 4;
     try {
-      const answer = await api('search', {q: query, ...job, limit});
+      const answer = await recall('search', {q: query, ...job, limit});
       const rows = [...answer.guides, ...answer.results].slice(0, limit);
       if (run !== app.run || !rows.length) return;
       found += rows.length;
@@ -175,9 +197,9 @@ async function results(params) {
 }
 async function bestMatch(query, place, run) {
   try {
-    const exact = (await api('suggest', {q: query})).find(s => s.shelf === 'encyclopedia' && s.title.toLowerCase() === query.toLowerCase());
+    const exact = (await recall('suggest', {q: query})).find(s => s.shelf === 'encyclopedia' && s.title.toLowerCase() === query.toLowerCase());
     if (!exact) return;
-    const card = await api('card', {book: exact.book, path: exact.path});
+    const card = await recall('card', {book: exact.book, path: exact.path});
     if (run === app.run && card.text) place.replaceChildren(h('div', {class: 'best'}, pickCard({...card, label: 'Best match', shelf: 'encyclopedia'})));
   } catch { /* The full results still appear below. */ }
 }
@@ -197,7 +219,7 @@ async function loadHints(text) {
     const rows = await api('suggest', {q: text});
     if (run !== hintRun || document.activeElement !== box) return;
     hints.replaceChildren(...rows.map((row, i) => h('li', {role: 'option', id: `hint-${i}`, 'aria-selected': 'false', style: tint(row.shelf)},
-      h('a', {href: link(row), tabindex: '-1', onclick: closeHints}, h('span', {}, row.title), h('small', {}, row.guide ? 'Field guide' : bookName(row.book))))));
+      h('a', {href: link(row), tabindex: '-1', onclick: closeHints}, h('span', {}, row.title), h('small', {}, row.guide ? row.source : bookName(row.book))))));
     active = -1;
     hints.hidden = !rows.length;
     box.setAttribute('aria-expanded', String(rows.length > 0));
@@ -338,7 +360,7 @@ function arrived(book, path, rawTitle, anchor) {
   reader.source.href = `#/read/${encodeURIComponent(book)}/`;
   document.title = `${title} · Argos Library`;
   const hash = link({book, path, anchor});
-  if (location.hash !== hash) history.replaceState(null, '', hash);
+  if (location.hash !== hash) history.replaceState(history.state, '', hash);
   paintSave(); applyLook();
   if (fresh && path) change({action: 'visit', item: reader.item}).then(paintSave);
   if (moved) raceStep(book, path);
@@ -364,6 +386,26 @@ async function outside(url, text) {
 }
 
 // --- guides and recipes ----------------------------------------------------
+const PICTURE = /^[^/\\:]+\.(?:png|jpe?g|webp)$/i;
+let drawing = '';  // The guide being drawn.
+let ownGuide = false;  // True while one of the owner's guides is being drawn: only those may show pictures from their folder.
+function picture(name, words) {
+  const src = localPicture(decodeURIComponent(name));
+  return h('button', {type: 'button', class: 'picture', 'aria-label': `Enlarge: ${words || 'picture'}`, onclick: () => enlarge(src, words)},
+    h('img', {src, alt: words, loading: 'lazy'}));
+}
+function enlarge(src, words) {
+  const image = h('img', {src, alt: words});
+  const size = h('button', {type: 'button', 'aria-pressed': 'false', onclick: () => {
+    size.setAttribute('aria-pressed', String(sheet.classList.toggle('full')));
+  }}, 'Actual size');
+  const sheet = h('dialog', {class: 'sheet', 'aria-label': words || 'Picture'},
+    h('div', {class: 'row'}, h('span', {}, words), h('span', {class: 'tools'}, size, h('button', {type: 'button', onclick: () => sheet.close()}, 'Close'))),
+    h('div', {class: 'view'}, image));
+  sheet.addEventListener('close', () => sheet.remove());
+  document.body.append(sheet);
+  sheet.showModal();
+}
 function inline(text) {
   const out = [], pattern = /\*\*(.+?)\*\*|`([^`]+)`|!?\[([^\]]*)\]\(([^)\s]+)[^)]*\)|(https?:\/\/(?:\([^\s<>()]*\)|[^\s<>()\]])*(?:\)|[^\s<>()\].,;:'"”’]))|(?<![\w*])\*([^*\s][^*]*?)\*(?!\w)/g;
   let last = 0;
@@ -375,7 +417,9 @@ function inline(text) {
     else if (m[6] !== undefined) out.push(h('em', {}, m[6]));
     else {
       const url = m[4] || m[5], label = m[3] || url;
-      out.push(/^https?:/.test(url) ? h('a', {href: url, onclick: event => { event.preventDefault(); outside(url, label); }}, label) : label);
+      if (ownGuide && m[0][0] === '!' && PICTURE.test(url)) out.push(picture(url, m[3]));
+      else if (ownGuide && /^[^/\\:]+\.md$/i.test(url)) out.push(h('a', {href: link({guide: `local/${decodeURIComponent(url)}`})}, label));
+      else out.push(/^https?:/.test(url) ? h('a', {href: url, onclick: event => { event.preventDefault(); outside(url, label); }}, label) : label);
     }
   }
   out.push(text.slice(last));
@@ -383,6 +427,14 @@ function inline(text) {
 }
 const HEAD = /^(#{1,6})\s+(.*?)\s*#*$/, ITEM = /^(\s*)(?:[-*+•]|(\d+)[.)])\s+(.*)$/, QUOTE = /^\s*>\s?/, FENCE = /^```/, PDF_PAGE = /^--- PDF page (\d+) ---\s*$/;
 const isRow = line => /^\s*\|.*\|\s*$/.test(line) || / \| /.test(line);
+function checkbox(words, done) {
+  // Ticks are kept with the saved pages, so the phone and Toronado show the same list.
+  const box = h('input', {type: 'checkbox'}), line = h('label', {}, box, h('span', {}, words));
+  const tick = {guide: drawing, text: line.textContent.replace(/\s+/g, ' ').trim().slice(0, 400)};
+  box.checked = done || (app.state.ticks || []).some(t => t.guide === tick.guide && t.text === tick.text);
+  box.addEventListener('change', async () => { if (!await change({action: 'tick', ...tick, on: box.checked})) box.checked = !box.checked; });
+  return line;
+}
 function markdown(source) {
   const lines = source.replace(/\r/g, '').split('\n'), nodes = [], heads = [];
   let i = 0;
@@ -403,37 +455,59 @@ function markdown(source) {
       while (i < lines.length && ITEM.test(lines[i])) {
         const m = lines[i++].match(ITEM);
         const more = take(l => /^\s{2,}\S/.test(l) && !ITEM.test(l)).map(l => l.trim());
-        list.append(h('li', {class: m[1].length > 1 ? 'sub' : null}, inline([m[3], ...more].join(' '))));
+        const words = [m[3], ...more].join(' '), task = words.match(/^\[([ xX])\]\s+(.*)$/);
+        list.append(h('li', {class: [m[1].length > 1 ? 'sub' : '', task ? 'task' : ''].join(' ').trim() || null}, task ? checkbox(inline(task[2]), task[1] !== ' ') : inline(words)));
       }
       nodes.push(list);
     } else if (QUOTE.test(line)) nodes.push(h('blockquote', {}, inline(take(l => QUOTE.test(l)).map(l => l.replace(QUOTE, '')).join(' '))));
     else if (isRow(line)) {
       const rows = take(isRow), headed = rows.length > 1 && /^[\s|:-]+$/.test(rows[1]) && rows[1].includes('-');
       const cells = rows.filter((row, n) => !(headed && n === 1)).map(row => row.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
-      nodes.push(h('div', {class: 'wide'}, h('table', {}, cells.map((row, n) => h('tr', {}, row.map((cell, c) =>
-        h((headed ? n === 0 : c === 0 && row.length === 2) ? 'th' : 'td', {}, inline(cell))))))));
+      const drawn = cells.map((row, n) => h('tr', {}, row.map((cell, c) => h((headed ? n === 0 : c === 0 && row.length === 2) ? 'th' : 'td', {}, inline(cell)))));
+      nodes.push(h('div', {class: 'wide'}, h('table', {}, headed ? h('thead', {}, drawn.shift()) : '', h('tbody', {}, drawn))));
     } else nodes.push(h('p', {}, inline(take(l => l.trim() && !HEAD.test(l) && !ITEM.test(l) && !QUOTE.test(l) && !FENCE.test(l) && !isRow(l)).map(l => l.trim()).join(' '))));
   }
   return {nodes, heads};
 }
-async function guide(path) {
+async function guide(path, at) {
   const run = app.run;
   show('', h('p', {class: 'quiet'}, 'Opening…'));
   let entry;
   try { entry = await api('guide', {path}); } catch (error) { if (run === app.run) show('Not found', failure(error)); return; }
   if (run !== app.run) return;
+  drawing = path;
+  ownGuide = entry.kind === 'local';
   const {nodes, heads} = markdown(entry.content), item = {guide: path, title: entry.title};
-  const bar = tools(entry.pdf ? h('a', {class: 'button', href: `#/pdf/${segments(entry.pdf)}`}, 'Original PDF') : '');
+  ownGuide = false;
+  const bar = tools([h('button', {type: 'button', onclick: () => print()}, 'Print'), entry.pdf ? h('a', {class: 'button', href: `#/pdf/${segments(entry.pdf)}`}, 'Original PDF') : '']);
   const list = heads.filter(x => x.level > 1 && x.level < 4 && x.text.length > 2).slice(0, 250);
   const paper = h('article', {class: 'paper'}, nodes, entry.truncated ? h('p', {}, 'This document is cut off here. Open the original PDF for the rest.') : '');
+  const jumps = list.map(x => h('button', {type: 'button', class: x.level > 2 ? 'sub' : null, onclick: () => x.node.scrollIntoView()}, x.text));
+  const about = h('dl', {class: 'about'}, h('dt', {}, 'Source'), h('dd', {}, inline(entry.source || 'Given in the document')), h('dt', {}, 'License'), h('dd', {}, entry.license || 'Given in the document'),
+    entry.changed ? [h('dt', {}, 'Last changed'), h('dd', {}, longDay(entry.changed))] : '');
   const aside = h('aside', {}, entry.kind === 'historical' ? h('p', {class: 'caution'}, 'This is an old cookbook. Use the field guides for food safety and preserving.') : '',
-    list.length > 2 ? h('nav', {'aria-label': 'On this page'}, h('h2', {}, 'On this page'),
-      list.map(x => h('button', {type: 'button', class: x.level > 2 ? 'sub' : null, onclick: () => x.node.scrollIntoView()}, x.text))) : '',
-    h('dl', {}, h('dt', {}, 'Source'), h('dd', {}, inline(entry.source || 'Given in the document')), h('dt', {}, 'License'), h('dd', {}, entry.license || 'Given in the document')));
+    list.length > 2 ? h('details', {class: 'contents', open: !NARROW.matches}, h('summary', {}, 'On this page'), h('nav', {'aria-label': 'On this page'}, jumps)) : '',
+    NARROW.matches ? '' : about);
+  if (NARROW.matches) paper.append(about);
   show(entry.title, h('div', {class: 'guidebar'}, backButton(), bar.nodes), h('div', {class: 'desk'}, paper, aside));
   app.reader = {item, paper, tools: bar};
   paintSave(); applyLook();
+  followReading(list, jumps);
+  if (at) heads.find(x => x.text === at)?.node.scrollIntoView();
   change({action: 'visit', item}).then(paintSave);
+}
+let watch;
+function followReading(list, jumps) {
+  // Mark the section at the top of the screen in the list beside the page.
+  watch?.disconnect();
+  if (NARROW.matches || !jumps.length) return;
+  const mark = () => {
+    const now = Math.max(0, list.findLastIndex(x => x.node.getBoundingClientRect().top < 140));
+    jumps.forEach((jump, i) => { if (i === now) jump.setAttribute('aria-current', 'true'); else jump.removeAttribute('aria-current'); });
+  };
+  watch = new IntersectionObserver(mark, {rootMargin: '-100px 0px -60% 0px'});
+  list.forEach(x => watch.observe(x.node));
+  mark();
 }
 function pdf(path) {
   const name = path.split('/').pop(), file = `${app.pages}/files/${segments(path)}`;
@@ -441,24 +515,28 @@ function pdf(path) {
   if (PHONE.matches || navigator.maxTouchPoints > 1) return show(name, h('div', {class: 'guidebar'}, backButton()), h('h1', {}, name), h('p', {}, h('a', {class: 'button', href: file, target: '_blank', rel: 'noopener'}, 'Open the PDF')));
   reading(name, h('div', {class: 'where'}, h('b', {}, name), h('small', {}, 'Original PDF')), h('iframe', {title: 'PDF document', src: file}));
 }
-async function shelf(id) {
+async function shelf(id, topic) {
   const run = app.run, own = app.shelf[id];
   if (!own) return show('Not found', failure(new Error('That shelf is empty.')));
-  const field = h('input', {type: 'search', placeholder: `Search ${own.name}`, 'aria-label': `Search ${own.name}`});
+  const field = h('input', {type: 'search', placeholder: `Search ${id === 'local' ? 'your guides' : own.name}`, 'aria-label': `Search ${own.name}`});
   const submit = event => { event.preventDefault(); if (field.value.trim().length > 1) go(searchLink({q: field.value.trim(), shelf: id})); };
   const list = h('div', {class: 'booklist'}, own.books.map(book => h('a', {class: 'book', href: `#/read/${encodeURIComponent(book.slug)}/`}, h('b', {}, spineName(book)), h('small', {}, `${big(book.pages)} entries`))));
   show(own.name, h('section', {class: 'shelfpage', style: tint(id)}, h('h1', {}, own.name), h('p', {class: 'quiet'}, own.note),
     h('div', {class: 'row start'}, h('form', {class: 'within', onsubmit: submit}, field), h('button', {type: 'button', onclick: () => surprise(id)}, 'Open one at random'),
       id === 'kitchen' ? h('a', {class: 'button', href: '#/cook'}, 'Cook with what I have') : ''), list));
-  if (id !== 'guides') return;
+  if (id !== 'guides' && id !== 'local') return;
   try {
-    const guides = await api('guides');
+    const guides = await api(id);
     if (run !== app.run) return;
-    const names = {documents: 'Source documents', agriculture: 'Growing food'}, groups = {};
+    if (id === 'local') return list.replaceWith(h('div', {class: 'picks'}, guides.map(row => pickCard({guide: row.path, title: row.title, text: row.summary, picture: row.picture, shelf: id, label: `Changed ${longDay(row.changed)}`}))));
+    const groups = {};
     for (const row of guides) (groups[row.topic] ||= []).push(row);
-    const topics = Object.keys(groups).sort((a, b) => (a === 'documents') - (b === 'documents') || a.localeCompare(b));
-    list.replaceWith(h('div', {class: 'lists'}, topics.map(topic => h('section', {class: 'group'}, h('h2', {}, names[topic] || topic[0].toUpperCase() + topic.slice(1)),
-      h('ul', {class: 'results'}, groups[topic].map(row => resultRow(row, '')))))));
+    const topics = Object.keys(groups).sort((a, b) => (a === 'documents') - (b === 'documents') || topicName(a).localeCompare(topicName(b)));
+    const only = topics.includes(topic) ? topic : '';
+    const chip = (text, key) => h('a', {class: 'chip', href: topicLink(key), 'aria-current': key === only ? 'true' : null}, text);
+    list.replaceWith(h('nav', {class: 'chips', 'aria-label': 'Limit to a topic'}, chip('All topics', ''), topics.map(key => chip(topicName(key), key))),
+      h('div', {class: only ? '' : 'lists'}, topics.filter(key => !only || key === only).map(key => h('section', {class: 'group'}, h('h2', {}, topicName(key)),
+        h('ul', {class: 'results'}, groups[key].map(row => resultRow(row, '')))))));
   } catch (error) { list.replaceWith(failure(error)); }
 }
 
@@ -522,7 +600,7 @@ async function raceStep(book, path) {
 }
 
 // --- saved and trail -------------------------------------------------------
-const where = item => item.guide ? (item.guide.includes('/kitchen/') ? 'Kitchen' : 'Field guides') : bookName(item.book);
+const where = item => item.guide ? (item.guide.startsWith('local/') ? 'Your area' : item.guide.includes('/kitchen/') ? 'Kitchen' : 'Field guides') : bookName(item.book);
 function saved() {
   const rows = app.state.saved;
   show('Saved', h('div', {class: 'row'}, h('h1', {}, 'Saved'), h('a', {class: 'phone', href: '#/trail'}, 'Pages you opened')), rows.length ? h('ul', {class: 'results'}, rows.map(item => h('li', {class: 'kept'},
@@ -564,8 +642,24 @@ addEventListener('keydown', event => {
 $('surprise').addEventListener('click', () => surprise());
 $('skip').addEventListener('click', event => { event.preventDefault(); main.focus(); });
 
-function route() {
-  app.run++;
+// Each stop in the browser's history gets a number, so Back can return to the same place on the page.
+history.scrollRestoration = 'manual';
+const places = new Map();
+let stop = 0, stops = Date.now();
+function arriveAt() {
+  places.set(stop, scrollY);
+  const known = history.state?.stop;
+  stop = known ?? ++stops;
+  if (known === undefined) history.replaceState({...history.state, stop}, '');
+  return known === undefined ? 0 : places.get(stop) || 0;
+}
+async function route() {
+  const run = ++app.run, place = arriveAt();
+  await openView();
+  // Only if the reader has not started scrolling while the page was loading.
+  if (run === app.run && place && scrollY < 5) scrollTo(0, place);
+}
+function openView() {
   $('toast').hidden = true;
   closeHints();
   const [path, search = ''] = (location.hash.slice(1) || '/').split('?');
@@ -578,8 +672,8 @@ function route() {
   if (view !== 'search') box.value = '';
   if (view !== 'read' && app.race) endRace();
   const views = {
-    search: () => results(params), read: () => read(rest[0], rest.slice(1).join('/'), params.get('at') || ''), guide: () => guide(rest.join('/')),
-    pdf: () => pdf(rest.join('/')), shelf: () => shelf(rest[0]), cook: () => cook(params), race: raceHome, saved, trail,
+    search: () => results(params), read: () => read(rest[0], rest.slice(1).join('/'), params.get('at') || ''), guide: () => guide(rest.join('/'), params.get('at') || ''),
+    pdf: () => pdf(rest.join('/')), shelf: () => shelf(rest[0], params.get('topic')), cook: () => cook(params), race: raceHome, saved, trail,
   };
   return (Object.hasOwn(views, view) ? views[view] : home)();
 }

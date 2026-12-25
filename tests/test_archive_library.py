@@ -232,6 +232,100 @@ class SavedTests(LibraryCase):
                 self.change(body, 400)
 
 
+class LocalGuideTests(LibraryCase):
+    """The owner's own guides come from their home folder, never from the archive or this project."""
+    GUIDE = ('---\nshort: Water\nsummary: Where the water is.\n---\n# Finding water\n\n![Map](map.png)\n\n'
+             'Walk to the creek and look for the marked crossing before you need it.\n\n## Making it safe\n\n'
+             '| Water | Bleach |\n|---|---|\n| 1 gallon | 8 drops |\n\n- [ ] Buy **plain** bleach\n\n'
+             '## Sources\n\nCreek, creek, creek: https://example.com/creek\n')
+
+    def setUp(self):
+        super().setUp()
+        self.folder = Path(tempfile.mkdtemp(dir=self.temp.name))
+        (self.folder / '1-water.md').write_text(self.GUIDE, encoding='utf-8')
+        (self.folder / '2-plain.md').write_text('Only words, with no heading or block at the top of the file, about acorns.', encoding='utf-8')
+        for name, data in {'map.png': b'\x89PNG', 'README.md': b'# Not a guide', 'notes.txt': b'no', 'page.html': b'<script>'}.items():
+            (self.folder / name).write_bytes(data)
+        self.library.local = self.folder
+        self.addCleanup(setattr, self.library, 'local', None)
+
+    def test_guides_have_their_own_shelf(self):
+        shelf = self.api('library')['shelves'][0]
+        self.assertEqual((shelf['id'], shelf['pages'], [g['short'] for g in shelf['guides']]), ('local', 2, ['Water', '2 plain']))
+        rows = self.api('local')
+        self.assertEqual([(r['title'], r['summary'], r['picture']) for r in rows][0], ('Finding water', 'Where the water is.', 'map.png'))
+        self.assertNotIn('content', rows[0])
+
+    def test_without_a_folder_nothing_changes(self):
+        for folder in (None, self.folder / 'missing'):
+            self.library.local = folder
+            self.assertNotIn('local', [s['id'] for s in self.api('library')['shelves']])
+            self.assertEqual(self.api('local'), [])
+            self.assertEqual(self.api('search?q=water&shelf=local')['guides'], [])
+            self.api('surprise?shelf=local', 404)
+            self.assertEqual(self.ask(self.app, 'GET', '/local/map.png')[0].status, 404)
+
+    def test_the_guide_opens_without_its_settings_block(self):
+        guide = self.api('guide?path=local/1-water.md')
+        self.assertTrue(guide['content'].startswith('# Finding water'))
+        self.assertEqual((guide['kind'], guide['truncated']), ('local', False))
+        for name in ('README.md', 'notes.txt', '../secret.md', 'missing.md', ''):
+            self.api('guide?path=local/' + quote(name, safe=''), 404)
+
+    def test_search_reads_every_word_and_names_the_section(self):
+        row = self.api('search?q=bleach+drops&shelf=local')['guides'][0]
+        self.assertEqual((row['path'], row['at']), ('local/1-water.md', 'Making it safe'))
+        self.assertIn('8 drops', row['summary'])
+        self.assertNotIn('|', row['summary'])
+        self.assertEqual(self.api('search?q=creek&shelf=local')['guides'][0]['at'], '')  # Not the list of sources
+        self.assertEqual([r['path'] for r in self.api('search?q=acorns&shelf=local')['guides']], ['local/2-plain.md'])
+        first = self.api('suggest?q=bleach')[0]
+        self.assertEqual((first['guide'], first['source']), ('local/1-water.md', 'Your area'))
+
+    def test_a_changed_guide_shows_at_once(self):
+        self.api('local')
+        (self.folder / '1-water.md').write_text('# Dry season\n\nThe creek stops in August.', encoding='utf-8')
+        self.assertEqual(self.api('local')[0]['title'], 'Dry season')
+        self.assertEqual(self.api('search?q=bleach&shelf=local')['guides'], [])
+
+    def test_only_pictures_in_the_folder_are_served(self):
+        response, body = self.ask(self.app, 'GET', '/local/map.png')
+        self.assertEqual((response.status, response.getheader('Content-Type'), body), (200, 'image/png', b'\x89PNG'))
+        self.assertEqual(response.getheader('Cross-Origin-Resource-Policy'), 'same-origin')
+        self.assertIn("default-src 'none'", response.getheader('Content-Security-Policy'))
+        for name in ('page.html', 'notes.txt', '1-water.md', '../state/state.json', '..%5cx.png', '%2e%2e/map.png', '', '.png'):
+            self.assertEqual(self.ask(self.app, 'GET', '/local/' + name)[0].status, 404, name)
+        self.assertEqual(self.ask(self.pages, 'GET', '/local/map.png')[0].status, 404)
+        self.assertEqual(self.ask(self.app, 'GET', '/local/map.png', Host='example.com')[0].status, 403)
+
+    @unittest.skipIf(os.name == 'nt', 'Windows needs a privilege to make links')
+    def test_links_out_of_the_folder_are_refused(self):
+        (self.folder / 'out.png').symlink_to('/etc/hostname')
+        (self.folder / 'out.md').symlink_to('/etc/hostname')
+        self.assertEqual(self.ask(self.app, 'GET', '/local/out.png')[0].status, 404)
+        self.assertNotIn('local/out.md', [g['path'] for g in self.api('local')])
+
+    def test_guides_open_without_the_archive_drive(self):
+        spare = lib.Library([self.root / 'gone'], self.library.state_dir, ('127.0.0.1', 9), self.folder)
+        self.addCleanup(spare.pool.shutdown)
+        with mock.patch.object(spare, 'agent', side_effect=lib.Unavailable('gone')):
+            self.assertEqual([s['id'] for s in spare.overview()['shelves']], ['local'])
+            self.assertEqual(spare.search('bleach', 'local')['guides'][0]['path'], 'local/1-water.md')
+            self.assertIn('Making it safe', spare.guide('local/1-water.md')['content'])
+
+    def test_checklist_ticks_are_remembered(self):
+        line = {'action': 'tick', 'guide': 'local/1-water.md', 'text': 'Buy plain bleach'}
+        self.change({**line, 'on': True})
+        self.change({**line, 'on': True})
+        self.assertEqual(self.api('state')['ticks'], [{'guide': line['guide'], 'text': line['text']}])
+        self.assertEqual(self.change({**line, 'on': False})['ticks'], [])
+        for bad in ({**line, 'on': 'yes'}, {**line, 'text': '', 'on': True}, {**line, 'guide': None, 'on': True}):
+            self.change(bad, 400)
+
+    def test_the_project_holds_no_personal_guides(self):
+        self.assertEqual([p.name for p in LIBRARY_DIR.rglob('*.md')], [])
+
+
 class PageTests(LibraryCase):
     def test_book_pages_gain_the_reader_and_keep_their_policy(self):
         response, body = self.ask(self.pages, 'GET', f'/content/{WIKI}/Hand_pump')
