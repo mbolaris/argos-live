@@ -5,7 +5,7 @@ from argoslive.web.climb_history import active_proposal, timeline
 from pathlib import Path
 
 from argoslive import evaluation_context, evolution
-from argoslive.web import activity, arena_view, practice_view
+from argoslive.web import activity, arena_view, health, practice_view
 
 ASSETS = {f'/{name}': (name, mime + '; charset=utf-8')
           for name, mime in (('workspace.js', 'text/javascript'), ('workspace.css', 'text/css'),
@@ -82,11 +82,14 @@ def snapshot(server, watch=None):
         startup = server.startup.snapshot() if server.startup else {}
     except (OSError, ValueError, AttributeError):
         startup = {}
+        gaps.append('Assistant status unavailable.')
+    try:
+        campaign = server.proctor_campaign.snapshot() if server.proctor_campaign else {}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        campaign = {}
     # Chat answers with the main assistant's model, which need not be the test model.
     test_model = startup.get('model')
-    assistant = test_model
-    if startup:
-        assistant = evaluation_context.chat_model(getattr(server, 'owner_home', None) or Path.home()) or test_model
+    assistant = evaluation_context.chat_model(getattr(server, 'owner_home', None) or Path.home()) or test_model
     arena_data = None
     try:
         snap = arena_view.snapshot()
@@ -94,7 +97,7 @@ def snapshot(server, watch=None):
                           available=snap.get('available'))
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         gaps.append('Arena summary unavailable.')
-    evo_summary = None
+    evo_summary = evo_snap = None
     try:
         owner_home = getattr(server, 'owner_home', None)
         evo_snap = evolution.snapshot(owner_home, include_rehearsals=True)
@@ -107,6 +110,7 @@ def snapshot(server, watch=None):
         )
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         gaps.append('Evolution summary unavailable.')
+    attention = health.check(startup=startup, campaign=campaign, rows=rows, evolution=evo_snap, gaps=gaps)
     rows.sort(key=lambda r: (r['status'] == 'running', r['updated'] or ''), reverse=True)
     if not rows:
         summary = 'No evaluation records found. Start a mission or check the archive mounts.'
@@ -125,4 +129,5 @@ def snapshot(server, watch=None):
                 activeExperiment=active_proposal(Path.home()),
                 arena=arena_data,
                 evolution=evo_summary,
+                health=attention,
                 summary=' '.join([summary] + gaps))

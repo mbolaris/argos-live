@@ -94,6 +94,24 @@ test('deriveAssistantState uses only fresh /api/models evidence and never falls 
   assert.ok(loadedUnverified.guidance.includes('does not yet verify a model reply'));
 });
 
+test('deriveAssistantState names the model that answers chat, not the one that passed the warm-up', () => {
+  const state = {
+    live: {assistant: 'ready', chat_available: true, ollama: {loaded_models: []}}, liveError: false,
+    startup: {managed: true, phase: 'ready', model_reply_verified: true, model: 'qwen3.8:27b', chat_model: 'muse-glimmer:30b'},
+    startupError: false, selection: {available: true, active: false, phase: 'idle'},
+    selectionError: false, selectionPending: false, selectionActive: false,
+    models: {storage_state: 'available', selected_model: 'qwen3.8:27b', selected_source: 'managed'},
+    modelsError: false, downloadActive: false, labActive: false,
+  };
+  const split = api.deriveAssistantState(state);
+  assert.equal(split.assistantTitle, 'Argos online · muse-glimmer:30b answers your chat');
+  assert.ok(split.guidance.includes('qwen3.8:27b'));
+  assert.ok(split.runningText.startsWith('muse-glimmer:30b answers chat'));
+  const same = api.deriveAssistantState({...state, startup: {...state.startup, chat_model: 'qwen3.8:27b'}});
+  assert.equal(same.assistantTitle, 'Argos online · qwen3.8:27b passed its warm-up reply');
+  assert.equal(same.runningText, 'qwen3.8:27b · warm-up reply verified');
+});
+
 test('deriveAssistantState invalidates warmup on startupError, blocks stale chat-ready on pending/errored switches, and avoids download pause inference', () => {
   // Stale startup warmup must not appear current when startupError is true.
   const staleStartup = api.deriveAssistantState({

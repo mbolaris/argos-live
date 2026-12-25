@@ -251,6 +251,12 @@ class EvolutionServerTests(unittest.TestCase):
                 self.assertEqual(req('GET', '/api/evolution/rehearsal-gain?at_seq=abc', auth)[0], 400)
                 self.assertEqual(req('GET', '/api/evolution/rehearsal-gain?extra=1', auth)[0], 400)
                 self.assertEqual(req('GET', '/api/evolution/does-not-exist', auth)[0], 404)
+                # Argos's own ids contain a colon, which the page sends as %3A. Escapes still cannot leave the id.
+                with patch.object(evolution, 'experiment_view', return_value={'ok': True}) as view:
+                    self.assertEqual(req('GET', '/api/evolution/ac-742b:pick-option', auth)[0], 200)
+                    self.assertEqual(req('GET', '/api/evolution/ac-742b%3Apick-option', auth)[0], 200)
+                    self.assertEqual([call.args[0] for call in view.call_args_list], ['ac-742b:pick-option'] * 2)
+                self.assertEqual(req('GET', '/api/evolution/..%2F..%2Fetc', auth)[0], 400)
             finally:
                 app.shutdown()
                 t.join()
@@ -284,6 +290,10 @@ class EvolutionServerTests(unittest.TestCase):
                         self.assertEqual(st, 200)
                         self.assertTrue(json.loads(raw)['is_replay'])
                         self.assertEqual(req('/api/evolution/rehearsal-gain?token=leak', ok)[0], 400)
+                        with patch.object(evolution, 'experiment_view', return_value={'ok': True}) as view:
+                            self.assertEqual(req('/api/evolution/ac-742b%3Apick-option', ok)[0], 200)
+                            self.assertEqual(view.call_args.args[0], 'ac-742b:pick-option')
+                        self.assertEqual(req('/api/evolution/..%2F..%2Fetc', ok)[0], 400)
                     finally:
                         app.shutdown()
                         t.join()

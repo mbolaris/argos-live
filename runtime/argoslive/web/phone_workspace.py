@@ -1,6 +1,6 @@
 """Add Mission Control to the standalone private monitor before serve_forever."""
 import re
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from argoslive import evolution
 from argoslive.web import workspace, practice_view, arena_view
@@ -51,7 +51,7 @@ def install(server):
                     owner_home = getattr(self.server, 'owner_home', None)
                     if path == '/api/evolution':
                         return self.reply(200, evolution.snapshot(owner_home, include_rehearsals=True))
-                    exp_id = path.removeprefix('/api/evolution/')
+                    exp_id = unquote(path.removeprefix('/api/evolution/'))
                     raw_seq = query.get('at_seq', [None])[0]
                     at_seq = None
                     if raw_seq is not None:

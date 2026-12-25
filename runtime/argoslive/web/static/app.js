@@ -132,6 +132,8 @@ function deriveAssistantState({
   const benchmarking = Boolean(lbActive);
   const managed = !startupError && startup?.managed === true;
   const loaded = Array.isArray(live?.ollama?.loaded_models) ? live.ollama.loaded_models : null;
+  // The warm-up checks the test model. Chat can be set to a different one, which it says nothing about.
+  const chatDiffers = Boolean(startup?.chat_model && startup?.model && startup.chat_model !== startup.model);
 
   let runningText = 'Not verified';
   if (switching) {
@@ -147,7 +149,9 @@ function deriveAssistantState({
   } else if (liveError && !(managed && startup?.phase === 'ready' && startup?.model_reply_verified)) {
     runningText = 'Unavailable (status check failed)';
   } else if (managed && startup?.phase === 'ready' && startup?.model_reply_verified && startup?.model) {
-    runningText = `${startup.model} · warm-up reply verified`;
+    runningText = chatDiffers
+      ? `${startup.chat_model} answers chat · tests use ${startup.model}, warm-up reply verified`
+      : `${startup.model} · warm-up reply verified`;
   } else if (loaded && loaded.length) {
     runningText = startupError
       ? `${loaded.map(m => m.name).join(', ')} · loaded (startup status unavailable; reply not verified)`
@@ -193,7 +197,10 @@ function deriveAssistantState({
   } else if (live?.chat_available === true) {
     chatBadge = 'Chat ready';
     chatReady = true;
-    if (managed && startup?.phase === 'ready' && startup?.model_reply_verified) {
+    if (managed && startup?.phase === 'ready' && startup?.model_reply_verified && chatDiffers) {
+      assistantTitle = `Argos online · ${startup.chat_model} answers your chat`;
+      guidance = `Tests use a different model, ${startup.model}, which passed its warm-up reply.`;
+    } else if (managed && startup?.phase === 'ready' && startup?.model_reply_verified) {
       assistantTitle = `Argos online · ${startup.model || 'local model'} passed its warm-up reply`;
       guidance = 'Warm-up confirms one local reply. Run a systems trial below to measure speed and tested ability.';
     } else {

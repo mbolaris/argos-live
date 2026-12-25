@@ -7,7 +7,7 @@ import re
 import secrets
 import sqlite3
 import threading
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from argoslive import addons, evolution
 from argoslive.evaluation_context import chat_model
@@ -209,7 +209,8 @@ class Handler(BaseHTTPRequestHandler):
                 if path == '/api/evolution':
                     self.reply(200, evolution.snapshot(self.server.owner_home, include_rehearsals=True), head=head)
                 else:
-                    exp_id = path.removeprefix('/api/evolution/')
+                    # Argos's own experiment ids contain a colon, which browsers send as %3A.
+                    exp_id = unquote(path.removeprefix('/api/evolution/'))
                     raw_seq = query.get('at_seq', [None])[0]
                     at_seq = None
                     if raw_seq is not None:
@@ -505,6 +506,7 @@ class Handler(BaseHTTPRequestHandler):
                     state = self.server.startup.snapshot() if self.server.startup else {}
                     metrics = state.get('metrics') or {}
                     sample['assistant'] = {'phase': state.get('phase'), 'model': state.get('model'),
+                        'chat_model': chat_model(self.server.owner_home) or state.get('model'),
                         'generation_tokens_per_second': metrics.get('generation_tokens_per_second'),
                         'time_to_first_token_seconds': metrics.get('time_to_first_token_seconds')}
                 except (OSError, ValueError, TypeError, AttributeError):
