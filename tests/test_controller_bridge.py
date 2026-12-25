@@ -1085,11 +1085,13 @@ class ControllerBridgeTests(unittest.TestCase):
             self.assertEqual(json.loads(children[0].read_text())['state'], 'released')
             self.assertEqual(json.loads(children[0].read_text())['outcome'],
                              'cancelled-before-start')
-            audit = bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'audit-after-retryable-inspect',
-                'kind': 'audit', 'params': {}})
-            self.assertEqual(audit['status'], 'completed')
-            self.assertEqual(audit['value']['status'], 'empty')
-            self.assertEqual([row['kind'] for row in bridge.outcomes], ['inspect', 'audit'])
+            if sys.platform == 'linux':
+                # The retry starts a real delegated worker, which only Linux supports.
+                audit = bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'audit-after-retryable-inspect',
+                    'kind': 'audit', 'params': {}})
+                self.assertEqual(audit['status'], 'completed')
+                self.assertEqual(audit['value']['status'], 'empty')
+                self.assertEqual([row['kind'] for row in bridge.outcomes], ['inspect', 'audit'])
             parent.complete()
 
     @unittest.skipUnless(sys.platform == 'linux', 'delegated subprocess ownership is Linux-only')
