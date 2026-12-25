@@ -36,6 +36,12 @@ try {
 
   await page.goto(url);
 
+  // The page also polls startup every 3 s and skips a refresh while one is in flight, so wait for that one first.
+  const refreshStartupNow = () => page.evaluate(async () => {
+    while (startupRefreshing) await new Promise(r => setTimeout(r, 20));
+    await refreshStartup();
+  });
+
   // Wait for command center to load and resolve next action
   await page.waitForFunction(() => document.getElementById('cc-next-title')?.textContent === 'Read this brief', null, {timeout: 30000});
 
@@ -157,7 +163,7 @@ try {
       }),
     });
   });
-  await page.evaluate(async () => { await refreshStartup(); });
+  await refreshStartupNow();
   const readyDetail = (await page.locator('#arena-summary-detail').textContent()).trim();
   if (!readyDetail.endsWith('Assistant ready.')) {
     fail(`Rendered detail did not update to 'Assistant ready.': "${readyDetail}"`);
@@ -179,25 +185,32 @@ try {
 
   // Step 5c: Cancel the new trial with a delayed startup response (new trial -> recovering)
   // An older / delayed /api/startup response must NOT override newer recovery evidence from the current Lab run.
-  let deliverDelayedStartup;
-  const startupGate = new Promise(r => { deliverDelayedStartup = r; });
-  await page.route('**/api/startup', async route => {
-    await startupGate;
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
+  const cancelResp2 = page.waitForResponse(r => r.url().endsWith('/api/lab/cancel') && r.request().method() === 'POST');
+  // Send the startup request and cancel in one step, so no 3 s poll can come between them and the held reply really
+  // is older. The page rightly accepts the reply to a request sent after the cancellation, so later ones tell the truth.
+  await page.evaluate(async () => {
+    const cancel = document.getElementById('lab-cancel');
+    while (startupRefreshing || cancel.disabled) await new Promise(r => setTimeout(r, 20));
+    const realFetch = window.fetch;
+    const gate = new Promise(r => { window.deliverOldStartup = r; });
+    let requests = 0;
+    window.fetch = async (input, init) => {
+      if (new URL(input?.url ?? input, location.href).pathname !== '/api/startup') return realFetch(input, init);
+      const old = ++requests === 1;
+      if (old) await gate;
+      return Response.json({
         schema: 'argos-startup/1',
         managed: true,
-        phase: 'ready', // Older startup response claiming ready
-        message: 'Ready for conversation',
-        active: false,
-        model_reply_verified: true,
-      }),
-    });
+        phase: old ? 'ready' : 'gateway', // Older startup response claiming ready
+        message: old ? 'Ready for conversation' : 'Starting the assistant',
+        active: !old,
+        model_reply_verified: old,
+      });
+    };
+    window.restoreFetch = () => { window.fetch = realFetch; };
+    refreshStartup();
+    cancel.click();
   });
-  const cancelResp2 = page.waitForResponse(r => r.url().endsWith('/api/lab/cancel') && r.request().method() === 'POST');
-  await page.locator('#lab-cancel').click();
   await cancelResp2;
 
   await page.waitForFunction(() => {
@@ -216,17 +229,31 @@ try {
   console.log(`[PASS] Cancellation banner correctly shows in-progress recovery before delayed startup response arrives: "${earlyDetail}"`);
 
   // Deliver the delayed older startup response
-  deliverDelayedStartup();
-  await page.waitForTimeout(100);
+  // Record every change to the banner: the next poll corrects a wrong one within milliseconds, so one look can miss it.
+  await page.evaluate(async () => {
+    const detail = document.getElementById('arena-summary-detail');
+    window.bannerTexts = [];
+    const observer = new MutationObserver(() => window.bannerTexts.push(detail.textContent.trim()));
+    observer.observe(detail, {childList: true, characterData: true, subtree: true});
+    window.deliverOldStartup();
+    while (startupRefreshing) await new Promise(r => setTimeout(r, 5));
+    await new Promise(r => setTimeout(r, 100));
+    observer.disconnect();
+  });
 
   // Assert that the older /api/startup response did NOT override newer recovery evidence from the current Lab run
   const afterOlderDetail = (await page.locator('#arena-summary-detail').textContent()).trim();
+  const wrongBanner = (await page.evaluate(() => window.bannerTexts)).find(text => text.includes('Assistant ready.'));
+  if (wrongBanner) {
+    fail(`Older /api/startup response overrode newer recovery evidence from current Lab run: "${wrongBanner}"`);
+  }
   if (!afterOlderDetail.endsWith('Assistant recovery in progress.')) {
     fail(`Older /api/startup response overrode newer recovery evidence from current Lab run: "${afterOlderDetail}"`);
   }
   console.log('[PASS] Older /api/startup response did not override newer recovery evidence from current Lab run');
 
   // Step 5d: Transition recovering -> failed on the new trial
+  await page.evaluate(() => { window.restoreFetch(); });
   await page.route('**/api/startup', route => {
     route.fulfill({
       status: 200,
@@ -240,7 +267,7 @@ try {
       }),
     });
   });
-  await page.evaluate(async () => { await refreshStartup(); });
+  await refreshStartupNow();
   const newFailedDetail = (await page.locator('#arena-summary-detail').textContent()).trim();
   if (!newFailedDetail.endsWith('Assistant recovery failed.')) {
     fail(`Rendered detail did not update to 'Assistant recovery failed.': "${newFailedDetail}"`);
@@ -254,7 +281,7 @@ try {
     return detailEl && detailEl.textContent.includes('challenges evaluated');
   }, null, {timeout: 30000});
 
-  await page.evaluate(async () => { await refreshStartup(); });
+  await refreshStartupNow();
   const reloadedFailed = (await page.locator('#arena-summary-detail').textContent()).trim();
   if (!reloadedFailed.endsWith('Assistant recovery failed.')) {
     fail(`After reload, expected 'Assistant recovery failed.', got: "${reloadedFailed}"`);
@@ -276,7 +303,7 @@ try {
       }),
     });
   });
-  await page.evaluate(async () => { await refreshStartup(); });
+  await refreshStartupNow();
   const reloadedReady = (await page.locator('#arena-summary-detail').textContent()).trim();
   if (!reloadedReady.endsWith('Assistant ready.')) {
     fail(`After reload, transition to ready failed: "${reloadedReady}"`);
