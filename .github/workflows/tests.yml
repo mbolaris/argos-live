@@ -27,6 +27,10 @@ jobs:
         run: |
           node --check runtime/argoslive/web/static/app.js
           node --test tests/test-upstream.mjs tests/test-selection-outcomes.mjs tests/test-model-download-status.mjs tests/test-arena-answer-preview.mjs tests/test-improvement-plugin.mjs tests/test-native-chat-request-probe.mjs tests/test-openclaw-liveness-patch.mjs
+      - name: Dashboard page script tests
+        run: |
+          for page in runtime/argoslive/web/static/*.js; do node --check "$page"; done
+          node --test tests/test-archive-atlas-ui.mjs tests/test-arena-ui.mjs tests/test-assistant-ui.mjs tests/test-auto-climb-watch.mjs tests/test-home-reviews.mjs tests/test-monitor-ui.mjs tests/test-shakedown-groups.mjs tests/test-workspace-format.mjs
   signal-diagnosis:
     if: ${{ (github.head_ref || github.ref_name) == 'codex/unattended-campaign' }}
     runs-on: ubuntu-24.04

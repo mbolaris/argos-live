@@ -4,7 +4,7 @@ import socket
 from argoslive.web.climb_history import active_proposal, timeline
 from pathlib import Path
 
-from argoslive import evolution
+from argoslive import evaluation_context, evolution
 from argoslive.web import activity, arena_view, practice_view
 
 ASSETS = {f'/{name}': (name, mime + '; charset=utf-8')
@@ -82,6 +82,11 @@ def snapshot(server, watch=None):
         startup = server.startup.snapshot() if server.startup else {}
     except (OSError, ValueError, AttributeError):
         startup = {}
+    # Chat answers with the main assistant's model, which need not be the test model.
+    test_model = startup.get('model')
+    assistant = test_model
+    if startup:
+        assistant = evaluation_context.chat_model(getattr(server, 'owner_home', None) or Path.home()) or test_model
     arena_data = None
     try:
         snap = arena_view.snapshot()
@@ -114,7 +119,7 @@ def snapshot(server, watch=None):
             'stale': 'The runner stopped reporting. Check Practice before restarting a test.',
             'incomplete': 'The latest record is incomplete. Check Practice for the last reported step.',
         }.get(top['status'], 'Check the latest evaluation record.')
-    return dict(host=socket.gethostname(), assistant=startup.get('model'),
+    return dict(host=socket.gethostname(), assistant=assistant, testModel=test_model,
                 assistantReady=startup.get('gateway_ready') is True, runs=rows[:20],
                 experiments=timeline(Path.home()),
                 activeExperiment=active_proposal(Path.home()),

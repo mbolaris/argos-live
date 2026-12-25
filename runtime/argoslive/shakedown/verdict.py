@@ -57,23 +57,26 @@ def _required_extra(wins, losses, form_total, shared_count):
         return {'additional_shared_questions': estimate,
                 'more_questions_note': 'too few discordant pairs to estimate' if available else
                 'no additional shared questions remain in this form'}
+    # Past the questions this form has left, every answer is the same note, and the
+    # exact test grows expensive, so never search further than that.
+    limit = min(MAX_MORE_QUESTIONS, available)
     rate = wins / discordant
     if rate in (0, 1):
-        for extra in range(1, MAX_MORE_QUESTIONS + 1):
+        for extra in range(1, limit + 1):
             projected_wins = wins + (extra if rate == 1 else 0)
             projected_losses = losses + (extra if rate == 0 else 0)
             if _sign_p_value(projected_wins, projected_losses) <= ALPHA_NUMERATOR / ALPHA_DENOMINATOR:
                 break
         else:
-            extra = MAX_MORE_QUESTIONS + 1
+            extra = limit + 1
     else:
-        for extra in range(1, MAX_MORE_QUESTIONS + 1):
+        for extra in range(1, limit + 1):
             expected_wins = round(extra * rate)
             expected_losses = extra - expected_wins
             if _sign_p_value(wins + expected_wins, losses + expected_losses) <= ALPHA_NUMERATOR / ALPHA_DENOMINATOR:
                 break
         else:
-            extra = MAX_MORE_QUESTIONS + 1
+            extra = limit + 1
     if extra > available:
         return {'additional_shared_questions': available,
                 'more_questions_note': 'more than this form has'}

@@ -284,7 +284,7 @@ header #updated {text-align:right;max-width:48%}
 #recent-results button:hover,#recent-results button:focus-visible{background:#1b3042}
 #recent-results button strong{font-size:15px}
 #recent-results button small{line-height:1.45}
-#recent-results .delta{color:var(--mint)}
+#recent-results .delta{color:var(--mint)}#recent-results .delta.behind{color:#ffc269}
 #run-sheet{width:min(480px,94vw);max-width:none;max-height:90dvh;padding:20px;border:1px solid #42748a;border-radius:18px;color:inherit;background:radial-gradient(ellipse at 0 0,#123f51,transparent 45%),#0a1625;overflow-wrap:anywhere;overscroll-behavior:contain}
 #run-sheet::backdrop{background:#030b14d9;backdrop-filter:blur(4px)}
 body:has(#run-sheet[open]){overflow:hidden}

@@ -59,6 +59,26 @@ def parameters(value):
     return copy.deepcopy(value)
 
 
+def chat_model(home):
+    """The model that answers the owner's chat, or None when it cannot be read.
+
+    Argos's own test selection can differ from the main assistant's model.
+    """
+    try:
+        config = json.loads(storage.safe_local(Path(home) / '.openclaw/openclaw.json').read_bytes())
+        roster = config['agents']
+        main = (roster['entries'].get('main', {}) if 'entries' in roster else
+                next((row for row in roster.get('list', []) if row.get('id') == 'main'), {}))
+        selected = main['model'] if 'model' in main else roster['defaults']['model']
+        identity = selected if isinstance(selected, str) else selected['primary']
+        provider, _, tag = identity.partition('/')
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    if not tag or len(tag) > 200 or not tag.isprintable():
+        return None
+    return tag if provider in ('ollama', 'ollama-archive', 'llamacpp') else identity
+
+
 def campaign_model_blocker(config, model):
     """Why an improvement campaign would refuse the owner's selected model, or None.
 

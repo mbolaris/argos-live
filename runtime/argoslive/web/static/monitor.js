@@ -2622,7 +2622,7 @@ function showRecent(rows) {
     if (row.complete && row.prior_best) {
       const line = document.createElement('small');
       const delta = row.correct - row.prior_best.correct;
-      line.className = 'delta';
+      line.className = delta < 0 ? 'delta behind' : 'delta';
       line.textContent = `${delta === 0 ? 'Tied' : `${delta > 0 ? '+' : ''}${delta}`} vs previous best`;
       button.append(line);
     }

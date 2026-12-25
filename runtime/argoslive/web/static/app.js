@@ -389,6 +389,15 @@ function syncAssistantPanel() {
       ? view.selectedTag + (isFixture ? ' (simulated fixture)' : '')
       : (lastModelsError ? 'Unavailable' : lastModelsView ? 'None selected' : 'Checking…');
   }
+  // The assistant can be set to a different model than the one Argos tests.
+  const chatRow = document.getElementById('cc-hero-chat-row');
+  if (chatRow) {
+    const chatModel = !lastStartupError && lastStartupStatus?.chat_model;
+    const differs = Boolean(chatModel && view.selectedTag && chatModel !== view.selectedTag);
+    chatRow.hidden = !differs;
+    document.getElementById('cc-hero-chat-model').textContent = differs ? chatModel : '';
+    document.getElementById('cc-hero-model-label').textContent = differs ? 'Used for tests' : 'Selected';
+  }
   const heroSource = document.getElementById('cc-hero-model-source');
   if (heroSource) heroSource.textContent = view.selectedSource;
   const heroRunning = document.getElementById('cc-hero-running');

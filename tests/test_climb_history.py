@@ -42,6 +42,15 @@ class DecisionHistory(unittest.TestCase):
             path.write_text('{')
             self.assertEqual(timeline(home), rows)
 
+    def test_a_finished_session_no_longer_has_an_open_proposal(self):
+        with tempfile.TemporaryDirectory() as home:
+            path = Path(home) / SESSION
+            path.parent.mkdir(parents=True)
+            for phase, expected in (('countdown', True), ('stage', True), ('paused', True), ('stopped', False),
+                                    ('plateau', False), ('blocked', False), (None, False)):
+                path.write_text(json.dumps({'phase': phase, 'proposal': {'title': 'Example'}}), encoding='utf-8')
+                self.assertIs(active_proposal(home)['open'], expected, phase)
+
     def test_active_proposal_hides_instructions(self):
         with tempfile.TemporaryDirectory() as root:
             home = Path(root).resolve()

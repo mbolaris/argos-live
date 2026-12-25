@@ -84,7 +84,7 @@
     </section>
     <section id="bench" hidden aria-labelledby="scorecard-title">
       <div class="controls card">
-        <div><h2 id="scorecard-title">Scorecard</h2><p>Rows are tests. Columns are the builds you have tried.</p></div>
+        <div><h2 id="scorecard-title">Scorecard</h2><p>Rows are tests. Columns are the builds you have tried. Select a test to see each kind of question.</p></div>
         <div class="actions">
           <label class="mobile-picker" for="mobile-loadout">Show build</label>
           <select id="mobile-loadout" class="mobile-picker"></select>
@@ -127,6 +127,7 @@
         <div id="row-results">
           <h3>Row verdicts</h3>
           <ul id="comparison-rows"></ul>
+          <details id="uncompared" hidden><summary id="uncompared-summary"></summary><ul id="uncompared-rows"></ul></details>
         </div>
         <div id="next-move" class="next-move" hidden>
           <p id="next-move-description"></p>

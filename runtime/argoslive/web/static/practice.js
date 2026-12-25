@@ -153,18 +153,24 @@ function liveStep(parent, step, current) {
   add(row, 'span', step.routing_violations ? step.routing_violations + ' routing violations' : 'routing ok',
       step.routing_violations ? 'crit' : 'muted');
 }
+const openQueues = new Map();
+const age = s => s >= 172800 ? Math.round(s / 86400) + ' days' : dur(s);
 function renderLive(live) {
   const box = byId('live');
   box.replaceChildren();
   byId('live-panel').hidden = !live.runs.length;
+  byId('live-title').textContent = live.runs.some(run => run.state === 'running') ? 'Live evaluations' : 'Recent evaluation queues';
   for (const run of live.runs) {
-    const card = add(box, 'div', '', 'live');
-    const head = add(card, 'div', '', 'lhead');
+    // Finished queues stay folded; what the owner opens stays open across refreshes.
+    const card = add(box, 'details', '', 'live');
+    card.open = openQueues.has(run.run_id) ? openQueues.get(run.run_id) : run.state === 'running';
+    card.ontoggle = () => { if (card.isConnected) openQueues.set(run.run_id, card.open); };
+    const head = add(card, 'summary', '', 'lhead');
     add(head, 'strong', run.run_id);
     add(head, 'span', run.state, 'tag' + (run.state === 'running' ? ' human' : run.state === 'stale' ? ' bad' : ''));
     add(head, 'span', run.models.join(' · '));
     add(head, 'span', run.network_physically_disconnected ? 'offline' : 'LAN', 'tag');
-    add(head, 'span', 'updated ' + dur(run.updated_age_s) + ' ago', 'muted');
+    add(head, 'span', 'updated ' + age(run.updated_age_s) + ' ago', 'muted');
     if (run.current) liveStep(card, run.current, true);
     for (const step of run.steps.slice().reverse()) liveStep(card, step, false);
   }
