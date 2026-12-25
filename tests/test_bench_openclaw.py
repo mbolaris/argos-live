@@ -461,10 +461,13 @@ class OpenClawBenchmarkTests(unittest.TestCase):
         self.assertEqual(value['failure_code'], 'configuration-changed-during-run')
         self.assertEqual(json.loads(path.read_bytes())['agents']['defaults']['params'], {'temperature': 0.123})
 
-    def select_archive_model(self, model='ollama-archive/example-archive:30b'):
+    def select_archive_model(self, model='ollama-archive/example-archive:30b', *, chat=False):
         path = Path.home() / '.openclaw/openclaw.json'
         value = json.loads(path.read_bytes())
-        value['agents'].setdefault('entries', {}).setdefault('main', {})['model'] = model
+        if chat:
+            value['agents'].setdefault('entries', {}).setdefault('main', {})['model'] = model
+        else:
+            value['agents']['defaults']['model'] = {'primary': model}
         path.write_text(json.dumps(value), encoding='utf-8')
 
     def named_run(self, runner):
@@ -475,7 +478,7 @@ class OpenClawBenchmarkTests(unittest.TestCase):
             return bench_openclaw._run(home=Path.home(), runner=Named(),
                                        model_tag='qwen3:4b-instruct-2507-q4_K_M')
 
-    def test_a_named_model_runs_while_the_owner_uses_an_archive_model(self):
+    def test_a_named_model_runs_while_the_default_is_an_archive_model(self):
         matched = self.named_run(FakeOpenClaw)
         self.select_archive_model()
         value = self.named_run(FakeOpenClaw)
@@ -484,6 +487,18 @@ class OpenClawBenchmarkTests(unittest.TestCase):
                          matched['prompt_fingerprint']['evaluation_config_sha256'])
         with self.assertRaisesRegex(ValueError, 'exact configured local model'):
             bench_openclaw._run(home=Path.home(), runner=FakeOpenClaw())
+
+    def test_the_chat_model_neither_changes_nor_interrupts_a_test(self):
+        before = bench_openclaw._run(home=Path.home(), runner=FakeOpenClaw())
+        change = self.select_archive_model
+        class Changing(FakeOpenClaw):
+            def turn(self, prompt):
+                change('ollama-archive/another-archive:30b', chat=True)
+                return super().turn(prompt)
+        after = bench_openclaw._run(home=Path.home(), runner=Changing())
+        self.assertEqual((after['state'], after.get('failure_code')), ('completed', None))
+        self.assertEqual(after['prompt_fingerprint']['evaluation_config_sha256'],
+                         before['prompt_fingerprint']['evaluation_config_sha256'])
 
     def test_changing_the_archive_selection_during_a_named_run_invalidates_it(self):
         self.select_archive_model()

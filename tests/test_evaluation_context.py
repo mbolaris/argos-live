@@ -98,12 +98,12 @@ class EvaluationIsolationTests(unittest.TestCase):
         self.assertTrue(all(not home.exists() for home in observed))
         self.assertFalse((self.home / '.openclaw/agents').exists())
 
-    def test_generation_scopes_and_main_selection_survive_isolation(self):
+    def test_generation_scopes_survive_isolation_and_the_chat_model_is_not_tested(self):
         defaults = self.value['agents']['defaults']
-        defaults['model'] = {'primary': 'ollama/unused'}
+        defaults['model'] = {'primary': 'ollama/fixture'}
         defaults['params'] = {'temperature': 0.2}
         defaults['models'] = {'ollama/fixture': {'params': {'topP': 0.7}}}
-        self.value['agents']['list'] = [{'id': 'main', 'model': 'ollama/fixture',
+        self.value['agents']['list'] = [{'id': 'main', 'model': 'ollama/chat-only',
             'params': {'temperature': 0.3}, 'models': {'ollama/fixture': {'params': {'thinking': 'low'}}}}]
         self.value['models']['providers']['ollama']['models'][0]['params'] = {'num_ctx': 8192}
         self.config.write_text(json.dumps(self.value))

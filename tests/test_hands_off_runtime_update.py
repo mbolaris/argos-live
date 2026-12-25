@@ -194,11 +194,13 @@ class PreflightTests(unittest.TestCase):
         self.assertIn('could not be checked', ns['real_campaign_model_refusal']())
         (ns['HOME'] / '.openclaw').mkdir(); (ns['HOME'] / '.config/argos-live').mkdir(parents=True)
         (ns['HOME'] / '.config/argos-live/state.json').write_text(json.dumps({'model': 'qwen-test'}))
-        for selected, supported in (('ollama/qwen-test', True), ('ollama-archive/other:30b', False)):
-            with self.subTest(selected=selected):
+        for default, chat, supported in (('ollama/qwen-test', 'ollama/qwen-test', True),
+                                         ('ollama/qwen-test', 'ollama/other', True),
+                                         ('ollama-archive/other:30b', 'ollama/qwen-test', False)):
+            with self.subTest(default=default, chat=chat):
                 (ns['HOME'] / '.openclaw/openclaw.json').write_text(json.dumps({
-                    'agents': {'defaults': {'model': {'primary': 'ollama/qwen-test'}},
-                               'entries': {'main': {'model': selected}}},
+                    'agents': {'defaults': {'model': {'primary': default}},
+                               'entries': {'main': {'model': chat}}},
                     'models': {'providers': {'ollama': {'api': 'ollama', 'baseUrl': 'http://127.0.0.1:11434',
                         'models': [{'id': 'qwen-test', 'name': 'qwen-test', 'contextWindow': 32768,
                                     'maxTokens': 4096, 'reasoning': True, 'input': ['text'],
