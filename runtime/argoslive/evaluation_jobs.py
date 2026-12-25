@@ -97,6 +97,10 @@ class Jobs:
         if model_tag is not None or recipe is not None:
             from .evaluation_context import configuration_receipt
             configuration_receipt(self.home, model_tag=model_tag, recipe=recipe)
+        if suite == bench_openclaw.budgeted.SUITE:
+            # Refused inside the reservation, unusable settings would leave a quarantine.
+            bench_openclaw.suite_configuration(self.home, suite, bench_openclaw.ability.load(suite)['version'],
+                                               model_tag=model_tag, recipe=recipe)
         item_ids = None
         if suite == 'speed' and (slice_name is not None or slice_version is not None):
             raise ValueError('Speed jobs do not use ability-form slices')

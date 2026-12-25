@@ -95,14 +95,18 @@ def campaign_model_blocker(config, model):
             f'Set the default to {model} to run one; chat is not affected.')
 
 
-def configuration(home, *, model_tag=None, recipe=None):
+def configuration(home, *, model_tag=None, recipe=None, output_tokens=None):
     """Build the same bounded model configuration for copying and provenance."""
     original = json.loads(storage.safe_local(Path(home) / '.openclaw/openclaw.json').read_bytes())
-    return configuration_from(original, model_tag=model_tag, recipe=recipe)
+    return configuration_from(original, model_tag=model_tag, recipe=recipe, output_tokens=output_tokens)
 
 
-def configuration_from(original, *, model_tag=None, recipe=None):
-    """Pure projection, also used to verify a host's immutable config snapshot."""
+def configuration_from(original, *, model_tag=None, recipe=None, output_tokens=None):
+    """Pure projection, also used to verify a host's immutable config snapshot.
+
+    output_tokens is the answer limit of a test that fixes its own. It replaces
+    the owner's limit in this private copy only.
+    """
     defaults = original['agents']['defaults']
     roster = original['agents']
     main = (roster['entries'].get('main', {}) if 'entries' in roster else
@@ -233,14 +237,24 @@ def configuration_from(original, *, model_tag=None, recipe=None):
         copied['models'][primary]['params'].update(model['params'])
         agent['params'].update(model['params'])
         agent['models'][primary]['params'].update(model['params'])
+    if output_tokens is not None:
+        if recipe is not None:
+            raise ValueError('A recipe sets its own answer limit, so it cannot run a test with a fixed one')
+        for params in (copied['params'], copied['models'][primary]['params'], model['params'],
+                       agent['params'], agent['models'][primary]['params']):
+            params.pop('maxTokens', None)
+            params.pop('num_predict', None)
+        model['maxTokens'] = output_tokens
+        if 'maxTokens' in local:
+            local['maxTokens'] = output_tokens
     return {'agents': {'defaults': copied, 'entries': {'main': agent}},
             'models': {'providers': {provider_name: local}},
             'tools': {'deny': ['*'], 'toolSearch': False},
             'plugins': {'allow': ['ollama'], 'entries': {'ollama': {'enabled': True}}, 'slots': {'memory': 'none'}},
             'skills': {'allowBundled': []}}
 
-def configuration_receipt(home, *, model_tag=None, recipe=None):
-    return receipt_from(configuration(home, model_tag=model_tag, recipe=recipe))
+def configuration_receipt(home, *, model_tag=None, recipe=None, output_tokens=None):
+    return receipt_from(configuration(home, model_tag=model_tag, recipe=recipe, output_tokens=output_tokens))
 
 
 def owner_configuration_sha256(home, *, model_tag=None):
@@ -325,10 +339,10 @@ def require_no_legacy_trials(home):
 
 
 @contextmanager
-def isolated(home, workspace, *, model_tag=None, recipe=None):
+def isolated(home, workspace, *, model_tag=None, recipe=None, output_tokens=None):
     """Copy bounded instruction/persona inputs, never credentials or session state."""
     home, workspace = Path(home), Path(workspace)
-    config = configuration(home, model_tag=model_tag, recipe=recipe)
+    config = configuration(home, model_tag=model_tag, recipe=recipe, output_tokens=output_tokens)
     with tempfile.TemporaryDirectory(prefix='argos-evaluation-') as temporary:
         root = Path(temporary)
         work = root / '.openclaw/workspace'

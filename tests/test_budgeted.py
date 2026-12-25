@@ -131,6 +131,39 @@ class BudgetRunTests(unittest.TestCase):
         reservation=json.loads((self.home/'.local/state/argos-live/workload/reservation.json').read_text())
         self.assertEqual(reservation['state'],'released')
 
+    def set_params(self,**params):
+        path=self.home/'.openclaw/openclaw.json';value=json.loads(path.read_text(encoding='utf-8'))
+        value['agents']['defaults']['models']['ollama/qwen3.8:27b']['params'].update(params)
+        path.write_text(json.dumps(value),encoding='utf-8');return path
+
+    def test_suite_keeps_its_own_limit_when_the_owner_allows_longer_answers(self):
+        before=evaluation_context.configuration(self.home)
+        path=self.set_params(maxTokens=8192);raw=path.read_bytes()
+        owner=evaluation_context.configuration_receipt(self.home)
+        run=bench_openclaw.run(home=self.home,suite='mission-budget',runner=self.runner())
+        self.assertEqual(run['state'],'completed');self.assertTrue(results.validate(run))
+        self.assertEqual(run['prompt_fingerprint']['evaluation_config_sha256'],owner['sha256'])
+        self.assertEqual(run['settings']['model']['metadata']['maxTokens'],4096)
+        self.assertNotIn('8192',json.dumps(run['settings']))
+        self.assertEqual(path.read_bytes(),raw)
+        # The copy handed to the assistant is the one used before the change, and only for this suite.
+        with evaluation_context.isolated(self.home,self.home/'.openclaw/workspace',output_tokens=4096) as (_h,config,_w):
+            projected=json.loads(Path(config).read_text(encoding='utf-8'))
+        self.assertNotIn('8192',json.dumps(projected))
+        self.assertEqual(evaluation_context.configuration(self.home,output_tokens=4096),before)
+        self.assertIn('8192',json.dumps(evaluation_context.configuration(self.home)))
+
+    def test_refused_settings_never_take_the_lock(self):
+        self.set_params(think=False)
+        reservation=self.home/'.local/state/argos-live/workload/reservation.json'
+        with self.assertRaisesRegex(ValueError,'think=true'):
+            bench_openclaw.run(home=self.home,suite='mission-budget',runner=self.runner())
+        with self.assertRaisesRegex(ValueError,'think=true'):
+            bench_openclaw.main(['--suite','mission-budget','--home',str(self.home),'--results-dir',str(self.home/'r')])
+        from argoslive.evaluation_jobs import Jobs
+        with self.assertRaisesRegex(ValueError,'think=true'):Jobs(self.home).start('mission-budget')
+        self.assertFalse(reservation.exists())
+
     def test_unknown_empty_stops_without_qualifying_a_miss(self):
         run=bench_openclaw.run(home=self.home,suite='mission-budget',runner=self.runner('unknown'))
         self.assertEqual((run['state'],run['failure_code']),('failed','unverified-no-answer'))

@@ -655,6 +655,7 @@ class OpenClawRunner:
         self.expected_provider = 'ollama'
         self.model_tag = None
         self.recipe = None
+        self.output_tokens = None
         self.failure_context = {}
         self.practice_recovery = None
 
@@ -719,7 +720,8 @@ class OpenClawRunner:
     def turn(self, text, timeout=180):
         from .evaluation_context import isolated
         with isolated(self.home, agents_path(self.home).parent,
-                      model_tag=self.model_tag, recipe=self.recipe) as (home, config, workspace):
+                      model_tag=self.model_tag, recipe=self.recipe,
+                      output_tokens=self.output_tokens) as (home, config, workspace):
             return self._embedded_turn(text, timeout, home, config, workspace)
 
     def _record_turn_failure(self, stdout, stderr, *, session, returncode, trigger, cleanup_completed):
