@@ -2,407 +2,46 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="argos-token" content="__SESSION_TOKEN__">
   <meta name="theme-color" content="#070d15">
-  <title>Flight Deck · Argos Live</title>
+  <title>Argos Live · Local workspace</title>
   <link rel="icon" href="/favicon.svg?token=__SESSION_TOKEN__">
   <link rel="stylesheet" href="/workspace.css?token=__SESSION_TOKEN__">
-  <link rel="stylesheet" href="/home.css?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/places.css?token=__SESSION_TOKEN__">
   <script defer src="/workspace.js?token=__SESSION_TOKEN__"></script>
   <script defer src="/home.js?token=__SESSION_TOKEN__"></script>
 </head>
-<body>
-  <header class="topbar">
-    <a class="wordmark" href="/home" data-nav="home" aria-label="Argos Flight Deck">
-      <span class="mark" aria-hidden="true">◈</span>
-      <span>ARGOS<span class="muted"> / FLIGHT DECK</span></span>
-    </a>
-    <div class="top-state">
-      <span class="pulse" id="connection-dot" aria-hidden="true"></span>
-      <span id="connection-label">Connecting…</span>
-      <button type="button" id="deck-refresh" class="icon-refresh" aria-label="Refresh telemetry now" title="Refresh now">↻</button>
-      <span class="divider" aria-hidden="true"></span>
-      <span class="local-tag" id="access-badge">LOCAL SYSTEM</span>
+<body class="place">
+<main>
+  <form id="ask" class="ask">
+    <h1><label for="question">What do you want to know?</label></h1>
+    <div class="ask-row">
+      <input id="question" type="text" autocomplete="off" maxlength="2000" placeholder="Ask Argos anything">
+      <button class="go">Ask</button>
     </div>
-  </header>
-
-  <main class="layout">
-    <!-- Compact Command Header -->
-    <section class="deck-hero" aria-label="Current system status">
-      <div class="hero-copy">
-        <div class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>SYSTEM STATUS <span id="host-label" class="host-label"></span></div>
-        <h1 id="hero-title">Checking activity…</h1>
-        <p class="lede" id="hero-summary">Reading local evaluation logs, arena records, and assistant state.</p>
-        <progress id="now-progress" class="pass-meter" aria-label="Live evaluation progress" hidden></progress>
-      </div>
-      <div class="hero-right">
-        <a id="mission-return" class="mission-return-link" href="/?token=__SESSION_TOKEN__#mission" data-nav="mission" hidden>← Mission control</a>
-        <div class="hero-actions">
-          <button id="hero-chat" class="button button-primary" type="button" hidden>Open chat →</button>
-          <a class="button button-primary" href="/watch#insights-section" data-nav="watch" data-nav-hash="#insights-section">Open Watch insights →</a>
-          <a class="text-link" href="/evolution" data-nav="evolution">Evolution <span>→</span></a>
-          <a class="text-link" href="/arena" data-nav="arena">Model Arena <span>→</span></a>
-        </div>
-        <p id="access-note" class="access-note"></p>
-      </div>
+    <p id="who" role="status">Finding out who is on duty…</p>
+  </form>
+  <a id="challenge" class="challenge" hidden>
+    <span class="cover" aria-hidden="true"><i>?</i><i>?</i><i>?</i></span>
+    <span class="challenge-words">
+      <strong id="challenge-title"></strong>
+      <span id="challenge-why"></span>
+      <span class="go">Play</span>
+    </span>
+  </a>
+  <div class="split">
+    <section>
+      <h2>Right now</h2>
+      <p id="now">Checking…</p>
+      <p id="now-more"></p>
     </section>
-
-    <!-- Pass 8 Priority Hierarchy: Latest Result & Next Action (Active Run, Conflict & Recovery live in hero above) -->
-    <section class="priority-deck" aria-label="At-a-glance priorities">
-      <article class="panel priority-card" id="pri-result-card" data-tone="idle">
-        <div class="eyebrow small-eyebrow">LATEST RESULT</div>
-        <strong class="pri-value" id="pri-result-title">—</strong>
-        <p class="pri-sub" id="pri-result-sub">Checking saved rounds.</p>
-        <a id="pri-result-link" class="pri-link" href="/watch#recent-title" data-nav="watch" data-nav-hash="#recent-title">Inspect results →</a>
-      </article>
-      <article class="panel priority-card priority-insights" id="pri-insights-card" data-tone="accent">
-        <div class="eyebrow small-eyebrow">WATCH INSIGHTS · NEXT ACTION</div>
-        <strong class="pri-value" id="pri-insights-title">Checking insights…</strong>
-        <p class="pri-sub" id="pri-insights-sub">Loaded from the Watch feed (refreshes every minute).</p>
-        <a id="pri-insights-link" class="pri-link pri-link-primary" href="/watch#insights-section" data-nav="watch" data-nav-hash="#insights-section" hidden>Open Watch insights →</a>
-      </article>
+    <section>
+      <h2>Library</h2>
+      <p>Books, maps and your own guides, all on your drives.</p>
+      <p><a id="to-library">Look something up</a></p>
     </section>
-
-    <!-- Interactive High-Level System Map + Live Station Readout -->
-    <section class="ops-deck" aria-label="Interactive system map and station readout">
-      <div class="map-panel">
-        <div class="map-head">
-          <div>
-            <div class="eyebrow small-eyebrow">SYSTEM MAP · LIVE LOOP</div>
-            <h2>Select a station to inspect</h2>
-          </div>
-          <span id="map-hint" class="map-hint">Click any node</span>
-        </div>
-
-        <div class="sys-map" id="sys-map" role="group" aria-label="Argos subsystems">
-          <!-- Telemetry SVG Connectors (desktop constellation) -->
-          <svg class="map-lines" viewBox="0 0 640 360" preserveAspectRatio="none" aria-hidden="true">
-            <!-- Outer loop ring -->
-            <ellipse cx="320" cy="180" rx="236" ry="126" class="loop-ring"></ellipse>
-            <!-- Spokes from core (320, 180) to each station -->
-            <line id="spoke-assistant" x1="320" y1="180" x2="108" y2="82" class="spoke"></line>
-            <line id="spoke-watch" x1="320" y1="180" x2="320" y2="54" class="spoke"></line>
-            <line id="spoke-arena" x1="320" y1="180" x2="532" y2="82" class="spoke"></line>
-            <line id="spoke-evolution" x1="320" y1="180" x2="532" y2="278" class="spoke"></line>
-            <line id="spoke-practice" x1="320" y1="180" x2="320" y2="306" class="spoke"></line>
-            <line id="spoke-archive" x1="320" y1="180" x2="108" y2="278" class="spoke"></line>
-            <!-- Subtle radar crosshairs -->
-            <circle cx="320" cy="180" r="68" class="radar-ring"></circle>
-          </svg>
-
-          <!-- Center Hub: Whole-System Brief -->
-          <button type="button" class="map-core" data-station="core" aria-pressed="false" aria-label="Argos Core: view whole-system brief">
-            <span class="core-ring" aria-hidden="true"></span>
-            <span class="core-glyph" aria-hidden="true">◈</span>
-            <span class="core-title">ARGOS</span>
-            <small id="assistant-state">CHECKING</small>
-          </button>
-
-          <!-- 6 Real Subsystem Stations -->
-          <button type="button" class="map-node pos-assistant" data-station="assistant" data-tone="idle" aria-pressed="false">
-            <span class="node-head"><span class="node-dot" aria-hidden="true"></span><span class="node-kicker">ASSISTANT</span></span>
-            <strong class="node-value" id="node-assistant-val">—</strong>
-            <span class="node-sub" id="node-assistant-sub">Checking model</span>
-          </button>
-
-          <button type="button" class="map-node pos-watch" data-station="watch" data-tone="idle" aria-pressed="false">
-            <span class="node-head"><span class="node-dot" aria-hidden="true"></span><span class="node-kicker">WATCH · LIVE</span></span>
-            <strong class="node-value" id="node-watch-val">—</strong>
-            <span class="node-sub" id="node-watch-sub">Checking queue</span>
-          </button>
-
-          <button type="button" class="map-node pos-arena" data-station="arena" data-tone="idle" aria-pressed="false">
-            <span class="node-head"><span class="node-dot" aria-hidden="true"></span><span class="node-kicker">MODEL ARENA</span></span>
-            <strong class="node-value" id="node-arena-val">—</strong>
-            <span class="node-sub" id="node-arena-sub">Checking suites</span>
-          </button>
-
-          <button type="button" class="map-node pos-evolution" data-station="evolution" data-tone="idle" aria-pressed="false">
-            <span class="node-head"><span class="node-dot" aria-hidden="true"></span><span class="node-kicker">EVOLUTION</span></span>
-            <strong class="node-value" id="node-evolution-val">—</strong>
-            <span class="node-sub" id="node-evolution-sub">Checking history</span>
-          </button>
-
-          <button type="button" class="map-node pos-practice" data-station="practice" data-tone="idle" aria-pressed="false">
-            <span class="node-head"><span class="node-dot" aria-hidden="true"></span><span class="node-kicker">PRACTICE</span></span>
-            <strong class="node-value" id="node-practice-val">—</strong>
-            <span class="node-sub" id="node-practice-sub">Checking ledger</span>
-          </button>
-
-          <button type="button" class="map-node pos-archive" data-station="archive" data-tone="idle" aria-pressed="false">
-            <span class="node-head"><span class="node-dot" aria-hidden="true"></span><span class="node-kicker">ARCHIVE</span></span>
-            <strong class="node-value" id="node-archive-val">—</strong>
-            <span class="node-sub" id="node-archive-sub">Checking SSD</span>
-          </button>
-        </div>
-
-        <div class="loop-legend" aria-label="Evaluation loop sequence">
-          <span><strong>LOOP:</strong> Change</span>
-          <span aria-hidden="true">→</span>
-          <span>Evaluate</span>
-          <span aria-hidden="true">→</span>
-          <span>Grade</span>
-          <span aria-hidden="true">→</span>
-          <span>Decide</span>
-          <span aria-hidden="true">→</span>
-          <span>Archive</span>
-        </div>
-      </div>
-
-      <!-- Station Readout / Live Debrief Inspector -->
-      <aside class="inspector" id="inspector" aria-live="polite" aria-labelledby="inspector-title">
-        <div class="inspector-head">
-          <div>
-            <div class="eyebrow small-eyebrow" id="inspector-kicker">STATION READOUT</div>
-            <h2 id="inspector-title">Checking systems…</h2>
-          </div>
-          <span id="inspector-pill" class="status-pill status-ungraded">SYNCING</span>
-        </div>
-        <p id="inspector-copy" class="inspector-copy">Selecting the most relevant subsystem once local feeds respond.</p>
-        <div id="inspector-metrics" class="inspector-metrics"></div>
-        <progress id="inspector-meter" class="pass-meter" hidden></progress>
-        <div id="inspector-actions" class="inspector-actions"></div>
-      </aside>
-    </section>
-
-    <!-- Live Hardware & Speed Telemetry Strip -->
-    <a class="hw-strip" id="hw-strip" href="/watch#machine" data-nav-hash="#machine" aria-label="Live host hardware telemetry — open machine details">
-      <div class="hw-cell">
-        <span class="hw-k">GPU</span>
-        <strong class="hw-v" id="hw-gpu">—</strong>
-        <span class="hw-sub" id="hw-gpu-sub">Checking sensor</span>
-        <div class="hw-bar"><div class="hw-fill" id="hw-gpu-bar"></div></div>
-      </div>
-      <div class="hw-cell">
-        <span class="hw-k">SPEED</span>
-        <strong class="hw-v" id="hw-speed">—</strong>
-        <span class="hw-sub" id="hw-speed-sub">Last reply rate</span>
-      </div>
-      <div class="hw-cell">
-        <span class="hw-k">MEMORY</span>
-        <strong class="hw-v" id="hw-ram">—</strong>
-        <span class="hw-sub" id="hw-ram-sub">RAM available</span>
-        <div class="hw-bar"><div class="hw-fill" id="hw-ram-bar"></div></div>
-      </div>
-      <div class="hw-cell">
-        <span class="hw-k">HOST</span>
-        <strong class="hw-v" id="hw-host">—</strong>
-        <span class="hw-sub" id="hw-host-sub">Load · uptime</span>
-      </div>
-      <span class="hw-jump" aria-hidden="true">Machine ↗</span>
-    </a>
-
-    <!-- Single Compact Go / No-Go Strip -->
-    <section class="panel snapshot-panel" aria-labelledby="snapshot-title">
-      <div class="strip-head">
-        <div class="strip-title-row">
-          <div class="eyebrow small-eyebrow">GO / NO-GO</div>
-          <h2 id="snapshot-title" class="strip-h2">Snapshot</h2>
-        </div>
-        <span id="snapshot-verdict" class="status-pill">CHECKING</span>
-      </div>
-      <div id="snapshot-grid" class="snapshot-grid"></div>
-    </section>
-
-    <!-- Hidden semantic summary holders kept for status sync -->
-    <div class="sr-only" aria-hidden="true">
-      <span id="assistant-name">—</span>
-      <span id="chat-note">Checking readiness</span>
-      <span id="test-label">LAST TESTED</span>
-      <span id="model-name">—</span>
-      <span id="test-note">Checking runs</span>
-      <span id="last-update">Waiting for records</span>
-      <span id="update-note">Connection time will appear here</span>
-    </div>
-
-    <!-- Tabbed Exploration Deck -->
-    <section class="explore-deck" aria-label="Explore Argos records">
-      <div class="tab-bar" role="tablist" aria-label="Explore views">
-        <button type="button" role="tab" id="tab-overview" class="tab-btn" data-tab="overview" aria-selected="true" aria-controls="panel-overview">
-          Overview
-        </button>
-        <button type="button" role="tab" id="tab-timeline" class="tab-btn" data-tab="timeline" aria-selected="false" aria-controls="panel-timeline">
-          Timeline &amp; replay <span class="tab-count" id="count-timeline">0</span>
-        </button>
-        <button type="button" role="tab" id="tab-models" class="tab-btn" data-tab="models" aria-selected="false" aria-controls="panel-models">
-          Models &amp; compare <span class="tab-count" id="count-models">0</span>
-        </button>
-        <button type="button" role="tab" id="tab-log" class="tab-btn" data-tab="log" aria-selected="false" aria-controls="panel-log">
-          Mission log <span class="tab-count" id="count-log">0</span>
-        </button>
-      </div>
-
-      <!-- TAB 1: Overview -->
-      <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" class="tab-panel">
-        <section id="overview-standings" class="panel standings-panel" aria-labelledby="standings-title" hidden>
-          <div class="compare-heading">
-            <div>
-              <div class="eyebrow small-eyebrow">MODEL STANDINGS · GRADED PASSES</div>
-              <h2 id="standings-title">Who is leading right now</h2>
-            </div>
-            <div class="standings-links">
-              <button type="button" class="text-link-btn" data-jump-tab="models">Full comparison <span>→</span></button>
-              <a class="text-link" href="/arena" data-nav="arena">Open Arena <span>→</span></a>
-            </div>
-          </div>
-          <div id="standings-bars" class="standings-bars"></div>
-        </section>
-
-        <div class="bento-grid">
-          <article class="panel latest-panel">
-            <div class="panel-head">
-              <div>
-                <div class="eyebrow small-eyebrow">LATEST MISSION</div>
-                <h2 id="latest-title">Awaiting activity</h2>
-              </div>
-              <span class="status-pill" id="latest-status">—</span>
-            </div>
-            <div class="progress-block">
-              <div class="progress-meta"><span id="progress-caption">Recorded progress</span><strong id="progress-count">—</strong></div>
-              <div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div>
-            </div>
-            <div class="latest-foot">
-              <div><span class="foot-label">RUN ID</span><code id="latest-id">—</code></div>
-              <div><span class="foot-label">UPDATED</span><span id="latest-time">—</span></div>
-              <a href="/watch" data-nav="watch" class="arrow-link" aria-label="Open run monitor">↗</a>
-            </div>
-            <div class="grade-line" id="grade-line" hidden>
-              <span class="grade-mark" aria-hidden="true">✓</span>
-              <span><strong>Recorded evaluation</strong><small id="grade-copy"></small></span>
-            </div>
-            <div id="issues-wrap" class="issues-wrap" hidden>
-              <span class="foot-label">RECORDED ISSUES</span>
-              <ul id="issues-list"></ul>
-            </div>
-          </article>
-
-          <article class="panel briefing-panel">
-            <div class="panel-head">
-              <div>
-                <div class="eyebrow small-eyebrow">FIELD BRIEFING</div>
-                <h2>What matters now</h2>
-              </div>
-              <span class="brief-icon" aria-hidden="true">✳</span>
-            </div>
-            <p class="summary-copy" id="summary-copy">The local activity feed is connecting. Your mission history will appear here when records are available.</p>
-            <div class="brief-separator"></div>
-            <div class="since-row">
-              <span class="since-dot" aria-hidden="true"></span>
-              <div>
-                <strong id="since-title">Since your last visit</strong>
-                <p id="since-copy">New activity will be summarized here.</p>
-              </div>
-            </div>
-            <div class="brief-footer"><span>RECORDED ACTIVITY</span><span class="footer-lock">⌑ &nbsp;LOCAL RECORDS</span></div>
-          </article>
-        </div>
-
-        <section class="panel skills-panel" aria-labelledby="skills-title">
-          <div class="compare-heading">
-            <div>
-              <div class="eyebrow small-eyebrow">ASSISTANT REPORT</div>
-              <h2 id="skills-title">Assistant capabilities</h2>
-            </div>
-            <button type="button" class="text-link-btn" data-jump-tab="timeline">Timeline &amp; replay <span>→</span></button>
-          </div>
-          <p class="compare-meta" id="skills-note">Reading scores…</p>
-          <div id="skills-grid"></div>
-        </section>
-
-        <section class="panel launchpad-panel" aria-labelledby="launchpad-title">
-          <div class="compare-heading">
-            <div>
-              <div class="eyebrow small-eyebrow">EXPLORE WORKSPACE</div>
-              <h2 id="launchpad-title">Open a station</h2>
-            </div>
-            <label class="jump-search">
-              <span class="sr-only">Filter stations and tools</span>
-              <input id="launchpad-filter" type="search" placeholder="Filter stations… (press /)" autocomplete="off" spellcheck="false">
-            </label>
-          </div>
-          <div id="launchpad-grid" class="launchpad-grid"></div>
-        </section>
-      </div>
-
-      <!-- TAB 2: Timeline & Replay -->
-      <div role="tabpanel" id="panel-timeline" aria-labelledby="tab-timeline" class="tab-panel" hidden>
-        <section class="panel journey" id="journey" aria-labelledby="journey-title">
-          <div class="compare-heading">
-            <div>
-              <div class="eyebrow small-eyebrow">TIMELINE &amp; REPLAY</div>
-              <h2 id="journey-title">How Argos is changing</h2>
-            </div>
-            <span id="journey-position" class="mono-pos">0 events</span>
-          </div>
-          <div id="journey-chips" class="chip-row" role="group" aria-label="Filter timeline events">
-            <button type="button" class="chip" data-filter="all" aria-pressed="true">All</button>
-            <button type="button" class="chip" data-filter="change" aria-pressed="false">Experiments</button>
-            <button type="button" class="chip" data-filter="eval" aria-pressed="false">Models &amp; evals</button>
-            <button type="button" class="chip" data-filter="retry" aria-pressed="false">Failures &amp; retries</button>
-            <button type="button" class="chip" data-filter="repeat" aria-pressed="false">Pass 2 repeats</button>
-            <button type="button" class="chip" data-filter="superseded" aria-pressed="false">Superseded</button>
-          </div>
-          <div id="journey-track" aria-label="Events from oldest to newest"></div>
-          <div id="journey-detail" aria-live="polite">Reading experiment history…</div>
-          <div class="journey-controls">
-            <button id="journey-back" type="button" aria-label="Previous event">← Earlier</button>
-            <button id="journey-play" type="button" class="btn-play" aria-pressed="false">Play replay</button>
-            <button id="journey-speed" type="button" aria-label="Toggle replay speed">1×</button>
-            <button id="journey-next" type="button" aria-label="Next event">Later →</button>
-          </div>
-        </section>
-      </div>
-
-      <!-- TAB 3: Models & Compare -->
-      <div role="tabpanel" id="panel-models" aria-labelledby="tab-models" class="tab-panel" hidden>
-        <section id="arena-overview-panel" class="panel arena-overview" aria-labelledby="arena-overview-title" hidden>
-          <div class="compare-heading">
-            <div>
-              <div class="eyebrow small-eyebrow">FAIR EVALUATION ARENA</div>
-              <h2 id="arena-overview-title">Matched local models</h2>
-            </div>
-            <a class="text-link" href="/arena" data-nav="arena">Full Arena &amp; matrix <span>→</span></a>
-          </div>
-          <p id="arena-overview-note" class="compare-meta"></p>
-          <div id="arena-overview-grid" class="arena-overview-grid"></div>
-        </section>
-
-        <section class="panel comparison" aria-labelledby="comparison-title">
-          <div class="compare-heading">
-            <div>
-              <div class="eyebrow small-eyebrow">PRACTICE LEDGER COMPARISON</div>
-              <h2 id="comparison-title">What changed?</h2>
-            </div>
-            <select aria-label="Reviewed evaluation" id="review-picker" hidden></select>
-          </div>
-          <p id="comparison-note" class="summary-copy">Checking for reviewed runs…</p>
-          <div id="comparisons"></div>
-          <p class="compare-key" id="comparison-key" hidden>Bars show full passes out of all attempts. Partial credit and run issues stay in the total. Critical failures are included in failures. Changes compare each model with its own earlier reviews under matching recorded conditions.</p>
-        </section>
-      </div>
-
-      <!-- TAB 4: Mission Log -->
-      <div role="tabpanel" id="panel-log" aria-labelledby="tab-log" class="tab-panel" hidden>
-        <section class="panel timeline-section">
-          <div class="timeline-heading">
-            <div>
-              <div class="eyebrow small-eyebrow">MISSION LOG</div>
-              <h2>Recent activity</h2>
-            </div>
-            <a class="text-link" href="/arena" data-nav="arena">Open Model Arena <span>→</span></a>
-          </div>
-          <div id="timeline" class="timeline" aria-live="polite">
-            <div class="timeline-empty"><span class="empty-spark" aria-hidden="true">✳</span><p>Waiting for the first recorded run.</p></div>
-          </div>
-        </section>
-      </div>
-    </section>
-
-    <footer class="page-footer">
-      <span>ARGOS LIVE <span class="footer-muted">· LOCAL FLIGHT DECK</span></span>
-      <span id="footer-connection">No activity loaded</span>
-    </footer>
-  </main>
+  </div>
+</main>
 </body>
 </html>

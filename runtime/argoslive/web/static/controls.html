@@ -10,6 +10,7 @@
 <header><a class="brand" href="/">Argos Live</a><button id="end" hidden>Disconnect</button></header>
 <h1>Phone controls</h1>
 <p id="session" role="status">Checking pairing…</p>
+<p id="asked"></p>
 <section id="pairing" class="card">
 <h2>Pair with your desktop</h2>
 <p>Request a code here. Compare it with the number on Toronado before approving there. Approval lasts 30 minutes. Pairing again replaces the previous session.</p>
@@ -26,7 +27,7 @@
 </section>
 <section class="card">
 <h2>Chat with the local model</h2>
-<p>Direct model chat uses the last four exchanges here. No agent tools or desktop chat history. Leaving this page clears the conversation.</p>
+<p><span id="phone-model"></span>Direct model chat uses the last four exchanges here. No agent tools or desktop chat history. Leaving this page clears the conversation.</p>
 <div id="thread" role="log"></div>
 <form><label for="message">Message</label>
 <textarea id="message" required maxlength="2000" rows="3"></textarea>

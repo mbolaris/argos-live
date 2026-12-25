@@ -7,7 +7,7 @@ const source = readFileSync(new URL('../runtime/argoslive/web/static/workspace.j
 const helpersSlice = source.slice(source.indexOf('  function parseCount('), source.indexOf('  function withToken('));
 const helpers = runInNewContext(`${helpersSlice}\n({ parseCount, formatModelLabel, formatSuiteTitle, formatRunStatus, formatRunScore, formatRunProgress })`);
 
-const activeSlice = source.slice(source.indexOf('  function activeKey()'), source.indexOf('  function makeLink('));
+const activeSlice = source.slice(source.indexOf('  function activeKey()'), source.indexOf('  // Every page belongs to one of the four places.'));
 function getActiveKey(pathname, hash, desktopMode) {
   return runInNewContext(`${activeSlice}\nactiveKey()`, {
     desktopMode,
@@ -65,14 +65,18 @@ test('formatRunProgress distinguishes completion from scored accuracy and avoids
   );
 });
 
-test('activeKey separates Flight Deck and Mission control on desktop while keeping phone root as Home', () => {
+test('activeKey names each page, and the phone root is Home', () => {
   assert.equal(getActiveKey('/', '', true), 'mission');
   assert.equal(getActiveKey('/', '#mission', true), 'mission');
   assert.equal(getActiveKey('/home', '', true), 'home');
   assert.equal(getActiveKey('/home.html', '', true), 'home');
-  assert.equal(getActiveKey('/', '#chat', true), 'chat');
-  assert.equal(getActiveKey('/', '#assistant-status', true), 'chat');
+  assert.equal(getActiveKey('/', '#chat', true), 'settings');
+  assert.equal(getActiveKey('/', '#assistant-status', true), 'settings');
   assert.equal(getActiveKey('/', '#models-title', true), 'settings');
+  assert.equal(getActiveKey('/', '#improve-title', true), 'selfImprove');
+  assert.equal(getActiveKey('/deck', '', true), 'deck');
+  assert.equal(getActiveKey('/play', '', false), 'play');
+  assert.equal(getActiveKey('/models', '', false), 'models');
   assert.equal(getActiveKey('/monitor', '', true), 'watch');
   assert.equal(getActiveKey('/', '', false), 'home');
   assert.equal(getActiveKey('/controls', '', false), 'settings');

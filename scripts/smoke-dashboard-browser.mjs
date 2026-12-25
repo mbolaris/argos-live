@@ -620,11 +620,10 @@ try {
   }
   await page.locator('.workspace-activity-toggle').click();
   if (await page.locator('#chat').isDisabled()) throw new Error('Ready Home fixture did not enable chat');
-  const desktopActive = await page.locator('#argos-workspace-nav a[aria-current="page"]').evaluateAll(nodes =>
-    nodes.map(node => ({key: node.dataset.workspaceKey, label: node.getAttribute('aria-label') || node.textContent.trim()})));
-  if (desktopActive.length !== 1 || desktopActive[0].key !== 'mission') {
-    throw new Error('Mission control did not mark only Mission control active: ' + JSON.stringify(desktopActive));
-  }
+  const desktopActive = await page.locator('#argos-workspace-nav a[aria-current]').evaluateAll(nodes =>
+    nodes.map(node => node.dataset.workspaceKey));
+  if (desktopActive.join() !== 'models' || !(await page.locator('#argos-trail').textContent()).includes('Guided missions'))
+    throw new Error('Mission control did not say where it is: ' + JSON.stringify(desktopActive));
   if (await page.locator('#curriculum-map').evaluate(node => node.open) ||
       await page.locator('#cc-diagnostics-disclosure').evaluate(node => node.open)) {
     throw new Error('Secondary disclosures should start collapsed');
@@ -688,22 +687,18 @@ try {
   phone.on('pageerror', error => errors.push(error.message));
   await phone.route('**/api/activity', route => route.fulfill({json: activityFixture}));
   await phone.goto(url);
-  for (const [name, key] of [['Evaluate', 'evaluate'], ['Watch', 'watch'], ['Test lab', 'lab'], ['Chat', 'chat'], ['Settings', 'settings'], ['Archive', 'library'], ['Flight Deck', 'home'], ['Mission control', 'mission']]) {
-    const nav = phone.locator('#argos-workspace-nav');
-    const link = nav.getByRole('link', {name, exact: true});
-    if (!(await link.isVisible())) {
-      await nav.locator('.argos-workspace-secondary > summary').tap();
-    }
-    await link.tap();
-    await nav.locator(`a[aria-current="page"][data-workspace-key="${key}"]`).waitFor({state: 'attached'});
-    const activeCount = await nav.locator('a[aria-current="page"]').count();
-    if (activeCount !== 1) throw new Error(`${name} produced ${activeCount} active navigation links`);
-    if (key === 'home') {
-      await phone.locator('#mission-return').waitFor({state: 'visible'});
-    }
+  const home = new URL(url);
+  home.pathname = '/models';
+  for (const name of ['Run a test', 'Live tests', 'Test results', 'Archive search', 'Flight deck', 'Guided missions', 'Self-improvement', 'Change models and settings']) {
+    await phone.goto(home.href);
+    await phone.locator('main').getByRole('link', {name}).tap();
+    const where = name === 'Change models and settings' ? 'Settings' : name;
+    await phone.locator('#argos-trail').getByText(where, {exact: true}).waitFor();
+    if (await phone.locator('#argos-workspace-nav a[aria-current]').count() !== 1) throw new Error(name + ' did not mark one place');
+    if (name === 'Flight deck') await phone.locator('#mission-return').waitFor({state: 'visible'});
     if (await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth))
       throw new Error(name + ' overflows the phone viewport');
-    if (['Chat', 'Settings'].includes(name) && !await phone.locator('#workbench').evaluate(node => node.open))
+    if (['Settings', 'Self-improvement'].includes(where) && !await phone.locator('#workbench').evaluate(node => node.open))
       throw new Error(name + ' landed in a collapsed panel');
   }
   await phone.close();
@@ -711,17 +706,15 @@ try {
   const deckPage = await browser.newPage({viewport: {width: 1200, height: 900}});
   deckPage.on('pageerror', error => errors.push(error.message));
   await deckPage.route('**/api/activity', route => route.fulfill({json: activityFixture}));
-  await deckPage.goto(new URL('/home?token=' + new URL(url).searchParams.get('token'), url).href);
+  await deckPage.goto(new URL('/deck?token=' + new URL(url).searchParams.get('token'), url).href);
   await deckPage.locator('#mission-return').waitFor({state: 'visible'});
-  const deckActive = await deckPage.locator('#argos-workspace-nav a[aria-current="page"]').evaluateAll(nodes =>
-    nodes.map(node => node.dataset.workspaceKey));
-  if (deckActive.join(',') !== 'home') throw new Error('Flight Deck did not mark only Flight Deck active: ' + deckActive);
+  await deckPage.locator('#argos-trail').getByText('Flight deck').waitFor();
   await deckPage.locator('#mission-return').click();
   await deckPage.waitForFunction(() => location.pathname === '/' &&
-    [...document.querySelectorAll('#argos-workspace-nav a[aria-current="page"]')].map(n => n.dataset.workspaceKey).join(',') === 'mission');
+    document.getElementById('argos-trail')?.textContent.includes('Guided missions'));
   // A page that loses its stylesheet still loads, as black text on the dark background.
   const pageToken = new URL(url).searchParams.get('token');
-  for (const path of ['/home', '/', '/monitor', '/shakedown', '/arena', '/evolution', '/tests', '/practice', '/archive', '/atlas']) {
+  for (const path of ['/home', '/play', '/models', '/deck', '/', '/monitor', '/shakedown', '/arena', '/evolution', '/tests', '/practice', '/archive', '/atlas']) {
     await deckPage.goto(new URL(`${path}?token=${pageToken}`, url).href);
     const contrast = await deckPage.evaluate(() => {
       const luminance = color => {

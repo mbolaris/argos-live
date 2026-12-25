@@ -7,27 +7,30 @@
     ? suppliedMeta.content : '';
   const token = (metaToken || queryToken || '').trim();
   const desktopMode = Boolean(token);
-  const desktopWide = () => window.matchMedia('(min-width: 701px)').matches;
   const routes = {
-    home: { desktop: '/home', phone: '/', label: desktopMode ? 'Flight Deck' : 'Home', shortLabel: desktopMode ? 'Deck' : 'Home', icon: '⌂' },
-    mission: { desktop: '/#mission', phone: '/controls#size', label: desktopMode ? 'Mission control' : 'Mission', shortLabel: 'Mission', icon: '✦' },
-    watch: { desktop: '/monitor', phone: '/watch', label: 'Watch', icon: '◉' },
-    evaluate: { desktop: '/shakedown', phone: null, label: 'Evaluate', icon: '▣' },
-    arena: { desktop: '/arena', phone: '/arena', label: 'Arena', icon: '▥' },
-    evolution: { desktop: '/evolution', phone: '/evolution', label: 'Evolution', icon: '◬' },
-    lab: { desktop: '/tests', phone: '/tests', label: 'Test lab', icon: '⌁' },
-    library: { desktop: '/archive', phone: '/atlas', label: 'Archive', icon: '▤' },
-    // Argos Library, mounted at /library/ beside Argos on the phone's address. The desktop
-    // dashboard does not serve it, so the desktop menu leaves it out.
-    books: { desktop: null, phone: '/library/', label: 'Library', icon: '▦' },
-    // Read-only Model Arena viewer, mounted at /model-arena/ beside Argos on the phone's address.
-    modelArena: { desktop: null, phone: '/model-arena/', label: 'Model Arena', icon: '◈' },
-    chat: { desktop: '/#chat', phone: '/controls#message', label: 'Chat', icon: '◌' },
-    practice: { desktop: '/practice', phone: '/practice', label: 'Practice', icon: '◇' },
-    settings: { desktop: '/#models-title', phone: '/controls', label: desktopMode ? 'Settings' : 'Controls', icon: '⚙' }
+    home: { desktop: '/home', phone: '/', label: 'Home', icon: '⌂' },
+    play: { desktop: '/play', phone: '/play', label: 'Play', icon: '◇' },
+    models: { desktop: '/models', phone: '/models', label: 'Models', icon: '◈' },
+    // Argos Library is a separate program. The desktop server sends this on to it when it is running;
+    // the phone reaches it at /library/ on the same address.
+    books: { desktop: '/library', phone: '/library/', label: 'Library', icon: '▦' },
+    // Everything below is reached from Models, under Advanced.
+    settings: { desktop: '/settings', phone: '/controls', label: desktopMode ? 'Settings' : 'Phone controls' },
+    chat: { desktop: '/home#ask', phone: '/controls#message', label: 'Chat' },
+    watch: { desktop: '/monitor', phone: '/watch', label: 'Live tests' },
+    evaluate: { desktop: '/shakedown', phone: null, label: 'Run a test' },
+    arena: { desktop: '/arena', phone: '/arena', label: 'Compare models' },
+    evolution: { desktop: '/evolution', phone: '/evolution', label: 'Argos experiments' },
+    lab: { desktop: '/tests', phone: '/tests', label: 'Test results' },
+    practice: { desktop: '/practice', phone: '/practice', label: 'Practice runs' },
+    mission: { desktop: '/#mission', phone: null, label: 'Guided missions' },
+    selfImprove: { desktop: '/#improve-title', phone: '/watch', label: 'Self-improvement' },
+    library: { desktop: '/archive', phone: '/atlas', label: desktopMode ? 'Archive search' : 'Archive map' },
+    // Read-only viewer mounted at /model-arena/ beside Argos on the phone's address.
+    modelArena: { desktop: null, phone: '/model-arena/', label: 'Model Arena' },
+    deck: { desktop: '/deck', phone: '/deck', label: 'Flight deck' }
   };
-  const primaryKeys = ['home', 'mission', 'watch', 'evaluate', 'arena', 'library', 'books', 'chat'];
-  const secondaryKeys = ['evolution', 'lab', 'practice', 'modelArena', 'settings'];
+  const tabs = ['home', 'play', 'models', 'books'];
 
   function parseCount(value) {
     if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
@@ -43,6 +46,12 @@
     const text = String(raw || '').trim();
     if (!text) return 'Model pending';
     return text.split(/\s*,\s*/).map(formatModelItem).filter(Boolean).join(', ');
+  }
+  // "muse-glimmer-unbound:30b-q4_k_m" reads as "Muse Glimmer Unbound". The exact tag stays on the Models page.
+  function friendlyModel(raw) {
+    const base = formatModelItem(raw).split('/').pop().split(':')[0].replace(/-GGUF$/i, '');
+    if (!base || base === 'Model pending') return '';
+    return base.split(/[-_]+/).map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
   }
   function formatSuiteTitle(raw) {
     const text = String(raw || '').trim();
@@ -117,52 +126,66 @@
     return route ? withToken(desktopMode ? route.desktop : route.phone) : withToken('/');
   }
 
-  function shown(key) {
-    const route = routes[key];
-    if (!route) return false;
-    if (key === 'mission' && !desktopMode) return false;
-    return Boolean(desktopMode ? route.desktop : route.phone);
-  }
-
   function activeKey() {
     const path = window.location.pathname;
     const hash = window.location.hash;
-    if (path === '/shakedown') return 'evaluate';
-    if (path === '/arena') return 'arena';
-    if (path === '/evolution') return 'evolution';
-    if (path === '/tests') return 'lab';
-    if (path === '/archive' || path === '/archive.html' || path === '/atlas') return 'library';
-    if (path === '/practice') return 'practice';
-    if (path === '/watch' || path === '/monitor') return 'watch';
-    if (path === '/home' || path === '/home.html') return 'home';
-    if (desktopMode) {
-      if (hash === '#models-title') return 'settings';
-      if (hash === '#chat' || hash === '#assistant-status') return 'chat';
-      if (hash === '#watch') return 'watch';
-      if (hash === '#mission') return 'mission';
-      if (path === '/' || path === '' || path === '/index.html') return 'mission';
-      return '';
+    const pages = { '/play': 'play', '/models': 'models', '/settings': 'settings', '/deck': 'deck', '/shakedown': 'evaluate',
+      '/arena': 'arena', '/evolution': 'evolution', '/tests': 'lab', '/archive': 'library', '/archive.html': 'library',
+      '/atlas': 'library', '/practice': 'practice', '/watch': 'watch', '/monitor': 'watch', '/home': 'home', '/home.html': 'home' };
+    if (pages[path]) return pages[path];
+    if (path === '/controls') return hash === '#message' ? 'chat' : 'settings';
+    if (path === '/' || path === '' || path === '/index.html') {
+      if (!desktopMode) return 'home';
+      if (hash === '#improve-title') return 'selfImprove';
+      return hash === '#models-title' || hash === '#assistant-status' || hash === '#chat' ? 'settings' : 'mission';
     }
-    if (hash === '#message') return 'chat';
-    if (path === '/controls') return 'settings';
-    if (path === '/' || path === '') return 'home';
     return '';
   }
 
-  function makeLink(key, active, compact) {
-    const item = routes[key];
+  // Every page belongs to one of the four places. Advanced pages belong to Models.
+  function tabFor(key) {
+    if (key === 'chat') return 'home';
+    return ['home', 'play', 'books'].includes(key) ? key : key ? 'models' : '';
+  }
+
+  function makeLink(key, active) {
     const link = document.createElement('a');
-    link.className = 'argos-workspace-link' + (active === key ? ' is-active' : '') + (secondaryKeys.includes(key) ? ' is-secondary' : '');
+    const here = tabFor(active) === key;
+    link.className = 'argos-workspace-link' + (here ? ' is-active' : '');
     link.href = href(key);
     link.dataset.workspaceKey = key;
-    if (active === key) link.setAttribute('aria-current', 'page');
-    const displayLabel = compact && item.shortLabel ? item.shortLabel : item.label;
-    if (compact && item.shortLabel && item.shortLabel !== item.label) {
-      link.setAttribute('aria-label', item.label);
-    }
-    link.innerHTML = '<span class="argos-workspace-icon" aria-hidden="true">' + item.icon + '</span><span class="argos-workspace-label"></span>';
-    link.querySelector('.argos-workspace-label').textContent = displayLabel;
+    if (here) link.setAttribute('aria-current', active === key ? 'page' : 'true');
+    link.innerHTML = '<span class="argos-workspace-icon" aria-hidden="true">' + routes[key].icon + '</span><span class="argos-workspace-label"></span>';
+    link.querySelector('.argos-workspace-label').textContent = routes[key].label;
     return link;
+  }
+
+  let latest = null;
+  function paintHealth() {
+    const link = document.getElementById('argos-health');
+    if (!link) return;
+    const health = latest && latest.health;
+    const state = latest === false ? 'offline' : !health ? 'checking' : health.state;
+    link.dataset.state = state;
+    const count = health ? health.count : 0;
+    const text = { checking: 'Checking', offline: 'No answer', ok: 'All good', unknown: 'Not sure',
+      attention: count === 1 ? '1 problem' : count + ' problems' }[state] || 'Not sure';
+    link.querySelector('.argos-workspace-label').textContent = text;
+    link.setAttribute('aria-label', 'Status: ' + text);
+  }
+
+  async function refreshHealth() {
+    try {
+      const response = await fetch('/api/activity', { cache: 'no-store', headers: token ? { 'X-Argos-Token': token } : {} });
+      if (!response.ok) throw Error();
+      latest = await response.json();
+    } catch {
+      latest = false;
+      if (!document.hidden) window.setTimeout(refreshHealth, 4000);
+    }
+    window.argosWorkspace.activity = latest;
+    paintHealth();
+    window.dispatchEvent(new CustomEvent('argos-activity', { detail: latest }));
   }
 
   function renderNav() {
@@ -170,46 +193,39 @@
     const existing = document.getElementById('argos-workspace-nav');
     if (existing) existing.remove();
     const active = activeKey();
-    const wide = desktopWide();
-    const compactDesktop = desktopMode && !wide;
-    const visiblePrimary = primaryKeys.filter(shown);
-    const visibleSecondary = secondaryKeys.filter(shown);
-    const mobileOverflowKeys = compactDesktop ? visiblePrimary.filter((k) => k === 'arena' || k === 'library') : [];
-    const renderedPrimary = compactDesktop ? visiblePrimary.filter((k) => !mobileOverflowKeys.includes(k)) : visiblePrimary;
-    const renderedSecondary = compactDesktop ? [...mobileOverflowKeys, ...visibleSecondary] : visibleSecondary;
     const nav = document.createElement('nav');
     nav.id = 'argos-workspace-nav';
     nav.className = 'argos-workspace-nav';
-    nav.setAttribute('aria-label', 'Workspace navigation');
-    nav.innerHTML = '<div class="argos-workspace-brand"><span aria-hidden="true">◈</span><span>ARGOS</span></div>';
-    const list = document.createElement('div');
-    list.className = 'argos-workspace-links';
-    const opsLabel = document.createElement('div');
-    opsLabel.className = 'argos-workspace-section';
-    opsLabel.textContent = 'Operations';
-    renderedPrimary.forEach((key) => list.appendChild(makeLink(key, active, !wide)));
-    const secondary = document.createElement('details');
-    const secondaryActive = renderedSecondary.includes(active);
-    secondary.className = 'argos-workspace-secondary' + (secondaryActive ? ' has-active' : '');
-    secondary.open = wide;
-    const summary = document.createElement('summary');
-    summary.textContent = 'More';
-    secondary.appendChild(summary);
-    const labLabel = document.createElement('div');
-    labLabel.className = 'argos-workspace-section';
-    labLabel.textContent = 'Lab & history';
-    secondary.appendChild(labLabel);
-    const secondaryLinks = document.createElement('div');
-    secondaryLinks.className = 'argos-workspace-secondary-links';
-    renderedSecondary.forEach((key) => secondaryLinks.appendChild(makeLink(key, active, false)));
-    secondary.appendChild(secondaryLinks);
-    nav.append(opsLabel, list, secondary);
-    const mode = document.createElement('div');
-    mode.className = 'argos-workspace-mode';
-    mode.innerHTML = '<span class="argos-workspace-indicator" aria-hidden="true"></span><span></span>';
-    mode.lastElementChild.textContent = desktopMode ? 'Private session' : 'Phone access';
-    nav.appendChild(mode);
+    nav.setAttribute('aria-label', 'Argos');
+    nav.innerHTML = '<div class="argos-workspace-brand">Argos</div><div class="argos-workspace-links"></div>' +
+      '<a class="argos-workspace-link argos-health" id="argos-health"><span class="argos-workspace-icon" aria-hidden="true"></span><span class="argos-workspace-label"></span></a>';
+    const list = nav.querySelector('.argos-workspace-links');
+    tabs.forEach((key) => list.appendChild(makeLink(key, active)));
+    nav.querySelector('#argos-health').href = href('models') + '#health';
     document.body.insertBefore(nav, document.body.firstChild);
+    paintHealth();
+    nameAdvancedPage(active);
+  }
+
+  // Advanced pages say where they are, using the same name as the link that opened them.
+  function nameAdvancedPage(active) {
+    if (tabs.includes(active) || !routes[active]) return;
+    const main = document.querySelector('main');
+    if (!main) return;
+    let trail = document.getElementById('argos-trail');
+    if (!trail) {
+      trail = document.createElement('p');
+      trail.id = 'argos-trail';
+      trail.className = 'argos-trail';
+      const back = document.createElement('a');
+      back.textContent = 'Models';
+      back.href = href('models') + '#advanced';
+      trail.append(back, document.createElement('span'));
+      main.prepend(trail);
+    }
+    trail.lastElementChild.textContent = routes[active].label;
+    // The image's start-up check recognizes the main page by its title.
+    if (window.location.pathname !== '/') document.title = routes[active].label + ' · Argos Live';
   }
 
   function followSectionHash() {
@@ -223,7 +239,7 @@
       let target = document.getElementById(targetId);
       if (target?.hidden) target = document.getElementById('command-center') || document.getElementById('cc-title');
       if (target) target.scrollIntoView({ block: 'start' });
-    } else if (window.location.hash === '#chat' || window.location.hash === '#assistant-status' || window.location.hash === '#models-title') {
+    } else if (window.location.hash === '#chat' || window.location.hash === '#assistant-status' || window.location.hash === '#models-title' || window.location.hash === '#improve-title') {
       const workbench = document.getElementById('workbench');
       if (workbench) workbench.open = true;
       const target = document.getElementById(window.location.hash.slice(1)) ||
@@ -238,6 +254,15 @@
   window.argosWorkspace = window.argosWorkspace || {};
   window.argosWorkspace.href = href;
   window.argosWorkspace.refresh = renderNav;
+  window.argosWorkspace.desktop = desktopMode;
+  window.argosWorkspace.token = token;
+  window.argosWorkspace.route = (key) => routes[key] && (desktopMode ? routes[key].desktop : routes[key].phone) ? routes[key] : null;
+  window.argosWorkspace.friendlyModel = friendlyModel;
+  window.argosWorkspace.formatSuiteTitle = formatSuiteTitle;
+  window.argosWorkspace.formatRunProgress = formatRunProgress;
+  refreshHealth();
+  window.setInterval(() => { if (!document.hidden && latest !== false) refreshHealth(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshHealth(); });
   // The older monitor and orbit report cover only their own suites.
   if (['/watch', '/tests'].includes(location.pathname) || (desktopMode && location.pathname === '/')) {
     const main = document.querySelector('main');
@@ -420,17 +445,4 @@
   }
   window.matchMedia('(min-width: 701px)').addEventListener('change', renderNav);
   window.addEventListener('hashchange', function () { renderNav(); followSectionHash(); });
-  document.addEventListener('click', function (ev) {
-    if (window.matchMedia('(min-width: 701px)').matches) return;
-    const sec = document.querySelector('.argos-workspace-secondary[open]');
-    if (sec && !sec.contains(ev.target)) sec.open = false;
-  });
-  document.addEventListener('keydown', function (ev) {
-    if (ev.key !== 'Escape' || window.matchMedia('(min-width: 701px)').matches) return;
-    const sec = document.querySelector('.argos-workspace-secondary[open]');
-    if (sec) {
-      sec.open = false;
-      sec.querySelector('summary')?.focus();
-    }
-  });
 })();

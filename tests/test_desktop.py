@@ -15,7 +15,7 @@ from argoslive import desktop
 class SessionTests(unittest.TestCase):
     def test_model_lab_url_opens_results_section_and_only_known_view_is_allowed(self):
         base = 'http://127.0.0.1:12345/?token=' + 'a' * 43
-        self.assertEqual(desktop.dashboard_url(base), base)
+        self.assertEqual(desktop.dashboard_url(base), base.replace('/?', '/home?'))
         self.assertEqual(desktop.dashboard_url(base, 'lab'),
                          base + '&view=lab#benchmarks-title')
         with self.assertRaises(ValueError):

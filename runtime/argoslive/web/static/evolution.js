@@ -552,7 +552,7 @@
   });
 
   if (!hasToken) {
-    $('home-link').href = '/home';
+    $('home-link').href = '/deck';
     $('arena-link').href = '/arena';
   }
 
