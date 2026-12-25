@@ -76,6 +76,12 @@ table { width:100%; min-width:680px; border-collapse:collapse; }
 th,td { text-align:left; vertical-align:top; padding:12px; border-bottom:1px solid var(--line); }
 thead th { position:sticky; top:0; background:var(--surface); z-index:1; }
 tbody th { min-width:190px; }
+.group-row th,.group-row td { vertical-align:middle; padding-block:4px; }
+.group-toggle { display:flex; align-items:center; width:100%; min-height:44px; padding:0; border:0; background:none; color:inherit; font:inherit; font-weight:700; text-align:left; cursor:pointer; }
+.group-toggle::before { content:"▸"; flex:none; width:1.3em; color:var(--accent); }
+.group-toggle[aria-expanded="true"]::before { content:"▾"; }
+.group-total { font-weight:700; font-variant-numeric:tabular-nums; }
+.detail-row th { padding-left:28px; font-weight:500; }
 .column-model { font-weight:400; font-size:12px; }
 .score-cell { display:grid; gap:3px; min-width:140px; }
 .score-cell strong { font-variant-numeric:tabular-nums; }

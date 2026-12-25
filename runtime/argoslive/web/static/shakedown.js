@@ -2,7 +2,7 @@
 (() => {
   const token = new URLSearchParams(window.location.search).get('token');
   const byId = id => document.getElementById(id);
-  const state = {data: null, mobileId: null, loading: false, polling: false,
+  const state = {data: null, openGroups: new Set(), mobileId: null, loading: false, polling: false,
     lastLap: null, comparison: null, comparisonLoadout: null, loadingComparison: false,
     queueChoices: [], queueEntries: [], queueRecord: null, queuePolling: false, lapRecord: null,
     packsPolling: false, packRecord: null};
@@ -385,6 +385,53 @@
     box.append(runLink);
     return box;
   }
+  function testName(suite) {
+    const words = String(suite || '').replace(/^openclaw-/, '').replace(/-/g, ' ').trim();
+    return words ? (words[0].toUpperCase() + words.slice(1)).replace(/^Json\b/, 'JSON') : 'Other results';
+  }
+  // One group per test, in the order the rows arrive. A group's total is the score of
+  // one run; rows from different runs or versions are never added together.
+  function groupRows(rows, loadouts) {
+    const groups = new Map();
+    for (const row of rows) {
+      const key = row.kind === 'speed' ? 'speed' : row.suite || '';
+      if (!groups.has(key)) groups.set(key, {key, name: key === 'speed' ? 'Speed' : testName(key), rows: [], totals: {}});
+      groups.get(key).rows.push(row);
+    }
+    for (const group of groups.values()) {
+      for (const item of loadouts) {
+        const cells = group.rows.map(row => row.cells[item.id]).filter(Boolean);
+        if (!cells.length) continue;
+        const runs = new Set(cells.map(cell => [cell.run_id, cell.suite_version, cell.slice].join('|')));
+        const counted = cells.every(cell => Number.isInteger(cell.correct) && Number.isInteger(cell.total));
+        group.totals[item.id] = runs.size > 1 || !counted ? {runs: runs.size} : {
+          runs: 1, correct: cells.reduce((sum, cell) => sum + cell.correct, 0),
+          total: cells.reduce((sum, cell) => sum + cell.total, 0), date: cells[0].date,
+          partial: cells.some(cell => cell.state !== 'completed' || cell.complete === false)};
+      }
+    }
+    // Tests the shown builds never ran go last; otherwise the order is unchanged.
+    const ran = group => Object.keys(group.totals).length > 0;
+    return [...groups.values()].sort((a, b) => ran(b) - ran(a));
+  }
+  function groupSummary(group, total) {
+    if (!total) return '—';
+    if (total.runs > 1) return `${total.runs} runs · open for each`;
+    if (total.total === undefined) return 'Open for details';
+    return `${total.correct}/${total.total}${total.partial ? ' · incomplete' : ''}`;
+  }
+  const known = value => value && value !== 'not recorded';
+  function buildTitle(item) {
+    return String(item.model || item.name).replace(/^ollama\//, '').replace(/^hf\.co\/[^/]+\//, '');
+  }
+  function buildDetail(item) {
+    return [known(item.quantization) && item.quantization, known(item.recipe.context) && `${item.recipe.context} context`,
+      item.created && `last run ${new Date(item.created).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})}`]
+      .filter(Boolean).join(' · ');
+  }
+  function buildLabel(item) {
+    return [buildTitle(item), buildDetail(item)].filter(Boolean).join(' · ');
+  }
   function renderTable() {
     const {loadouts, rows} = state.data;
     const mobile = window.matchMedia('(max-width: 700px)').matches;
@@ -403,28 +450,63 @@
     for (const item of visible) {
       const th = document.createElement('th');
       th.scope = 'col';
-      th.textContent = item.name + (item.current ? ' · current' : '');
+      th.textContent = buildTitle(item) + (item.current ? ' · current' : '');
       const model = document.createElement('span');
       model.className = 'column-model';
-      model.textContent = `${item.quantization} · ${item.recipe.context}`;
+      model.textContent = buildDetail(item);
       th.append(document.createElement('br'), model);
       tr.append(th);
     }
     head.append(tr);
     const body = byId('body');
+    const focused = document.activeElement?.dataset?.group;
     body.replaceChildren();
-    for (const row of rows) {
-      const line = document.createElement('tr');
-      const label = document.createElement('th');
-      label.scope = 'row';
-      label.textContent = row.label;
-      line.append(label);
+    for (const group of groupRows(rows, visible)) {
+      const open = state.openGroups.has(group.key);
+      const heading = document.createElement('tr');
+      heading.className = 'group-row';
+      const name = document.createElement('th');
+      name.scope = 'row';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'group-toggle';
+      toggle.dataset.group = group.key;
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.textContent = group.name;
+      name.append(toggle);
+      heading.append(name);
       for (const item of visible) {
         const td = document.createElement('td');
-        td.append(formatCell(row, row.cells[item.id]));
-        line.append(td);
+        td.className = 'group-total';
+        td.textContent = groupSummary(group, group.totals[item.id]);
+        heading.append(td);
       }
-      body.append(line);
+      body.append(heading);
+      const lines = group.rows.map(row => {
+        const line = document.createElement('tr');
+        line.className = 'detail-row';
+        line.hidden = !open;
+        const label = document.createElement('th');
+        label.scope = 'row';
+        label.textContent = row.category ? testName(row.category.replace(/_/g, '-')) +
+          (row.partition && row.partition !== 'all' ? ` · ${row.partition}` : '') : row.label;
+        line.append(label);
+        for (const item of visible) {
+          const td = document.createElement('td');
+          td.append(formatCell(row, row.cells[item.id]));
+          line.append(td);
+        }
+        return line;
+      });
+      toggle.addEventListener('click', () => {
+        const show = !state.openGroups.has(group.key);
+        if (show) state.openGroups.add(group.key);
+        else state.openGroups.delete(group.key);
+        toggle.setAttribute('aria-expanded', String(show));
+        for (const line of lines) line.hidden = !show;
+      });
+      body.append(...lines);
+      if (focused === group.key) toggle.focus();
     }
   }
   function renderControls() {
@@ -433,7 +515,7 @@
     select.replaceChildren(...loadouts.map(item => {
       const option = document.createElement('option');
       option.value = item.id;
-      option.textContent = item.name + (item.current ? ' · current' : '');
+      option.textContent = buildLabel(item) + (item.current ? ' · current' : '');
       return option;
     }));
     state.mobileId = state.mobileId || current_loadout_id || loadouts[0]?.id || null;
@@ -463,7 +545,7 @@
         load();
       });
       const text = document.createElement('span');
-      text.textContent = item.name + (item.current ? ' · current build' : '');
+      text.textContent = buildLabel(item) + (item.current ? ' · current build' : '');
       label.append(checkbox, text);
       options.append(label);
     }
