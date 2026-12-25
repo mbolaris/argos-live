@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'runtime'), str(ROOT / 'scripts')]
-from argoslive.web import faceoff, phone_workspace, remote_monitor, server, workspace  # noqa: E402
+from argoslive.web import faceoff, phone_workspace, tuneup, remote_monitor, server, workspace  # noqa: E402
 from argoslive.ollama import Cancelled  # noqa: E402
 from harder_pilot import extension_tasks, extension_verify  # noqa: E402
 
@@ -31,7 +31,7 @@ class Startup:
 class Models:
     """Two pretend models. The first of each round waits, so the check can see the names stay hidden."""
     def list(self):
-        return {'models': [dict(name=name, size=18_000_000_000) for name in ('chat-model:30b', 'qwen3.8:27b')]}
+        return {'models': [dict(name=name, size=18_000_000_000, digest=name) for name in ('chat-model:30b', 'qwen3.8:27b')]}
 
     def chat(self, model, messages, *, callback, cancel, **_options):
         for word in ('A ', 'fixture ', 'answer.'):
@@ -40,6 +40,16 @@ class Models:
                 raise Cancelled('stopped')
             callback({'message': {'content': word}})
         return {'text': 'A fixture answer.', 'final': {'done_reason': 'stop', 'eval_count': 30, 'eval_duration': 10**9}}
+
+
+class TunedModels(Models):
+    """Without thinking, this pretend model gets the first eight questions wrong."""
+    def chat(self, model, messages, *, think, cancel, **_options):
+        time.sleep(.03)
+        if cancel.is_set():
+            raise Cancelled('stopped')
+        right = think or int(messages[0]['content']) >= 8
+        return {'text': 'right' if right else 'wrong', 'final': {'done_reason': 'stop', 'eval_duration': 2 * 10**9 if think else 10**9}}
 
 
 def answers():
@@ -72,6 +82,8 @@ def main():
                                          chat_provider=lambda: 'http://127.0.0.1:18789/chat#token=fixture')
         desktop.owner_home = home
         desktop.face_off = faceoff.FaceOff(home, client=Models())
+        desktop.tune_up = tuneup.TuneUp(home, client=TunedModels())
+        tuneup.questions = lambda: [dict(id=str(n), prompt=str(n), right=lambda text: text == 'right') for n in range(20)]
         phone = remote_monitor.RemoteMonitorServer(proctor_campaign=None, port=0, startup=startup,
                                                    store=SimpleNamespace(list=lambda: {'runs': []}),
                                                    allowed_login='owner@example.test')

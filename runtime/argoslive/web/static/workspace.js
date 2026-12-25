@@ -11,6 +11,7 @@
     home: { desktop: '/home', phone: '/', label: 'Home', icon: '⌂' },
     play: { desktop: '/play', phone: '/play', label: 'Play', icon: '◇' },
     faceoff: { desktop: '/faceoff', phone: null, label: 'Face-off' },
+    tuneup: { desktop: '/tuneup', phone: null, label: 'Tune-up' },
     models: { desktop: '/models', phone: '/models', label: 'Models', icon: '◈' },
     // Argos Library is a separate program. The desktop server sends this on to it when it is running;
     // the phone reaches it at /library/ on the same address.
@@ -130,7 +131,7 @@
   function activeKey() {
     const path = window.location.pathname;
     const hash = window.location.hash;
-    const pages = { '/play': 'play', '/faceoff': 'faceoff', '/models': 'models', '/settings': 'settings', '/deck': 'deck', '/shakedown': 'evaluate',
+    const pages = { '/play': 'play', '/faceoff': 'faceoff', '/tuneup': 'tuneup', '/models': 'models', '/settings': 'settings', '/deck': 'deck', '/shakedown': 'evaluate',
       '/arena': 'arena', '/evolution': 'evolution', '/tests': 'lab', '/archive': 'library', '/archive.html': 'library',
       '/atlas': 'library', '/practice': 'practice', '/watch': 'watch', '/monitor': 'watch', '/home': 'home', '/home.html': 'home' };
     if (pages[path]) return pages[path];
@@ -222,7 +223,7 @@
       const back = document.createElement('a');
       const place = tabFor(active);
       back.textContent = routes[place].label;
-      back.href = href(place) + (place === 'models' ? '#advanced' : '');
+      back.href = href(place) + (place === 'models' && active !== 'tuneup' ? '#advanced' : '');
       trail.append(back, document.createElement('span'));
       main.prepend(trail);
     }
