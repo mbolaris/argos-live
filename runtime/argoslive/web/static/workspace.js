@@ -14,7 +14,7 @@
     watch: { desktop: '/monitor', phone: '/watch', label: 'Watch', icon: '◉' },
     evaluate: { desktop: '/shakedown', phone: null, label: 'Evaluate', icon: '▣' },
     arena: { desktop: '/arena', phone: '/arena', label: 'Arena', icon: '▥' },
-    evolution: { desktop: '/evolution', phone: '/evolution', label: 'Evolution', icon: '⟐' },
+    evolution: { desktop: '/evolution', phone: '/evolution', label: 'Evolution', icon: '◬' },
     lab: { desktop: '/tests', phone: '/tests', label: 'Test lab', icon: '⌁' },
     library: { desktop: '/archive', phone: '/atlas', label: 'Archive', icon: '▤' },
     // Argos Library, mounted at /library/ beside Argos on the phone's address. The desktop
