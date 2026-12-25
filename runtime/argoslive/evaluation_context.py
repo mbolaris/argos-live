@@ -220,6 +220,26 @@ def configuration_receipt(home, *, model_tag=None, recipe=None):
     return receipt_from(configuration(home, model_tag=model_tag, recipe=recipe))
 
 
+def owner_configuration_sha256(home, *, model_tag=None):
+    """Fingerprint the owner's own settings, to notice an edit during a run.
+
+    A run that names its model does not use the owner's selection, so that
+    selection may be one evaluations cannot run, such as an archive model. It
+    is still fingerprinted; the named model has its own full receipt.
+    """
+    original = json.loads(storage.safe_local(Path(home) / '.openclaw/openclaw.json').read_bytes())
+    try:
+        return receipt_from(configuration_from(original))['sha256']
+    except ValueError:
+        if model_tag is None:
+            raise
+    roster = original['agents']
+    main = (roster['entries'].get('main', {}) if 'entries' in roster else
+            next((row for row in roster.get('list', []) if row.get('id') == 'main'), {}))
+    selection = {'main': main.get('model'), 'defaults': roster['defaults'].get('model')}
+    return hashlib.sha256(('unsupported-selection:' + json.dumps(selection, sort_keys=True)).encode()).hexdigest()
+
+
 def receipt_from(config):
     defaults = config['agents']['defaults']
     primary = defaults['model']['primary']

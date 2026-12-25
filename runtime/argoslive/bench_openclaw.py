@@ -16,7 +16,8 @@ from . import ability, budgeted, code_sandbox, coding, doc_trial, document_infor
 from .assistant_trial import OpenClawRunner, TrialTurnError, agents_path
 from .bench_ability import summaries
 from .results import Store
-from .evaluation_context import EXECUTION_PATH, configuration_receipt, workspace_context_receipt
+from .evaluation_context import (EXECUTION_PATH, configuration_receipt, owner_configuration_sha256,
+                                 workspace_context_receipt)
 from .workload import Busy, reserve
 
 
@@ -228,7 +229,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
             raise ValueError('Selected exact model is not installed with a verified digest; no model pull was attempted')
     elif model_tag is not None and not configuration['model']['primary'].startswith('llamacpp/'):
         raise ValueError('Selected model provider has no supported local identity receipt')
-    owner_configuration = configuration_receipt(home)
+    owner_configuration = owner_configuration_sha256(home, model_tag=model_tag)
     workspace_context = workspace_context_receipt(workspace)
     backend_receipt = None
 
@@ -257,7 +258,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
             result['workspace_changed'] = {'item_id': item_id, 'files': changed}
             raise TrialTurnError('workspace-changed-during-run')
         try:
-            same = (configuration_receipt(home)['sha256'] == owner_configuration['sha256'] and
+            same = (owner_configuration_sha256(home, model_tag=model_tag) == owner_configuration and
                     configuration_receipt(home, model_tag=model_tag, recipe=recipe)['sha256'] == configuration['sha256'])
         except (OSError, ValueError, KeyError, TypeError):
             same = False
@@ -533,6 +534,9 @@ def main(argv=None, *, delegation=None):
     except code_sandbox.Unavailable as error:
         print(json.dumps({'status': 'unavailable', 'message': str(error)}))
         return 69
+    # Refuse unusable settings before admission. Raising inside the reservation
+    # would leave a quarantine although no work was ever launched.
+    configuration_receipt(args.home, model_tag=args.model_tag, recipe=recipe)
     try:
         with graceful_termination() as cancel, reserve(args.home, 'evaluation', delegation=delegation) as slot:
             # Admission precedes even live-board publication; a rejected request

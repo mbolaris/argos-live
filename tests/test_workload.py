@@ -653,6 +653,7 @@ class WorkloadTests(unittest.TestCase):
     def test_busy_cli_does_not_publish_live_board_or_run(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
+            configure_fake(home, home / '.openclaw/workspace')
             output = io.StringIO()
             with workload.reserve(home, 'evaluation') as slot:
                 with patch.object(bench_openclaw, 'LiveBoard') as board, patch.object(bench_openclaw, '_run') as run:
@@ -685,6 +686,7 @@ class WorkloadTests(unittest.TestCase):
     def test_cli_holds_admission_until_result_publication(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
+            configure_fake(home, home / '.openclaw/workspace')
             result = {'id': 'a' * 32, 'state': 'completed'}
             def save(value):
                 self.assertIs(value, result)
