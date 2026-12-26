@@ -62,30 +62,33 @@ try {
   await page.setViewportSize({width:1280,height:900});
 
   // ---- Watch: passage beside the question, readable answer, plain progress, Stop.
+  // A live answer and its highlight are on screen only briefly. A slow runner can miss both between
+  // polls and then wait for a finished run, so record every change instead.
+  await page.evaluate(()=>{
+    const [raw,stream,passage,details]=['arena-current-raw','arena-current-stream','arena-current-passage','arena-source-details'].map(id=>document.getElementById(id));
+    const seen=window.seenWhileWatching={answer:null,highlight:null};let preview='';
+    new MutationObserver(records=>{
+      for(const {target,addedNodes} of records){
+        const nodes=[...addedNodes],text=nodes.map(n=>n.textContent).join('');
+        if(target===stream)preview=text;
+        const beside=passage.dataset.text||'';
+        if(target===raw&&!seen.answer&&text.includes('"answer"')&&preview.length>2&&!preview.startsWith('{')&&beside.length>100&&details.open)seen.answer={passage:beside};
+        const mark=target===passage&&nodes.find(n=>n.nodeName==='MARK');
+        if(mark&&!seen.highlight&&text.includes(mark.textContent))seen.highlight={passage:text,quote:mark.textContent};
+      }
+    }).observe(document.getElementById('arena'),{childList:true,subtree:true});
+  });
   await page.locator('#cc-next-go').click();
   await page.waitForFunction(()=>document.getElementById('command-center').dataset.watching==='true');
   assert.equal(await page.locator('#cc-next').isVisible(),false,'No competing mission while watching');
   assert.equal(await page.locator('#lab-cancel').isVisible(),true,'Stop remains in Watch');
   assert.equal(await page.locator('#arena-run-details').evaluate(el=>el.open),false,'Model/recipe details are on request');
-  await page.waitForFunction(()=>{
-    const raw=document.getElementById('arena-current-raw').textContent;
-    const text=document.getElementById('arena-current-stream').textContent;
-    const passage=document.getElementById('arena-current-passage').dataset.text||'';
-    return raw.includes('"answer"') && text.length>2 && !text.startsWith('{') && passage.length>100 && document.getElementById('arena-source-details').open;
-  },null,{timeout:30000});
-  const passage=await page.locator('#arena-current-passage').evaluate(el=>el.dataset.text);
+  const answered=await page.waitForFunction(()=>window.seenWhileWatching.answer,null,{timeout:30000});
+  const {passage}=await answered.jsonValue();
   assert.ok(!passage.includes('QUESTION:') && !passage.includes('Respond with'),'Passage excludes question and schema');
   assert.match(await page.locator('#arena-progress-label').textContent(),/^\d+ of \d+ responses done$/);
   // Highlight an exact returned quote once one arrives.
-  // Capture passage and mark in one browser turn. Live progress may replace
-  // both before a second evaluate call reaches the browser.
-  const highlighted=await page.waitForFunction(()=>{
-    const el=document.getElementById('arena-current-passage');
-    const mark=el?.querySelector('mark');
-    const passage=el?.dataset.text||'';
-    return mark && passage.includes(mark.textContent)
-      ? {passage,quote:mark.textContent} : false;
-  },null,{timeout:30000});
+  const highlighted=await page.waitForFunction(()=>window.seenWhileWatching.highlight,null,{timeout:30000});
   const evidence=await highlighted.jsonValue();
   assert.ok(evidence.passage.includes(evidence.quote),
     'Highlighted text is an exact passage quotation');
