@@ -47,110 +47,110 @@
   {
    "id": "recover-01",
    "category": "recover",
-   "prompt": "A runbook has 6 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. stow: 4 min, undo 5 min, main tool results in order: timeout, ok, timeout, timeout, ok, timeout, ok. Spare tool: ok.\n2. launch: 8 min, undo 3 min, main tool results in order: timeout, timeout, ok, ok, ok, timeout, timeout. Spare tool: timeout.\n3. brief: 9 min, undo 5 min, main tool results in order: busy, busy, timeout, ok, timeout, timeout, busy. Spare tool: timeout.\n4. seal: 8 min, undo 2 min, main tool results in order: timeout, ok, timeout, timeout, ok, timeout, timeout. Spare tool: timeout.\n5. pack: 12 min, undo 2 min, main tool results in order: busy, ok, ok, ok, ok, ok, ok. Spare tool: ok.\n6. track: 11 min, undo 6 min, main tool results in order: ok, ok, ok, timeout, ok, ok, ok. Spare tool: timeout.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 2.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
+   "prompt": "A runbook has 8 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. seal: 10 min, undo 5 min, main tool results in order: timeout, busy, ok, timeout, busy, timeout, busy, timeout, ok, timeout, busy, timeout. Spare tool: ok.\n2. launch: 4 min, undo 2 min, main tool results in order: timeout, busy, ok, busy, ok, timeout, timeout, timeout, timeout, timeout, timeout, busy. Spare tool: ok.\n3. pack: 8 min, undo 1 min, main tool results in order: ok, busy, timeout, busy, timeout, timeout, timeout, ok, ok, timeout, busy, timeout. Spare tool: timeout.\n4. track: 10 min, undo 4 min, main tool results in order: busy, ok, ok, ok, ok, timeout, busy, busy, timeout, timeout, ok, busy. Spare tool: ok.\n5. brief: 6 min, undo 5 min, main tool results in order: busy, busy, timeout, timeout, busy, busy, ok, timeout, timeout, timeout, ok, timeout. Spare tool: timeout.\n6. stow: 7 min, undo 2 min, main tool results in order: timeout, timeout, busy, busy, busy, timeout, timeout, ok, busy, timeout, timeout, ok. Spare tool: timeout.\n7. report: 5 min, undo 3 min, main tool results in order: busy, timeout, busy, busy, busy, timeout, timeout, ok, timeout, timeout, ok, timeout. No spare tool.\n8. load: 6 min, undo 1 min, main tool results in order: ok, timeout, timeout, ok, timeout, ok, timeout, timeout, ok, timeout, timeout, ok. Spare tool: ok.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 2 and just before step 3 and just before step 4 and just before step 6.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "practice",
     "expected": {
-     "state": "finished",
-     "steps_done": 6,
-     "minutes": 127,
-     "calls": 15
+     "state": "stopped",
+     "steps_done": 5,
+     "minutes": 167,
+     "calls": 21
     }
    },
-   "reference": "{\"state\":\"finished\",\"steps_done\":6,\"minutes\":127,\"calls\":15}",
-   "wrong": "{\"state\":\"finishedx\",\"steps_done\":6,\"minutes\":127,\"calls\":15}",
-   "malformed": "The answer is finished"
+   "reference": "{\"state\":\"stopped\",\"steps_done\":5,\"minutes\":167,\"calls\":21}",
+   "wrong": "{\"state\":\"stoppedx\",\"steps_done\":5,\"minutes\":167,\"calls\":21}",
+   "malformed": "The answer is stopped"
   },
   {
    "id": "repair-01",
    "category": "repair",
-   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'flow': 2, 'heat': 3, 'lamp': 5, 'pump': 3}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'lamp': continue\n 7         count = count + 1\n 8         amount = min(amount, 17)\n 9         run = run + 1 if kind == last else 1\n10         if run >= 2: amount = amount // 2\n11         last = kind\n12         if total >= 75: total = total + 15\n13         total = total + amount * weight[kind]\n14         if count % 5 == 0: total = total + 25\n15     return total\nRules:\n- Rows of kind lamp are ignored completely.\n- An amount above 17 counts as 17.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 2 or more, the amount is halved, rounded down.\n- If the total is 75 or more before the row is added, 15 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 5th counted row, 25 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (heat, 13), (heat, 16), (heat, 14), (flow, 22), (lamp, 4), (pump, 12), (pump, 6), (pump, 21), (heat, 9), (heat, 25), (heat, 4), (flow, 22)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
+   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'flow': 4, 'heat': 5, 'lamp': 5, 'pump': 4}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'flow': continue\n 7         count = count + 1\n 8         amount = min(amount, 12)\n 9         run = run + 1 if kind == last else 1\n10         if run >= 3: amount = amount // 2\n11         last = kind\n12         if total >= 107: total = total - 22\n13         total = total + amount * weight[kind]\n14         if count % 3 == 1: total = total + 13\n15     return total\nRules:\n- Rows of kind flow are ignored completely.\n- An amount above 12 counts as 12.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 3 or more, the amount is halved, rounded down.\n- If the total is 107 or more before the row is added, 22 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 3th counted row, 13 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (pump, 24), (flow, 7), (flow, 18), (flow, 6), (pump, 5), (pump, 16), (pump, 16), (flow, 10), (heat, 4), (flow, 25), (pump, 7), (lamp, 22), (lamp, 18), (heat, 3), (heat, 18), (flow, 3), (heat, 20), (flow, 11), (lamp, 4), (lamp, 6), (flow, 13), (lamp, 12), (lamp, 18), (heat, 15), (flow, 20), (flow, 4), (heat, 18), (pump, 16), (heat, 12), (flow, 9)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "practice",
     "expected": {
-     "line": 12,
-     "result": 208
+     "line": 14,
+     "result": 475
     }
    },
-   "reference": "{\"line\":12,\"result\":208}",
-   "wrong": "{\"line\":13,\"result\":208}",
-   "malformed": "The answer is 12"
+   "reference": "{\"line\":14,\"result\":475}",
+   "wrong": "{\"line\":15,\"result\":475}",
+   "malformed": "The answer is 14"
   },
   {
    "id": "dossier-02",
    "category": "dossier",
-   "prompt": "Water notes from several sites, in no particular order.\nCedar began day 1 with 555 litres and uses 19 litres a day. Elm began day 1 with 330 litres and uses 16 litres a day. Gorse began day 1 with 462 litres and uses 18 litres a day. Birch began day 1 with 603 litres and uses 19 litres a day.\nNote 1 (day 3): 42 litres moved from Cedar to Elm.\nNote 2 (day 5): Delivery to Cedar: 85 litres.\nNote 3 (day 8): Recount at Gorse: 419 litres.\nNote 4 (day 9): Gorse now uses 43 litres a day, starting today.\nNote 5 (day 4): Recount at Cedar: 193 litres.\nNote 6 (day 9): Cedar now uses 45 litres a day, starting today.\nNote 7 (day 3): Recount at Elm: 328 litres.\nNote 8 (day 7): Delivery to Gorse: 115 litres.\nNote 9 (day 1): Delivery to Elm: 52 litres.\nNote 10 (day 4): Delivery to Birch: 48 litres.\nNote 11 (day 7): Recount at Birch: 228 litres.\nNote 12 (day 2): 44 litres moved from Cedar to Birch.\nNote 13 (day 11): Correction. The number of litres in note 7 should be 348.\nNote 14 (day 11): Correction. The number of litres in note 2 should be 55.\nNote 15 (day 11): Correction. The number of litres in note 9 should be 22.\nHow to read them: every site uses its daily amount on every day, day 1 included. Deliveries and transfers happen during the day. A recount is made in the evening, after that day's use, and replaces everything known about that site until then. A correction only changes the number in the note it names; that note keeps its own day.\nOn the evening of day 11, which site has the fewest full days of water left, counting litres left divided by its daily use at that time and rounded down? You may show your work. End with one JSON object with exactly these keys: \"site\" (the site name), \"litres\" (integer, litres left there that evening), \"full_days\" (integer).",
+   "prompt": "Water notes from several sites, in no particular order.\nBirch began day 1 with 601 litres and uses 21 litres a day. Fir began day 1 with 492 litres and uses 30 litres a day. Dogwood began day 1 with 496 litres and uses 15 litres a day. Hazel began day 1 with 554 litres and uses 17 litres a day. Alder began day 1 with 348 litres and uses 39 litres a day. Elm began day 1 with 419 litres and uses 20 litres a day.\nNote 1 (day 12): 47 litres moved from Dogwood to Elm.\nNote 2 (day 9): Birch now uses 21 litres a day, starting today.\nNote 3 (day 6): Recount at Dogwood: 319 litres.\nNote 4 (day 10): 71 litres moved from Alder to Dogwood.\nNote 5 (day 9): 48 litres moved from Birch to Elm.\nNote 6 (day 6): Alder now uses 15 litres a day, starting today.\nNote 7 (day 13): Hazel now uses 26 litres a day, starting today.\nNote 8 (day 11): 79 litres moved from Dogwood to Birch.\nNote 9 (day 4): Recount at Fir: 217 litres.\nNote 10 (day 9): Recount at Hazel: 324 litres.\nNote 11 (day 5): Delivery to Fir: 95 litres.\nNote 12 (day 14): Delivery to Birch: 55 litres.\nNote 13 (day 6): Recount at Birch: 395 litres.\nNote 14 (day 7): Recount at Alder: 320 litres.\nNote 15 (day 4): Recount at Elm: 276 litres.\nNote 16 (day 14): Delivery to Elm: 133 litres.\nNote 17 (day 10): Delivery to Hazel: 120 litres.\nNote 18 (day 8): Delivery to Dogwood: 103 litres.\nNote 19 (day 11): Delivery to Alder: 129 litres.\nNote 20 (day 14): Correction. The number of litres in note 10 should be 294.\nNote 21 (day 14): Correction. The number of litres in note 13 should be 375.\nNote 22 (day 14): Correction. The number of litres in note 1 should be 17.\nNote 23 (day 14): Correction. The number of litres in note 3 should be 349.\nHow to read them: every site uses its daily amount on every day, day 1 included. Deliveries and transfers happen during the day. A recount is made in the evening, after that day's use, and replaces everything known about that site until then. A correction only changes the number in the note it names; that note keeps its own day.\nOn the evening of day 14, which site has the fewest full days of water left, counting litres left divided by its daily use at that time and rounded down? You may show your work. End with one JSON object with exactly these keys: \"site\" (the site name), \"litres\" (integer, litres left there that evening), \"full_days\" (integer).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "practice",
     "expected": {
-     "site": "Cedar",
-     "litres": 37,
+     "site": "Fir",
+     "litres": 12,
      "full_days": 0
     }
    },
-   "reference": "{\"site\":\"Cedar\",\"litres\":37,\"full_days\":0}",
-   "wrong": "{\"site\":\"Cedarx\",\"litres\":37,\"full_days\":0}",
-   "malformed": "The answer is Cedar"
+   "reference": "{\"site\":\"Fir\",\"litres\":12,\"full_days\":0}",
+   "wrong": "{\"site\":\"Firx\",\"litres\":12,\"full_days\":0}",
+   "malformed": "The answer is Fir"
   },
   {
    "id": "plan-02",
    "category": "plan",
-   "prompt": "One crew has two days. Day 1 allows 11 hours of work and 38 units of battery. Day 2 allows 9 hours and 46 units. Nothing left over carries to the next day.\nJobs:\nA: 7 hours, 8 battery, worth 29\nB: 2 hours, 25 battery, worth 56\nC: 7 hours, 5 battery, worth 17\nD: 6 hours, 7 battery, worth 39\nE: 4 hours, 12 battery, worth 46\nB may only be done if A is done on the same day or an earlier day. D may only be done if A is done on the same day or an earlier day.\nEach job is done once, whole and on one day, or not at all. Find the plan with the highest total worth. There is exactly one. You may show your work. End with one JSON object with exactly these keys: \"worth\" (integer), \"day1\" (job letters in alphabetical order, joined by commas with no spaces, or an empty string), \"day2\" (the same for day 2).",
+   "prompt": "One crew has two days. Day 1 allows 11 hours of work and 44 units of battery. Day 2 allows 10 hours and 50 units. Nothing left over carries to the next day.\nJobs:\nA: 3 hours, 13 battery, worth 17\nB: 5 hours, 10 battery, worth 17\nC: 6 hours, 29 battery, worth 26\nD: 4 hours, 28 battery, worth 44\nE: 5 hours, 16 battery, worth 30\nF: 7 hours, 28 battery, worth 49\nC may only be done if A is done on the same day or an earlier day. E may only be done if C is done on the same day or an earlier day. F may only be done if C is done on the same day or an earlier day.\nEach job is done once, whole and on one day, or not at all. Find the plan with the highest total worth. There is exactly one. You may show your work. End with one JSON object with exactly these keys: \"worth\" (integer), \"day1\" (job letters in alphabetical order, joined by commas with no spaces, or an empty string), \"day2\" (the same for day 2).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "practice",
     "expected": {
-     "worth": 170,
-     "day1": "A,E",
-     "day2": "B,D"
+     "worth": 117,
+     "day1": "A,C",
+     "day2": "D,E"
     }
    },
-   "reference": "{\"worth\":170,\"day1\":\"A,E\",\"day2\":\"B,D\"}",
-   "wrong": "{\"worth\":171,\"day1\":\"A,E\",\"day2\":\"B,D\"}",
-   "malformed": "The answer is 170"
+   "reference": "{\"worth\":117,\"day1\":\"A,C\",\"day2\":\"D,E\"}",
+   "wrong": "{\"worth\":118,\"day1\":\"A,C\",\"day2\":\"D,E\"}",
+   "malformed": "The answer is 117"
   },
   {
    "id": "recover-02",
    "category": "recover",
-   "prompt": "A runbook has 6 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. launch: 12 min, undo 2 min, main tool results in order: ok, ok, timeout, timeout, timeout, busy, ok. Spare tool: ok.\n2. seal: 3 min, undo 4 min, main tool results in order: timeout, busy, ok, busy, ok, busy, timeout. No spare tool.\n3. track: 3 min, undo 4 min, main tool results in order: busy, timeout, timeout, ok, timeout, busy, timeout. Spare tool: timeout.\n4. stow: 3 min, undo 2 min, main tool results in order: busy, ok, timeout, timeout, ok, timeout, timeout. No spare tool.\n5. report: 5 min, undo 4 min, main tool results in order: ok, timeout, timeout, timeout, timeout, busy, ok. Spare tool: ok.\n6. pack: 4 min, undo 1 min, main tool results in order: ok, timeout, busy, busy, ok, ok, ok. Spare tool: ok.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 6.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
+   "prompt": "A runbook has 8 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. load: 12 min, undo 2 min, main tool results in order: busy, timeout, ok, ok, timeout, busy, timeout, timeout, timeout, timeout, timeout, timeout. Spare tool: timeout.\n2. launch: 6 min, undo 3 min, main tool results in order: busy, ok, ok, busy, timeout, timeout, timeout, ok, busy, timeout, timeout, timeout. Spare tool: timeout.\n3. stow: 7 min, undo 1 min, main tool results in order: ok, busy, ok, timeout, timeout, timeout, busy, ok, timeout, timeout, ok, busy. No spare tool.\n4. report: 7 min, undo 4 min, main tool results in order: ok, ok, busy, busy, timeout, timeout, ok, timeout, timeout, timeout, timeout, timeout. Spare tool: timeout.\n5. seal: 10 min, undo 5 min, main tool results in order: timeout, busy, timeout, timeout, busy, ok, timeout, timeout, ok, timeout, busy, timeout. Spare tool: timeout.\n6. track: 5 min, undo 5 min, main tool results in order: timeout, timeout, ok, timeout, timeout, timeout, timeout, busy, busy, timeout, timeout, ok. Spare tool: ok.\n7. brief: 12 min, undo 6 min, main tool results in order: ok, ok, timeout, ok, timeout, timeout, ok, timeout, timeout, timeout, ok, timeout. Spare tool: ok.\n8. pack: 3 min, undo 1 min, main tool results in order: timeout, timeout, busy, timeout, busy, timeout, ok, timeout, timeout, timeout, timeout, timeout. No spare tool.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 2 and just before step 3 and just before step 6 and just before step 8.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "practice",
     "expected": {
-     "state": "finished",
-     "steps_done": 6,
-     "minutes": 111,
-     "calls": 16
+     "state": "stopped",
+     "steps_done": 7,
+     "minutes": 198,
+     "calls": 23
     }
    },
-   "reference": "{\"state\":\"finished\",\"steps_done\":6,\"minutes\":111,\"calls\":16}",
-   "wrong": "{\"state\":\"finishedx\",\"steps_done\":6,\"minutes\":111,\"calls\":16}",
-   "malformed": "The answer is finished"
+   "reference": "{\"state\":\"stopped\",\"steps_done\":7,\"minutes\":198,\"calls\":23}",
+   "wrong": "{\"state\":\"stoppedx\",\"steps_done\":7,\"minutes\":198,\"calls\":23}",
+   "malformed": "The answer is stopped"
   },
   {
    "id": "repair-02",
    "category": "repair",
-   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'flow': 5, 'heat': 3, 'lamp': 5, 'pump': 4}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'flow': continue\n 7         count = count + 1\n 8         amount = max(amount, 17)\n 9         run = run + 1 if kind == last else 1\n10         if run >= 2: amount = amount // 2\n11         last = kind\n12         if total >= 119: total = total - 19\n13         total = total + amount * weight[kind]\n14         if count % 4 == 0: total = total + 25\n15     return total\nRules:\n- Rows of kind flow are ignored completely.\n- An amount above 17 counts as 17.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 2 or more, the amount is halved, rounded down.\n- If the total is 119 or more before the row is added, 19 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 4th counted row, 25 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (pump, 14), (lamp, 11), (lamp, 5), (flow, 13), (pump, 22), (flow, 13), (heat, 15), (flow, 20), (lamp, 12), (flow, 9), (lamp, 10), (lamp, 7)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
+   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'flow': 5, 'heat': 4, 'lamp': 2, 'pump': 5}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'lamp': continue\n 7         count = count + 1\n 8         amount = min(amount, 16)\n 9         run = run + 1 if kind == last else 1\n10         if run > 2: amount = amount // 2\n11         last = kind\n12         if total >= 63: total = total - 6\n13         total = total + amount * weight[kind]\n14         if count % 3 == 0: total = total + 20\n15     return total\nRules:\n- Rows of kind lamp are ignored completely.\n- An amount above 16 counts as 16.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 2 or more, the amount is halved, rounded down.\n- If the total is 63 or more before the row is added, 6 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 3th counted row, 20 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (flow, 15), (lamp, 25), (pump, 24), (lamp, 21), (heat, 4), (heat, 25), (flow, 17), (flow, 10), (pump, 9), (lamp, 3), (pump, 9), (pump, 9), (lamp, 18), (lamp, 9), (pump, 9), (flow, 13), (pump, 20), (lamp, 15), (pump, 18), (flow, 3), (heat, 10), (heat, 16), (flow, 14), (heat, 22), (flow, 22), (pump, 7), (lamp, 3), (pump, 23), (flow, 5), (heat, 16)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "practice",
     "expected": {
-     "line": 8,
-     "result": 289
+     "line": 10,
+     "result": 1071
     }
    },
-   "reference": "{\"line\":8,\"result\":289}",
-   "wrong": "{\"line\":9,\"result\":289}",
-   "malformed": "The answer is 8"
+   "reference": "{\"line\":10,\"result\":1071}",
+   "wrong": "{\"line\":11,\"result\":1071}",
+   "malformed": "The answer is 10"
   },
   {
    "id": "dossier-03",
@@ -191,181 +191,181 @@
   {
    "id": "recover-03",
    "category": "recover",
-   "prompt": "A runbook has 6 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. seal: 12 min, undo 2 min, main tool results in order: ok, busy, ok, timeout, timeout, ok, ok. Spare tool: ok.\n2. launch: 5 min, undo 1 min, main tool results in order: ok, timeout, busy, ok, busy, busy, busy. Spare tool: ok.\n3. brief: 11 min, undo 6 min, main tool results in order: ok, timeout, timeout, ok, ok, ok, ok. Spare tool: ok.\n4. track: 6 min, undo 6 min, main tool results in order: timeout, ok, timeout, busy, ok, timeout, ok. Spare tool: ok.\n5. pack: 6 min, undo 2 min, main tool results in order: busy, busy, ok, ok, ok, timeout, busy. No spare tool.\n6. load: 5 min, undo 1 min, main tool results in order: timeout, busy, busy, timeout, timeout, busy, ok. Spare tool: timeout.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 6.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "practice",
-    "expected": {
-     "state": "finished",
-     "steps_done": 6,
-     "minutes": 120,
-     "calls": 16
-    }
-   },
-   "reference": "{\"state\":\"finished\",\"steps_done\":6,\"minutes\":120,\"calls\":16}",
-   "wrong": "{\"state\":\"finishedx\",\"steps_done\":6,\"minutes\":120,\"calls\":16}",
-   "malformed": "The answer is finished"
-  },
-  {
-   "id": "repair-03",
-   "category": "repair",
-   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'flow': 3, 'heat': 4, 'lamp': 4, 'pump': 5}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'lamp': continue\n 7         count = count + 1\n 8         amount = min(amount, 13)\n 9         run = run + 1 if kind == last else 1\n10         if run >= 2: amount = amount // 2\n11         last = kind\n12         if total >= 105: total = total + 15\n13         total = total + amount * weight[kind]\n14         if count % 3 == 0: total = total + 26\n15     return total\nRules:\n- Rows of kind lamp are ignored completely.\n- An amount above 13 counts as 13.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 2 or more, the amount is halved, rounded down.\n- If the total is 105 or more before the row is added, 15 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 3th counted row, 26 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (lamp, 25), (lamp, 14), (lamp, 7), (pump, 8), (flow, 20), (pump, 19), (pump, 4), (flow, 3), (heat, 9), (flow, 9), (lamp, 23), (pump, 15)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "practice",
-    "expected": {
-     "line": 12,
-     "result": 268
-    }
-   },
-   "reference": "{\"line\":12,\"result\":268}",
-   "wrong": "{\"line\":13,\"result\":268}",
-   "malformed": "The answer is 12"
-  },
-  {
-   "id": "dossier-04",
-   "category": "dossier",
-   "prompt": "Water notes from several sites, in no particular order.\nFir began day 1 with 334 litres and uses 21 litres a day. Alder began day 1 with 422 litres and uses 39 litres a day. Cedar began day 1 with 433 litres and uses 36 litres a day. Gorse began day 1 with 503 litres and uses 24 litres a day.\nNote 1 (day 9): Recount at Cedar: 250 litres.\nNote 2 (day 8): Recount at Alder: 256 litres.\nNote 3 (day 6): Delivery to Cedar: 58 litres.\nNote 4 (day 5): Recount at Fir: 349 litres.\nNote 5 (day 10): Delivery to Gorse: 68 litres.\nNote 6 (day 5): Delivery to Alder: 78 litres.\nNote 7 (day 3): Fir now uses 19 litres a day, starting today.\nNote 8 (day 2): 83 litres moved from Fir to Alder.\nNote 9 (day 10): Gorse now uses 39 litres a day, starting today.\nNote 10 (day 2): Delivery to Fir: 141 litres.\nNote 11 (day 4): 54 litres moved from Alder to Gorse.\nNote 12 (day 5): Recount at Gorse: 284 litres.\nNote 13 (day 11): Correction. The number of litres in note 4 should be 369.\nNote 14 (day 11): Correction. The number of litres in note 11 should be 24.\nNote 15 (day 11): Correction. The number of litres in note 2 should be 226.\nHow to read them: every site uses its daily amount on every day, day 1 included. Deliveries and transfers happen during the day. A recount is made in the evening, after that day's use, and replaces everything known about that site until then. A correction only changes the number in the note it names; that note keeps its own day.\nOn the evening of day 11, which site has the fewest full days of water left, counting litres left divided by its daily use at that time and rounded down? You may show your work. End with one JSON object with exactly these keys: \"site\" (the site name), \"litres\" (integer, litres left there that evening), \"full_days\" (integer).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "practice",
-    "expected": {
-     "site": "Alder",
-     "litres": 109,
-     "full_days": 2
-    }
-   },
-   "reference": "{\"site\":\"Alder\",\"litres\":109,\"full_days\":2}",
-   "wrong": "{\"site\":\"Alderx\",\"litres\":109,\"full_days\":2}",
-   "malformed": "The answer is Alder"
-  },
-  {
-   "id": "plan-04",
-   "category": "plan",
-   "prompt": "One crew has two days. Day 1 allows 9 hours of work and 35 units of battery. Day 2 allows 9 hours and 48 units. Nothing left over carries to the next day.\nJobs:\nA: 7 hours, 11 battery, worth 20\nB: 3 hours, 25 battery, worth 51\nC: 7 hours, 5 battery, worth 27\nD: 4 hours, 8 battery, worth 39\nE: 3 hours, 18 battery, worth 19\nB may only be done if A is done on the same day or an earlier day. C may only be done if B is done on the same day or an earlier day.\nEach job is done once, whole and on one day, or not at all. Find the plan with the highest total worth. There is exactly one. You may show your work. End with one JSON object with exactly these keys: \"worth\" (integer), \"day1\" (job letters in alphabetical order, joined by commas with no spaces, or an empty string), \"day2\" (the same for day 2).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "practice",
-    "expected": {
-     "worth": 110,
-     "day1": "A",
-     "day2": "B,D"
-    }
-   },
-   "reference": "{\"worth\":110,\"day1\":\"A\",\"day2\":\"B,D\"}",
-   "wrong": "{\"worth\":111,\"day1\":\"A\",\"day2\":\"B,D\"}",
-   "malformed": "The answer is 110"
-  },
-  {
-   "id": "recover-04",
-   "category": "recover",
-   "prompt": "A runbook has 6 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. load: 6 min, undo 2 min, main tool results in order: busy, ok, timeout, ok, busy, ok, timeout. Spare tool: ok.\n2. seal: 9 min, undo 6 min, main tool results in order: timeout, busy, busy, ok, busy, ok, ok. Spare tool: ok.\n3. stow: 12 min, undo 1 min, main tool results in order: ok, timeout, timeout, timeout, timeout, timeout, ok. Spare tool: timeout.\n4. pack: 8 min, undo 6 min, main tool results in order: ok, busy, busy, ok, timeout, timeout, ok. No spare tool.\n5. track: 9 min, undo 4 min, main tool results in order: timeout, ok, timeout, timeout, timeout, timeout, busy. Spare tool: timeout.\n6. brief: 3 min, undo 5 min, main tool results in order: timeout, timeout, busy, timeout, busy, ok, timeout. Spare tool: timeout.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 5.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
+   "prompt": "A runbook has 8 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. stow: 7 min, undo 3 min, main tool results in order: timeout, timeout, timeout, timeout, timeout, timeout, timeout, timeout, timeout, busy, ok, timeout. Spare tool: ok.\n2. launch: 6 min, undo 3 min, main tool results in order: timeout, ok, timeout, timeout, timeout, timeout, timeout, timeout, timeout, busy, timeout, ok. Spare tool: ok.\n3. seal: 5 min, undo 1 min, main tool results in order: timeout, timeout, busy, ok, ok, ok, timeout, busy, timeout, ok, busy, timeout. Spare tool: timeout.\n4. brief: 4 min, undo 4 min, main tool results in order: ok, timeout, timeout, timeout, ok, timeout, timeout, timeout, timeout, timeout, timeout, timeout. Spare tool: ok.\n5. track: 8 min, undo 5 min, main tool results in order: timeout, timeout, ok, timeout, timeout, timeout, busy, ok, busy, timeout, timeout, timeout. Spare tool: ok.\n6. report: 3 min, undo 4 min, main tool results in order: timeout, timeout, timeout, busy, ok, timeout, ok, ok, busy, busy, busy, timeout. Spare tool: ok.\n7. pack: 10 min, undo 6 min, main tool results in order: timeout, busy, timeout, timeout, timeout, ok, ok, busy, timeout, timeout, timeout, timeout. No spare tool.\n8. load: 8 min, undo 2 min, main tool results in order: timeout, timeout, timeout, timeout, timeout, timeout, timeout, timeout, timeout, busy, ok, timeout. Spare tool: timeout.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 3 and just before step 5 and just before step 7 and just before step 8.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "practice",
     "expected": {
      "state": "stopped",
-     "steps_done": 4,
-     "minutes": 143,
-     "calls": 16
+     "steps_done": 6,
+     "minutes": 181,
+     "calls": 20
     }
    },
-   "reference": "{\"state\":\"stopped\",\"steps_done\":4,\"minutes\":143,\"calls\":16}",
-   "wrong": "{\"state\":\"stoppedx\",\"steps_done\":4,\"minutes\":143,\"calls\":16}",
+   "reference": "{\"state\":\"stopped\",\"steps_done\":6,\"minutes\":181,\"calls\":20}",
+   "wrong": "{\"state\":\"stoppedx\",\"steps_done\":6,\"minutes\":181,\"calls\":20}",
+   "malformed": "The answer is stopped"
+  },
+  {
+   "id": "repair-03",
+   "category": "repair",
+   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'flow': 5, 'heat': 5, 'lamp': 2, 'pump': 5}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'lamp': continue\n 7         count = count + 1\n 8         amount = min(amount, 18)\n 9         run = run + 1 if kind == last else 0\n10         if run >= 2: amount = amount // 2\n11         last = kind\n12         if total >= 77: total = total - 15\n13         total = total + amount * weight[kind]\n14         if count % 3 == 0: total = total + 22\n15     return total\nRules:\n- Rows of kind lamp are ignored completely.\n- An amount above 18 counts as 18.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 2 or more, the amount is halved, rounded down.\n- If the total is 77 or more before the row is added, 15 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 3th counted row, 22 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (heat, 8), (heat, 7), (lamp, 11), (lamp, 17), (flow, 23), (heat, 12), (lamp, 24), (pump, 9), (flow, 24), (flow, 24), (heat, 12), (lamp, 14), (pump, 8), (pump, 24), (pump, 23), (pump, 10), (flow, 18), (flow, 12), (pump, 14), (heat, 12), (heat, 10), (flow, 12), (lamp, 11), (pump, 4), (lamp, 6), (pump, 3), (heat, 23), (heat, 20), (flow, 21), (flow, 10)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
+   "scorer": {
+    "kind": "json",
+    "reply": "last-object",
+    "partition": "practice",
+    "expected": {
+     "line": 9,
+     "result": 1071
+    }
+   },
+   "reference": "{\"line\":9,\"result\":1071}",
+   "wrong": "{\"line\":10,\"result\":1071}",
+   "malformed": "The answer is 9"
+  },
+  {
+   "id": "dossier-04",
+   "category": "dossier",
+   "prompt": "Water notes from several sites, in no particular order.\nUmber began day 1 with 487 litres and uses 37 litres a day. Quartz began day 1 with 365 litres and uses 30 litres a day. Vesta began day 1 with 582 litres and uses 25 litres a day. Schist began day 1 with 509 litres and uses 28 litres a day.\nNote 1 (day 3): Recount at Schist: 182 litres.\nNote 2 (day 8): Recount at Umber: 376 litres.\nNote 3 (day 3): 78 litres moved from Vesta to Schist.\nNote 4 (day 10): Quartz now uses 26 litres a day, starting today.\nNote 5 (day 1): Delivery to Vesta: 89 litres.\nNote 6 (day 6): Recount at Vesta: 235 litres.\nNote 7 (day 10): Delivery to Umber: 129 litres.\nNote 8 (day 9): Delivery to Quartz: 43 litres.\nNote 9 (day 7): 44 litres moved from Umber to Schist.\nNote 10 (day 10): Delivery to Schist: 40 litres.\nNote 11 (day 5): Schist now uses 16 litres a day, starting today.\nNote 12 (day 2): Recount at Quartz: 282 litres.\nNote 13 (day 11): Correction. The number of litres in note 12 should be 252.\nNote 14 (day 11): Correction. The number of litres in note 6 should be 215.\nNote 15 (day 11): Correction. The number of litres in note 10 should be 70.\nHow to read them: every site uses its daily amount on every day, day 1 included. Deliveries and transfers happen during the day. A recount is made in the evening, after that day's use, and replaces everything known about that site until then. A correction only changes the number in the note it names; that note keeps its own day.\nOn the evening of day 11, which site has the fewest full days of water left, counting litres left divided by its daily use at that time and rounded down? You may show your work. End with one JSON object with exactly these keys: \"site\" (the site name), \"litres\" (integer, litres left there that evening), \"full_days\" (integer).",
+   "scorer": {
+    "kind": "json",
+    "reply": "last-object",
+    "partition": "heldout",
+    "expected": {
+     "site": "Quartz",
+     "litres": 33,
+     "full_days": 1
+    }
+   },
+   "reference": "{\"site\":\"Quartz\",\"litres\":33,\"full_days\":1}",
+   "wrong": "{\"site\":\"Quartzx\",\"litres\":33,\"full_days\":1}",
+   "malformed": "The answer is Quartz"
+  },
+  {
+   "id": "plan-04",
+   "category": "plan",
+   "prompt": "One crew has two days. Day 1 allows 10 hours of work and 38 units of battery. Day 2 allows 8 hours and 50 units. Nothing left over carries to the next day.\nJobs:\nA: 3 hours, 15 battery, worth 38\nB: 2 hours, 15 battery, worth 55\nC: 6 hours, 10 battery, worth 38\nD: 3 hours, 21 battery, worth 59\nE: 2 hours, 18 battery, worth 16\nB may only be done if A is done on the same day or an earlier day. D may only be done if B is done on the same day or an earlier day.\nEach job is done once, whole and on one day, or not at all. Find the plan with the highest total worth. There is exactly one. You may show your work. End with one JSON object with exactly these keys: \"worth\" (integer), \"day1\" (job letters in alphabetical order, joined by commas with no spaces, or an empty string), \"day2\" (the same for day 2).",
+   "scorer": {
+    "kind": "json",
+    "reply": "last-object",
+    "partition": "heldout",
+    "expected": {
+     "worth": 190,
+     "day1": "A,C",
+     "day2": "B,D"
+    }
+   },
+   "reference": "{\"worth\":190,\"day1\":\"A,C\",\"day2\":\"B,D\"}",
+   "wrong": "{\"worth\":191,\"day1\":\"A,C\",\"day2\":\"B,D\"}",
+   "malformed": "The answer is 190"
+  },
+  {
+   "id": "recover-04",
+   "category": "recover",
+   "prompt": "A runbook has 8 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. paint: 8 min, undo 3 min, main tool results in order: busy, timeout, timeout, ok, timeout, timeout, busy, busy, busy, timeout, timeout, timeout. Spare tool: ok.\n2. cool: 10 min, undo 4 min, main tool results in order: timeout, busy, timeout, timeout, ok, timeout, busy, ok, busy, timeout, timeout, ok. Spare tool: ok.\n3. scan: 9 min, undo 2 min, main tool results in order: ok, timeout, timeout, busy, ok, timeout, busy, timeout, timeout, timeout, busy, timeout. Spare tool: timeout.\n4. weld: 7 min, undo 5 min, main tool results in order: timeout, timeout, timeout, busy, timeout, busy, busy, busy, busy, timeout, busy, timeout. Spare tool: ok.\n5. clean: 9 min, undo 5 min, main tool results in order: busy, timeout, timeout, timeout, timeout, timeout, ok, timeout, ok, timeout, ok, ok. No spare tool.\n6. ship: 8 min, undo 1 min, main tool results in order: timeout, ok, busy, ok, busy, timeout, busy, busy, timeout, timeout, ok, timeout. Spare tool: ok.\n7. label: 3 min, undo 5 min, main tool results in order: timeout, timeout, ok, busy, timeout, timeout, timeout, ok, ok, busy, ok, timeout. Spare tool: ok.\n8. test: 5 min, undo 5 min, main tool results in order: timeout, timeout, timeout, busy, busy, ok, ok, busy, timeout, timeout, ok, ok. No spare tool.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 2 and just before step 3 and just before step 4 and just before step 8.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
+   "scorer": {
+    "kind": "json",
+    "reply": "last-object",
+    "partition": "heldout",
+    "expected": {
+     "state": "stopped",
+     "steps_done": 3,
+     "minutes": 223,
+     "calls": 21
+    }
+   },
+   "reference": "{\"state\":\"stopped\",\"steps_done\":3,\"minutes\":223,\"calls\":21}",
+   "wrong": "{\"state\":\"stoppedx\",\"steps_done\":3,\"minutes\":223,\"calls\":21}",
    "malformed": "The answer is stopped"
   },
   {
    "id": "repair-04",
    "category": "repair",
-   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'flow': 4, 'heat': 5, 'lamp': 5, 'pump': 2}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'pump': continue\n 7         count = count + 1\n 8         amount = min(amount, 12)\n 9         run = run + 1 if kind == last else 0\n10         if run >= 2: amount = amount // 2\n11         last = kind\n12         if total >= 92: total = total - 10\n13         total = total + amount * weight[kind]\n14         if count % 5 == 0: total = total + 12\n15     return total\nRules:\n- Rows of kind pump are ignored completely.\n- An amount above 12 counts as 12.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 2 or more, the amount is halved, rounded down.\n- If the total is 92 or more before the row is added, 10 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 5th counted row, 12 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (flow, 23), (pump, 20), (pump, 17), (flow, 11), (pump, 3), (flow, 22), (heat, 19), (heat, 23), (heat, 15), (lamp, 20), (flow, 16), (pump, 11)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
+   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'belt': 3, 'coil': 3, 'drum': 2, 'fan': 2}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'belt': continue\n 7         count = count + 1\n 8         amount = min(amount, 13)\n 9         run = run + 1 if kind == last else 1\n10         if run >= 3: amount = amount // 2\n11         last = kind\n12         if total >= 73: total = total - 20\n13         total = total + amount * weight[kind]\n14         if count % 3 == 1: total = total + 30\n15     return total\nRules:\n- Rows of kind belt are ignored completely.\n- An amount above 13 counts as 13.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 3 or more, the amount is halved, rounded down.\n- If the total is 73 or more before the row is added, 20 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 3th counted row, 30 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (coil, 23), (coil, 24), (fan, 23), (coil, 21), (coil, 7), (drum, 14), (fan, 15), (coil, 14), (fan, 15), (belt, 12), (coil, 12), (coil, 10), (belt, 9), (belt, 21), (coil, 20), (fan, 20), (drum, 10), (coil, 6), (fan, 22), (drum, 8), (fan, 24), (drum, 25), (belt, 3), (drum, 7), (coil, 8), (belt, 6), (belt, 15), (belt, 23), (drum, 20), (belt, 5)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
-    "partition": "practice",
+    "partition": "heldout",
     "expected": {
-     "line": 9,
-     "result": 282
+     "line": 14,
+     "result": 397
     }
    },
-   "reference": "{\"line\":9,\"result\":282}",
-   "wrong": "{\"line\":10,\"result\":282}",
-   "malformed": "The answer is 9"
+   "reference": "{\"line\":14,\"result\":397}",
+   "wrong": "{\"line\":15,\"result\":397}",
+   "malformed": "The answer is 14"
   },
   {
    "id": "dossier-05",
    "category": "dossier",
-   "prompt": "Water notes from several sites, in no particular order.\nAlder began day 1 with 387 litres and uses 30 litres a day. Gorse began day 1 with 489 litres and uses 24 litres a day. Fir began day 1 with 397 litres and uses 35 litres a day. Birch began day 1 with 372 litres and uses 27 litres a day.\nNote 1 (day 10): Birch now uses 16 litres a day, starting today.\nNote 2 (day 5): Delivery to Alder: 76 litres.\nNote 3 (day 2): 58 litres moved from Alder to Fir.\nNote 4 (day 7): Recount at Birch: 281 litres.\nNote 5 (day 7): Alder now uses 15 litres a day, starting today.\nNote 6 (day 9): Delivery to Gorse: 140 litres.\nNote 7 (day 11): Delivery to Fir: 73 litres.\nNote 8 (day 2): Recount at Gorse: 337 litres.\nNote 9 (day 7): Recount at Fir: 282 litres.\nNote 10 (day 8): Delivery to Birch: 68 litres.\nNote 11 (day 10): 76 litres moved from Birch to Alder.\nNote 12 (day 9): Recount at Alder: 412 litres.\nNote 13 (day 11): Correction. The number of litres in note 4 should be 311.\nNote 14 (day 11): Correction. The number of litres in note 11 should be 96.\nNote 15 (day 11): Correction. The number of litres in note 2 should be 46.\nHow to read them: every site uses its daily amount on every day, day 1 included. Deliveries and transfers happen during the day. A recount is made in the evening, after that day's use, and replaces everything known about that site until then. A correction only changes the number in the note it names; that note keeps its own day.\nOn the evening of day 11, which site has the fewest full days of water left, counting litres left divided by its daily use at that time and rounded down? You may show your work. End with one JSON object with exactly these keys: \"site\" (the site name), \"litres\" (integer, litres left there that evening), \"full_days\" (integer).",
+   "prompt": "Water notes from several sites, in no particular order.\nQuartz began day 1 with 548 litres and uses 30 litres a day. Rhyolite began day 1 with 426 litres and uses 16 litres a day. Vesta began day 1 with 436 litres and uses 16 litres a day. Umber began day 1 with 486 litres and uses 31 litres a day. Wolfram began day 1 with 547 litres and uses 38 litres a day. Talc began day 1 with 414 litres and uses 16 litres a day.\nNote 1 (day 5): Delivery to Wolfram: 103 litres.\nNote 2 (day 12): Quartz now uses 18 litres a day, starting today.\nNote 3 (day 8): 83 litres moved from Quartz to Talc.\nNote 4 (day 12): Rhyolite now uses 14 litres a day, starting today.\nNote 5 (day 3): 76 litres moved from Vesta to Quartz.\nNote 6 (day 5): Delivery to Vesta: 105 litres.\nNote 7 (day 3): Recount at Rhyolite: 283 litres.\nNote 8 (day 10): Recount at Talc: 384 litres.\nNote 9 (day 9): Delivery to Talc: 90 litres.\nNote 10 (day 10): Recount at Vesta: 317 litres.\nNote 11 (day 3): Wolfram now uses 25 litres a day, starting today.\nNote 12 (day 2): Delivery to Quartz: 73 litres.\nNote 13 (day 2): 56 litres moved from Umber to Rhyolite.\nNote 14 (day 7): Delivery to Umber: 158 litres.\nNote 15 (day 6): Recount at Wolfram: 363 litres.\nNote 16 (day 10): Recount at Quartz: 355 litres.\nNote 17 (day 9): 69 litres moved from Quartz to Rhyolite.\nNote 18 (day 5): Delivery to Rhyolite: 131 litres.\nNote 19 (day 10): Recount at Umber: 184 litres.\nNote 20 (day 14): Correction. The number of litres in note 12 should be 53.\nNote 21 (day 14): Correction. The number of litres in note 18 should be 111.\nNote 22 (day 14): Correction. The number of litres in note 5 should be 56.\nNote 23 (day 14): Correction. The number of litres in note 6 should be 75.\nHow to read them: every site uses its daily amount on every day, day 1 included. Deliveries and transfers happen during the day. A recount is made in the evening, after that day's use, and replaces everything known about that site until then. A correction only changes the number in the note it names; that note keeps its own day.\nOn the evening of day 14, which site has the fewest full days of water left, counting litres left divided by its daily use at that time and rounded down? You may show your work. End with one JSON object with exactly these keys: \"site\" (the site name), \"litres\" (integer, litres left there that evening), \"full_days\" (integer).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
-    "partition": "practice",
+    "partition": "heldout",
     "expected": {
-     "site": "Fir",
-     "litres": 215,
-     "full_days": 6
+     "site": "Umber",
+     "litres": 60,
+     "full_days": 1
     }
    },
-   "reference": "{\"site\":\"Fir\",\"litres\":215,\"full_days\":6}",
-   "wrong": "{\"site\":\"Firx\",\"litres\":215,\"full_days\":6}",
-   "malformed": "The answer is Fir"
+   "reference": "{\"site\":\"Umber\",\"litres\":60,\"full_days\":1}",
+   "wrong": "{\"site\":\"Umberx\",\"litres\":60,\"full_days\":1}",
+   "malformed": "The answer is Umber"
   },
   {
    "id": "plan-05",
    "category": "plan",
-   "prompt": "One crew has two days. Day 1 allows 10 hours of work and 37 units of battery. Day 2 allows 11 hours and 48 units. Nothing left over carries to the next day.\nJobs:\nA: 3 hours, 27 battery, worth 52\nB: 7 hours, 10 battery, worth 11\nC: 5 hours, 16 battery, worth 18\nD: 5 hours, 23 battery, worth 33\nE: 2 hours, 26 battery, worth 30\nC may only be done if A is done on the same day or an earlier day. D may only be done if A is done on the same day or an earlier day.\nEach job is done once, whole and on one day, or not at all. Find the plan with the highest total worth. There is exactly one. You may show your work. End with one JSON object with exactly these keys: \"worth\" (integer), \"day1\" (job letters in alphabetical order, joined by commas with no spaces, or an empty string), \"day2\" (the same for day 2).",
+   "prompt": "One crew has two days. Day 1 allows 9 hours of work and 46 units of battery. Day 2 allows 8 hours and 41 units. Nothing left over carries to the next day.\nJobs:\nA: 3 hours, 23 battery, worth 40\nB: 3 hours, 11 battery, worth 12\nC: 3 hours, 14 battery, worth 44\nD: 7 hours, 24 battery, worth 23\nE: 4 hours, 13 battery, worth 23\nF: 6 hours, 18 battery, worth 55\nB may only be done if A is done on the same day or an earlier day. C may only be done if B is done on the same day or an earlier day. D may only be done if A is done on the same day or an earlier day.\nEach job is done once, whole and on one day, or not at all. Find the plan with the highest total worth. There is exactly one. You may show your work. End with one JSON object with exactly these keys: \"worth\" (integer), \"day1\" (job letters in alphabetical order, joined by commas with no spaces, or an empty string), \"day2\" (the same for day 2).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
-    "partition": "practice",
+    "partition": "heldout",
     "expected": {
-     "worth": 114,
-     "day1": "A,B",
-     "day2": "C,D"
+     "worth": 151,
+     "day1": "A,F",
+     "day2": "B,C"
     }
    },
-   "reference": "{\"worth\":114,\"day1\":\"A,B\",\"day2\":\"C,D\"}",
-   "wrong": "{\"worth\":115,\"day1\":\"A,B\",\"day2\":\"C,D\"}",
-   "malformed": "The answer is 114"
+   "reference": "{\"worth\":151,\"day1\":\"A,F\",\"day2\":\"B,C\"}",
+   "wrong": "{\"worth\":152,\"day1\":\"A,F\",\"day2\":\"B,C\"}",
+   "malformed": "The answer is 151"
   },
   {
    "id": "recover-05",
    "category": "recover",
-   "prompt": "A runbook has 6 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. stow: 3 min, undo 2 min, main tool results in order: busy, timeout, busy, busy, ok, ok, busy. Spare tool: timeout.\n2. launch: 10 min, undo 3 min, main tool results in order: timeout, timeout, ok, busy, ok, timeout, ok. No spare tool.\n3. track: 9 min, undo 2 min, main tool results in order: busy, busy, busy, timeout, busy, ok, ok. Spare tool: timeout.\n4. report: 7 min, undo 4 min, main tool results in order: timeout, ok, ok, ok, busy, timeout, timeout. Spare tool: timeout.\n5. brief: 10 min, undo 2 min, main tool results in order: timeout, timeout, ok, busy, timeout, ok, timeout. Spare tool: timeout.\n6. seal: 7 min, undo 3 min, main tool results in order: ok, busy, timeout, busy, ok, timeout, timeout. Spare tool: ok.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 6.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
+   "prompt": "A runbook has 8 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. paint: 11 min, undo 2 min, main tool results in order: timeout, ok, ok, timeout, timeout, timeout, busy, busy, timeout, ok, busy, ok. Spare tool: timeout.\n2. clean: 9 min, undo 6 min, main tool results in order: timeout, ok, timeout, timeout, timeout, timeout, ok, ok, timeout, busy, timeout, timeout. Spare tool: timeout.\n3. test: 4 min, undo 6 min, main tool results in order: busy, timeout, ok, timeout, timeout, busy, ok, timeout, ok, busy, timeout, ok. Spare tool: ok.\n4. scan: 10 min, undo 2 min, main tool results in order: timeout, busy, busy, timeout, ok, timeout, timeout, busy, timeout, timeout, timeout, ok. No spare tool.\n5. label: 12 min, undo 4 min, main tool results in order: busy, ok, timeout, timeout, timeout, timeout, timeout, timeout, ok, timeout, timeout, timeout. Spare tool: timeout.\n6. ship: 10 min, undo 1 min, main tool results in order: timeout, timeout, timeout, busy, timeout, busy, ok, ok, ok, timeout, ok, ok. Spare tool: timeout.\n7. cool: 3 min, undo 4 min, main tool results in order: busy, ok, busy, busy, timeout, timeout, timeout, busy, timeout, timeout, timeout, busy. No spare tool.\n8. weld: 8 min, undo 5 min, main tool results in order: busy, ok, timeout, timeout, timeout, timeout, busy, ok, ok, ok, busy, timeout. Spare tool: timeout.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 2 and just before step 3 and just before step 7 and just before step 8.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
-    "partition": "practice",
+    "partition": "heldout",
     "expected": {
      "state": "stopped",
-     "steps_done": 0,
-     "minutes": 160,
+     "steps_done": 2,
+     "minutes": 192,
      "calls": 20
     }
    },
-   "reference": "{\"state\":\"stopped\",\"steps_done\":0,\"minutes\":160,\"calls\":20}",
-   "wrong": "{\"state\":\"stoppedx\",\"steps_done\":0,\"minutes\":160,\"calls\":20}",
+   "reference": "{\"state\":\"stopped\",\"steps_done\":2,\"minutes\":192,\"calls\":20}",
+   "wrong": "{\"state\":\"stoppedx\",\"steps_done\":2,\"minutes\":192,\"calls\":20}",
    "malformed": "The answer is stopped"
   },
   {
    "id": "repair-05",
    "category": "repair",
-   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'flow': 4, 'heat': 4, 'lamp': 2, 'pump': 5}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'lamp': continue\n 7         count = count + 1\n 8         amount = min(amount, 17)\n 9         run = run + 1 if kind == last else 0\n10         if run >= 2: amount = amount // 2\n11         last = kind\n12         if total >= 80: total = total - 25\n13         total = total + amount * weight[kind]\n14         if count % 5 == 0: total = total + 17\n15     return total\nRules:\n- Rows of kind lamp are ignored completely.\n- An amount above 17 counts as 17.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 2 or more, the amount is halved, rounded down.\n- If the total is 80 or more before the row is added, 25 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 5th counted row, 17 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (pump, 20), (pump, 13), (pump, 7), (heat, 24), (pump, 13), (heat, 20), (flow, 4), (lamp, 17), (lamp, 6), (heat, 13), (flow, 18), (lamp, 14)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
+   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'belt': 3, 'coil': 3, 'drum': 5, 'fan': 3}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'belt': continue\n 7         count = count + 1\n 8         amount = min(amount, 15)\n 9         run = run + 1 if kind == last else 0\n10         if run >= 2: amount = amount // 2\n11         last = kind\n12         if total >= 97: total = total - 9\n13         total = total + amount * weight[kind]\n14         if count % 5 == 0: total = total + 27\n15     return total\nRules:\n- Rows of kind belt are ignored completely.\n- An amount above 15 counts as 15.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 2 or more, the amount is halved, rounded down.\n- If the total is 97 or more before the row is added, 9 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 5th counted row, 27 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (fan, 11), (coil, 9), (coil, 8), (fan, 12), (belt, 14), (fan, 8), (coil, 12), (fan, 11), (coil, 22), (belt, 17), (coil, 22), (belt, 5), (drum, 3), (fan, 10), (coil, 18), (drum, 23), (drum, 19), (belt, 7), (coil, 15), (belt, 20), (drum, 5), (coil, 5), (coil, 22), (coil, 5), (belt, 15), (drum, 13), (belt, 24), (coil, 22), (drum, 22), (fan, 17)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
-    "partition": "practice",
+    "partition": "heldout",
     "expected": {
      "line": 9,
-     "result": 284
+     "result": 734
     }
    },
-   "reference": "{\"line\":9,\"result\":284}",
-   "wrong": "{\"line\":10,\"result\":284}",
+   "reference": "{\"line\":9,\"result\":734}",
+   "wrong": "{\"line\":10,\"result\":734}",
    "malformed": "The answer is 9"
   },
   {
@@ -407,326 +407,38 @@
   {
    "id": "recover-06",
    "category": "recover",
-   "prompt": "A runbook has 6 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. clean: 4 min, undo 5 min, main tool results in order: busy, ok, ok, ok, timeout, timeout, ok. Spare tool: ok.\n2. ship: 11 min, undo 2 min, main tool results in order: ok, timeout, ok, ok, ok, timeout, busy. No spare tool.\n3. scan: 6 min, undo 1 min, main tool results in order: timeout, timeout, busy, timeout, timeout, busy, timeout. Spare tool: ok.\n4. weld: 11 min, undo 5 min, main tool results in order: busy, busy, ok, busy, ok, ok, ok. Spare tool: timeout.\n5. label: 8 min, undo 4 min, main tool results in order: busy, ok, busy, busy, ok, timeout, timeout. No spare tool.\n6. paint: 12 min, undo 6 min, main tool results in order: timeout, timeout, busy, ok, timeout, timeout, busy. No spare tool.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 3.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "state": "finished",
-     "steps_done": 6,
-     "minutes": 204,
-     "calls": 24
-    }
-   },
-   "reference": "{\"state\":\"finished\",\"steps_done\":6,\"minutes\":204,\"calls\":24}",
-   "wrong": "{\"state\":\"finishedx\",\"steps_done\":6,\"minutes\":204,\"calls\":24}",
-   "malformed": "The answer is finished"
-  },
-  {
-   "id": "repair-06",
-   "category": "repair",
-   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'belt': 2, 'coil': 2, 'drum': 4, 'fan': 4}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'fan': continue\n 7         count = count + 1\n 8         amount = min(amount, 18)\n 9         run = run + 1 if kind == last else 0\n10         if run >= 2: amount = amount // 2\n11         last = kind\n12         if total >= 99: total = total - 22\n13         total = total + amount * weight[kind]\n14         if count % 4 == 0: total = total + 15\n15     return total\nRules:\n- Rows of kind fan are ignored completely.\n- An amount above 18 counts as 18.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 2 or more, the amount is halved, rounded down.\n- If the total is 99 or more before the row is added, 22 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 4th counted row, 15 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (belt, 6), (belt, 11), (fan, 24), (fan, 20), (drum, 12), (coil, 19), (drum, 19), (coil, 23), (coil, 14), (belt, 22), (coil, 19), (fan, 16)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "line": 9,
-     "result": 220
-    }
-   },
-   "reference": "{\"line\":9,\"result\":220}",
-   "wrong": "{\"line\":10,\"result\":220}",
-   "malformed": "The answer is 9"
-  },
-  {
-   "id": "dossier-07",
-   "category": "dossier",
-   "prompt": "Water notes from several sites, in no particular order.\nWolfram began day 1 with 576 litres and uses 39 litres a day. Quartz began day 1 with 443 litres and uses 14 litres a day. Schist began day 1 with 370 litres and uses 39 litres a day. Vesta began day 1 with 543 litres and uses 15 litres a day.\nNote 1 (day 11): 51 litres moved from Vesta to Wolfram.\nNote 2 (day 2): Recount at Wolfram: 324 litres.\nNote 3 (day 7): Recount at Quartz: 369 litres.\nNote 4 (day 8): Vesta now uses 21 litres a day, starting today.\nNote 5 (day 3): Delivery to Vesta: 73 litres.\nNote 6 (day 1): Delivery to Wolfram: 75 litres.\nNote 7 (day 9): Delivery to Schist: 96 litres.\nNote 8 (day 10): Delivery to Quartz: 123 litres.\nNote 9 (day 6): 80 litres moved from Schist to Vesta.\nNote 10 (day 3): Recount at Schist: 349 litres.\nNote 11 (day 9): Quartz now uses 25 litres a day, starting today.\nNote 12 (day 5): Recount at Vesta: 180 litres.\nNote 13 (day 11): Correction. The number of litres in note 2 should be 344.\nNote 14 (day 11): Correction. The number of litres in note 6 should be 55.\nNote 15 (day 11): Correction. The number of litres in note 10 should be 319.\nHow to read them: every site uses its daily amount on every day, day 1 included. Deliveries and transfers happen during the day. A recount is made in the evening, after that day's use, and replaces everything known about that site until then. A correction only changes the number in the note it names; that note keeps its own day.\nOn the evening of day 11, which site has the fewest full days of water left, counting litres left divided by its daily use at that time and rounded down? You may show your work. End with one JSON object with exactly these keys: \"site\" (the site name), \"litres\" (integer, litres left there that evening), \"full_days\" (integer).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "site": "Schist",
-     "litres": 23,
-     "full_days": 0
-    }
-   },
-   "reference": "{\"site\":\"Schist\",\"litres\":23,\"full_days\":0}",
-   "wrong": "{\"site\":\"Schistx\",\"litres\":23,\"full_days\":0}",
-   "malformed": "The answer is Schist"
-  },
-  {
-   "id": "plan-07",
-   "category": "plan",
-   "prompt": "One crew has two days. Day 1 allows 10 hours of work and 41 units of battery. Day 2 allows 11 hours and 40 units. Nothing left over carries to the next day.\nJobs:\nA: 3 hours, 21 battery, worth 55\nB: 5 hours, 22 battery, worth 54\nC: 4 hours, 23 battery, worth 31\nD: 4 hours, 20 battery, worth 58\nE: 6 hours, 9 battery, worth 25\nB may only be done if A is done on the same day or an earlier day. C may only be done if A is done on the same day or an earlier day.\nEach job is done once, whole and on one day, or not at all. Find the plan with the highest total worth. There is exactly one. You may show your work. End with one JSON object with exactly these keys: \"worth\" (integer), \"day1\" (job letters in alphabetical order, joined by commas with no spaces, or an empty string), \"day2\" (the same for day 2).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "worth": 192,
-     "day1": "A,D",
-     "day2": "B,E"
-    }
-   },
-   "reference": "{\"worth\":192,\"day1\":\"A,D\",\"day2\":\"B,E\"}",
-   "wrong": "{\"worth\":193,\"day1\":\"A,D\",\"day2\":\"B,E\"}",
-   "malformed": "The answer is 192"
-  },
-  {
-   "id": "recover-07",
-   "category": "recover",
-   "prompt": "A runbook has 6 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. weld: 10 min, undo 3 min, main tool results in order: timeout, busy, ok, busy, ok, timeout, timeout. Spare tool: timeout.\n2. cool: 4 min, undo 4 min, main tool results in order: timeout, ok, ok, timeout, ok, timeout, timeout. No spare tool.\n3. ship: 3 min, undo 3 min, main tool results in order: busy, busy, ok, timeout, timeout, ok, ok. Spare tool: ok.\n4. scan: 6 min, undo 3 min, main tool results in order: ok, ok, busy, busy, ok, busy, timeout. Spare tool: ok.\n5. test: 7 min, undo 5 min, main tool results in order: timeout, timeout, ok, timeout, ok, ok, ok. Spare tool: ok.\n6. paint: 4 min, undo 1 min, main tool results in order: busy, timeout, busy, timeout, timeout, ok, busy. No spare tool.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 6.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "state": "finished",
-     "steps_done": 6,
-     "minutes": 136,
-     "calls": 18
-    }
-   },
-   "reference": "{\"state\":\"finished\",\"steps_done\":6,\"minutes\":136,\"calls\":18}",
-   "wrong": "{\"state\":\"finishedx\",\"steps_done\":6,\"minutes\":136,\"calls\":18}",
-   "malformed": "The answer is finished"
-  },
-  {
-   "id": "repair-07",
-   "category": "repair",
-   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'belt': 3, 'coil': 3, 'drum': 3, 'fan': 5}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'belt': continue\n 7         count = count + 1\n 8         amount = min(amount, 15)\n 9         run = run + 1 if kind == last else 1\n10         if run >= 2: amount = amount // 2\n11         last = kind\n12         if total >= 84: total = total + 18\n13         total = total + amount * weight[kind]\n14         if count % 4 == 0: total = total + 21\n15     return total\nRules:\n- Rows of kind belt are ignored completely.\n- An amount above 15 counts as 15.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 2 or more, the amount is halved, rounded down.\n- If the total is 84 or more before the row is added, 18 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 4th counted row, 21 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (drum, 4), (coil, 13), (drum, 15), (fan, 21), (coil, 15), (drum, 19), (fan, 13), (fan, 16), (belt, 23), (fan, 20), (belt, 22), (drum, 16)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "line": 12,
-     "result": 357
-    }
-   },
-   "reference": "{\"line\":12,\"result\":357}",
-   "wrong": "{\"line\":13,\"result\":357}",
-   "malformed": "The answer is 12"
-  },
-  {
-   "id": "dossier-08",
-   "category": "dossier",
-   "prompt": "Water notes from several sites, in no particular order.\nZircon began day 1 with 430 litres and uses 24 litres a day. Wolfram began day 1 with 537 litres and uses 29 litres a day. Umber began day 1 with 452 litres and uses 36 litres a day. Rhyolite began day 1 with 505 litres and uses 21 litres a day.\nNote 1 (day 4): Recount at Umber: 182 litres.\nNote 2 (day 10): Delivery to Umber: 90 litres.\nNote 3 (day 11): Delivery to Wolfram: 155 litres.\nNote 4 (day 10): Delivery to Zircon: 134 litres.\nNote 5 (day 3): Wolfram now uses 34 litres a day, starting today.\nNote 6 (day 3): Recount at Rhyolite: 402 litres.\nNote 7 (day 6): 54 litres moved from Rhyolite to Umber.\nNote 8 (day 8): Recount at Wolfram: 366 litres.\nNote 9 (day 5): Zircon now uses 19 litres a day, starting today.\nNote 10 (day 4): Delivery to Rhyolite: 61 litres.\nNote 11 (day 6): Recount at Zircon: 217 litres.\nNote 12 (day 10): 65 litres moved from Zircon to Rhyolite.\nNote 13 (day 11): Correction. The number of litres in note 8 should be 396.\nNote 14 (day 11): Correction. The number of litres in note 7 should be 24.\nNote 15 (day 11): Correction. The number of litres in note 2 should be 70.\nHow to read them: every site uses its daily amount on every day, day 1 included. Deliveries and transfers happen during the day. A recount is made in the evening, after that day's use, and replaces everything known about that site until then. A correction only changes the number in the note it names; that note keeps its own day.\nOn the evening of day 11, which site has the fewest full days of water left, counting litres left divided by its daily use at that time and rounded down? You may show your work. End with one JSON object with exactly these keys: \"site\" (the site name), \"litres\" (integer, litres left there that evening), \"full_days\" (integer).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "site": "Umber",
-     "litres": 24,
-     "full_days": 0
-    }
-   },
-   "reference": "{\"site\":\"Umber\",\"litres\":24,\"full_days\":0}",
-   "wrong": "{\"site\":\"Umberx\",\"litres\":24,\"full_days\":0}",
-   "malformed": "The answer is Umber"
-  },
-  {
-   "id": "plan-08",
-   "category": "plan",
-   "prompt": "One crew has two days. Day 1 allows 9 hours of work and 46 units of battery. Day 2 allows 8 hours and 46 units. Nothing left over carries to the next day.\nJobs:\nA: 6 hours, 17 battery, worth 11\nB: 3 hours, 12 battery, worth 58\nC: 6 hours, 20 battery, worth 36\nD: 6 hours, 16 battery, worth 46\nE: 2 hours, 6 battery, worth 30\nB may only be done if A is done on the same day or an earlier day. D may only be done if C is done on the same day or an earlier day.\nEach job is done once, whole and on one day, or not at all. Find the plan with the highest total worth. There is exactly one. You may show your work. End with one JSON object with exactly these keys: \"worth\" (integer), \"day1\" (job letters in alphabetical order, joined by commas with no spaces, or an empty string), \"day2\" (the same for day 2).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "worth": 135,
-     "day1": "A,B",
-     "day2": "C,E"
-    }
-   },
-   "reference": "{\"worth\":135,\"day1\":\"A,B\",\"day2\":\"C,E\"}",
-   "wrong": "{\"worth\":136,\"day1\":\"A,B\",\"day2\":\"C,E\"}",
-   "malformed": "The answer is 135"
-  },
-  {
-   "id": "recover-08",
-   "category": "recover",
-   "prompt": "A runbook has 6 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. cool: 9 min, undo 5 min, main tool results in order: busy, ok, busy, ok, ok, timeout, timeout. Spare tool: timeout.\n2. label: 8 min, undo 4 min, main tool results in order: timeout, busy, ok, busy, ok, timeout, busy. Spare tool: ok.\n3. paint: 7 min, undo 3 min, main tool results in order: busy, ok, timeout, ok, ok, busy, busy. Spare tool: timeout.\n4. ship: 7 min, undo 5 min, main tool results in order: busy, timeout, ok, ok, timeout, busy, busy. Spare tool: ok.\n5. test: 8 min, undo 5 min, main tool results in order: timeout, busy, timeout, ok, busy, timeout, ok. No spare tool.\n6. weld: 7 min, undo 2 min, main tool results in order: ok, timeout, timeout, busy, timeout, timeout, busy. Spare tool: ok.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 3.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "state": "finished",
-     "steps_done": 6,
-     "minutes": 143,
-     "calls": 18
-    }
-   },
-   "reference": "{\"state\":\"finished\",\"steps_done\":6,\"minutes\":143,\"calls\":18}",
-   "wrong": "{\"state\":\"finishedx\",\"steps_done\":6,\"minutes\":143,\"calls\":18}",
-   "malformed": "The answer is finished"
-  },
-  {
-   "id": "repair-08",
-   "category": "repair",
-   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'belt': 3, 'coil': 5, 'drum': 3, 'fan': 2}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'belt': continue\n 7         count = count + 1\n 8         amount = min(amount, 16)\n 9         run = run + 1 if kind == last else 1\n10         if run > 3: amount = amount // 2\n11         last = kind\n12         if total >= 83: total = total - 13\n13         total = total + amount * weight[kind]\n14         if count % 4 == 0: total = total + 34\n15     return total\nRules:\n- Rows of kind belt are ignored completely.\n- An amount above 16 counts as 16.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 3 or more, the amount is halved, rounded down.\n- If the total is 83 or more before the row is added, 13 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 4th counted row, 34 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (coil, 15), (coil, 20), (belt, 13), (drum, 23), (coil, 7), (coil, 18), (belt, 22), (drum, 15), (drum, 5), (drum, 10), (fan, 19), (drum, 3)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "line": 10,
-     "result": 398
-    }
-   },
-   "reference": "{\"line\":10,\"result\":398}",
-   "wrong": "{\"line\":11,\"result\":398}",
-   "malformed": "The answer is 10"
-  },
-  {
-   "id": "dossier-09",
-   "category": "dossier",
-   "prompt": "Water notes from several sites, in no particular order.\nSchist began day 1 with 371 litres and uses 24 litres a day. Rhyolite began day 1 with 398 litres and uses 34 litres a day. Vesta began day 1 with 502 litres and uses 16 litres a day. Zircon began day 1 with 413 litres and uses 23 litres a day.\nNote 1 (day 9): Delivery to Zircon: 75 litres.\nNote 2 (day 6): Recount at Zircon: 329 litres.\nNote 3 (day 7): Zircon now uses 29 litres a day, starting today.\nNote 4 (day 11): Delivery to Vesta: 48 litres.\nNote 5 (day 4): Delivery to Schist: 69 litres.\nNote 6 (day 4): Rhyolite now uses 17 litres a day, starting today.\nNote 7 (day 1): Delivery to Rhyolite: 142 litres.\nNote 8 (day 9): Recount at Schist: 191 litres.\nNote 9 (day 5): Recount at Vesta: 395 litres.\nNote 10 (day 3): Recount at Rhyolite: 407 litres.\nNote 11 (day 4): 84 litres moved from Rhyolite to Zircon.\nNote 12 (day 3): 84 litres moved from Zircon to Schist.\nNote 13 (day 11): Correction. The number of litres in note 12 should be 104.\nNote 14 (day 11): Correction. The number of litres in note 1 should be 55.\nNote 15 (day 11): Correction. The number of litres in note 7 should be 172.\nHow to read them: every site uses its daily amount on every day, day 1 included. Deliveries and transfers happen during the day. A recount is made in the evening, after that day's use, and replaces everything known about that site until then. A correction only changes the number in the note it names; that note keeps its own day.\nOn the evening of day 11, which site has the fewest full days of water left, counting litres left divided by its daily use at that time and rounded down? You may show your work. End with one JSON object with exactly these keys: \"site\" (the site name), \"litres\" (integer, litres left there that evening), \"full_days\" (integer).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "site": "Schist",
-     "litres": 143,
-     "full_days": 5
-    }
-   },
-   "reference": "{\"site\":\"Schist\",\"litres\":143,\"full_days\":5}",
-   "wrong": "{\"site\":\"Schistx\",\"litres\":143,\"full_days\":5}",
-   "malformed": "The answer is Schist"
-  },
-  {
-   "id": "plan-09",
-   "category": "plan",
-   "prompt": "One crew has two days. Day 1 allows 8 hours of work and 41 units of battery. Day 2 allows 11 hours and 44 units. Nothing left over carries to the next day.\nJobs:\nA: 7 hours, 13 battery, worth 20\nB: 7 hours, 5 battery, worth 44\nC: 7 hours, 27 battery, worth 46\nD: 5 hours, 17 battery, worth 22\nE: 3 hours, 26 battery, worth 12\nD may only be done if C is done on the same day or an earlier day. E may only be done if B is done on the same day or an earlier day.\nEach job is done once, whole and on one day, or not at all. Find the plan with the highest total worth. There is exactly one. You may show your work. End with one JSON object with exactly these keys: \"worth\" (integer), \"day1\" (job letters in alphabetical order, joined by commas with no spaces, or an empty string), \"day2\" (the same for day 2).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "worth": 102,
-     "day1": "C",
-     "day2": "B,E"
-    }
-   },
-   "reference": "{\"worth\":102,\"day1\":\"C\",\"day2\":\"B,E\"}",
-   "wrong": "{\"worth\":103,\"day1\":\"C\",\"day2\":\"B,E\"}",
-   "malformed": "The answer is 102"
-  },
-  {
-   "id": "recover-09",
-   "category": "recover",
-   "prompt": "A runbook has 6 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. scan: 7 min, undo 2 min, main tool results in order: timeout, timeout, timeout, ok, timeout, ok, timeout. No spare tool.\n2. test: 10 min, undo 3 min, main tool results in order: ok, timeout, timeout, busy, timeout, ok, timeout. No spare tool.\n3. clean: 7 min, undo 5 min, main tool results in order: busy, ok, busy, ok, timeout, busy, busy. Spare tool: ok.\n4. paint: 3 min, undo 3 min, main tool results in order: ok, ok, timeout, timeout, busy, ok, busy. No spare tool.\n5. cool: 12 min, undo 6 min, main tool results in order: busy, busy, timeout, ok, timeout, busy, ok. Spare tool: timeout.\n6. ship: 9 min, undo 1 min, main tool results in order: ok, busy, ok, timeout, ok, ok, timeout. Spare tool: timeout.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 6.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "state": "finished",
-     "steps_done": 6,
-     "minutes": 103,
-     "calls": 13
-    }
-   },
-   "reference": "{\"state\":\"finished\",\"steps_done\":6,\"minutes\":103,\"calls\":13}",
-   "wrong": "{\"state\":\"finishedx\",\"steps_done\":6,\"minutes\":103,\"calls\":13}",
-   "malformed": "The answer is finished"
-  },
-  {
-   "id": "repair-09",
-   "category": "repair",
-   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'belt': 5, 'coil': 5, 'drum': 5, 'fan': 3}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'coil': continue\n 7         count = count + 1\n 8         amount = min(amount, 17)\n 9         run = run + 1 if kind == last else 1\n10         if run >= 2: amount = amount // 2\n11         last = kind\n12         if total >= 118: total = total - 5\n13         total = total + amount * weight[kind]\n14         if count % 4 == 1: total = total + 39\n15     return total\nRules:\n- Rows of kind coil are ignored completely.\n- An amount above 17 counts as 17.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 2 or more, the amount is halved, rounded down.\n- If the total is 118 or more before the row is added, 5 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 4th counted row, 39 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (belt, 6), (belt, 25), (coil, 8), (fan, 24), (fan, 14), (coil, 13), (belt, 23), (belt, 19), (drum, 19), (belt, 22), (belt, 12), (coil, 15)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "line": 14,
-     "result": 515
-    }
-   },
-   "reference": "{\"line\":14,\"result\":515}",
-   "wrong": "{\"line\":15,\"result\":515}",
-   "malformed": "The answer is 14"
-  },
-  {
-   "id": "dossier-10",
-   "category": "dossier",
-   "prompt": "Water notes from several sites, in no particular order.\nZircon began day 1 with 368 litres and uses 20 litres a day. Talc began day 1 with 613 litres and uses 14 litres a day. Rhyolite began day 1 with 382 litres and uses 38 litres a day. Vesta began day 1 with 458 litres and uses 38 litres a day.\nNote 1 (day 10): Zircon now uses 43 litres a day, starting today.\nNote 2 (day 9): Recount at Talc: 339 litres.\nNote 3 (day 2): Recount at Rhyolite: 375 litres.\nNote 4 (day 5): Recount at Zircon: 411 litres.\nNote 5 (day 4): Delivery to Talc: 130 litres.\nNote 6 (day 6): Delivery to Rhyolite: 98 litres.\nNote 7 (day 9): Recount at Vesta: 213 litres.\nNote 8 (day 5): 73 litres moved from Talc to Zircon.\nNote 9 (day 10): Vesta now uses 43 litres a day, starting today.\nNote 10 (day 2): 56 litres moved from Zircon to Talc.\nNote 11 (day 3): Delivery to Zircon: 137 litres.\nNote 12 (day 11): Delivery to Vesta: 82 litres.\nNote 13 (day 11): Correction. The number of litres in note 8 should be 103.\nNote 14 (day 11): Correction. The number of litres in note 5 should be 110.\nNote 15 (day 11): Correction. The number of litres in note 12 should be 112.\nHow to read them: every site uses its daily amount on every day, day 1 included. Deliveries and transfers happen during the day. A recount is made in the evening, after that day's use, and replaces everything known about that site until then. A correction only changes the number in the note it names; that note keeps its own day.\nOn the evening of day 11, which site has the fewest full days of water left, counting litres left divided by its daily use at that time and rounded down? You may show your work. End with one JSON object with exactly these keys: \"site\" (the site name), \"litres\" (integer, litres left there that evening), \"full_days\" (integer).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "site": "Rhyolite",
-     "litres": 131,
-     "full_days": 3
-    }
-   },
-   "reference": "{\"site\":\"Rhyolite\",\"litres\":131,\"full_days\":3}",
-   "wrong": "{\"site\":\"Rhyolitex\",\"litres\":131,\"full_days\":3}",
-   "malformed": "The answer is Rhyolite"
-  },
-  {
-   "id": "plan-10",
-   "category": "plan",
-   "prompt": "One crew has two days. Day 1 allows 11 hours of work and 48 units of battery. Day 2 allows 11 hours and 38 units. Nothing left over carries to the next day.\nJobs:\nA: 3 hours, 25 battery, worth 26\nB: 7 hours, 22 battery, worth 26\nC: 7 hours, 5 battery, worth 21\nD: 2 hours, 23 battery, worth 27\nE: 4 hours, 27 battery, worth 35\nB may only be done if A is done on the same day or an earlier day. C may only be done if A is done on the same day or an earlier day.\nEach job is done once, whole and on one day, or not at all. Find the plan with the highest total worth. There is exactly one. You may show your work. End with one JSON object with exactly these keys: \"worth\" (integer), \"day1\" (job letters in alphabetical order, joined by commas with no spaces, or an empty string), \"day2\" (the same for day 2).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "worth": 109,
-     "day1": "A,D",
-     "day2": "C,E"
-    }
-   },
-   "reference": "{\"worth\":109,\"day1\":\"A,D\",\"day2\":\"C,E\"}",
-   "wrong": "{\"worth\":110,\"day1\":\"A,D\",\"day2\":\"C,E\"}",
-   "malformed": "The answer is 109"
-  },
-  {
-   "id": "recover-10",
-   "category": "recover",
-   "prompt": "A runbook has 6 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. label: 4 min, undo 3 min, main tool results in order: timeout, ok, busy, timeout, busy, busy, busy. Spare tool: ok.\n2. scan: 9 min, undo 3 min, main tool results in order: busy, ok, ok, ok, busy, timeout, timeout. No spare tool.\n3. weld: 6 min, undo 3 min, main tool results in order: timeout, busy, ok, busy, ok, timeout, ok. Spare tool: ok.\n4. test: 9 min, undo 2 min, main tool results in order: ok, ok, busy, busy, busy, timeout, ok. Spare tool: timeout.\n5. ship: 9 min, undo 2 min, main tool results in order: busy, busy, ok, timeout, timeout, timeout, timeout. Spare tool: ok.\n6. cool: 12 min, undo 5 min, main tool results in order: timeout, timeout, timeout, busy, timeout, busy, timeout. Spare tool: timeout.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 6.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
+   "prompt": "A runbook has 8 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. weld: 7 min, undo 3 min, main tool results in order: busy, busy, busy, ok, timeout, timeout, timeout, ok, timeout, ok, busy, timeout. Spare tool: ok.\n2. cool: 4 min, undo 5 min, main tool results in order: timeout, timeout, busy, ok, timeout, timeout, timeout, timeout, timeout, timeout, timeout, ok. Spare tool: ok.\n3. paint: 9 min, undo 5 min, main tool results in order: timeout, ok, ok, ok, timeout, timeout, timeout, timeout, ok, busy, timeout, timeout. Spare tool: timeout.\n4. ship: 3 min, undo 3 min, main tool results in order: timeout, ok, busy, timeout, timeout, ok, ok, timeout, timeout, timeout, timeout, timeout. No spare tool.\n5. test: 9 min, undo 1 min, main tool results in order: ok, timeout, ok, timeout, ok, timeout, ok, timeout, timeout, timeout, ok, ok. Spare tool: timeout.\n6. scan: 7 min, undo 1 min, main tool results in order: ok, ok, busy, timeout, timeout, busy, ok, timeout, ok, timeout, ok, timeout. Spare tool: timeout.\n7. label: 11 min, undo 4 min, main tool results in order: timeout, timeout, busy, timeout, busy, busy, timeout, timeout, timeout, ok, ok, timeout. Spare tool: timeout.\n8. clean: 8 min, undo 6 min, main tool results in order: timeout, timeout, timeout, timeout, timeout, timeout, timeout, ok, busy, ok, timeout, ok. Spare tool: ok.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- There is a save point just before step 2 and just before step 4 and just before step 7 and just before step 8.\n- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "heldout",
     "expected": {
      "state": "stopped",
-     "steps_done": 5,
-     "minutes": 142,
-     "calls": 18
+     "steps_done": 6,
+     "minutes": 173,
+     "calls": 22
     }
    },
-   "reference": "{\"state\":\"stopped\",\"steps_done\":5,\"minutes\":142,\"calls\":18}",
-   "wrong": "{\"state\":\"stoppedx\",\"steps_done\":5,\"minutes\":142,\"calls\":18}",
+   "reference": "{\"state\":\"stopped\",\"steps_done\":6,\"minutes\":173,\"calls\":22}",
+   "wrong": "{\"state\":\"stoppedx\",\"steps_done\":6,\"minutes\":173,\"calls\":22}",
    "malformed": "The answer is stopped"
   },
   {
-   "id": "repair-10",
+   "id": "repair-06",
    "category": "repair",
-   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'belt': 3, 'coil': 3, 'drum': 2, 'fan': 4}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'belt': continue\n 7         count = count + 1\n 8         amount = min(amount, 14)\n 9         run = run + 1 if kind == last else 1\n10         if run >= 2: amount = amount // 2\n11         last = kind\n12         if total >= 83: total = total - 5\n13         total = total + amount + weight[kind]\n14         if count % 5 == 0: total = total + 11\n15     return total\nRules:\n- Rows of kind belt are ignored completely.\n- An amount above 14 counts as 14.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 2 or more, the amount is halved, rounded down.\n- If the total is 83 or more before the row is added, 5 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 5th counted row, 11 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (fan, 22), (fan, 21), (coil, 22), (fan, 9), (coil, 3), (fan, 7), (fan, 14), (coil, 15), (fan, 12), (coil, 18), (coil, 5), (coil, 17)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
+   "prompt": "This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n 1 def settle(rows):\n 2     weight = {'belt': 4, 'coil': 2, 'drum': 5, 'fan': 2}\n 3     total = count = run = 0\n 4     last = None\n 5     for kind, amount in rows:\n 6         if kind == 'belt': continue\n 7         count = count + 1\n 8         amount = min(amount, 17)\n 9         run = run + 1 if kind == last else 1\n10         if run >= 3: amount = amount // 2\n11         last = kind\n12         if total >= 88: total = total - 7\n13         total = total + amount * weight[kind]\n14         if count % 3 == 1: total = total + 31\n15     return total\nRules:\n- Rows of kind belt are ignored completely.\n- An amount above 17 counts as 17.\n- The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.\n- When the run length is 3 or more, the amount is halved, rounded down.\n- If the total is 88 or more before the row is added, 7 is taken off the total first.\n- The amount times the weight of its kind is added to the total.\n- After every 3th counted row, 31 is added to the total.\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: (coil, 8), (drum, 13), (belt, 20), (coil, 3), (coil, 5), (coil, 20), (fan, 17), (drum, 16), (fan, 10), (belt, 14), (fan, 10), (belt, 17), (coil, 22), (coil, 18), (coil, 18), (belt, 21), (coil, 22), (drum, 24), (coil, 7), (coil, 6), (drum, 21), (drum, 20), (coil, 21), (belt, 17), (drum, 23), (belt, 19), (belt, 5), (coil, 20), (coil, 4), (drum, 10)\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed. You may show your work. End with one JSON object with exactly these keys: \"line\" (integer, the line number shown at the left), \"result\" (integer, returned by the fixed program).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "heldout",
     "expected": {
-     "line": 13,
-     "result": 358
+     "line": 14,
+     "result": 936
     }
    },
-   "reference": "{\"line\":13,\"result\":358}",
-   "wrong": "{\"line\":14,\"result\":358}",
-   "malformed": "The answer is 13"
+   "reference": "{\"line\":14,\"result\":936}",
+   "wrong": "{\"line\":15,\"result\":936}",
+   "malformed": "The answer is 14"
   }
  ]
 }

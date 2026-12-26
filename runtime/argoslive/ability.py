@@ -9,7 +9,7 @@ KINDS = {'numeric', 'choice', 'instruction', 'json', 'tool-call', 'tool-sequence
 DEFAULT_KINDS = {'numeric', 'choice', 'instruction', 'json', 'tool-call'}
 SUITE_COUNTS = {'quick': 20, 'standard': 70, 'challenge': 40, 'challenge-hard': 80, 'challenge-deep': 100, 'tool-schema': 40,
                 'tool-plan': 40, 'tool-sequence': 40, 'mission-ops': 40, 'mission-budget': 30,
-                'long-jobs': 40, 'pc-admin': 40}
+                'long-jobs': 24, 'pc-admin': 30}
 MISSION_OPS_COUNTS = {'1.0.0': 60, '1.0.1': 60, '1.0.2': 40, '1.0.3': 40}
 MISSION_BUDGET_COUNTS = {'1.0.0': 24, '1.0.1': 30}
 SUITE_KINDS = {'tool-schema': {'tool-call'}, 'tool-plan': {'tool-call'},

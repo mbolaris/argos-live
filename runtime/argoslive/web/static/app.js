@@ -5924,6 +5924,7 @@ function humanSuiteLabel(raw) {
   const text = String(raw || '').trim();
   if (!text) return 'Fixed suite';
   if (/owner-recovery-decision/i.test(text)) return 'Owner recovery decision';
+  if (/^pc-admin(\/|$)/i.test(text)) return 'PC administrator';
   if (/^ability\/quick(\/|$)/i.test(text)) return 'Quick check';
   if (/^ability\/standard(\/|$)/i.test(text)) return 'Standard check';
   if (/^ability\/full(\/|$)/i.test(text)) return 'Full check';

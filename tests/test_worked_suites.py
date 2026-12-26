@@ -234,8 +234,11 @@ def solve_backup(text):
             return (i,)
         above = i - 1 if kind == 'incremental' else max(j for j in range(i) if sets[j][1] == 'full')
         return None if path(above) is None else path(above) + (i,)
-    size = {i: sum(sets[j][2] for j in path(i)) for i in range(bad) if path(i)}
-    return dict(newest=names[max(size)], newest_gigabytes=size[max(size)], restorable=len(size), least_gigabytes=min(size.values()))
+    able = [i for i in range(bad) if path(i)]
+    recent = int(re.search(r'Keep the (\d+) newest good sets', text)[1])
+    weekly = {i // 7: i for i in able}  # later sets of a week replace earlier ones
+    stay = set().union(*(path(i) for i in [*able[-recent:], *weekly.values()]))
+    return dict(newest=names[able[-1]], good=len(able), kept=len(stay), kept_gigabytes=sum(sets[i][2] for i in stay))
 
 
 def solve_incident(text):
@@ -301,8 +304,8 @@ class WorkedSuiteTests(unittest.TestCase):
         for suite, families in FAMILIES.items():
             items = ability.load(suite)['items']
             self.assertEqual(Counter((i['category'], i['scorer']['partition']) for i in items),
-                             {(f, p): 20 // len(families) for f in families for p in ('practice', 'heldout')})
-            self.assertEqual(len({i['prompt'] for i in items}), 40)
+                             {(f, p): 3 for f in families for p in ('practice', 'heldout')})
+            self.assertEqual(len({i['prompt'] for i in items}), 6 * len(families))
         names = generator().NAMES
         for pool in ('sites', 'people', 'groups', 'hosts', 'services', 'kinds', 'tools', 'links'):
             self.assertFalse(set(names['practice'][pool]) & set(names['heldout'][pool]), pool)

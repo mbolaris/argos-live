@@ -380,7 +380,7 @@ def windows(rng, level, names):
 
 
 def access(rng, level, names, number):
-    text, answer = (linux if number % 2 else windows)(rng, level, names)
+    text, answer = (linux if (number - 1) % HALF % 2 == 0 else windows)(rng, level, names)
     say = 'names in alphabetical order, joined by commas with no spaces, or an empty string'
     return text + keys(read=say, write='the same', delete='the same'), answer
 
@@ -456,18 +456,20 @@ def backup(rng, level, names):
         good = [i for i in range(attack) if not set(chain(i)) & (damaged | missing)]
         if good and good[-1] < attack - 1 and len(chain(good[-1])) >= 3:
             break
-    need, smallest = chain(good[-1]), min(sum(sets[j]['gb'] for j in chain(i)) for i in good)
-    text = ('Backup sets, oldest first:\n' + '\n'.join(f"{s['id']} {s['kind']} {s['gb']} GB" for s in sets)
+    recent = 2 + level // 6
+    keep = set(good[-recent:]) | {max(i for i in good if i // 7 == week) for week in {i // 7 for i in good}}
+    kept = {j for i in keep for j in chain(i)}
+    text = ('Backup sets, one made each day, oldest first. The first was made on a Monday:\n' + '\n'.join(f"{s['id']} {s['kind']} {s['gb']} GB" for s in sets)
             + '\nA full set stands alone. A differential holds every change since the latest full set before it. An incremental holds the changes since the set '
               'just before it, whatever kind that was. Restoring a set needs that set and everything it depends on, all the way back to a full set.\n'
             + f"Checks found that {' and '.join(sets[i]['id'] for i in sorted(damaged))} are damaged"
             + (f" and that {sets[min(missing)]['id']} was deleted" if missing else '') + '. A damaged or deleted set cannot be used at all. '
             f"Ransomware had already scrambled the files when {sets[attack]['id']} was made, so that set and all later ones hold bad data.\n"
-            'Which clean states can still be restored, and what does it take?')
-    return (text + keys(newest='set name of the newest clean state that can be restored', newest_gigabytes='integer, total size of every set read to restore it',
-                        restorable='integer, how many sets can be restored to a clean state', least_gigabytes='integer, the smallest total that has to be read '
-                        'for any one of those states'),
-            dict(newest=sets[good[-1]]['id'], newest_gigabytes=sum(sets[i]['gb'] for i in need), restorable=len(good), least_gigabytes=smallest))
+            f'Call a set good if it can be restored to a clean state. Now make room. Keep the {recent} newest good sets and, for each week from Monday to Sunday '
+            'that has a good set, the newest good set of that week. Also keep every set those need. Everything else will be deleted. What stays?')
+    return (text + keys(newest='set name of the newest good set', good='integer, how many sets are good', kept='integer, how many sets are kept',
+                        kept_gigabytes='integer, total size of the kept sets'),
+            dict(newest=sets[good[-1]]['id'], good=len(good), kept=len(kept), kept_gigabytes=sum(sets[i]['gb'] for i in kept)))
 
 
 def incident(rng, level, names):
@@ -522,8 +524,11 @@ def incident(rng, level, names):
 
 SUITES = {'long-jobs': dict(dossier=dossier, plan=plan, recover=recover, repair=repair),
           'pc-admin': dict(storage=storage, access=access, network=network, backup=backup, incident=incident)}
-LEVELS = dict(dossier=3, plan=3, recover=3, repair=3, storage=3, access=3, network=3, backup=3, incident=3)
-TOTAL = 40
+# Set on 2026-12-25 from separate trial questions, aiming for 50 to 60% on qwen3.8:27b with
+# 8,192-token answers. The levels are used in turn within each half.
+LEVELS = dict(dossier=(3, 6), plan=(3, 6), recover=(12,), repair=(12,), storage=(12,), access=(6,), network=(4, 6), backup=(12,), incident=(12,))
+# A campaign gives one run 30 minutes, and these questions take about a minute each.
+HALF = 3
 
 
 def make(suite, family, number, partition, level, seed=VERSION):
@@ -539,10 +544,8 @@ def make(suite, family, number, partition, level, seed=VERSION):
 
 
 def build(suite):
-    families = list(SUITES[suite])
-    half = TOTAL // len(families) // 2
-    items = [make(suite, family, number, 'practice' if number <= half else 'heldout', LEVELS[family])
-             for number in range(1, 2 * half + 1) for family in families]
+    items = [make(suite, family, number, 'practice' if number <= HALF else 'heldout', LEVELS[family][(number - 1) % HALF % len(LEVELS[family])])
+             for number in range(1, 2 * HALF + 1) for family in SUITES[suite]]
     return dict(schema='argos-ability-suite/1', suite=suite, version=VERSION, license='MIT', source='original-argos-live',
                 omitted_categories=['code-execution'], items=items)
 
