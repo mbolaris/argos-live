@@ -74,6 +74,14 @@ class Busy(ValueError):
         super().__init__('Previous workload needs recovery' if recovery else 'Another host workload is active')
 
 
+class Paused(Busy):
+    """The owner is playing. Callers treat it like any other busy moment and may retry later."""
+    def __init__(self):
+        from .game_mode import MESSAGE
+        ValueError.__init__(self, MESSAGE)
+        self.recovery = False
+
+
 def _evidence_complete_controller(root, prior, boot_id):
     """Fail-closed check for a drained, evidence-complete Proctor controller.
 
@@ -835,6 +843,10 @@ def reserve(home, kind, *, delegation=None):
     except ValueError:
         raise Busy() from None
     try:
+        if kind in {'controller', 'evaluation', 'proctor'}:
+            from . import game_mode
+            if game_mode.on(home):
+                raise Paused()
         prior = read_json(path) if path.exists() else {}
         if prior.get('state') not in (None, 'released'):
             identity = prior.get('worker_identity')

@@ -42,6 +42,41 @@
   if (argos.activity !== undefined) paint(argos.activity);
   addEventListener('argos-activity', (event) => paint(event.detail));
 
+  let playing = false;
+  let checking;
+  function paintGame(game) {
+    playing = game.on;
+    // A phone can see that Game mode is on. The switch stays on the computer being played on.
+    $('game').hidden = !argos.desktop && !playing;
+    $('game-act').hidden = !argos.desktop;
+    $('game-switch').textContent = playing ? 'Turn off Game mode' : 'Turn on Game mode';
+    const words = !playing ? 'Frees the graphics card for games. New tests wait until you turn it off.' : {
+      waiting: 'On. Something is still using a model, so the graphics card is busy until it finishes. New tests will wait.',
+      clearing: 'On. Clearing the model off the graphics card…',
+      free: 'On. No model is on the graphics card. New tests will wait.'
+    }[game.phase] || 'On. New tests will wait. Argos can’t tell whether a model is still loaded.';
+    if ($('game-now').textContent !== words) $('game-now').textContent = words;
+    clearTimeout(checking);
+    if (argos.desktop && playing) checking = setTimeout(checkGame, game.phase === 'free' ? 15000 : 2000);
+  }
+  const checkGame = () => get('/api/game-mode').then(paintGame).catch(() => { checking = setTimeout(checkGame, 5000); });
+  const seenGame = (data) => { if (data && data.gameMode) paintGame(data.gameMode); };
+  if (argos.desktop) checkGame();
+  else seenGame(argos.activity);
+  addEventListener('argos-activity', (event) => { if (!argos.desktop) seenGame(event.detail); });
+  $('game-switch').addEventListener('click', async () => {
+    $('game-switch').disabled = true;
+    try {
+      const response = await fetch('/api/game-mode', { method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ on: !playing }) });
+      if (!response.ok) throw Error();
+      paintGame(await response.json());
+    } catch {
+      $('game-now').textContent = 'That didn’t work. Try again.';
+    }
+    $('game-switch').disabled = false;
+  });
+
   $('ask').addEventListener('submit', async (event) => {
     event.preventDefault();
     const question = $('question').value.trim();
