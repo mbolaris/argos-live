@@ -289,12 +289,21 @@ class WorkedSuiteTests(unittest.TestCase):
         maker = generator()
         for suite, families in FAMILIES.items():
             for family in families:
-                for level in (1, 5, 9):
+                for level in sorted({1, 5, 9, *maker.LEVELS[family]}):
                     for number in range(1, 9):
                         item = maker.make(suite, family, number, ('practice', 'heldout')[number % 2], level, 'check')
                         with self.subTest(item=item['id'], level=level):
                             self.assertLessEqual(len(item['prompt']), 4096)
                             self.assertEqual(SOLVERS[family](item['prompt']), item['scorer']['expected'])
+
+    def test_the_first_version_stays_loadable_and_correct(self):
+        for suite in FAMILIES:
+            old = ability.load(suite, version='1.0.0')
+            self.assertEqual((old['version'], ability.load(suite)['version']), ('1.0.0', '1.1.0'))
+            self.assertFalse({i['prompt'] for i in old['items']} & {i['prompt'] for i in ability.load(suite)['items']})
+            for item in old['items']:
+                with self.subTest(item=item['id']):
+                    self.assertEqual(SOLVERS[item['category']](item['prompt']), item['scorer']['expected'])
 
     def test_saved_files_match_the_generator(self):
         done = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/build-worked-suites.py'), '--check'], capture_output=True, text=True)
