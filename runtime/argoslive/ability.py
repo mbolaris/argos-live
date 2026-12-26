@@ -8,17 +8,21 @@ DATA = Path(__file__).with_name('data') / 'ability'
 KINDS = {'numeric', 'choice', 'instruction', 'json', 'tool-call', 'tool-sequence'}
 DEFAULT_KINDS = {'numeric', 'choice', 'instruction', 'json', 'tool-call'}
 SUITE_COUNTS = {'quick': 20, 'standard': 70, 'challenge': 40, 'challenge-hard': 80, 'challenge-deep': 100, 'tool-schema': 40,
-                'tool-plan': 40, 'tool-sequence': 40, 'mission-ops': 40, 'mission-budget': 30}
+                'tool-plan': 40, 'tool-sequence': 40, 'mission-ops': 40, 'mission-budget': 30,
+                'long-jobs': 24, 'pc-admin': 30}
 MISSION_OPS_COUNTS = {'1.0.0': 60, '1.0.1': 60, '1.0.2': 40, '1.0.3': 40}
 MISSION_BUDGET_COUNTS = {'1.0.0': 24, '1.0.1': 30}
 SUITE_KINDS = {'tool-schema': {'tool-call'}, 'tool-plan': {'tool-call'},
                'tool-sequence': {'tool-sequence'}, 'mission-ops': {'numeric', 'choice', 'json', 'tool-sequence'},
-               'mission-budget': {'json'}}
+               'mission-budget': {'json'}, 'long-jobs': {'json'}, 'pc-admin': {'json'}}
+# Suites written by scripts/build-worked-suites.py: each item names its family as its category.
+WORKED_FAMILIES = {'long-jobs': ('dossier', 'plan', 'recover', 'repair'),
+                   'pc-admin': ('storage', 'access', 'network', 'backup', 'incident')}
 # mission-ops item families (ID prefix -> scorer kind), balanced by partition.
 MISSION_OPS_FAMILIES = {'ledger': 'numeric', 'gonogo': 'choice', 'replay': 'json',
                         'manifest': 'json', 'procedure': 'tool-sequence'}
 SUITE_NAMES = ('quick, standard, challenge, challenge-hard, challenge-deep, tool-schema, tool-plan, '
-               'tool-sequence, mission-ops, or mission-budget')
+               'tool-sequence, mission-ops, mission-budget, long-jobs, or pc-admin')
 LIMIT = 65536
 
 
@@ -55,6 +59,19 @@ def answer_text(text):
         if len(lines) >= 3 and lines[0] in ('```', '```json', '```text'):
             text = '\n'.join(lines[1:-1]).strip()
     return text
+
+
+def last_object(text):
+    """The last JSON object in a reply that may show its work first."""
+    ends = [m.end() for m in re.finditer(r'\}', text)][-1:]
+    for end in ends:
+        for start in reversed([m.start() for m in re.finditer(r'\{', text[:end])][-64:]):
+            try:
+                if isinstance(decode(text[start:end]), dict):
+                    return text[start:end]
+            except (ValueError, RecursionError):
+                continue
+    raise ValueError('Expected a JSON object')
 
 
 def numeric(text):
@@ -102,7 +119,7 @@ def score(item, response):
                        and ('\n' not in text if rule['one_line'] else True)
                        and (text.isupper() if rule.get('uppercase') else True))
         elif kind in ('json', 'tool-call', 'tool-sequence'):
-            value = decode(text)
+            value = decode(last_object(text) if rule.get('reply') == 'last-object' else text)
             if not shape(value, rule['expected']):
                 raise ValueError('Expected closed JSON schema')
             if kind == 'tool-call' and not re.fullmatch(r'[a-z][a-z0-9_]{0,63}', value['name']):
@@ -282,6 +299,8 @@ def validate(data):
                 raise ValueError('Challenge-deep tool target positions must be balanced')
     if data['suite'] == 'mission-ops':
         _validate_mission_ops(data['items'], per_partition=MISSION_OPS_COUNTS[data['version']] // 10)
+    if data['suite'] in WORKED_FAMILIES:
+        _validate_worked(data['items'], WORKED_FAMILIES[data['suite']])
     if data['suite'] == 'mission-budget':
         from . import budgeted
         from math import gcd
@@ -365,6 +384,19 @@ def validate(data):
                 argument_keys['practice'] & argument_keys['heldout']):
             raise ValueError('Practice and held-out tool names and argument keys must be disjoint')
     return data
+
+
+def _validate_worked(items, families):
+    """Equal halves of every family, and prompts that name each output key."""
+    counts = {}
+    for item in items:
+        family, rule = item.get('category'), item['scorer']
+        if (item['id'].rsplit('-', 1)[0] != family or rule.get('reply') != 'last-object' or not isinstance(rule.get('expected'), dict) or not rule['expected']
+                or any(f'"{key}"' not in item['prompt'] for key in rule['expected'])):
+            raise ValueError('Invalid worked item family or output keys')
+        counts[family, rule.get('partition')] = counts.get((family, rule.get('partition')), 0) + 1
+    if counts != {(family, side): len(items) // len(families) // 2 for family in families for side in ('practice', 'heldout')}:
+        raise ValueError('Worked suites need equal practice and held-out halves of every family')
 
 
 def _validate_mission_ops(items, *, per_partition):

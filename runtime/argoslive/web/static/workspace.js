@@ -71,6 +71,7 @@
     if (/^ability\/full(\/|$)/i.test(text)) return 'Full check';
     if (/^documents(\/|$)/i.test(text)) return 'Short document check';
     if (/owner-recovery-decision/i.test(text)) return 'Owner recovery decision';
+    if (/^pc-admin(\/|$)/i.test(text)) return 'PC administrator';
     if (/^desktop evaluation$/i.test(text)) return 'Desktop evaluation';
     const stripped = text
       .split('/', 2)[0]

@@ -63,6 +63,7 @@
     if (/^ability\/full(\/|$)/i.test(text)) return 'Full check';
     if (/^documents(\/|$)/i.test(text)) return 'Short document check';
     if (/owner-recovery-decision/i.test(text)) return 'Owner recovery decision';
+    if (/^pc-admin(\/|$)/i.test(text)) return 'PC administrator';
     const stripped = text.split('/', 2)[0].replace(/^(argos|openclaw)-/i, '').replace(/[\s_-]*v\d+(?:\.\d+)*$/i, '').replace(/[-_]+/g, ' ').trim();
     if (!stripped) return text;
     if (/[A-Z]/.test(stripped) && /\s/.test(stripped)) return stripped;
