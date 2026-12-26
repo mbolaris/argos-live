@@ -69,16 +69,22 @@ with tempfile.TemporaryDirectory(prefix='argos-onboarding-') as temp:
     queue_root = root / 'jobs'
     queue_root.mkdir(mode=0o700)
     queue = OnboardingQueue(queue_root, {'storage': str(models), 'storage_id': json.loads((home / '.config/argos-live/state.json').read_text())['storage_id']})
-    job = queue.create('qwen3:0.6b')
     backend = partial(owned, executable=args.ollama.absolute())
-    def pause(snapshot):
-        if snapshot['state'] == 'downloading' and snapshot['progress']['bytes_done'] >= 8 * 1024**2:
-            queue.request(job['id'], 'pause')
-    first = queue.run_verified(job['id'], backend=backend, callback=pause, assistant_stopped=True)
-    if first['state'] != 'paused':
-        raise SystemExit('Real partial pull did not pause: ' + json.dumps(first))
-    partials = list((models / '.argos-pulls' / job['id'] / 'blobs').glob('*partial*'))
-    if not partials:
+    # On a fast runner the weights can finish between the pause request and the stop, which leaves
+    # nothing to resume. Start over in a fresh job, pausing sooner; any other outcome still fails.
+    for pause_at in (8 * 1024**2, 1024**2, 1, 1):
+        job = queue.create('qwen3:0.6b')
+        def pause(snapshot):
+            if snapshot['state'] == 'downloading' and snapshot['progress']['bytes_done'] >= pause_at:
+                queue.request(job['id'], 'pause')
+        first = queue.run_verified(job['id'], backend=backend, callback=pause, assistant_stopped=True)
+        if first['state'] != 'paused':
+            raise SystemExit('Real partial pull did not pause: ' + json.dumps(first))
+        partials = list((models / '.argos-pulls' / job['id'] / 'blobs').glob('*partial*'))
+        if partials:
+            break
+        print('The download finished before the pause took effect; trying again')
+    else:
         raise SystemExit('No real partial artifacts retained')
     # Exercise the same desktop acquisition adapter with a real isolated backend.
     # There is no running assistant in this fixture; native desktop restart is
