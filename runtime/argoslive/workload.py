@@ -798,6 +798,14 @@ def delegated(root, kind, capability):
         lock.__exit__(None, None, None)
 
 
+def running(reservation):
+    """Whether the process that made this reservation is still alive. Takes no lock and changes nothing."""
+    try:
+        return reservation['state'] == 'active' and worker_identity(reservation['pid']) == reservation['worker_identity']
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return False
+
+
 def held(home):
     """Report whether a live process holds the workload lock, without changing any record."""
     root = storage.safe_local(Path(home) / '.local/state/argos-live/workload')

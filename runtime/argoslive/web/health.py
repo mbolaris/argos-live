@@ -71,7 +71,8 @@ def check(*, startup=None, campaign=None, rows=(), evolution=None, gaps=(), now=
                           title='The assistant did not start', detail='Open Settings to see why and try again.'))
     campaign = campaign or {}
     # recovery_required is also true while another test simply runs, so it needs a stopped campaign and no live run.
-    busy = campaign.get('active') is True or any(row.get('status') == 'running' for row in rows)
+    # A test started outside this app has no row, but its reservation names a process that is still alive.
+    busy = campaign.get('active') is True or campaign.get('workload_running') is True or any(row.get('status') == 'running' for row in rows)
     if (campaign.get('phase') == 'recovery-failed' or campaign.get('can_recover') is True or
             campaign.get('cross_boot_recovery_pending') is True or
             campaign.get('recovery_required') is True and not busy):
