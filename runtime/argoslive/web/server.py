@@ -11,7 +11,7 @@ import threading
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from urllib.request import ProxyHandler, build_opener
 
-from argoslive import addons, evolution
+from argoslive import addons, evolution, game_mode
 from argoslive.evaluation_context import chat_model
 from argoslive.ability import object_pairs
 from argoslive.web import status as live_status
@@ -67,6 +67,12 @@ FILES = {**workspace.ASSETS, '/': ('index.html', 'text/html; charset=utf-8'),
 
 
 LIBRARY = 'http://127.0.0.1:8090/'
+# Buttons that put a model to work. Game mode turns them away with a reason.
+NEEDS_THE_CARD = frozenset((
+    '/api/faceoff/start', '/api/tuneup/start', '/api/models/select', '/api/proctor-campaign/start',
+    '/api/shakedown/lap/start', '/api/shakedown/queue/start', '/api/assistant-trial/start',
+    '/api/lab/start', '/api/lab/start-documents', '/api/lab/task',
+    '/api/auto-climb/start', '/api/auto-climb/resume', '/api/auto-climb/try-now', '/api/auto-climb/start-harder-practice'))
 
 
 def library_answers(url=LIBRARY):
@@ -112,6 +118,8 @@ class DashboardServer(ThreadingHTTPServer):
         working = lambda game: game.worker is not None and game.worker.is_alive()
         self.face_off = faceoff.FaceOff(owner_home, busy=lambda: working(self.tune_up))
         self.tune_up = tuneup.TuneUp(owner_home, busy=lambda: working(self.face_off))
+        self.game_mode = game_mode.GameMode(owner_home, busy=lambda: (
+            working(self.face_off) or working(self.tune_up) or getattr(startup, 'lab_active', False) is True))
         self.shakedown = shakedown or ShakedownView(self.benchmarks.store, home=owner_home)
         self.exam_room = exam_room or ProctorExamRoomView(owner_home)
         self.lap_controller = lap_controller or LapController(owner_home)
@@ -207,6 +215,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, play.snapshot(self.server.owner_home), head=head)
             except (OSError, ValueError, TypeError, KeyError):
                 self.reply(503, {'error': 'Puzzles unavailable'}, head=head)
+            return
+        if path == '/api/game-mode':
+            self.reply(200, self.server.game_mode.snapshot(), head=head)
             return
         if path == '/api/tuneup':
             self.reply(200, self.server.tune_up.snapshot(), head=head)
@@ -653,6 +664,16 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized(mutation=True):
             return
         path = urlsplit(self.path).path
+        if path in NEEDS_THE_CARD and self.server.game_mode.snapshot()['on']:
+            length = self.headers.get('Content-Length') or ''
+            if length.isdigit():  # Closing with the request unread can lose the reply.
+                self.connection.settimeout(3)
+                try:
+                    self.rfile.read(min(int(length), 65536))
+                except OSError:
+                    pass
+            self.reply(409, {'error': game_mode.MESSAGE})
+            return
         if path == '/api/play':
             try:
                 lengths = self.headers.get_all('Content-Length') or []
@@ -676,7 +697,8 @@ class Handler(BaseHTTPRequestHandler):
                    '/api/tuneup/start': ({'model', 'dial', 'choice'}, lambda body: tune.start(**body)),
                    '/api/tuneup/keep': ({'job'}, lambda body: tune.keep(body['job'])),
                    '/api/tuneup/undo': (set(), lambda _body: tune.undo()),
-                   '/api/tuneup/stop': (set(), lambda _body: tune.stop())}
+                   '/api/tuneup/stop': (set(), lambda _body: tune.stop()),
+                   '/api/game-mode': ({'on'}, lambda body: self.server.game_mode.switch(body['on']))}
         if path in actions:
             fields, act = actions[path]
             try:
@@ -689,7 +711,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(body, dict) or set(body) != fields:
                     raise ValueError('A valid request is required')
                 current = act(body)
-                self.reply(200, tune.snapshot() if path.startswith('/api/tuneup/') else
+                self.reply(200, current if path == '/api/game-mode' else
+                           tune.snapshot() if path.startswith('/api/tuneup/') else
                            {'round': current, 'scores': faceoff.scores(faceoff.results(game.home))})
             except faceoff.Refused as error:
                 self.reply(409, {'error': str(error)})

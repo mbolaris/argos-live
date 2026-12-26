@@ -4,7 +4,7 @@ import socket
 from argoslive.web.climb_history import active_proposal, timeline
 from pathlib import Path
 
-from argoslive import evaluation_context, evolution
+from argoslive import evaluation_context, evolution, game_mode
 from argoslive.web import activity, arena_view, health, practice_view
 
 ASSETS = {f'/{name}': (name, mime + '; charset=utf-8')
@@ -115,6 +115,8 @@ def snapshot(server, watch=None):
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         gaps.append('Evolution summary unavailable.')
     attention = health.check(startup=startup, campaign=campaign, rows=rows, evolution=evo_snap, gaps=gaps)
+    game = getattr(server, 'game_mode', None)
+    playing = game.snapshot() if game else {'on': game_mode.on(getattr(server, 'owner_home', None) or Path.home())}
     rows.sort(key=lambda r: (r['status'] == 'running', r['updated'] or ''), reverse=True)
     if not rows:
         summary = 'No evaluation records found. Start a mission or check the archive mounts.'
@@ -134,4 +136,5 @@ def snapshot(server, watch=None):
                 arena=arena_data,
                 evolution=evo_summary,
                 health=attention,
+                gameMode=playing,
                 summary=' '.join([summary] + gaps))

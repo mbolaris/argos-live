@@ -3,7 +3,7 @@ from statistics import median
 import secrets
 import time
 
-from .. import ability, bench_speed
+from .. import ability, bench_speed, game_mode, workload
 from . import packs
 
 
@@ -160,6 +160,12 @@ def estimate(plan, loadout):
             'label': f'about {expected_minutes} min (roughly {low_minutes}–{high_minutes} min)'}
 
 
+def _wait_for_game(jobs, cancel):
+    home = getattr(jobs, 'home', None)
+    if home is not None:
+        game_mode.hold(home, cancel)
+
+
 def execute(plan, jobs, *, lap_id=None, cancel=None, on_update=None, poll_seconds=5):
     """Run one speed-first lap through host-owned jobs, strictly one at a time."""
     validate(plan)
@@ -171,6 +177,7 @@ def execute(plan, jobs, *, lap_id=None, cancel=None, on_update=None, poll_second
     steps = []
     outcome = 'completed'
     for index, step in enumerate(plan['steps']):
+        _wait_for_game(jobs, cancel)
         if cancel is not None and cancel.is_set():
             outcome = 'cancelled'
             break
@@ -182,7 +189,11 @@ def execute(plan, jobs, *, lap_id=None, cancel=None, on_update=None, poll_second
             options['recipe'] = step['recipe']
         if step['kind'] == 'ability':
             options.update(slice_name=step['slice_name'], slice_version=step['slice_version'])
-        started = jobs.start(suite, **options)
+        try:
+            started = jobs.start(suite, **options)
+        except workload.Paused:  # Game mode came on in the moment since the check above.
+            _wait_for_game(jobs, cancel)
+            started = jobs.start(suite, **options)
         job_id = started['job_id']
         current = started
         while current.get('status') == 'running':

@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'runtime'))
-from argoslive import bench_openclaw, campaign_log, workload
+from argoslive import bench_openclaw, campaign_log, game_mode, workload
 from argoslive.results import Store
 from test_bench_openclaw import FakeOpenClaw, configure_fake
 
@@ -52,6 +52,18 @@ class DelegationTests(unittest.TestCase):
                     self.fail('A used child authorization was replayed')
             parent.complete()
         self.assertEqual(self.record()['state'], 'released')
+
+    def test_game_mode_leaves_a_running_campaign_alone_and_holds_the_next_one(self):
+        with workload.reserve(self.home, 'controller') as parent, \
+                patch.object(game_mode, 'on', return_value=True):
+            capability = parent.delegate('evaluation')
+            run = bench_openclaw.run(home=self.home, runner=FakeOpenClaw(), delegation=capability)
+            self.assertEqual(run['state'], 'completed')
+            parent.resume(capability, worker_drained=True)
+            parent.complete()
+        with patch.object(game_mode, 'on', return_value=True), self.assertRaises(workload.Paused):
+            with workload.reserve(self.home, 'controller'):
+                self.fail('A new campaign started during a game')
 
     def test_failed_child_retains_saved_outcome_and_quarantines_parent(self):
         with workload.reserve(self.home, 'controller') as parent:
