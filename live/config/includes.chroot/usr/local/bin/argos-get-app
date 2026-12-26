@@ -1,0 +1,78 @@
+#!/bin/bash
+# Install Steam or RetroDECK from Flathub into this person's saved data, or open it if it is there.
+# The image cannot carry them: Steam is Valve's to distribute, and together they need about 14 GB.
+set -euo pipefail
+
+case "${1:-}" in
+  steam) name=Steam app=com.valvesoftware.Steam ;;
+  retrodeck) name=RetroDECK app=net.retrodeck.retrodeck ;;
+  *) echo 'Usage: argos-get-app steam|retrodeck' >&2; exit 64 ;;
+esac
+needed_gb=15
+
+leave() {
+  status=$?
+  if [[ $status -ne 0 ]]; then echo; echo "$name was not installed."; fi
+  if [[ -t 0 ]]; then read -rp 'Press Enter to close this window. ' _ || true; fi
+  exit "$status"
+}
+
+if flatpak info --user "$app" >/dev/null 2>&1; then
+  echo "Opening $name…"
+  setsid -f flatpak run --user "$app" >/dev/null 2>&1
+  exit 0
+fi
+trap leave EXIT
+
+if grep -qw 'argos.guest=1' /proc/cmdline 2>/dev/null; then
+  echo "This is a guest session, so $name would be gone after a restart. Start Argos normally to install it."
+  exit 1
+fi
+if ! findmnt -rn -o TARGET | grep -qE '^/(run/live|lib/live/mount)/persistence/'; then
+  echo "Saved data is not open, so $name would fill this computer's memory and be gone after a restart."
+  exit 1
+fi
+free_gb=$(df --output=avail -BG "$HOME" | tail -n 1 | tr -dc '0-9')
+if (( free_gb < needed_gb )); then
+  echo "$name needs about $needed_gb GB free with your saved data. There is $free_gb GB."
+  exit 1
+fi
+
+# Games can be far bigger than the app, so ask where they go.
+places=("$HOME")
+while IFS= read -r target; do
+  target=$(printf '%b' "$target")
+  if [[ -w "$target" ]]; then places+=("$target"); fi
+done < <(findmnt -rn -t ext4,btrfs,xfs -o TARGET | grep -E '^/(mnt|media)/' || true)
+echo "Where should $name games go? A Games folder will be made there."
+for index in "${!places[@]}"; do
+  label=${places[$index]}
+  if [[ $index -eq 0 ]]; then label='With your saved data'; fi
+  printf '  %d. %s (%s free)\n' "$((index + 1))" "$label" "$(df --output=avail -h "${places[$index]}" | tail -n 1 | tr -d ' ')"
+done
+read -rp "Type a number, or press Enter for 1: " choice
+choice=${choice:-1}
+if ! [[ "$choice" =~ ^[0-9]{1,2}$ ]] || (( 10#$choice < 1 || 10#$choice > ${#places[@]} )); then
+  echo 'That is not one of the choices.'
+  exit 1
+fi
+games="${places[$((10#$choice - 1))]}/Games"
+mkdir -p "$games/$name"
+
+echo
+echo "Downloading $name from Flathub. This is several gigabytes and needs the internet."
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user -y --noninteractive flathub "$app"
+if [[ "$app" == com.valvesoftware.Steam ]]; then
+  # Steam may otherwise write to every drive under /mnt and /media.
+  flatpak override --user --nofilesystem=/mnt --nofilesystem=/media --nofilesystem=/run/media \
+    --filesystem="$games" "$app"
+fi
+
+echo
+echo "$name is installed. Open it from the applications menu."
+if [[ "$app" == com.valvesoftware.Steam ]]; then
+  echo "Before installing a game, open Steam > Settings > Storage, add $games/$name and make it the default."
+else
+  echo "When it asks where to keep its files, choose $games/$name."
+fi

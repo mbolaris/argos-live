@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Get RetroDECK
+Comment=Install or open RetroDECK, for classic console games
+Exec=argos-get-app retrodeck
+Icon=applications-games
+Categories=Game;
+Terminal=true

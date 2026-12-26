@@ -29,6 +29,7 @@ cp "$src/runtime/launch.sh" "$work/config/includes.chroot/usr/local/bin/argos-la
 chmod +x "$work/config/includes.chroot/usr/local/bin/argos-launch"
 cp "$src/runtime/welcome.py" "$work/config/includes.chroot/usr/local/bin/argos-welcome"
 chmod +x "$work/config/includes.chroot/usr/local/bin/argos-welcome"
+chmod +x "$work/config/includes.chroot/usr/local/bin/argos-get-app"
 chmod +x "$work/config/hooks/live/010-argos.hook.chroot"
 chmod +x "$work/config/hooks/live/020-wallpaper.hook.chroot"
 chmod +x "$work/config/hooks/live/050-argos-menu.hook.binary"

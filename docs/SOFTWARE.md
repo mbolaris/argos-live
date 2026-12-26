@@ -12,11 +12,19 @@ in STATUS.md.
 | Node | 26.15.1, upstream SHA256 | MIT with bundled third-party notices | https://nodejs.org/dist/v26.15.1/ |
 | Ollama | 0.40.23, GitHub release SHA256; supports Qwen4-35B-A3B | MIT application; bundled CUDA libraries have NVIDIA terms | https://github.com/ollama/ollama/releases/tag/v0.40.23 |
 | NVIDIA Debian driver | 550.163.01-2 | Proprietary NVIDIA components + separately licensed packaging/kernel code | https://packages.debian.org/trixie/nvidia-driver |
+| FileZilla, Transmission, VLC | Debian packages from the pinned snapshot | GPL-2+ | https://packages.debian.org/trixie/filezilla, https://packages.debian.org/trixie/transmission-gtk, https://packages.debian.org/trixie/vlc |
+| Flatpak, desktop portals, controller rules (`steam-devices`) | Debian packages from the pinned snapshot | LGPL-2.1+ / MIT | https://packages.debian.org/trixie/flatpak |
+| Steam, RetroDECK | Not in the image. The person installs the current Flathub release from the menu | Steam is proprietary and under Valve's terms; RetroDECK is GPL-3.0 | https://flathub.org/apps/com.valvesoftware.Steam, https://flathub.org/apps/net.retrodeck.retrodeck |
 | QEMU | Installed Ubuntu package recorded locally | GPL-2 with component exceptions | https://www.qemu.org/docs/master/system/invocation.html |
 | Tiny model | qwen3:0.6b, manifest SHA256 7df6b6e09427a769808717c0a93cadc4ae99ed4eb8bf5ca557c90846becea435 | Apache-2.0; registry license included | https://huggingface.co/Qwen/Qwen3-0.6B |
 | Qwen4 model | qwen4:35b-a3b-q4_K_M, catalog manifest and artifact hashes | Apache-2.0; approximately 37 GB download; optional and not bundled | https://ollama.com/library/qwen4 |
 
 Debian current stable is 13.8. The fixed package snapshot is used instead of floating `stable` or a point-release promise. Package hashes are checked by APT signed metadata. Preserve the generated package manifest, upstream notices, Node LICENSE, OpenClaw LICENSE, and Ollama NVIDIA library notices with distributed images.
+
+**Get Steam** and **Get RetroDECK** in the applications menu run `argos-get-app`. It needs the internet, encrypted
+or unencrypted saved data and about 15 GB free, and it refuses in a guest session. It asks which drive the games go on,
+and it limits Steam to the Games folder it makes there. RetroDECK keeps its own default access to the person's files.
+Neither is pinned: Flathub serves the current release. Games and console system files are never part of the image.
 
 OpenClaw 2026.12.14 requires Node >=24.16 <25 or >=26.1; selected Node 26.15.1 satisfies it. Use native Ollama `http://127.0.0.1:11434` and `api: ollama`, without `/v1`: https://docs.openclaw.ai/providers/ollama/configuration
 
