@@ -24,14 +24,14 @@ from .workload import Busy, held, reserve
 PROTECTED_LIMIT = 1024 ** 2
 SUITES = ('quick', 'standard', 'challenge', 'tool-schema', 'tool-plan', 'tool-sequence',
           'challenge-hard', 'challenge-deep', 'mission-ops', budgeted.SUITE, 'documents-short', 'documents-long',
-          'documents-long-clear',
+          'documents-long-clear', *ability.WORKED_FAMILIES,
           owner_recovery_eval.SUITE, coding.SUITE)
 # The clear form asks the same ten passages for the stated exception by name. It is a
 # separate suite so its scores are never read as a change on documents-long.
 LONG_DOCUMENT_SUITES = frozenset({'documents-long', 'documents-long-clear'})
 DOCUMENT_SUITES = LONG_DOCUMENT_SUITES | {'documents-short'}
 # These suites name a category on each item instead of using the scorer kind.
-CATEGORIZED_SUITES = DOCUMENT_SUITES | {owner_recovery_eval.SUITE, coding.SUITE}
+CATEGORIZED_SUITES = DOCUMENT_SUITES | set(ability.WORKED_FAMILIES) | {owner_recovery_eval.SUITE, coding.SUITE}
 MODEL_DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
 
 

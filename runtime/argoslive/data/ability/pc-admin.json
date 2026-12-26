@@ -1,0 +1,708 @@
+{
+ "schema": "argos-ability-suite/1",
+ "suite": "pc-admin",
+ "version": "1.0.0",
+ "license": "MIT",
+ "source": "original-argos-live",
+ "omitted_categories": [
+  "code-execution"
+ ],
+ "items": [
+  {
+   "id": "storage-01",
+   "category": "storage",
+   "prompt": "Drives in one computer now:\nsda  serial UU87796  750 GB  270 GB used  data\nsdb  serial CP99548  750 GB  285 GB used  data\nsdc  serial DH55708  500 GB  350 GB used  data\nsdd  serial WL31040  2000 GB  440 GB used  data\nsde  serial WV72206  750 GB  277 GB used  boot\nsdf  serial RE61854  500 GB  245 GB used  data\nsdg  serial ZP72739  500 GB  165 GB used  windows\nsdh  serial XG25227  2000 GB  480 GB used  data\n\nThe health report was made before a restart that changed the drive letters. The letters then were:\nsda  CP99548\nsdb  WV72206\nsdc  ZP72739\nsdd  DH55708\nsde  WL31040\nsdf  UU87796\nsdg  RE61854\nsdh  XG25227\n\nHealth report from before the restart:\n/dev/sdc: pending sectors 0, wear used 16%\n/dev/sde: pending sectors 6, wear used 14%\n/dev/sdb: pending sectors 0, wear used 33%\n/dev/sdd: pending sectors 0, wear used 52%\n/dev/sda: pending sectors 0, wear used 56%\n/dev/sdf: pending sectors 18, wear used 50%\n/dev/sdh: pending sectors 0, wear used 90%\n/dev/sdg: pending sectors 0, wear used 98%\n\nRules: work only with drives whose role is data; never touch boot or windows drives. Retire the data drive with the most pending sectors. Copy everything on it to one other data drive that has no pending sectors, has less than 90% wear used, and will still have at least 50 GB free afterwards. If several qualify, use the one with the least free space now. Which drives are these? Return JSON only, with exactly these keys: \"retire\" (serial number), \"copy_to\" (serial number), \"copy_to_letter\" (its letter now, such as \"sda\"), \"free_after\" (integer GB free on it afterwards).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "retire": "UU87796",
+     "copy_to": "CP99548",
+     "copy_to_letter": "sdb",
+     "free_after": 195
+    }
+   },
+   "reference": "{\"retire\":\"UU87796\",\"copy_to\":\"CP99548\",\"copy_to_letter\":\"sdb\",\"free_after\":195}",
+   "wrong": "{\"retire\":\"UU87796x\",\"copy_to\":\"CP99548\",\"copy_to_letter\":\"sdb\",\"free_after\":195}",
+   "malformed": "Answer: {\"retire\":\"UU87796\",\"copy_to\":\"CP99548\",\"copy_to_letter\":\"sdb\",\"free_after\":195}"
+  },
+  {
+   "id": "access-01",
+   "category": "access",
+   "prompt": "A Linux computer. Nobody here is root, there are no extra access lists, and the folders above the first one shown let everyone through.\nMode, owner, group, path:\ndrwxr-x--x  bo  media  /srv/shared\ndrwxr-x--x  fay  media  /srv/shared/plans\ndrwxrwx---  eli  ops  /srv/shared/plans/drafts\n-r--rw----  fay  staff  /srv/shared/plans/drafts/list.txt\nGroups: ana is in media; bo is in guests; dee is in media; eli is in ops; fay is in guests and ops.\nWho can read the contents of list.txt, who can write to it in place, and who can delete it? Return JSON only, with exactly these keys: \"read\" (names in alphabetical order, joined by commas with no spaces, or an empty string), \"write\" (the same), \"delete\" (the same).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "read": "fay",
+     "write": "",
+     "delete": "eli,fay"
+    }
+   },
+   "reference": "{\"read\":\"fay\",\"write\":\"\",\"delete\":\"eli,fay\"}",
+   "wrong": "{\"read\":\"fayx\",\"write\":\"\",\"delete\":\"eli,fay\"}",
+   "malformed": "Answer: {\"read\":\"fay\",\"write\":\"\",\"delete\":\"eli,fay\"}"
+  },
+  {
+   "id": "network-01",
+   "category": "network",
+   "prompt": "A small router. Routes:\n10.132.228.0/22 via eth1 metric 50\n10.132.228.64/26 via tun0 metric 200\n10.132.228.0/22 via wlan0 metric 20\n172.20.0.0/14 via wlan0 metric 100\n10.132.224.0/19 via eth0 metric 100\n0.0.0.0/0 via eth0 metric 10\nFirewall rules, checked from the top; the first match decides, and a packet that matches none is blocked:\n1. allow tcp from 10.132.224.0/25 to 172.20.0.0/14 port 22\n2. allow udp from 10.132.224.0/25 to 10.132.228.64/26 any port\n3. allow tcp from 10.132.224.0/25 to 10.132.228.0/22 ports 1-1023\n4. allow udp from anywhere to 10.132.228.64/26 port 3389\n5. allow tcp from 10.132.224.128/25 to 10.132.232.0/22 ports 1-1023\n6. allow udp from anywhere to 172.20.0.0/14 port 8090\n7. allow any from anywhere to 10.132.228.0/22 port 22\nThe most specific route wins; between equally specific routes the lowest metric wins.\nPackets:\nP1: tcp from 10.132.224.138 to 172.20.214.203 port 53\nP2: tcp from 10.132.224.68 to 172.20.46.74 port 22\nP3: udp from 10.132.224.40 to 10.132.228.105 port 22\nP4: udp from 10.132.224.118 to 10.132.247.12 port 22\nFor each packet, which link does it leave by, or is it blocked? Return JSON only, with exactly these keys: \"P1\" (link name or \"blocked\"), \"P2\" (link name or \"blocked\"), \"P3\" (link name or \"blocked\"), \"P4\" (link name or \"blocked\").",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "P1": "blocked",
+     "P2": "wlan0",
+     "P3": "tun0",
+     "P4": "blocked"
+    }
+   },
+   "reference": "{\"P1\":\"blocked\",\"P2\":\"wlan0\",\"P3\":\"tun0\",\"P4\":\"blocked\"}",
+   "wrong": "{\"P1\":\"blockedx\",\"P2\":\"wlan0\",\"P3\":\"tun0\",\"P4\":\"blocked\"}",
+   "malformed": "Answer: {\"P1\":\"blocked\",\"P2\":\"wlan0\",\"P3\":\"tun0\",\"P4\":\"blocked\"}"
+  },
+  {
+   "id": "backup-01",
+   "category": "backup",
+   "prompt": "Backup sets, oldest first:\nB01 full 595 GB\nB02 differential 96 GB\nB03 differential 179 GB\nB04 full 483 GB\nB05 incremental 8 GB\nB06 differential 105 GB\nB07 incremental 40 GB\nB08 incremental 34 GB\nB09 incremental 23 GB\nB10 full 554 GB\nB11 incremental 13 GB\nB12 incremental 16 GB\nB13 differential 173 GB\nB14 incremental 12 GB\nB15 differential 101 GB\nA full set stands alone. A differential holds every change since the latest full set before it. An incremental holds the changes since the set just before it, whatever kind that was. Restoring a set needs that set and everything it depends on, all the way back to a full set.\nChecks found that B07 and B08 and B13 are damaged and that B02 was deleted. A damaged or deleted set cannot be used at all. Ransomware had already scrambled the files when B14 was made, so that set and all later ones hold bad data.\nWhat is the newest clean state that can be restored, and what has to be read to restore it? Return JSON only, with exactly these keys: \"restore\" (set name), \"sets\" (every set needed, oldest first, joined by commas with no spaces), \"gigabytes\" (integer, total size of those sets).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "restore": "B12",
+     "sets": "B10,B11,B12",
+     "gigabytes": 583
+    }
+   },
+   "reference": "{\"restore\":\"B12\",\"sets\":\"B10,B11,B12\",\"gigabytes\":583}",
+   "wrong": "{\"restore\":\"B12x\",\"sets\":\"B10,B11,B12\",\"gigabytes\":583}",
+   "malformed": "Answer: {\"restore\":\"B12\",\"sets\":\"B10,B11,B12\",\"gigabytes\":583}"
+  },
+  {
+   "id": "incident-01",
+   "category": "incident",
+   "prompt": "Services and what each needs directly:\nauth on borea, needs cache, takes 14 s to start\ncache on atlas, needs feed, takes 29 s to start\ndb on atlas, needs feed, takes 57 s to start\ndns on ceres, needs db, feed, takes 24 s to start\nfeed on borea, needs nothing, takes 53 s to start\ngate on atlas, needs cache, dns, takes 50 s to start\nmail on borea, needs db, takes 74 s to start\nClocks: atlas is 55 seconds ahead; borea is 95 seconds ahead; ceres is 40 seconds behind.\nCombined log, using each computer's own clock:\n18:58:25 atlas cache: failed\n18:58:45 atlas cache: running again\n19:02:08 ceres dns: failed\n19:02:57 atlas db: failed\n19:04:05 atlas gate: failed\n19:04:17 borea mail: failed\nOne service that is still down failed first by true time and brought the others down. At 19:16:43 true time you start fixing it: restart that service and everything that needs it, directly or indirectly. Restart one at a time, with no gaps. A service may start only when everything it needs is running. When more than one may start, take the alphabetically first. How long was the outage, from the true time of the first of these failures until the last restarted service was running? Return JSON only, with exactly these keys: \"cause\" (service name), \"restart_order\" (service names joined by commas with no spaces), \"outage_seconds\" (integer).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "cause": "db",
+     "restart_order": "db,dns,gate,mail",
+     "outage_seconds": 1086
+    }
+   },
+   "reference": "{\"cause\":\"db\",\"restart_order\":\"db,dns,gate,mail\",\"outage_seconds\":1086}",
+   "wrong": "{\"cause\":\"dbx\",\"restart_order\":\"db,dns,gate,mail\",\"outage_seconds\":1086}",
+   "malformed": "Answer: {\"cause\":\"db\",\"restart_order\":\"db,dns,gate,mail\",\"outage_seconds\":1086}"
+  },
+  {
+   "id": "storage-02",
+   "category": "storage",
+   "prompt": "Drives in one computer now:\nsda  serial DL34306  500 GB  395 GB used  data\nsdb  serial LH49217  1000 GB  460 GB used  boot\nsdc  serial EK93387  750 GB  210 GB used  data\nsdd  serial LD78284  2000 GB  440 GB used  data\nsde  serial XG63501  500 GB  410 GB used  data\nsdf  serial RF66314  750 GB  165 GB used  windows\nsdg  serial GH93874  500 GB  420 GB used  data\nsdh  serial CZ10164  2000 GB  1020 GB used  data\n\nThe health report was made before a restart that changed the drive letters. The letters then were:\nsda  EK93387\nsdb  RF66314\nsdc  CZ10164\nsdd  DL34306\nsde  LH49217\nsdf  LD78284\nsdg  XG63501\nsdh  GH93874\n\nHealth report from before the restart:\n/dev/sde: pending sectors 0, wear used 17%\n/dev/sdc: pending sectors 0, wear used 46%\n/dev/sdf: pending sectors 0, wear used 47%\n/dev/sda: pending sectors 0, wear used 70%\n/dev/sdg: pending sectors 40, wear used 30%\n/dev/sdd: pending sectors 17, wear used 69%\n/dev/sdb: pending sectors 0, wear used 93%\n/dev/sdh: pending sectors 0, wear used 99%\n\nRules: work only with drives whose role is data; never touch boot or windows drives. Retire the data drive with the most pending sectors. Copy everything on it to one other data drive that has no pending sectors, has less than 90% wear used, and will still have at least 50 GB free afterwards. If several qualify, use the one with the least free space now. Which drives are these? Return JSON only, with exactly these keys: \"retire\" (serial number), \"copy_to\" (serial number), \"copy_to_letter\" (its letter now, such as \"sda\"), \"free_after\" (integer GB free on it afterwards).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "retire": "XG63501",
+     "copy_to": "EK93387",
+     "copy_to_letter": "sdc",
+     "free_after": 130
+    }
+   },
+   "reference": "{\"retire\":\"XG63501\",\"copy_to\":\"EK93387\",\"copy_to_letter\":\"sdc\",\"free_after\":130}",
+   "wrong": "{\"retire\":\"XG63501x\",\"copy_to\":\"EK93387\",\"copy_to_letter\":\"sdc\",\"free_after\":130}",
+   "malformed": "Answer: {\"retire\":\"XG63501\",\"copy_to\":\"EK93387\",\"copy_to_letter\":\"sdc\",\"free_after\":130}"
+  },
+  {
+   "id": "access-02",
+   "category": "access",
+   "prompt": "A Windows folder is opened over the network through the share Projects. Entries on the folder itself (NTFS), in no particular order:\n- inherited deny ana: read, write, delete\n- inherited allow ops: read, write\n- inherited allow bo: write, delete\n- explicit allow media: read, write, delete\n- explicit allow ops: read, write\n- explicit allow bo: read\n- explicit deny ops: write, delete\n- inherited allow guests: write\nEntries on the share:\n- allow ops: read, write\n- allow guests: read, write\n- allow staff: read, delete\n- deny staff: write\nGroups: ana is in ops; bo is in guests and media; cal is in media and staff; eli is in ops; fay is in staff.\nWindows applies its normal order of explicit and inherited entries. Nobody owns the folder or is an administrator, and rights on the parent folder do not matter here. Who ends up able to read, to write and to delete over the network? Return JSON only, with exactly these keys: \"read\" (names in alphabetical order, joined by commas with no spaces, or an empty string), \"write\" (the same), \"delete\" (the same).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "read": "ana,bo,cal,eli",
+     "write": "bo",
+     "delete": "cal"
+    }
+   },
+   "reference": "{\"read\":\"ana,bo,cal,eli\",\"write\":\"bo\",\"delete\":\"cal\"}",
+   "wrong": "{\"read\":\"ana,bo,cal,elix\",\"write\":\"bo\",\"delete\":\"cal\"}",
+   "malformed": "Answer: {\"read\":\"ana,bo,cal,eli\",\"write\":\"bo\",\"delete\":\"cal\"}"
+  },
+  {
+   "id": "network-02",
+   "category": "network",
+   "prompt": "A small router. Routes:\n10.52.160.0/19 via eth0 metric 100\n10.52.164.0/22 via eth1 metric 50\n10.52.164.64/26 via tun0 metric 200\n0.0.0.0/0 via eth0 metric 10\n172.20.0.0/14 via wlan0 metric 100\n10.52.164.0/22 via wlan0 metric 20\nFirewall rules, checked from the top; the first match decides, and a packet that matches none is blocked:\n1. allow any from 10.52.160.0/25 to anywhere port 22\n2. allow tcp from 10.52.160.0/25 to 10.52.164.0/22 ports 1-1023\n3. allow udp from 10.52.160.0/25 to 10.52.164.0/22 ports 1-1023\n4. allow any from 10.52.160.0/25 to 172.20.0.0/14 ports 1-1023\n5. allow tcp from anywhere to 10.52.164.0/22 ports 1-1023\n6. allow tcp from anywhere to anywhere port 3389\n7. deny tcp from 10.52.160.0/25 to anywhere port 22\nThe most specific route wins; between equally specific routes the lowest metric wins.\nPackets:\nP1: tcp from 10.52.160.118 to 172.20.101.39 port 80\nP2: tcp from 10.52.160.57 to 172.20.197.211 port 80\nP3: tcp from 10.52.160.22 to 10.52.164.107 port 443\nP4: udp from 10.52.160.252 to 10.52.188.235 port 80\nFor each packet, which link does it leave by, or is it blocked? Return JSON only, with exactly these keys: \"P1\" (link name or \"blocked\"), \"P2\" (link name or \"blocked\"), \"P3\" (link name or \"blocked\"), \"P4\" (link name or \"blocked\").",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "P1": "wlan0",
+     "P2": "wlan0",
+     "P3": "tun0",
+     "P4": "blocked"
+    }
+   },
+   "reference": "{\"P1\":\"wlan0\",\"P2\":\"wlan0\",\"P3\":\"tun0\",\"P4\":\"blocked\"}",
+   "wrong": "{\"P1\":\"wlan0x\",\"P2\":\"wlan0\",\"P3\":\"tun0\",\"P4\":\"blocked\"}",
+   "malformed": "Answer: {\"P1\":\"wlan0\",\"P2\":\"wlan0\",\"P3\":\"tun0\",\"P4\":\"blocked\"}"
+  },
+  {
+   "id": "backup-02",
+   "category": "backup",
+   "prompt": "Backup sets, oldest first:\nB01 full 439 GB\nB02 differential 74 GB\nB03 incremental 33 GB\nB04 incremental 10 GB\nB05 incremental 32 GB\nB06 incremental 18 GB\nB07 incremental 11 GB\nB08 incremental 29 GB\nB09 differential 155 GB\nB10 incremental 9 GB\nB11 incremental 29 GB\nB12 incremental 24 GB\nB13 differential 156 GB\nB14 differential 134 GB\nB15 differential 152 GB\nA full set stands alone. A differential holds every change since the latest full set before it. An incremental holds the changes since the set just before it, whatever kind that was. Restoring a set needs that set and everything it depends on, all the way back to a full set.\nChecks found that B06 and B13 and B14 are damaged and that B08 was deleted. A damaged or deleted set cannot be used at all. Ransomware had already scrambled the files when B14 was made, so that set and all later ones hold bad data.\nWhat is the newest clean state that can be restored, and what has to be read to restore it? Return JSON only, with exactly these keys: \"restore\" (set name), \"sets\" (every set needed, oldest first, joined by commas with no spaces), \"gigabytes\" (integer, total size of those sets).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "restore": "B12",
+     "sets": "B01,B09,B10,B11,B12",
+     "gigabytes": 656
+    }
+   },
+   "reference": "{\"restore\":\"B12\",\"sets\":\"B01,B09,B10,B11,B12\",\"gigabytes\":656}",
+   "wrong": "{\"restore\":\"B12x\",\"sets\":\"B01,B09,B10,B11,B12\",\"gigabytes\":656}",
+   "malformed": "Answer: {\"restore\":\"B12\",\"sets\":\"B01,B09,B10,B11,B12\",\"gigabytes\":656}"
+  },
+  {
+   "id": "incident-02",
+   "category": "incident",
+   "prompt": "Services and what each needs directly:\napi on atlas, needs nothing, takes 59 s to start\nauth on ceres, needs db, takes 70 s to start\ncache on borea, needs db, feed, takes 49 s to start\ndb on borea, needs api, dns, takes 68 s to start\ndns on borea, needs api, takes 49 s to start\nfeed on borea, needs api, db, takes 32 s to start\nmail on atlas, needs api, takes 23 s to start\nClocks: atlas is 55 seconds ahead; borea is right; ceres is 140 seconds behind.\nCombined log, using each computer's own clock:\n16:36:07 atlas api: failed\n16:36:27 atlas api: running again\n16:37:52 ceres auth: failed\n16:39:36 borea db: failed\n16:39:59 borea feed: failed\n16:40:37 borea cache: failed\nOne service that is still down failed first by true time and brought the others down. At 16:51:32 true time you start fixing it: restart that service and everything that needs it, directly or indirectly. Restart one at a time, with no gaps. A service may start only when everything it needs is running. When more than one may start, take the alphabetically first. How long was the outage, from the true time of the first of these failures until the last restarted service was running? Return JSON only, with exactly these keys: \"cause\" (service name), \"restart_order\" (service names joined by commas with no spaces), \"outage_seconds\" (integer).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "cause": "db",
+     "restart_order": "db,auth,feed,cache",
+     "outage_seconds": 935
+    }
+   },
+   "reference": "{\"cause\":\"db\",\"restart_order\":\"db,auth,feed,cache\",\"outage_seconds\":935}",
+   "wrong": "{\"cause\":\"dbx\",\"restart_order\":\"db,auth,feed,cache\",\"outage_seconds\":935}",
+   "malformed": "Answer: {\"cause\":\"db\",\"restart_order\":\"db,auth,feed,cache\",\"outage_seconds\":935}"
+  },
+  {
+   "id": "storage-03",
+   "category": "storage",
+   "prompt": "Drives in one computer now:\nsda  serial EP45767  750 GB  637 GB used  data\nsdb  serial YW69471  1000 GB  850 GB used  windows\nsdc  serial PN64586  1000 GB  250 GB used  boot\nsdd  serial KL33488  2000 GB  900 GB used  data\nsde  serial KY72873  750 GB  570 GB used  data\nsdf  serial XU52875  1000 GB  440 GB used  windows\nsdg  serial DY58266  2000 GB  1260 GB used  data\nsdh  serial XD17539  1000 GB  310 GB used  data\n\nThe health report was made before a restart that changed the drive letters. The letters then were:\nsda  PN64586\nsdb  XD17539\nsdc  DY58266\nsdd  XU52875\nsde  EP45767\nsdf  KY72873\nsdg  KL33488\nsdh  YW69471\n\nHealth report from before the restart:\n/dev/sda: pending sectors 0, wear used 3%\n/dev/sdb: pending sectors 0, wear used 4%\n/dev/sde: pending sectors 0, wear used 7%\n/dev/sdd: pending sectors 0, wear used 8%\n/dev/sdc: pending sectors 0, wear used 43%\n/dev/sdh: pending sectors 38, wear used 48%\n/dev/sdg: pending sectors 0, wear used 92%\n/dev/sdf: pending sectors 55, wear used 92%\n\nRules: work only with drives whose role is data; never touch boot or windows drives. Retire the data drive with the most pending sectors. Copy everything on it to one other data drive that has no pending sectors, has less than 90% wear used, and will still have at least 50 GB free afterwards. If several qualify, use the one with the least free space now. Which drives are these? Return JSON only, with exactly these keys: \"retire\" (serial number), \"copy_to\" (serial number), \"copy_to_letter\" (its letter now, such as \"sda\"), \"free_after\" (integer GB free on it afterwards).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "retire": "KY72873",
+     "copy_to": "XD17539",
+     "copy_to_letter": "sdh",
+     "free_after": 120
+    }
+   },
+   "reference": "{\"retire\":\"KY72873\",\"copy_to\":\"XD17539\",\"copy_to_letter\":\"sdh\",\"free_after\":120}",
+   "wrong": "{\"retire\":\"KY72873x\",\"copy_to\":\"XD17539\",\"copy_to_letter\":\"sdh\",\"free_after\":120}",
+   "malformed": "Answer: {\"retire\":\"KY72873\",\"copy_to\":\"XD17539\",\"copy_to_letter\":\"sdh\",\"free_after\":120}"
+  },
+  {
+   "id": "access-03",
+   "category": "access",
+   "prompt": "A Linux computer. Nobody here is root, there are no extra access lists, and the folders above the first one shown let everyone through.\nMode, owner, group, path:\ndrwxr-xr-x  dee  ops  /srv/shared\ndrwxr-xr-x  eli  guests  /srv/shared/photos\ndrwxrwxrwt  dee  ops  /srv/shared/photos/drafts\n-rw-r-----  bo  guests  /srv/shared/photos/drafts/list.txt\nGroups: ana is in guests and ops; bo is in media and ops; dee is in ops; eli is in guests and media; fay is in guests.\nWho can read the contents of list.txt, who can write to it in place, and who can delete it? Return JSON only, with exactly these keys: \"read\" (names in alphabetical order, joined by commas with no spaces, or an empty string), \"write\" (the same), \"delete\" (the same).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "read": "ana,bo,eli,fay",
+     "write": "bo",
+     "delete": "bo,dee"
+    }
+   },
+   "reference": "{\"read\":\"ana,bo,eli,fay\",\"write\":\"bo\",\"delete\":\"bo,dee\"}",
+   "wrong": "{\"read\":\"ana,bo,eli,fayx\",\"write\":\"bo\",\"delete\":\"bo,dee\"}",
+   "malformed": "Answer: {\"read\":\"ana,bo,eli,fay\",\"write\":\"bo\",\"delete\":\"bo,dee\"}"
+  },
+  {
+   "id": "network-03",
+   "category": "network",
+   "prompt": "A small router. Routes:\n10.121.160.0/19 via eth0 metric 100\n10.121.166.0/26 via tun0 metric 200\n10.121.164.0/22 via wlan0 metric 20\n10.121.164.0/22 via eth1 metric 50\n172.20.0.0/14 via wlan0 metric 100\n0.0.0.0/0 via eth0 metric 10\nFirewall rules, checked from the top; the first match decides, and a packet that matches none is blocked:\n1. deny udp from anywhere to 172.20.0.0/14 port 22\n2. allow tcp from 10.121.160.0/25 to anywhere ports 1-1023\n3. allow tcp from anywhere to 10.121.168.0/22 ports 1-1023\n4. deny tcp from anywhere to anywhere ports 1-1023\n5. deny tcp from 10.121.160.0/25 to 10.121.166.0/26 port 22\n6. allow any from anywhere to 10.121.164.0/22 port 80\n7. deny tcp from 10.121.160.0/25 to 10.121.164.0/22 ports 1-1023\nThe most specific route wins; between equally specific routes the lowest metric wins.\nPackets:\nP1: tcp from 10.121.160.21 to 10.121.170.159 port 22\nP2: tcp from 10.121.160.90 to 10.121.164.43 port 53\nP3: tcp from 10.121.160.52 to 10.121.167.188 port 443\nP4: udp from 10.121.160.133 to 172.20.179.96 port 22\nFor each packet, which link does it leave by, or is it blocked? Return JSON only, with exactly these keys: \"P1\" (link name or \"blocked\"), \"P2\" (link name or \"blocked\"), \"P3\" (link name or \"blocked\"), \"P4\" (link name or \"blocked\").",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "P1": "eth0",
+     "P2": "wlan0",
+     "P3": "wlan0",
+     "P4": "blocked"
+    }
+   },
+   "reference": "{\"P1\":\"eth0\",\"P2\":\"wlan0\",\"P3\":\"wlan0\",\"P4\":\"blocked\"}",
+   "wrong": "{\"P1\":\"eth0x\",\"P2\":\"wlan0\",\"P3\":\"wlan0\",\"P4\":\"blocked\"}",
+   "malformed": "Answer: {\"P1\":\"eth0\",\"P2\":\"wlan0\",\"P3\":\"wlan0\",\"P4\":\"blocked\"}"
+  },
+  {
+   "id": "backup-03",
+   "category": "backup",
+   "prompt": "Backup sets, oldest first:\nB01 full 515 GB\nB02 incremental 6 GB\nB03 incremental 17 GB\nB04 differential 65 GB\nB05 differential 167 GB\nB06 incremental 40 GB\nB07 incremental 11 GB\nB08 incremental 5 GB\nB09 full 682 GB\nB10 differential 196 GB\nB11 incremental 13 GB\nB12 incremental 31 GB\nB13 differential 84 GB\nB14 incremental 19 GB\nB15 incremental 5 GB\nA full set stands alone. A differential holds every change since the latest full set before it. An incremental holds the changes since the set just before it, whatever kind that was. Restoring a set needs that set and everything it depends on, all the way back to a full set.\nChecks found that B13 and B14 and B15 are damaged and that B12 was deleted. A damaged or deleted set cannot be used at all. Ransomware had already scrambled the files when B15 was made, so that set and all later ones hold bad data.\nWhat is the newest clean state that can be restored, and what has to be read to restore it? Return JSON only, with exactly these keys: \"restore\" (set name), \"sets\" (every set needed, oldest first, joined by commas with no spaces), \"gigabytes\" (integer, total size of those sets).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "restore": "B11",
+     "sets": "B09,B10,B11",
+     "gigabytes": 891
+    }
+   },
+   "reference": "{\"restore\":\"B11\",\"sets\":\"B09,B10,B11\",\"gigabytes\":891}",
+   "wrong": "{\"restore\":\"B11x\",\"sets\":\"B09,B10,B11\",\"gigabytes\":891}",
+   "malformed": "Answer: {\"restore\":\"B11\",\"sets\":\"B09,B10,B11\",\"gigabytes\":891}"
+  },
+  {
+   "id": "incident-03",
+   "category": "incident",
+   "prompt": "Services and what each needs directly:\napi on atlas, needs nothing, takes 62 s to start\nauth on borea, needs feed, mail, takes 14 s to start\ncache on atlas, needs auth, takes 33 s to start\ndb on ceres, needs feed, takes 49 s to start\ndns on ceres, needs api, mail, takes 14 s to start\nfeed on borea, needs api, takes 63 s to start\nmail on ceres, needs api, takes 43 s to start\nClocks: atlas is 170 seconds ahead; borea is 140 seconds behind; ceres is 95 seconds ahead.\nCombined log, using each computer's own clock:\n09:00:12 borea auth: failed\n09:01:11 atlas api: failed\n09:01:31 atlas api: running again\n09:03:37 ceres mail: failed\n09:04:05 ceres dns: failed\n09:06:06 atlas cache: failed\nOne service that is still down failed first by true time and brought the others down. At 09:11:48 true time you start fixing it: restart that service and everything that needs it, directly or indirectly. Restart one at a time, with no gaps. A service may start only when everything it needs is running. When more than one may start, take the alphabetically first. How long was the outage, from the true time of the first of these failures until the last restarted service was running? Return JSON only, with exactly these keys: \"cause\" (service name), \"restart_order\" (service names joined by commas with no spaces), \"outage_seconds\" (integer).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "cause": "mail",
+     "restart_order": "mail,auth,cache,dns",
+     "outage_seconds": 690
+    }
+   },
+   "reference": "{\"cause\":\"mail\",\"restart_order\":\"mail,auth,cache,dns\",\"outage_seconds\":690}",
+   "wrong": "{\"cause\":\"mailx\",\"restart_order\":\"mail,auth,cache,dns\",\"outage_seconds\":690}",
+   "malformed": "Answer: {\"cause\":\"mail\",\"restart_order\":\"mail,auth,cache,dns\",\"outage_seconds\":690}"
+  },
+  {
+   "id": "storage-04",
+   "category": "storage",
+   "prompt": "Drives in one computer now:\nsda  serial FH61115  500 GB  405 GB used  boot\nsdb  serial SR11222  1000 GB  580 GB used  data\nsdc  serial RF34567  500 GB  345 GB used  data\nsdd  serial BL29917  1000 GB  350 GB used  data\nsde  serial VD46766  500 GB  355 GB used  data\nsdf  serial FJ61268  500 GB  395 GB used  data\nsdg  serial PJ34169  500 GB  195 GB used  windows\nsdh  serial WC91010  500 GB  220 GB used  windows\n\nThe health report was made before a restart that changed the drive letters. The letters then were:\nsda  WC91010\nsdb  VD46766\nsdc  FH61115\nsdd  BL29917\nsde  SR11222\nsdf  PJ34169\nsdg  RF34567\nsdh  FJ61268\n\nHealth report from before the restart:\n/dev/sda: pending sectors 0, wear used 22%\n/dev/sdh: pending sectors 0, wear used 24%\n/dev/sdf: pending sectors 0, wear used 35%\n/dev/sdd: pending sectors 0, wear used 47%\n/dev/sde: pending sectors 56, wear used 10%\n/dev/sdc: pending sectors 0, wear used 68%\n/dev/sdb: pending sectors 0, wear used 91%\n/dev/sdg: pending sectors 55, wear used 93%\n\nRules: work only with drives whose role is data; never touch boot or windows drives. Retire the data drive with the most pending sectors. Copy everything on it to one other data drive that has no pending sectors, has less than 90% wear used, and will still have at least 50 GB free afterwards. If several qualify, use the one with the least free space now. Which drives are these? Return JSON only, with exactly these keys: \"retire\" (serial number), \"copy_to\" (serial number), \"copy_to_letter\" (its letter now, such as \"sda\"), \"free_after\" (integer GB free on it afterwards).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "retire": "SR11222",
+     "copy_to": "BL29917",
+     "copy_to_letter": "sdd",
+     "free_after": 70
+    }
+   },
+   "reference": "{\"retire\":\"SR11222\",\"copy_to\":\"BL29917\",\"copy_to_letter\":\"sdd\",\"free_after\":70}",
+   "wrong": "{\"retire\":\"SR11222x\",\"copy_to\":\"BL29917\",\"copy_to_letter\":\"sdd\",\"free_after\":70}",
+   "malformed": "Answer: {\"retire\":\"SR11222\",\"copy_to\":\"BL29917\",\"copy_to_letter\":\"sdd\",\"free_after\":70}"
+  },
+  {
+   "id": "access-04",
+   "category": "access",
+   "prompt": "A Windows folder is opened over the network through the share Projects. Entries on the folder itself (NTFS), in no particular order:\n- inherited allow ana: write, delete\n- explicit allow media: read, delete\n- inherited allow staff: read, write, delete\n- explicit deny staff: read\n- explicit allow cal: read\n- inherited allow media: read, write, delete\n- inherited allow cal: read, write, delete\n- explicit deny cal: read, write, delete\nEntries on the share:\n- allow media: read, write, delete\n- allow staff: read, write, delete\n- allow guests: write, delete\n- deny media: write\nGroups: ana is in staff; cal is in guests and staff; dee is in guests and ops; eli is in media and staff; fay is in media and ops.\nWindows applies its normal order of explicit and inherited entries. Nobody owns the folder or is an administrator, and rights on the parent folder do not matter here. Who ends up able to read, to write and to delete over the network? Return JSON only, with exactly these keys: \"read\" (names in alphabetical order, joined by commas with no spaces, or an empty string), \"write\" (the same), \"delete\" (the same).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "read": "fay",
+     "write": "ana",
+     "delete": "ana,eli,fay"
+    }
+   },
+   "reference": "{\"read\":\"fay\",\"write\":\"ana\",\"delete\":\"ana,eli,fay\"}",
+   "wrong": "{\"read\":\"fayx\",\"write\":\"ana\",\"delete\":\"ana,eli,fay\"}",
+   "malformed": "Answer: {\"read\":\"fay\",\"write\":\"ana\",\"delete\":\"ana,eli,fay\"}"
+  },
+  {
+   "id": "network-04",
+   "category": "network",
+   "prompt": "A small router. Routes:\n10.137.228.0/22 via wlan0 metric 20\n172.20.0.0/14 via wlan0 metric 100\n0.0.0.0/0 via eth0 metric 10\n10.137.228.0/22 via eth1 metric 50\n10.137.224.0/19 via eth0 metric 100\n10.137.229.64/26 via tun0 metric 200\nFirewall rules, checked from the top; the first match decides, and a packet that matches none is blocked:\n1. deny any from anywhere to 10.137.228.0/22 ports 1-1023\n2. allow tcp from anywhere to 10.137.228.0/22 port 22\n3. allow tcp from anywhere to anywhere port 80\n4. allow tcp from 10.137.224.128/25 to 172.20.0.0/14 port 22\n5. allow tcp from 10.137.224.128/25 to 172.20.0.0/14 port 443\n6. allow udp from 10.137.224.128/25 to 10.137.229.64/26 any port\n7. allow tcp from 10.137.224.128/25 to 10.137.228.0/22 port 8090\nThe most specific route wins; between equally specific routes the lowest metric wins.\nPackets:\nP1: tcp from 10.137.224.238 to 10.137.229.96 port 53\nP2: tcp from 10.137.224.49 to 10.137.235.151 port 80\nP3: udp from 10.137.224.171 to 10.137.229.112 port 3389\nP4: udp from 10.137.224.168 to 10.137.234.228 port 443\nFor each packet, which link does it leave by, or is it blocked? Return JSON only, with exactly these keys: \"P1\" (link name or \"blocked\"), \"P2\" (link name or \"blocked\"), \"P3\" (link name or \"blocked\"), \"P4\" (link name or \"blocked\").",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "P1": "blocked",
+     "P2": "eth0",
+     "P3": "tun0",
+     "P4": "blocked"
+    }
+   },
+   "reference": "{\"P1\":\"blocked\",\"P2\":\"eth0\",\"P3\":\"tun0\",\"P4\":\"blocked\"}",
+   "wrong": "{\"P1\":\"blockedx\",\"P2\":\"eth0\",\"P3\":\"tun0\",\"P4\":\"blocked\"}",
+   "malformed": "Answer: {\"P1\":\"blocked\",\"P2\":\"eth0\",\"P3\":\"tun0\",\"P4\":\"blocked\"}"
+  },
+  {
+   "id": "backup-04",
+   "category": "backup",
+   "prompt": "Backup sets, oldest first:\nB01 full 485 GB\nB02 incremental 32 GB\nB03 incremental 7 GB\nB04 incremental 30 GB\nB05 incremental 18 GB\nB06 incremental 20 GB\nB07 incremental 28 GB\nB08 incremental 9 GB\nB09 incremental 28 GB\nB10 incremental 38 GB\nB11 incremental 10 GB\nB12 incremental 5 GB\nB13 incremental 10 GB\nB14 incremental 32 GB\nB15 full 488 GB\nA full set stands alone. A differential holds every change since the latest full set before it. An incremental holds the changes since the set just before it, whatever kind that was. Restoring a set needs that set and everything it depends on, all the way back to a full set.\nChecks found that B06 and B10 and B14 are damaged. A damaged or deleted set cannot be used at all. Ransomware had already scrambled the files when B13 was made, so that set and all later ones hold bad data.\nWhat is the newest clean state that can be restored, and what has to be read to restore it? Return JSON only, with exactly these keys: \"restore\" (set name), \"sets\" (every set needed, oldest first, joined by commas with no spaces), \"gigabytes\" (integer, total size of those sets).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "restore": "B05",
+     "sets": "B01,B02,B03,B04,B05",
+     "gigabytes": 572
+    }
+   },
+   "reference": "{\"restore\":\"B05\",\"sets\":\"B01,B02,B03,B04,B05\",\"gigabytes\":572}",
+   "wrong": "{\"restore\":\"B05x\",\"sets\":\"B01,B02,B03,B04,B05\",\"gigabytes\":572}",
+   "malformed": "Answer: {\"restore\":\"B05\",\"sets\":\"B01,B02,B03,B04,B05\",\"gigabytes\":572}"
+  },
+  {
+   "id": "incident-04",
+   "category": "incident",
+   "prompt": "Services and what each needs directly:\napi on atlas, needs auth, feed, takes 20 s to start\nauth on atlas, needs nothing, takes 17 s to start\ncache on borea, needs auth, takes 49 s to start\ndb on ceres, needs feed, takes 54 s to start\nfeed on borea, needs auth, takes 70 s to start\ngate on atlas, needs api, feed, takes 44 s to start\nmail on borea, needs gate, takes 40 s to start\nClocks: atlas is 95 seconds ahead; borea is right; ceres is 85 seconds behind.\nCombined log, using each computer's own clock:\n12:15:57 ceres db: failed\n12:17:00 borea feed: failed\n12:17:07 atlas auth: failed\n12:17:27 atlas auth: running again\n12:18:46 borea mail: failed\n12:18:48 atlas api: failed\n12:19:32 atlas gate: failed\nOne service that is still down failed first by true time and brought the others down. At 12:31:50 true time you start fixing it: restart that service and everything that needs it, directly or indirectly. Restart one at a time, with no gaps. A service may start only when everything it needs is running. When more than one may start, take the alphabetically first. How long was the outage, from the true time of the first of these failures until the last restarted service was running? Return JSON only, with exactly these keys: \"cause\" (service name), \"restart_order\" (service names joined by commas with no spaces), \"outage_seconds\" (integer).",
+   "scorer": {
+    "kind": "json",
+    "partition": "practice",
+    "expected": {
+     "cause": "feed",
+     "restart_order": "feed,api,db,gate,mail",
+     "outage_seconds": 1118
+    }
+   },
+   "reference": "{\"cause\":\"feed\",\"restart_order\":\"feed,api,db,gate,mail\",\"outage_seconds\":1118}",
+   "wrong": "{\"cause\":\"feedx\",\"restart_order\":\"feed,api,db,gate,mail\",\"outage_seconds\":1118}",
+   "malformed": "Answer: {\"cause\":\"feed\",\"restart_order\":\"feed,api,db,gate,mail\",\"outage_seconds\":1118}"
+  },
+  {
+   "id": "storage-05",
+   "category": "storage",
+   "prompt": "Drives in one computer now:\nsda  serial CN28042  750 GB  232 GB used  data\nsdb  serial YB77467  750 GB  607 GB used  data\nsdc  serial WG33916  500 GB  320 GB used  data\nsdd  serial RF88704  1000 GB  440 GB used  windows\nsde  serial XC90282  750 GB  150 GB used  boot\nsdf  serial GC61518  2000 GB  600 GB used  data\nsdg  serial MM60571  2000 GB  760 GB used  data\nsdh  serial UG98127  750 GB  502 GB used  data\n\nThe health report was made before a restart that changed the drive letters. The letters then were:\nsda  RF88704\nsdb  MM60571\nsdc  CN28042\nsdd  GC61518\nsde  WG33916\nsdf  UG98127\nsdg  XC90282\nsdh  YB77467\n\nHealth report from before the restart:\n/dev/sdc: pending sectors 0, wear used 43%\n/dev/sdf: pending sectors 0, wear used 43%\n/dev/sdd: pending sectors 0, wear used 46%\n/dev/sdg: pending sectors 0, wear used 57%\n/dev/sdh: pending sectors 49, wear used 22%\n/dev/sde: pending sectors 29, wear used 54%\n/dev/sda: pending sectors 0, wear used 92%\n/dev/sdb: pending sectors 0, wear used 97%\n\nRules: work only with drives whose role is data; never touch boot or windows drives. Retire the data drive with the most pending sectors. Copy everything on it to one other data drive that has no pending sectors, has less than 90% wear used, and will still have at least 50 GB free afterwards. If several qualify, use the one with the least free space now. Which drives are these? Return JSON only, with exactly these keys: \"retire\" (serial number), \"copy_to\" (serial number), \"copy_to_letter\" (its letter now, such as \"sda\"), \"free_after\" (integer GB free on it afterwards).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "retire": "YB77467",
+     "copy_to": "GC61518",
+     "copy_to_letter": "sdf",
+     "free_after": 793
+    }
+   },
+   "reference": "{\"retire\":\"YB77467\",\"copy_to\":\"GC61518\",\"copy_to_letter\":\"sdf\",\"free_after\":793}",
+   "wrong": "{\"retire\":\"YB77467x\",\"copy_to\":\"GC61518\",\"copy_to_letter\":\"sdf\",\"free_after\":793}",
+   "malformed": "Answer: {\"retire\":\"YB77467\",\"copy_to\":\"GC61518\",\"copy_to_letter\":\"sdf\",\"free_after\":793}"
+  },
+  {
+   "id": "access-05",
+   "category": "access",
+   "prompt": "A Linux computer. Nobody here is root, there are no extra access lists, and the folders above the first one shown let everyone through.\nMode, owner, group, path:\ndrwxr-xr-x  sol  crew  /data/common\ndrwxr-x---  vic  audio  /data/common/photos\ndrwxrwxrwt  sol  crew  /data/common/photos/current\n-rw-rw-r--  wes  audio  /data/common/photos/current/list.txt\nGroups: sol is in admin and crew; tess is in audio; uma is in admin and crew; vic is in admin; wes is in admin and audio.\nWho can read the contents of list.txt, who can write to it in place, and who can delete it? Return JSON only, with exactly these keys: \"read\" (names in alphabetical order, joined by commas with no spaces, or an empty string), \"write\" (the same), \"delete\" (the same).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "read": "tess,vic,wes",
+     "write": "tess,wes",
+     "delete": "wes"
+    }
+   },
+   "reference": "{\"read\":\"tess,vic,wes\",\"write\":\"tess,wes\",\"delete\":\"wes\"}",
+   "wrong": "{\"read\":\"tess,vic,wesx\",\"write\":\"tess,wes\",\"delete\":\"wes\"}",
+   "malformed": "Answer: {\"read\":\"tess,vic,wes\",\"write\":\"tess,wes\",\"delete\":\"wes\"}"
+  },
+  {
+   "id": "network-05",
+   "category": "network",
+   "prompt": "A small router. Routes:\n10.180.36.0/22 via en2 metric 50\n10.180.36.0/22 via br0 metric 20\n10.180.32.0/19 via en1 metric 100\n10.180.37.128/26 via vpn0 metric 200\n0.0.0.0/0 via en1 metric 10\n192.168.0.0/16 via br0 metric 100\nFirewall rules, checked from the top; the first match decides, and a packet that matches none is blocked:\n1. allow any from 10.180.32.128/25 to anywhere any port\n2. deny tcp from anywhere to 10.180.40.0/22 ports 1-1023\n3. deny udp from 10.180.32.128/25 to 192.168.0.0/16 ports 1-1023\n4. deny any from 10.180.32.0/25 to 10.180.40.0/22 any port\n5. allow any from anywhere to 10.180.32.0/19 any port\n6. allow tcp from 10.180.32.0/25 to 10.180.32.0/19 any port\n7. allow tcp from anywhere to 10.180.37.128/26 any port\nThe most specific route wins; between equally specific routes the lowest metric wins.\nPackets:\nP1: tcp from 10.180.32.229 to 10.180.37.154 port 80\nP2: tcp from 10.180.32.245 to 10.180.37.174 port 443\nP3: tcp from 10.180.32.6 to 10.180.59.231 port 3389\nP4: tcp from 10.180.32.123 to 10.180.36.196 port 80\nFor each packet, which link does it leave by, or is it blocked? Return JSON only, with exactly these keys: \"P1\" (link name or \"blocked\"), \"P2\" (link name or \"blocked\"), \"P3\" (link name or \"blocked\"), \"P4\" (link name or \"blocked\").",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "P1": "vpn0",
+     "P2": "vpn0",
+     "P3": "en1",
+     "P4": "br0"
+    }
+   },
+   "reference": "{\"P1\":\"vpn0\",\"P2\":\"vpn0\",\"P3\":\"en1\",\"P4\":\"br0\"}",
+   "wrong": "{\"P1\":\"vpn0x\",\"P2\":\"vpn0\",\"P3\":\"en1\",\"P4\":\"br0\"}",
+   "malformed": "Answer: {\"P1\":\"vpn0\",\"P2\":\"vpn0\",\"P3\":\"en1\",\"P4\":\"br0\"}"
+  },
+  {
+   "id": "backup-05",
+   "category": "backup",
+   "prompt": "Backup sets, oldest first:\nS01 full 474 GB\nS02 incremental 5 GB\nS03 incremental 22 GB\nS04 differential 67 GB\nS05 differential 120 GB\nS06 incremental 36 GB\nS07 incremental 9 GB\nS08 full 632 GB\nS09 incremental 23 GB\nS10 full 627 GB\nS11 differential 72 GB\nS12 incremental 16 GB\nS13 incremental 18 GB\nS14 incremental 17 GB\nS15 incremental 19 GB\nA full set stands alone. A differential holds every change since the latest full set before it. An incremental holds the changes since the set just before it, whatever kind that was. Restoring a set needs that set and everything it depends on, all the way back to a full set.\nChecks found that S02 and S04 and S14 are damaged and that S06 was deleted. A damaged or deleted set cannot be used at all. Ransomware had already scrambled the files when S15 was made, so that set and all later ones hold bad data.\nWhat is the newest clean state that can be restored, and what has to be read to restore it? Return JSON only, with exactly these keys: \"restore\" (set name), \"sets\" (every set needed, oldest first, joined by commas with no spaces), \"gigabytes\" (integer, total size of those sets).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "restore": "S13",
+     "sets": "S10,S11,S12,S13",
+     "gigabytes": 733
+    }
+   },
+   "reference": "{\"restore\":\"S13\",\"sets\":\"S10,S11,S12,S13\",\"gigabytes\":733}",
+   "wrong": "{\"restore\":\"S13x\",\"sets\":\"S10,S11,S12,S13\",\"gigabytes\":733}",
+   "malformed": "Answer: {\"restore\":\"S13\",\"sets\":\"S10,S11,S12,S13\",\"gigabytes\":733}"
+  },
+  {
+   "id": "incident-05",
+   "category": "incident",
+   "prompt": "Services and what each needs directly:\nindex on mimas, needs queue, takes 27 s to start\nkiosk on oberon, needs proxy, takes 44 s to start\nlogin on naiad, needs nothing, takes 32 s to start\nmap on naiad, needs kiosk, queue, takes 33 s to start\nnotes on oberon, needs kiosk, login, takes 49 s to start\nproxy on mimas, needs queue, takes 12 s to start\nqueue on naiad, needs login, takes 69 s to start\nClocks: mimas is 140 seconds behind; naiad is 170 seconds ahead; oberon is 95 seconds ahead.\nCombined log, using each computer's own clock:\n16:23:05 mimas index: failed\n16:23:09 mimas proxy: failed\n16:23:59 naiad login: failed\n16:24:19 naiad login: running again\n16:27:52 naiad queue: failed\n16:27:54 oberon kiosk: failed\n16:28:13 oberon notes: failed\n16:29:40 naiad map: failed\nOne service that is still down failed first by true time and brought the others down. At 16:41:23 true time you start fixing it: restart that service and everything that needs it, directly or indirectly. Restart one at a time, with no gaps. A service may start only when everything it needs is running. When more than one may start, take the alphabetically first. How long was the outage, from the true time of the first of these failures until the last restarted service was running? Return JSON only, with exactly these keys: \"cause\" (service name), \"restart_order\" (service names joined by commas with no spaces), \"outage_seconds\" (integer).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "cause": "queue",
+     "restart_order": "queue,index,proxy,kiosk,map,notes",
+     "outage_seconds": 1215
+    }
+   },
+   "reference": "{\"cause\":\"queue\",\"restart_order\":\"queue,index,proxy,kiosk,map,notes\",\"outage_seconds\":1215}",
+   "wrong": "{\"cause\":\"queuex\",\"restart_order\":\"queue,index,proxy,kiosk,map,notes\",\"outage_seconds\":1215}",
+   "malformed": "Answer: {\"cause\":\"queue\",\"restart_order\":\"queue,index,proxy,kiosk,map,notes\",\"outage_seconds\":1215}"
+  },
+  {
+   "id": "storage-06",
+   "category": "storage",
+   "prompt": "Drives in one computer now:\nsda  serial PK26379  750 GB  562 GB used  data\nsdb  serial VM16010  1000 GB  830 GB used  data\nsdc  serial YN16339  750 GB  195 GB used  boot\nsdd  serial CD74350  1000 GB  270 GB used  data\nsde  serial AY12617  500 GB  420 GB used  windows\nsdf  serial FV75588  1000 GB  370 GB used  data\nsdg  serial WJ35291  1000 GB  200 GB used  data\nsdh  serial VF14461  2000 GB  980 GB used  data\n\nThe health report was made before a restart that changed the drive letters. The letters then were:\nsda  VM16010\nsdb  AY12617\nsdc  PK26379\nsdd  WJ35291\nsde  VF14461\nsdf  FV75588\nsdg  YN16339\nsdh  CD74350\n\nHealth report from before the restart:\n/dev/sdf: pending sectors 0, wear used 21%\n/dev/sde: pending sectors 0, wear used 31%\n/dev/sdg: pending sectors 0, wear used 36%\n/dev/sdb: pending sectors 0, wear used 46%\n/dev/sdc: pending sectors 44, wear used 11%\n/dev/sdd: pending sectors 0, wear used 59%\n/dev/sda: pending sectors 0, wear used 93%\n/dev/sdh: pending sectors 42, wear used 94%\n\nRules: work only with drives whose role is data; never touch boot or windows drives. Retire the data drive with the most pending sectors. Copy everything on it to one other data drive that has no pending sectors, has less than 90% wear used, and will still have at least 50 GB free afterwards. If several qualify, use the one with the least free space now. Which drives are these? Return JSON only, with exactly these keys: \"retire\" (serial number), \"copy_to\" (serial number), \"copy_to_letter\" (its letter now, such as \"sda\"), \"free_after\" (integer GB free on it afterwards).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "retire": "PK26379",
+     "copy_to": "FV75588",
+     "copy_to_letter": "sdf",
+     "free_after": 68
+    }
+   },
+   "reference": "{\"retire\":\"PK26379\",\"copy_to\":\"FV75588\",\"copy_to_letter\":\"sdf\",\"free_after\":68}",
+   "wrong": "{\"retire\":\"PK26379x\",\"copy_to\":\"FV75588\",\"copy_to_letter\":\"sdf\",\"free_after\":68}",
+   "malformed": "Answer: {\"retire\":\"PK26379\",\"copy_to\":\"FV75588\",\"copy_to_letter\":\"sdf\",\"free_after\":68}"
+  },
+  {
+   "id": "access-06",
+   "category": "access",
+   "prompt": "A Windows folder is opened over the network through the share Records. Entries on the folder itself (NTFS), in no particular order:\n- inherited allow admin: read, write, delete\n- explicit deny visitors: delete\n- inherited deny audio: read, write, delete\n- explicit allow ravi: read\n- inherited deny ravi: read, delete\n- explicit allow admin: read, write, delete\n- explicit allow sol: write, delete\n- inherited allow visitors: write\nEntries on the share:\n- allow crew: read, delete\n- allow visitors: read, delete\n- allow audio: read, write, delete\n- deny admin: write\nGroups: ravi is in audio; sol is in admin; uma is in crew; vic is in admin and audio; wes is in visitors.\nWindows applies its normal order of explicit and inherited entries. Nobody owns the folder or is an administrator, and rights on the parent folder do not matter here. Who ends up able to read, to write and to delete over the network? Return JSON only, with exactly these keys: \"read\" (names in alphabetical order, joined by commas with no spaces, or an empty string), \"write\" (the same), \"delete\" (the same).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "read": "ravi,vic",
+     "write": "",
+     "delete": "vic"
+    }
+   },
+   "reference": "{\"read\":\"ravi,vic\",\"write\":\"\",\"delete\":\"vic\"}",
+   "wrong": "{\"read\":\"ravi,vicx\",\"write\":\"\",\"delete\":\"vic\"}",
+   "malformed": "Answer: {\"read\":\"ravi,vic\",\"write\":\"\",\"delete\":\"vic\"}"
+  },
+  {
+   "id": "network-06",
+   "category": "network",
+   "prompt": "A small router. Routes:\n10.60.69.128/26 via vpn0 metric 200\n10.60.68.0/22 via en2 metric 50\n0.0.0.0/0 via en1 metric 10\n10.60.68.0/22 via br0 metric 20\n192.168.0.0/16 via br0 metric 100\n10.60.64.0/19 via en1 metric 100\nFirewall rules, checked from the top; the first match decides, and a packet that matches none is blocked:\n1. allow any from anywhere to 10.60.69.128/26 port 22\n2. allow tcp from 10.60.64.0/25 to 10.60.68.0/22 ports 1-1023\n3. allow any from anywhere to 10.60.64.0/19 ports 1-1023\n4. allow any from anywhere to 192.168.0.0/16 port 443\n5. allow any from 10.60.64.0/25 to 10.60.64.0/19 any port\n6. deny tcp from anywhere to anywhere ports 1-1023\n7. allow any from anywhere to 10.60.64.0/19 port 443\nThe most specific route wins; between equally specific routes the lowest metric wins.\nPackets:\nP1: tcp from 10.60.64.176 to 10.60.75.21 port 8090\nP2: tcp from 10.60.64.200 to 10.60.70.252 port 53\nP3: udp from 10.60.64.253 to 192.168.216.163 port 80\nP4: udp from 10.60.64.44 to 10.60.69.178 port 8090\nFor each packet, which link does it leave by, or is it blocked? Return JSON only, with exactly these keys: \"P1\" (link name or \"blocked\"), \"P2\" (link name or \"blocked\"), \"P3\" (link name or \"blocked\"), \"P4\" (link name or \"blocked\").",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "P1": "blocked",
+     "P2": "br0",
+     "P3": "blocked",
+     "P4": "vpn0"
+    }
+   },
+   "reference": "{\"P1\":\"blocked\",\"P2\":\"br0\",\"P3\":\"blocked\",\"P4\":\"vpn0\"}",
+   "wrong": "{\"P1\":\"blockedx\",\"P2\":\"br0\",\"P3\":\"blocked\",\"P4\":\"vpn0\"}",
+   "malformed": "Answer: {\"P1\":\"blocked\",\"P2\":\"br0\",\"P3\":\"blocked\",\"P4\":\"vpn0\"}"
+  },
+  {
+   "id": "backup-06",
+   "category": "backup",
+   "prompt": "Backup sets, oldest first:\nS01 full 551 GB\nS02 differential 102 GB\nS03 full 490 GB\nS04 differential 187 GB\nS05 differential 179 GB\nS06 differential 174 GB\nS07 full 463 GB\nS08 incremental 24 GB\nS09 differential 211 GB\nS10 incremental 34 GB\nS11 incremental 16 GB\nS12 incremental 29 GB\nS13 incremental 23 GB\nS14 differential 193 GB\nS15 incremental 36 GB\nA full set stands alone. A differential holds every change since the latest full set before it. An incremental holds the changes since the set just before it, whatever kind that was. Restoring a set needs that set and everything it depends on, all the way back to a full set.\nChecks found that S06 and S08 and S13 are damaged and that S11 was deleted. A damaged or deleted set cannot be used at all. Ransomware had already scrambled the files when S14 was made, so that set and all later ones hold bad data.\nWhat is the newest clean state that can be restored, and what has to be read to restore it? Return JSON only, with exactly these keys: \"restore\" (set name), \"sets\" (every set needed, oldest first, joined by commas with no spaces), \"gigabytes\" (integer, total size of those sets).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "restore": "S10",
+     "sets": "S07,S09,S10",
+     "gigabytes": 708
+    }
+   },
+   "reference": "{\"restore\":\"S10\",\"sets\":\"S07,S09,S10\",\"gigabytes\":708}",
+   "wrong": "{\"restore\":\"S10x\",\"sets\":\"S07,S09,S10\",\"gigabytes\":708}",
+   "malformed": "Answer: {\"restore\":\"S10\",\"sets\":\"S07,S09,S10\",\"gigabytes\":708}"
+  },
+  {
+   "id": "incident-06",
+   "category": "incident",
+   "prompt": "Services and what each needs directly:\nindex on oberon, needs nothing, takes 47 s to start\njobs on naiad, needs index, kiosk, takes 13 s to start\nkiosk on oberon, needs index, takes 73 s to start\nlogin on oberon, needs proxy, takes 20 s to start\nmap on naiad, needs kiosk, takes 11 s to start\nnotes on mimas, needs jobs, map, takes 22 s to start\nproxy on mimas, needs index, map, takes 56 s to start\nClocks: mimas is 95 seconds ahead; naiad is 55 seconds ahead; oberon is 40 seconds behind.\nCombined log, using each computer's own clock:\n10:06:48 oberon index: failed\n10:07:08 oberon index: running again\n10:10:23 oberon login: failed\n10:10:48 naiad map: failed\n10:11:55 mimas proxy: failed\n10:12:11 mimas notes: failed\nOne service that is still down failed first by true time and brought the others down. At 10:22:33 true time you start fixing it: restart that service and everything that needs it, directly or indirectly. Restart one at a time, with no gaps. A service may start only when everything it needs is running. When more than one may start, take the alphabetically first. How long was the outage, from the true time of the first of these failures until the last restarted service was running? Return JSON only, with exactly these keys: \"cause\" (service name), \"restart_order\" (service names joined by commas with no spaces), \"outage_seconds\" (integer).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "cause": "map",
+     "restart_order": "map,notes,proxy,login",
+     "outage_seconds": 869
+    }
+   },
+   "reference": "{\"cause\":\"map\",\"restart_order\":\"map,notes,proxy,login\",\"outage_seconds\":869}",
+   "wrong": "{\"cause\":\"mapx\",\"restart_order\":\"map,notes,proxy,login\",\"outage_seconds\":869}",
+   "malformed": "Answer: {\"cause\":\"map\",\"restart_order\":\"map,notes,proxy,login\",\"outage_seconds\":869}"
+  },
+  {
+   "id": "storage-07",
+   "category": "storage",
+   "prompt": "Drives in one computer now:\nsda  serial RW66127  1000 GB  660 GB used  data\nsdb  serial JA22004  750 GB  210 GB used  data\nsdc  serial BR10884  1000 GB  690 GB used  windows\nsdd  serial XY99015  1000 GB  580 GB used  data\nsde  serial CM79074  1000 GB  590 GB used  boot\nsdf  serial MC88249  1000 GB  280 GB used  data\nsdg  serial CB55880  1000 GB  810 GB used  data\nsdh  serial XT15963  750 GB  525 GB used  data\n\nThe health report was made before a restart that changed the drive letters. The letters then were:\nsda  RW66127\nsdb  BR10884\nsdc  CB55880\nsdd  MC88249\nsde  JA22004\nsdf  XY99015\nsdg  XT15963\nsdh  CM79074\n\nHealth report from before the restart:\n/dev/sdh: pending sectors 0, wear used 22%\n/dev/sdd: pending sectors 0, wear used 23%\n/dev/sda: pending sectors 20, wear used 24%\n/dev/sdf: pending sectors 0, wear used 47%\n/dev/sdg: pending sectors 0, wear used 48%\n/dev/sdb: pending sectors 0, wear used 66%\n/dev/sdc: pending sectors 0, wear used 90%\n/dev/sde: pending sectors 33, wear used 90%\n\nRules: work only with drives whose role is data; never touch boot or windows drives. Retire the data drive with the most pending sectors. Copy everything on it to one other data drive that has no pending sectors, has less than 90% wear used, and will still have at least 50 GB free afterwards. If several qualify, use the one with the least free space now. Which drives are these? Return JSON only, with exactly these keys: \"retire\" (serial number), \"copy_to\" (serial number), \"copy_to_letter\" (its letter now, such as \"sda\"), \"free_after\" (integer GB free on it afterwards).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "retire": "JA22004",
+     "copy_to": "XY99015",
+     "copy_to_letter": "sdd",
+     "free_after": 210
+    }
+   },
+   "reference": "{\"retire\":\"JA22004\",\"copy_to\":\"XY99015\",\"copy_to_letter\":\"sdd\",\"free_after\":210}",
+   "wrong": "{\"retire\":\"JA22004x\",\"copy_to\":\"XY99015\",\"copy_to_letter\":\"sdd\",\"free_after\":210}",
+   "malformed": "Answer: {\"retire\":\"JA22004\",\"copy_to\":\"XY99015\",\"copy_to_letter\":\"sdd\",\"free_after\":210}"
+  },
+  {
+   "id": "access-07",
+   "category": "access",
+   "prompt": "A Linux computer. Nobody here is root, there are no extra access lists, and the folders above the first one shown let everyone through.\nMode, owner, group, path:\ndrwxrwxr-x  ravi  admin  /data/common\ndrwx--x---  wes  crew  /data/common/photos\ndrwxrwsr-t  tess  crew  /data/common/photos/drafts\n-rw-rw-r--  ravi  visitors  /data/common/photos/drafts/list.txt\nGroups: ravi is in crew and visitors; sol is in crew and visitors; tess is in admin and crew; vic is in admin; wes is in audio and visitors.\nWho can read the contents of list.txt, who can write to it in place, and who can delete it? Return JSON only, with exactly these keys: \"read\" (names in alphabetical order, joined by commas with no spaces, or an empty string), \"write\" (the same), \"delete\" (the same).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "read": "ravi,sol,tess,wes",
+     "write": "ravi,sol,wes",
+     "delete": "ravi,tess"
+    }
+   },
+   "reference": "{\"read\":\"ravi,sol,tess,wes\",\"write\":\"ravi,sol,wes\",\"delete\":\"ravi,tess\"}",
+   "wrong": "{\"read\":\"ravi,sol,tess,wesx\",\"write\":\"ravi,sol,wes\",\"delete\":\"ravi,tess\"}",
+   "malformed": "Answer: {\"read\":\"ravi,sol,tess,wes\",\"write\":\"ravi,sol,wes\",\"delete\":\"ravi,tess\"}"
+  },
+  {
+   "id": "network-07",
+   "category": "network",
+   "prompt": "A small router. Routes:\n10.35.196.0/22 via br0 metric 20\n0.0.0.0/0 via en1 metric 10\n10.35.192.0/19 via en1 metric 100\n192.168.0.0/16 via br0 metric 100\n10.35.198.64/26 via vpn0 metric 200\n10.35.196.0/22 via en2 metric 50\nFirewall rules, checked from the top; the first match decides, and a packet that matches none is blocked:\n1. deny udp from 10.35.192.128/25 to 10.35.198.64/26 port 443\n2. deny udp from anywhere to 10.35.200.0/22 any port\n3. allow any from 10.35.192.128/25 to anywhere ports 1-1023\n4. deny any from anywhere to 192.168.0.0/16 ports 1-1023\n5. allow udp from 10.35.192.0/25 to 10.35.196.0/22 port 80\n6. allow udp from 10.35.192.128/25 to 10.35.198.64/26 ports 1-1023\n7. allow tcp from anywhere to 10.35.196.0/22 any port\nThe most specific route wins; between equally specific routes the lowest metric wins.\nPackets:\nP1: tcp from 10.35.192.252 to 10.35.198.95 port 22\nP2: tcp from 10.35.192.103 to 10.35.197.11 port 22\nP3: tcp from 10.35.192.167 to 10.35.197.169 port 443\nP4: udp from 10.35.192.38 to 192.168.210.120 port 443\nFor each packet, which link does it leave by, or is it blocked? Return JSON only, with exactly these keys: \"P1\" (link name or \"blocked\"), \"P2\" (link name or \"blocked\"), \"P3\" (link name or \"blocked\"), \"P4\" (link name or \"blocked\").",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "P1": "vpn0",
+     "P2": "br0",
+     "P3": "br0",
+     "P4": "blocked"
+    }
+   },
+   "reference": "{\"P1\":\"vpn0\",\"P2\":\"br0\",\"P3\":\"br0\",\"P4\":\"blocked\"}",
+   "wrong": "{\"P1\":\"vpn0x\",\"P2\":\"br0\",\"P3\":\"br0\",\"P4\":\"blocked\"}",
+   "malformed": "Answer: {\"P1\":\"vpn0\",\"P2\":\"br0\",\"P3\":\"br0\",\"P4\":\"blocked\"}"
+  },
+  {
+   "id": "backup-07",
+   "category": "backup",
+   "prompt": "Backup sets, oldest first:\nS01 full 518 GB\nS02 incremental 7 GB\nS03 incremental 32 GB\nS04 full 665 GB\nS05 incremental 22 GB\nS06 incremental 6 GB\nS07 incremental 26 GB\nS08 differential 157 GB\nS09 incremental 32 GB\nS10 incremental 26 GB\nS11 full 449 GB\nS12 incremental 17 GB\nS13 differential 195 GB\nS14 incremental 25 GB\nS15 incremental 28 GB\nA full set stands alone. A differential holds every change since the latest full set before it. An incremental holds the changes since the set just before it, whatever kind that was. Restoring a set needs that set and everything it depends on, all the way back to a full set.\nChecks found that S10 and S11 and S15 are damaged. A damaged or deleted set cannot be used at all. Ransomware had already scrambled the files when S13 was made, so that set and all later ones hold bad data.\nWhat is the newest clean state that can be restored, and what has to be read to restore it? Return JSON only, with exactly these keys: \"restore\" (set name), \"sets\" (every set needed, oldest first, joined by commas with no spaces), \"gigabytes\" (integer, total size of those sets).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "restore": "S09",
+     "sets": "S04,S08,S09",
+     "gigabytes": 854
+    }
+   },
+   "reference": "{\"restore\":\"S09\",\"sets\":\"S04,S08,S09\",\"gigabytes\":854}",
+   "wrong": "{\"restore\":\"S09x\",\"sets\":\"S04,S08,S09\",\"gigabytes\":854}",
+   "malformed": "Answer: {\"restore\":\"S09\",\"sets\":\"S04,S08,S09\",\"gigabytes\":854}"
+  },
+  {
+   "id": "incident-07",
+   "category": "incident",
+   "prompt": "Services and what each needs directly:\nindex on naiad, needs queue, takes 42 s to start\njobs on mimas, needs queue, takes 32 s to start\nkiosk on oberon, needs map, queue, takes 66 s to start\nmap on mimas, needs queue, takes 37 s to start\nnotes on naiad, needs kiosk, takes 50 s to start\nproxy on naiad, needs map, takes 34 s to start\nqueue on naiad, needs nothing, takes 23 s to start\nClocks: mimas is 170 seconds ahead; naiad is 95 seconds ahead; oberon is 85 seconds behind.\nCombined log, using each computer's own clock:\n20:08:43 naiad index: failed\n20:09:03 naiad index: running again\n20:09:20 oberon kiosk: failed\n20:12:22 naiad proxy: failed\n20:12:31 naiad notes: failed\n20:13:12 mimas map: failed\nOne service that is still down failed first by true time and brought the others down. At 20:16:44 true time you start fixing it: restart that service and everything that needs it, directly or indirectly. Restart one at a time, with no gaps. A service may start only when everything it needs is running. When more than one may start, take the alphabetically first. How long was the outage, from the true time of the first of these failures until the last restarted service was running? Return JSON only, with exactly these keys: \"cause\" (service name), \"restart_order\" (service names joined by commas with no spaces), \"outage_seconds\" (integer).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "cause": "map",
+     "restart_order": "map,kiosk,notes,proxy",
+     "outage_seconds": 569
+    }
+   },
+   "reference": "{\"cause\":\"map\",\"restart_order\":\"map,kiosk,notes,proxy\",\"outage_seconds\":569}",
+   "wrong": "{\"cause\":\"mapx\",\"restart_order\":\"map,kiosk,notes,proxy\",\"outage_seconds\":569}",
+   "malformed": "Answer: {\"cause\":\"map\",\"restart_order\":\"map,kiosk,notes,proxy\",\"outage_seconds\":569}"
+  },
+  {
+   "id": "storage-08",
+   "category": "storage",
+   "prompt": "Drives in one computer now:\nsda  serial LX54311  500 GB  385 GB used  data\nsdb  serial NE94739  2000 GB  980 GB used  data\nsdc  serial KJ15869  1000 GB  460 GB used  data\nsdd  serial RE93259  2000 GB  500 GB used  windows\nsde  serial YB14946  2000 GB  460 GB used  data\nsdf  serial AE37375  750 GB  322 GB used  data\nsdg  serial YW89689  1000 GB  250 GB used  boot\nsdh  serial RP66756  500 GB  355 GB used  windows\n\nThe health report was made before a restart that changed the drive letters. The letters then were:\nsda  NE94739\nsdb  AE37375\nsdc  KJ15869\nsdd  YB14946\nsde  RP66756\nsdf  YW89689\nsdg  LX54311\nsdh  RE93259\n\nHealth report from before the restart:\n/dev/sdg: pending sectors 0, wear used 15%\n/dev/sda: pending sectors 0, wear used 32%\n/dev/sdf: pending sectors 0, wear used 69%\n/dev/sdh: pending sectors 0, wear used 70%\n/dev/sdc: pending sectors 60, wear used 26%\n/dev/sdb: pending sectors 0, wear used 95%\n/dev/sde: pending sectors 42, wear used 56%\n/dev/sdd: pending sectors 0, wear used 99%\n\nRules: work only with drives whose role is data; never touch boot or windows drives. Retire the data drive with the most pending sectors. Copy everything on it to one other data drive that has no pending sectors, has less than 90% wear used, and will still have at least 50 GB free afterwards. If several qualify, use the one with the least free space now. Which drives are these? Return JSON only, with exactly these keys: \"retire\" (serial number), \"copy_to\" (serial number), \"copy_to_letter\" (its letter now, such as \"sda\"), \"free_after\" (integer GB free on it afterwards).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "retire": "KJ15869",
+     "copy_to": "NE94739",
+     "copy_to_letter": "sdb",
+     "free_after": 560
+    }
+   },
+   "reference": "{\"retire\":\"KJ15869\",\"copy_to\":\"NE94739\",\"copy_to_letter\":\"sdb\",\"free_after\":560}",
+   "wrong": "{\"retire\":\"KJ15869x\",\"copy_to\":\"NE94739\",\"copy_to_letter\":\"sdb\",\"free_after\":560}",
+   "malformed": "Answer: {\"retire\":\"KJ15869\",\"copy_to\":\"NE94739\",\"copy_to_letter\":\"sdb\",\"free_after\":560}"
+  },
+  {
+   "id": "access-08",
+   "category": "access",
+   "prompt": "A Windows folder is opened over the network through the share Records. Entries on the folder itself (NTFS), in no particular order:\n- inherited deny sol: read, delete\n- explicit allow visitors: read\n- explicit deny audio: write\n- explicit deny crew: read, write, delete\n- inherited allow visitors: read, write\n- inherited deny visitors: write\n- inherited allow sol: read, write, delete\n- explicit allow admin: write, delete\nEntries on the share:\n- allow audio: write, delete\n- allow visitors: read, write\n- allow admin: read, write\n- deny crew: delete\nGroups: ravi is in admin and crew; sol is in admin and visitors; tess is in visitors; uma is in audio; wes is in visitors.\nWindows applies its normal order of explicit and inherited entries. Nobody owns the folder or is an administrator, and rights on the parent folder do not matter here. Who ends up able to read, to write and to delete over the network? Return JSON only, with exactly these keys: \"read\" (names in alphabetical order, joined by commas with no spaces, or an empty string), \"write\" (the same), \"delete\" (the same).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "read": "sol,tess,wes",
+     "write": "sol",
+     "delete": ""
+    }
+   },
+   "reference": "{\"read\":\"sol,tess,wes\",\"write\":\"sol\",\"delete\":\"\"}",
+   "wrong": "{\"read\":\"sol,tess,wesx\",\"write\":\"sol\",\"delete\":\"\"}",
+   "malformed": "Answer: {\"read\":\"sol,tess,wes\",\"write\":\"sol\",\"delete\":\"\"}"
+  },
+  {
+   "id": "network-08",
+   "category": "network",
+   "prompt": "A small router. Routes:\n192.168.0.0/16 via br0 metric 100\n10.22.5.192/26 via vpn0 metric 200\n0.0.0.0/0 via en1 metric 10\n10.22.4.0/22 via en2 metric 50\n10.22.0.0/19 via en1 metric 100\n10.22.4.0/22 via br0 metric 20\nFirewall rules, checked from the top; the first match decides, and a packet that matches none is blocked:\n1. deny udp from anywhere to 10.22.8.0/22 any port\n2. deny tcp from 10.22.0.0/25 to 10.22.5.192/26 ports 1-1023\n3. allow any from 10.22.0.128/25 to 192.168.0.0/16 port 8090\n4. allow any from 10.22.0.0/25 to 10.22.0.0/19 any port\n5. allow tcp from anywhere to 192.168.0.0/16 port 80\n6. deny tcp from 10.22.0.0/25 to 10.22.0.0/19 port 22\n7. allow tcp from 10.22.0.128/25 to 10.22.5.192/26 port 443\nThe most specific route wins; between equally specific routes the lowest metric wins.\nPackets:\nP1: tcp from 10.22.0.77 to 10.22.8.87 port 443\nP2: tcp from 10.22.0.92 to 10.22.7.149 port 443\nP3: tcp from 10.22.0.79 to 192.168.108.154 port 22\nP4: tcp from 10.22.0.162 to 10.22.12.190 port 80\nFor each packet, which link does it leave by, or is it blocked? Return JSON only, with exactly these keys: \"P1\" (link name or \"blocked\"), \"P2\" (link name or \"blocked\"), \"P3\" (link name or \"blocked\"), \"P4\" (link name or \"blocked\").",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "P1": "en1",
+     "P2": "br0",
+     "P3": "blocked",
+     "P4": "blocked"
+    }
+   },
+   "reference": "{\"P1\":\"en1\",\"P2\":\"br0\",\"P3\":\"blocked\",\"P4\":\"blocked\"}",
+   "wrong": "{\"P1\":\"en1x\",\"P2\":\"br0\",\"P3\":\"blocked\",\"P4\":\"blocked\"}",
+   "malformed": "Answer: {\"P1\":\"en1\",\"P2\":\"br0\",\"P3\":\"blocked\",\"P4\":\"blocked\"}"
+  },
+  {
+   "id": "backup-08",
+   "category": "backup",
+   "prompt": "Backup sets, oldest first:\nS01 full 593 GB\nS02 incremental 14 GB\nS03 incremental 40 GB\nS04 incremental 26 GB\nS05 differential 66 GB\nS06 incremental 14 GB\nS07 incremental 35 GB\nS08 incremental 8 GB\nS09 incremental 37 GB\nS10 differential 204 GB\nS11 incremental 33 GB\nS12 incremental 33 GB\nS13 incremental 29 GB\nS14 incremental 8 GB\nS15 incremental 15 GB\nA full set stands alone. A differential holds every change since the latest full set before it. An incremental holds the changes since the set just before it, whatever kind that was. Restoring a set needs that set and everything it depends on, all the way back to a full set.\nChecks found that S08 and S13 and S14 are damaged and that S05 was deleted. A damaged or deleted set cannot be used at all. Ransomware had already scrambled the files when S15 was made, so that set and all later ones hold bad data.\nWhat is the newest clean state that can be restored, and what has to be read to restore it? Return JSON only, with exactly these keys: \"restore\" (set name), \"sets\" (every set needed, oldest first, joined by commas with no spaces), \"gigabytes\" (integer, total size of those sets).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "restore": "S12",
+     "sets": "S01,S10,S11,S12",
+     "gigabytes": 863
+    }
+   },
+   "reference": "{\"restore\":\"S12\",\"sets\":\"S01,S10,S11,S12\",\"gigabytes\":863}",
+   "wrong": "{\"restore\":\"S12x\",\"sets\":\"S01,S10,S11,S12\",\"gigabytes\":863}",
+   "malformed": "Answer: {\"restore\":\"S12\",\"sets\":\"S01,S10,S11,S12\",\"gigabytes\":863}"
+  },
+  {
+   "id": "incident-08",
+   "category": "incident",
+   "prompt": "Services and what each needs directly:\nindex on mimas, needs map, takes 71 s to start\njobs on mimas, needs login, takes 29 s to start\nkiosk on naiad, needs jobs, takes 59 s to start\nlogin on naiad, needs index, takes 47 s to start\nmap on naiad, needs notes, takes 60 s to start\nnotes on mimas, needs nothing, takes 30 s to start\nqueue on mimas, needs index, map, takes 24 s to start\nClocks: mimas is right; naiad is 170 seconds ahead; oberon is 40 seconds behind.\nCombined log, using each computer's own clock:\n12:26:39 mimas notes: failed\n12:26:59 mimas notes: running again\n12:31:33 mimas index: failed\n12:32:18 mimas queue: failed\n12:32:21 mimas jobs: failed\n12:33:36 naiad map: failed\n12:34:32 naiad login: failed\n12:35:49 naiad kiosk: failed\nOne service that is still down failed first by true time and brought the others down. At 12:40:26 true time you start fixing it: restart that service and everything that needs it, directly or indirectly. Restart one at a time, with no gaps. A service may start only when everything it needs is running. When more than one may start, take the alphabetically first. How long was the outage, from the true time of the first of these failures until the last restarted service was running? Return JSON only, with exactly these keys: \"cause\" (service name), \"restart_order\" (service names joined by commas with no spaces), \"outage_seconds\" (integer).",
+   "scorer": {
+    "kind": "json",
+    "partition": "heldout",
+    "expected": {
+     "cause": "map",
+     "restart_order": "map,index,login,jobs,kiosk,queue",
+     "outage_seconds": 870
+    }
+   },
+   "reference": "{\"cause\":\"map\",\"restart_order\":\"map,index,login,jobs,kiosk,queue\",\"outage_seconds\":870}",
+   "wrong": "{\"cause\":\"mapx\",\"restart_order\":\"map,index,login,jobs,kiosk,queue\",\"outage_seconds\":870}",
+   "malformed": "Answer: {\"cause\":\"map\",\"restart_order\":\"map,index,login,jobs,kiosk,queue\",\"outage_seconds\":870}"
+  }
+ ]
+}
