@@ -108,7 +108,8 @@ class ProctorCampaignControllerTests(unittest.TestCase):
         self.assertEqual(proctor_campaign.validate_measurement_suite('documents-short'), 'documents-short')
         self.assertEqual(proctor_campaign.validate_measurement_suite('owner-recovery-decision'),
                          'owner-recovery-decision')
-        self.assertEqual(proctor_campaign.validate_measurement_suite('documents-long'), 'documents-long')
+        for suite in ('documents-long', 'long-jobs', 'pc-admin'):
+            self.assertEqual(proctor_campaign.validate_measurement_suite(suite), suite)
         with self.assertRaisesRegex(proctor_campaign.Refused, 'limit from 1 to 8'):
             self.controller.start('recover Argos after reboot', 'ready', evaluation_limit=9)
         self.assertFalse(self.startup.lab_active)

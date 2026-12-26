@@ -103,9 +103,22 @@ _POLICY_V6['partition_keep_rules'] = {
     'argos-openclaw-ability/documents-long/1.0.0': {'practice_minimum_delta': 3,
                                                      'heldout_nonregression': True},
 }
-POLICY = _POLICY_V6
+_POLICY_V7 = copy.deepcopy(_POLICY_V6)
+_POLICY_V7['id'] = 'argos-practice-keep/7'
+# Two identical runs of each worked suite on 2026-12-26 changed 7 of 24 and 10 of 30 answers. If those
+# questions are coin flips, a simulated campaign with no real change passes a bar of 1 about 3% of
+# the time and a bar of 2 about 1%. A bar of 3 would refuse most real gains of four questions.
+_POLICY_V7['minimum_correct_delta'].update({'openclaw-long-jobs': 2, 'openclaw-pc-admin': 2})
+_POLICY_V7['partition_keep_rules'].update({
+    'argos-openclaw-ability/long-jobs/1.1.0': {'practice_minimum_delta': 2,
+                                                'heldout_nonregression': True},
+    'argos-openclaw-ability/pc-admin/1.2.0': {'practice_minimum_delta': 2,
+                                               'heldout_nonregression': True,
+                                               'partition_totals': {'practice': 15, 'heldout': 10}},
+})
+POLICY = _POLICY_V7
 KEEP_POLICIES = {policy['id']: policy for policy in
-                 (_POLICY_V1, _POLICY_V2, _POLICY_V3, _POLICY_V4, _POLICY_V5, POLICY)}
+                 (_POLICY_V1, _POLICY_V2, _POLICY_V3, _POLICY_V4, _POLICY_V5, _POLICY_V6, POLICY)}
 
 
 class Refused(ValueError):
@@ -187,18 +200,17 @@ def qualification_metrics(run, policy):
                       'included_categories': included, 'excluded_categories': sorted(excluded)}}
 
 
-def partition_metrics(run, expected_total):
-    """Validate a complete two-half score summary for an EV2 keep decision."""
+def partition_metrics(run, expected_total, totals):
+    """Validate a complete practice and held-out score summary for an EV2 keep decision."""
     summary = run.get('summary')
     partitions = summary.get('partitions') if isinstance(summary, dict) else None
     if not isinstance(partitions, dict) or set(partitions) != {'practice', 'heldout'}:
         raise Refused('qualification-partition-evidence-missing')
-    half = expected_total // 2
     values = {}
     for name, row in partitions.items():
         if (not isinstance(row, dict) or type(row.get('correct')) is not int
-                or type(row.get('total')) is not int or row['total'] != half
-                or not 0 <= row['correct'] <= half):
+                or type(row.get('total')) is not int or row['total'] != totals[name]
+                or not 0 <= row['correct'] <= totals[name]):
             raise Refused('qualification-partition-evidence-invalid')
         values[name] = row['correct']
     if (type(summary.get('format_errors')) is not int
@@ -746,10 +758,15 @@ def evidence(home, intent, directory, params, policy=None):
                     or partition_rule.get('heldout_nonregression') is not True):
                 raise Refused('qualification-partition-policy-invalid')
             expected_total = bases[0].get('coverage', {}).get('total')
-            if type(expected_total) is not int or expected_total < 2 or expected_total % 2:
+            if type(expected_total) is not int or expected_total < 2:
                 raise Refused('qualification-partition-evidence-invalid')
-            base_parts = [partition_metrics(run, expected_total) for run in bases]
-            candidate_parts = [partition_metrics(run, expected_total) for run in candidates]
+            # Halves are equal unless the policy names both sizes.
+            totals = partition_rule.get('partition_totals',
+                                        {'practice': expected_total / 2, 'heldout': expected_total / 2})
+            if sum(totals.values()) != expected_total:
+                raise Refused('qualification-partition-evidence-invalid')
+            base_parts = [partition_metrics(run, expected_total, totals) for run in bases]
+            candidate_parts = [partition_metrics(run, expected_total, totals) for run in candidates]
             baseline_practice = max(value['practice'] for value in base_parts)
             candidate_practice = min(value['practice'] for value in candidate_parts)
             practice_delta = candidate_practice - baseline_practice

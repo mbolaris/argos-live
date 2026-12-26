@@ -277,7 +277,8 @@ class InstructionChangeTests(unittest.TestCase):
 
     def test_ev2_keep_rules_require_repeated_practice_gain_and_no_heldout_regression(self):
         for suite, baseline_misses, expected_delta in (
-                ('challenge-hard', 4, 4), ('documents-long', 3, 3)):
+                ('challenge-hard', 4, 4), ('documents-long', 3, 3),
+                ('long-jobs', 2, 2), ('pc-admin', 2, 2)):
             with self.subTest(suite=suite):
                 baselines = [self.evaluate(misses=baseline_misses, suite=suite) for _ in range(2)]
                 edited = self.edit(baselines[0])
@@ -287,17 +288,19 @@ class InstructionChangeTests(unittest.TestCase):
                 self.assertEqual(kept['status'], 'kept', kept)
                 self.assertEqual(kept['minimum_correct_gain'], expected_delta)
                 self.assertTrue(kept['heldout_validation']['nonregression_met'])
-                self.assertEqual(kept['policy']['id'], 'argos-practice-keep/6')
+                self.assertEqual(kept['policy']['id'], 'argos-practice-keep/7')
 
     def test_ev2_practice_gain_cannot_keep_a_heldout_regression(self):
-        baselines = [self.evaluate(misses=4, suite='challenge-hard') for _ in range(2)]
-        edited = self.edit(baselines[0])
-        candidates = [self.evaluate(suite='challenge-hard', wrong_partitions=('heldout',))
-                      for _ in range(2)]
-        rejected = self.resolve(edited, 'keep', baseline_ids=[run['id'] for run in baselines],
-                                candidate_ids=[run['id'] for run in candidates])
-        self.assertEqual(rejected['status'], 'rejected')
-        self.assertEqual(rejected['code'], 'heldout-partition-regression')
+        for suite in ('challenge-hard', 'pc-admin'):
+            with self.subTest(suite=suite):
+                baselines = [self.evaluate(misses=4, suite=suite) for _ in range(2)]
+                edited = self.edit(baselines[0])
+                candidates = [self.evaluate(suite=suite, wrong_partitions=('heldout',)) for _ in range(2)]
+                rejected = self.resolve(edited, 'keep', baseline_ids=[run['id'] for run in baselines],
+                                        candidate_ids=[run['id'] for run in candidates])
+                self.assertEqual(rejected['status'], 'rejected')
+                self.assertEqual(rejected['code'], 'heldout-partition-regression')
+                self.resolve(edited)
 
     def test_challenge_v10_tool_call_gain_is_excluded_from_qualification(self):
         baseline = self.evaluate(suite='challenge', wrong_categories=('tool-call',))

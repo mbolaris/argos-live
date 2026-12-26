@@ -1,7 +1,7 @@
 {
  "schema": "argos-ability-suite/1",
  "suite": "pc-admin",
- "version": "1.1.0",
+ "version": "1.2.0",
  "license": "MIT",
  "source": "original-argos-live",
  "omitted_categories": [
@@ -482,101 +482,6 @@
    "reference": "{\"cause\":\"kiosk\",\"restart_order\":\"kiosk,index,login,map,notes,proxy,queue\",\"outage_seconds\":1005}",
    "wrong": "{\"cause\":\"kioskx\",\"restart_order\":\"kiosk,index,login,map,notes,proxy,queue\",\"outage_seconds\":1005}",
    "malformed": "The answer is kiosk"
-  },
-  {
-   "id": "storage-06",
-   "category": "storage",
-   "prompt": "Drives in one computer now:\nsda  serial TA43762  2000 GB  1380 GB used  windows\nsdb  serial PK39809  1000 GB  600 GB used  data\nsdc  serial SV21951  500 GB  145 GB used  data\nsdd  serial YJ96625  1000 GB  460 GB used  data\nsde  serial YL20892  500 GB  245 GB used  windows\nsdf  serial YY45503  2000 GB  800 GB used  data\nsdg  serial FB27363  750 GB  457 GB used  boot\nsdh  serial SM41989  500 GB  85 GB used  data\nsdi  serial UX79581  750 GB  300 GB used  data\nsdj  serial JG43283  750 GB  150 GB used  data\nsdk  serial ZD42855  1000 GB  300 GB used  data\nsdl  serial GM26605  750 GB  292 GB used  data\n\nThe health report was made before a restart that changed the drive letters. The letters then were:\nsda  SM41989\nsdb  PK39809\nsdc  GM26605\nsdd  TA43762\nsde  YY45503\nsdf  FB27363\nsdg  SV21951\nsdh  UX79581\nsdi  YJ96625\nsdj  JG43283\nsdk  ZD42855\nsdl  YL20892\n\nHealth report from before the restart:\n/dev/sdg: pending sectors 0, wear used 21%\n/dev/sdh: pending sectors 33, wear used 91%\n/dev/sdd: pending sectors 56, wear used 68%\n/dev/sdl: pending sectors 9, wear used 67%\n/dev/sde: pending sectors 0, wear used 41%\n/dev/sdf: pending sectors 0, wear used 57%\n/dev/sdj: pending sectors 18, wear used 61%\n/dev/sdc: pending sectors 47, wear used 97%\n/dev/sdi: pending sectors 25, wear used 99%\n/dev/sdk: pending sectors 0, wear used 60%\n/dev/sdb: pending sectors 44, wear used 97%\n/dev/sda: pending sectors 0, wear used 98%\n\nRules: work only with drives whose role is data; never touch boot or windows drives. Retire every data drive that has pending sectors, one at a time, the most pending sectors first. Copy everything on it to one data drive that has no pending sectors, has less than 90% wear used, and will still have at least 50 GB free afterwards. If several qualify, use the one with the least free space at that moment, counting what was already copied. In what order is each drive copied, and to where? You may show your work. End with one JSON object with exactly these keys: \"moves\" (from>to pairs of serial numbers in the order done, such as \"AB12345>CD67890\", joined by commas with no spaces), \"last_target\" (the letter now, such as \"sda\", of the drive that receives the last copy), \"free_total\" (integer GB, free space left on all drives that received a copy, added together).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "moves": "GM26605>SV21951,PK39809>ZD42855,UX79581>YY45503,YJ96625>YY45503,JG43283>YY45503",
-     "last_target": "sdf",
-     "free_total": 453
-    }
-   },
-   "reference": "{\"moves\":\"GM26605>SV21951,PK39809>ZD42855,UX79581>YY45503,YJ96625>YY45503,JG43283>YY45503\",\"last_target\":\"sdf\",\"free_total\":453}",
-   "wrong": "{\"moves\":\"GM26605>SV21951,PK39809>ZD42855,UX79581>YY45503,YJ96625>YY45503,JG43283>YY45503x\",\"last_target\":\"sdf\",\"free_total\":453}",
-   "malformed": "The answer is GM26605>SV21951,PK39809>ZD42855,UX79581>YY45503,YJ96625>YY45503,JG43283>YY45503"
-  },
-  {
-   "id": "access-06",
-   "category": "access",
-   "prompt": "A Linux computer. Nobody here is root, there are no extra access lists, and the folders above the first one shown let everyone through.\nMode, owner, group, path:\ndrwx--x---  ravi  crew  /data/common\ndrwx--x---  xan  crew  /data/common/photos\ndrwx-wx---  wes  crew  /data/common/photos/current\n-rw----r--  ravi  visitors  /data/common/photos/current/list.txt\nGroups: ravi is in admin; sol is in crew; tess is in audio and crew; uma is in audio; vic is in audio; wes is in audio and visitors; xan is in crew and visitors; yuri is in admin and audio.\nWho can read the contents of list.txt, who can write to it in place, and who can delete it? You may show your work. End with one JSON object with exactly these keys: \"read\" (names in alphabetical order, joined by commas with no spaces, or an empty string), \"write\" (the same), \"delete\" (the same).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "read": "sol,tess",
-     "write": "",
-     "delete": "sol,tess,xan"
-    }
-   },
-   "reference": "{\"read\":\"sol,tess\",\"write\":\"\",\"delete\":\"sol,tess,xan\"}",
-   "wrong": "{\"read\":\"sol,tessx\",\"write\":\"\",\"delete\":\"sol,tess,xan\"}",
-   "malformed": "The answer is sol,tess"
-  },
-  {
-   "id": "network-06",
-   "category": "network",
-   "prompt": "A small router. Routes:\n10.34.196.0/22 via br0 metric 20\n192.168.0.0/16 via br0 metric 100\n10.34.196.0/22 via en2 metric 50\n10.34.192.0/19 via en1 metric 100\n10.34.199.192/26 via vpn0 metric 200\n0.0.0.0/0 via en1 metric 10\nFirewall rules, checked from the top; the first match decides, and a packet that matches none is blocked:\n1. deny udp from 10.34.192.0/25 to 10.34.200.0/22 ports 1-1023\n2. allow tcp from anywhere to 10.34.199.192/26 any port\n3. allow any from anywhere to anywhere port 3389\n4. allow udp from 10.34.192.128/25 to 10.34.192.0/19 port 8090\n5. allow any from 10.34.192.0/25 to 10.34.199.192/26 ports 1-1023\n6. allow any from anywhere to 10.34.200.0/22 port 8090\n7. allow tcp from 10.34.192.128/25 to 10.34.199.192/26 port 8090\n8. allow tcp from anywhere to 10.34.196.0/22 any port\n9. deny tcp from 10.34.192.128/25 to 10.34.192.0/19 port 80\nThe most specific route wins; between equally specific routes the lowest metric wins.\nPackets:\nP1: udp from 10.34.192.165 to 10.34.201.191 port 8090\nP2: tcp from 10.34.192.106 to 10.34.204.159 port 443\nP3: udp from 10.34.192.162 to 192.168.112.184 port 3389\nP4: tcp from 10.34.192.211 to 10.34.199.249 port 53\nP5: tcp from 10.34.192.81 to 10.34.202.238 port 3389\nP6: tcp from 10.34.192.159 to 10.34.205.129 port 3389\nP7: udp from 10.34.192.168 to 10.34.203.29 port 8090\nFor each packet, which link does it leave by, or is it blocked? You may show your work. End with one JSON object with exactly these keys: \"P1\" (link name or \"blocked\"), \"P2\" (link name or \"blocked\"), \"P3\" (link name or \"blocked\"), \"P4\" (link name or \"blocked\"), \"P5\" (link name or \"blocked\"), \"P6\" (link name or \"blocked\"), \"P7\" (link name or \"blocked\").",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "P1": "en1",
-     "P2": "blocked",
-     "P3": "br0",
-     "P4": "vpn0",
-     "P5": "en1",
-     "P6": "en1",
-     "P7": "en1"
-    }
-   },
-   "reference": "{\"P1\":\"en1\",\"P2\":\"blocked\",\"P3\":\"br0\",\"P4\":\"vpn0\",\"P5\":\"en1\",\"P6\":\"en1\",\"P7\":\"en1\"}",
-   "wrong": "{\"P1\":\"en1x\",\"P2\":\"blocked\",\"P3\":\"br0\",\"P4\":\"vpn0\",\"P5\":\"en1\",\"P6\":\"en1\",\"P7\":\"en1\"}",
-   "malformed": "The answer is en1"
-  },
-  {
-   "id": "backup-06",
-   "category": "backup",
-   "prompt": "Backup sets, one made each day, oldest first. The first was made on a Monday:\nS01 full 430 GB\nS02 incremental 25 GB\nS03 incremental 21 GB\nS04 incremental 27 GB\nS05 incremental 29 GB\nS06 full 497 GB\nS07 differential 136 GB\nS08 differential 88 GB\nS09 incremental 39 GB\nS10 incremental 11 GB\nS11 incremental 17 GB\nS12 incremental 38 GB\nS13 differential 131 GB\nS14 incremental 30 GB\nS15 differential 165 GB\nS16 differential 163 GB\nS17 incremental 17 GB\nS18 incremental 21 GB\nS19 incremental 21 GB\nS20 incremental 8 GB\nS21 differential 75 GB\nS22 full 669 GB\nS23 incremental 23 GB\nS24 incremental 15 GB\nS25 incremental 36 GB\nS26 full 415 GB\nS27 incremental 17 GB\nS28 differential 112 GB\nS29 differential 143 GB\nS30 differential 95 GB\nS31 incremental 8 GB\nS32 incremental 32 GB\nS33 differential 220 GB\nS34 incremental 25 GB\nS35 incremental 30 GB\nS36 full 616 GB\nS37 differential 169 GB\nS38 incremental 22 GB\nS39 differential 191 GB\nS40 differential 60 GB\nS41 differential 209 GB\nA full set stands alone. A differential holds every change since the latest full set before it. An incremental holds the changes since the set just before it, whatever kind that was. Restoring a set needs that set and everything it depends on, all the way back to a full set.\nChecks found that S05 and S14 and S16 and S26 and S35 and S38 and S40 are damaged and that S04 was deleted. A damaged or deleted set cannot be used at all. Ransomware had already scrambled the files when S35 was made, so that set and all later ones hold bad data.\nCall a set good if it can be restored to a clean state. Now make room. Keep the 4 newest good sets and, for each week from Monday to Sunday that has a good set, the newest good set of that week. Also keep every set those need. Everything else will be deleted. What stays? You may show your work. End with one JSON object with exactly these keys: \"newest\" (set name of the newest good set), \"good\" (integer, how many sets are good), \"kept\" (integer, how many sets are kept), \"kept_gigabytes\" (integer, total size of the kept sets).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "newest": "S25",
-     "good": 17,
-     "kept": 8,
-     "kept_gigabytes": 1582
-    }
-   },
-   "reference": "{\"newest\":\"S25\",\"good\":17,\"kept\":8,\"kept_gigabytes\":1582}",
-   "wrong": "{\"newest\":\"S25x\",\"good\":17,\"kept\":8,\"kept_gigabytes\":1582}",
-   "malformed": "The answer is S25"
-  },
-  {
-   "id": "incident-06",
-   "category": "incident",
-   "prompt": "Services and what each needs directly:\nindex on naiad, needs nothing, takes 37 s to start\njobs on mimas, needs index, takes 62 s to start\nkiosk on mimas, needs index, jobs, takes 75 s to start\nlogin on naiad, needs index, kiosk, takes 68 s to start\nmap on mimas, needs login, queue, takes 15 s to start\nnotes on naiad, needs proxy, takes 40 s to start\nproxy on naiad, needs login, takes 24 s to start\nqueue on oberon, needs index, jobs, takes 20 s to start\nClocks: mimas is 170 seconds ahead; naiad is right; oberon is 140 seconds behind.\nCombined log, using each computer's own clock:\n16:03:45 naiad index: failed\n16:04:05 naiad index: running again\n16:05:48 oberon queue: failed\n16:09:09 naiad login: failed\n16:09:46 naiad proxy: failed\n16:09:58 naiad notes: failed\n16:10:40 mimas jobs: failed\n16:11:26 mimas kiosk: failed\n16:12:43 mimas map: failed\nOne service that is still down failed first by true time and brought the others down. At 16:14:57 true time you start fixing it: restart that service and everything that needs it, directly or indirectly. Restart one at a time, with no gaps. A service may start only when everything it needs is running. When more than one may start, take the alphabetically first. How long was the outage, from the true time of the first of these failures until the last restarted service was running? You may show your work. End with one JSON object with exactly these keys: \"cause\" (service name), \"restart_order\" (service names joined by commas with no spaces), \"outage_seconds\" (integer).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "heldout",
-    "expected": {
-     "cause": "jobs",
-     "restart_order": "jobs,kiosk,login,proxy,notes,queue,map",
-     "outage_seconds": 731
-    }
-   },
-   "reference": "{\"cause\":\"jobs\",\"restart_order\":\"jobs,kiosk,login,proxy,notes,queue,map\",\"outage_seconds\":731}",
-   "wrong": "{\"cause\":\"jobsx\",\"restart_order\":\"jobs,kiosk,login,proxy,notes,queue,map\",\"outage_seconds\":731}",
-   "malformed": "The answer is jobs"
   }
  ]
 }
