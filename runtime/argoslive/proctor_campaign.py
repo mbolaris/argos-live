@@ -30,7 +30,7 @@ class Refused(ValueError):
 
 MEASUREMENT_SUITES = frozenset({
     'quick', 'standard', 'challenge', 'challenge-hard', 'mission-ops', 'mission-budget', 'tool-schema', 'tool-plan',
-    'tool-sequence', 'documents-short', 'documents-long', 'owner-recovery-decision'})
+    'tool-sequence', 'documents-short', 'documents-long', 'long-jobs', 'pc-admin', 'owner-recovery-decision'})
 _STEP_SUITES = MEASUREMENT_SUITES
 # Mirrors controller_bridge.TOOL_REFUSAL_CODES; anything else is dropped.
 _STEP_REFUSAL_CODES = frozenset({

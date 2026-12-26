@@ -42,7 +42,7 @@ MAX_CAMPAIGN_SUITE_ITEMS = 80
 CAMPAIGN_SUITE_TOTALS = {
     'quick': 20, 'standard': 70, 'challenge': 40, 'challenge-hard': 80, 'mission-ops': 40, 'mission-budget': 30,
     'tool-schema': 40, 'tool-plan': 40, 'tool-sequence': 40, 'documents-short': 32,
-    'documents-long': 40, 'owner-recovery-decision': 8}
+    'documents-long': 40, 'long-jobs': 24, 'pc-admin': 25, 'owner-recovery-decision': 8}
 TASK_CAMPAIGN_SUITES = frozenset(CAMPAIGN_SUITE_TOTALS)
 # Stable, argument-free codes for host refusals of an agent tool request. A
 # failed campaign must say which rule refused the call; the error class alone

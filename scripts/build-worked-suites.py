@@ -14,7 +14,9 @@ from pathlib import Path
 import random
 
 OUT = Path(__file__).resolve().parents[1] / 'runtime/argoslive/data/ability'
-VERSION = '1.1.0'
+VERSIONS = {'long-jobs': '1.1.0', 'pc-admin': '1.2.0'}
+# pc-admin 1.2.0 is 1.1.0 without the last held-out question of each type, so both keep this seed.
+SEED = '1.1.0'
 # Practice and held-out questions use different names, so a remembered name helps nobody.
 NAMES = {
     'practice': dict(
@@ -528,11 +530,13 @@ SUITES = {'long-jobs': dict(dossier=dossier, plan=plan, recover=recover, repair=
 # dossier, plan, repair and network questions mostly run out of tokens instead of being answered
 # wrongly, so those stay small. The levels are used in turn within each half.
 LEVELS = dict(dossier=(6, 9), plan=(3,), recover=(12,), repair=(9, 12), storage=(16,), access=(9,), network=(4,), backup=(16,), incident=(12,))
-# A campaign gives one run 30 minutes, and these questions take about a minute each.
+# A campaign gives one run 30 minutes and four runs two hours, and these questions take about a
+# minute each. All 30 pc-admin questions took 1,799 and 1,821 seconds.
 HALF = 3
+HELD_OUT = {'long-jobs': 3, 'pc-admin': 2}
 
 
-def make(suite, family, number, partition, level, seed=VERSION):
+def make(suite, family, number, partition, level, seed=SEED):
     rng = random.Random(f'argos/{suite}/{seed}/{family}/{level}/{partition}/{number}')
     maker = SUITES[suite][family]
     prompt, answer = maker(rng, level, NAMES[partition], number) if family == 'access' else maker(rng, level, NAMES[partition])
@@ -546,8 +550,8 @@ def make(suite, family, number, partition, level, seed=VERSION):
 
 def build(suite):
     items = [make(suite, family, number, 'practice' if number <= HALF else 'heldout', LEVELS[family][(number - 1) % HALF % len(LEVELS[family])])
-             for number in range(1, 2 * HALF + 1) for family in SUITES[suite]]
-    return dict(schema='argos-ability-suite/1', suite=suite, version=VERSION, license='MIT', source='original-argos-live',
+             for number in range(1, HALF + HELD_OUT[suite] + 1) for family in SUITES[suite]]
+    return dict(schema='argos-ability-suite/1', suite=suite, version=VERSIONS[suite], license='MIT', source='original-argos-live',
                 omitted_categories=['code-execution'], items=items)
 
 

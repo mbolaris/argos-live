@@ -16,7 +16,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'runtime'))
-from argoslive import ability
+from argoslive import ability, controller_bridge, instruction_changes, proctor_campaign
 
 FAMILIES = {'long-jobs': ('dossier', 'plan', 'recover', 'repair'),
             'pc-admin': ('storage', 'access', 'network', 'backup', 'incident')}
@@ -299,11 +299,26 @@ class WorkedSuiteTests(unittest.TestCase):
     def test_the_first_version_stays_loadable_and_correct(self):
         for suite in FAMILIES:
             old = ability.load(suite, version='1.0.0')
-            self.assertEqual((old['version'], ability.load(suite)['version']), ('1.0.0', '1.1.0'))
+            self.assertEqual((old['version'], ability.load(suite)['version']),
+                             ('1.0.0', {'long-jobs': '1.1.0', 'pc-admin': '1.2.0'}[suite]))
             self.assertFalse({i['prompt'] for i in old['items']} & {i['prompt'] for i in ability.load(suite)['items']})
             for item in old['items']:
                 with self.subTest(item=item['id']):
                     self.assertEqual(SOLVERS[item['category']](item['prompt']), item['scorer']['expected'])
+
+    def test_the_shorter_pc_admin_only_drops_the_last_held_out_questions(self):
+        longer = ability.load('pc-admin', version='1.1.0')
+        self.assertEqual(len(longer['items']), 30)
+        self.assertEqual(ability.load('pc-admin')['items'], [i for i in longer['items'] if not i['id'].endswith('-06')])
+
+    def test_campaigns_know_both_suites_and_only_keep_on_the_resized_version(self):
+        for suite in FAMILIES:
+            data = ability.load(suite)
+            self.assertEqual(controller_bridge.CAMPAIGN_SUITE_TOTALS[suite], len(data['items']))
+            self.assertIn(suite, proctor_campaign.MEASUREMENT_SUITES)
+            rules = instruction_changes.POLICY['partition_keep_rules']
+            self.assertIn(f"argos-openclaw-ability/{suite}/{data['version']}", rules)
+            self.assertEqual(sum(key.startswith(f'argos-openclaw-ability/{suite}/') for key in rules), 1)
 
     def test_saved_files_match_the_generator(self):
         done = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/build-worked-suites.py'), '--check'], capture_output=True, text=True)
@@ -313,8 +328,9 @@ class WorkedSuiteTests(unittest.TestCase):
         for suite, families in FAMILIES.items():
             items = ability.load(suite)['items']
             self.assertEqual(Counter((i['category'], i['scorer']['partition']) for i in items),
-                             {(f, p): 3 for f in families for p in ('practice', 'heldout')})
-            self.assertEqual(len({i['prompt'] for i in items}), 6 * len(families))
+                             {(f, p): 2 if (suite, p) == ('pc-admin', 'heldout') else 3
+                              for f in families for p in ('practice', 'heldout')})
+            self.assertEqual(len({i['prompt'] for i in items}), len(items))
         names = generator().NAMES
         for pool in ('sites', 'people', 'groups', 'hosts', 'services', 'kinds', 'tools', 'links'):
             self.assertFalse(set(names['practice'][pool]) & set(names['heldout'][pool]), pool)

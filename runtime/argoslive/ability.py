@@ -9,7 +9,8 @@ KINDS = {'numeric', 'choice', 'instruction', 'json', 'tool-call', 'tool-sequence
 DEFAULT_KINDS = {'numeric', 'choice', 'instruction', 'json', 'tool-call'}
 SUITE_COUNTS = {'quick': 20, 'standard': 70, 'challenge': 40, 'challenge-hard': 80, 'challenge-deep': 100, 'tool-schema': 40,
                 'tool-plan': 40, 'tool-sequence': 40, 'mission-ops': 40, 'mission-budget': 30,
-                'long-jobs': 24, 'pc-admin': 30}
+                'long-jobs': 24, 'pc-admin': 25}
+PC_ADMIN_COUNTS = {'1.0.0': 30, '1.1.0': 30, '1.2.0': 25}
 MISSION_OPS_COUNTS = {'1.0.0': 60, '1.0.1': 60, '1.0.2': 40, '1.0.3': 40}
 MISSION_BUDGET_COUNTS = {'1.0.0': 24, '1.0.1': 30}
 SUITE_KINDS = {'tool-schema': {'tool-call'}, 'tool-plan': {'tool-call'},
@@ -145,6 +146,8 @@ def validate(data):
             expected_count = MISSION_OPS_COUNTS.get(version)
         elif suite == 'mission-budget' and isinstance(version, str):
             expected_count = MISSION_BUDGET_COUNTS.get(version)
+        elif suite == 'pc-admin' and isinstance(version, str):
+            expected_count = PC_ADMIN_COUNTS.get(version)
         elif isinstance(suite, str):
             expected_count = SUITE_COUNTS.get(suite)
     if (not isinstance(data, dict) or data.get('schema') != 'argos-ability-suite/1'
@@ -387,7 +390,7 @@ def validate(data):
 
 
 def _validate_worked(items, families):
-    """Equal halves of every family, and prompts that name each output key."""
+    """Three practice items of every family, the rest held out evenly, and prompts that name each output key."""
     counts = {}
     for item in items:
         family, rule = item.get('category'), item['scorer']
@@ -395,8 +398,9 @@ def _validate_worked(items, families):
                 or any(f'"{key}"' not in item['prompt'] for key in rule['expected'])):
             raise ValueError('Invalid worked item family or output keys')
         counts[family, rule.get('partition')] = counts.get((family, rule.get('partition')), 0) + 1
-    if counts != {(family, side): len(items) // len(families) // 2 for family in families for side in ('practice', 'heldout')}:
-        raise ValueError('Worked suites need equal practice and held-out halves of every family')
+    if counts != {(family, side): 3 if side == 'practice' else len(items) // len(families) - 3
+                  for family in families for side in ('practice', 'heldout')}:
+        raise ValueError('Worked suites need the same practice and held-out counts for every family')
 
 
 def _validate_mission_ops(items, *, per_partition):
@@ -441,7 +445,8 @@ ARCHIVED_SUITE_FILES = {('mission-ops', '1.0.0'): 'archive/mission-ops-1.0.0.jso
                         ('tool-plan', '1.0.0'): 'archive/tool-plan-1.0.0.json',
                         ('mission-budget', '1.0.0'): 'archive/mission-budget-1.0.0.json',
                         ('long-jobs', '1.0.0'): 'archive/long-jobs-1.0.0.json',
-                        ('pc-admin', '1.0.0'): 'archive/pc-admin-1.0.0.json'}
+                        ('pc-admin', '1.0.0'): 'archive/pc-admin-1.0.0.json',
+                        ('pc-admin', '1.1.0'): 'archive/pc-admin-1.1.0.json'}
 
 
 def load(suite='quick', version=None):
