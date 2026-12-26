@@ -128,16 +128,19 @@
 .standings { margin-top: 48px; } .standings table { margin-top: 12px; border-collapse: collapse; }
 .standings :is(th, td) { padding: 9px 26px 9px 0; border-bottom: 1px solid var(--rule); text-align: left; font-weight: 400; } .standings thead th { color: var(--soft); }
 
-@media (max-width: 900px) { .table { grid-template-columns: minmax(0, 1fr); } .table.code .lock { order: -1; } }
-@media (max-width: 700px) {
-  .pair, .duel, .dials { grid-template-columns: minmax(0, 1fr); } .standings :is(th, td) { padding-right: 14px; }
-  .place main { padding: 26px 18px 40px; }
-  .split, .duty { grid-template-columns: 1fr; }
-  .duty { padding: 22px 20px; }
+@media (max-width: 900px) {
+  .table { grid-template-columns: minmax(0, 1fr); } .table.code .lock { order: -1; }
   .place main .challenge { margin: 24px 0; padding: 18px; }
   .challenge .cover { display: none; }
   .challenge-words { gap: 8px; font-size: 16px; }
   .challenge strong { font-size: 28px; }
+}
+@media (max-width: 700px) {
+  html:has(#ask) { scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .pair, .duel, .dials { grid-template-columns: minmax(0, 1fr); } .standings :is(th, td) { padding-right: 14px; }
+  .place main { padding: 26px 18px 40px; }
+  .split, .duty { grid-template-columns: 1fr; }
+  .duty { padding: 22px 20px; }
   .ask .go { padding: 0 20px; }
   .score { gap: 12px 22px; } .score dd { font-size: 23px; }
   .filters button { padding: 0 13px; font-size: 16px; }

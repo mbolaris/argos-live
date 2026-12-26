@@ -80,8 +80,10 @@
     } else {
       $('now').textContent = 'Argos is idle. No test is running.';
       const when = last && last.updated ? new Date(last.updated) : null;
+      const result = last?.score ? count : 'No score reported';
       $('now-more').textContent = last ? 'Last test: ' + argos.formatSuiteTitle(last.title) + (model ? ' with ' + model : '') +
-        (count ? ', ' + count : '') + (when && !isNaN(when) ? ' (' + when.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) + ')' : '') + '.' : '';
+        (when && !isNaN(when) ? ' (' + when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) + ')' : '') +
+        '. ' + result + '.' : '';
     }
   }
   let currentActivity;
