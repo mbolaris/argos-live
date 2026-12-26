@@ -309,8 +309,17 @@ def firefox_control_page_visible():
         return False
 
 
-def firefox_model_lab_visible():
-    """Recognize the active shipped Argos dashboard by its fixed page title."""
+# The fixed page titles of home.html and index.html (Model Lab). A unit test compares them with the pages.
+HOME_TITLE = 'Argos Live · Local workspace'
+LAB_TITLE = 'Mission control · Argos Live'
+
+
+def window_shows(title, page):
+    return bool(re.search(r' = "' + re.escape(page) + r'(?: — Mozilla Firefox)?"\s*$', title))
+
+
+def firefox_model_lab_visible(page=LAB_TITLE):
+    """Recognize the active shipped Argos page by its fixed title."""
     env = dict(os.environ, DISPLAY=':0', XAUTHORITY=str(Path.home() / '.Xauthority'))
     try:
         active = subprocess.check_output(['xprop', '-root', '_NET_ACTIVE_WINDOW'],
@@ -324,13 +333,13 @@ def firefox_model_lab_visible():
             return False
         title = subprocess.check_output(['xprop', '-id', match[0], '_NET_WM_NAME'],
                                         env=env, text=True, timeout=10)
-        return bool(re.search(r' = "Argos Live · Local workspace(?: — Mozilla Firefox)?"\s*$', title))
+        return window_shows(title, page)
     except (OSError, subprocess.SubprocessError):
         return False
 
 
 def firefox_dashboard_window():
-    """Find the shipped dashboard window without exposing its private URL."""
+    """Find the shipped Model Lab window without exposing its private URL."""
     env = dict(os.environ, DISPLAY=':0', XAUTHORITY=str(Path.home() / '.Xauthority'))
     try:
         clients = subprocess.check_output(['xprop', '-root', '_NET_CLIENT_LIST'],
@@ -342,7 +351,7 @@ def firefox_dashboard_window():
                 continue
             title = subprocess.check_output(['xprop', '-id', window, '_NET_WM_NAME'],
                                             env=env, text=True, timeout=10)
-            if re.search(r' = "Argos Live · Local workspace(?: — Mozilla Firefox)?"\s*$', title):
+            if window_shows(title, LAB_TITLE):
                 return int(window, 16)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -857,7 +866,8 @@ def managed_check_body(started, desktop_seconds, native_lab):
             chat_target = assistant_chat_target(opener, origin, token, home)
             chat_available = (chat_target.scheme == 'http' and chat_target.hostname == '127.0.0.1'
                               and chat_target.path == '/chat' and chat_target.fragment.startswith('token='))
-            if (report['auto_open_chat'] is False and chat_available and firefox_model_lab_visible()):
+            if (report['auto_open_chat'] is False and chat_available and
+                    firefox_model_lab_visible(HOME_TITLE)):
                 stable_since = stable_since or time.monotonic()
                 # Mission Control remains open after warm-up. The URL check only
                 # confirms chat can be opened; it is not a browser reply test.
