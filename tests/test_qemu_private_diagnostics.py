@@ -239,16 +239,27 @@ class DiagnosticFlagsTests(unittest.TestCase):
 
     def test_model_lab_capture_requires_the_active_shipped_firefox_dashboard(self):
         for kind, title, expected in (
-                ('"firefox-esr"', '"Argos Live · Local workspace"', True),
-                ('"firefox-esr"', '"Argos Live · Local workspace — Mozilla Firefox"', True),
-                ('"other-browser"', '"Argos Live · Local workspace"', False),
+                ('"firefox-esr"', '"Mission control · Argos Live"', True),
+                ('"firefox-esr"', '"Mission control · Argos Live — Mozilla Firefox"', True),
+                ('"other-browser"', '"Mission control · Argos Live"', False),
+                ('"firefox-esr"', '"Argos Live · Local workspace"', False),
                 ('"firefox-esr"', '"OpenClaw Control"', False),
                 ('"firefox-esr"', '"Argos Live — Mozilla Firefox"', False),
-                ('"firefox-esr"', '"Argos Live · Local workspace with private URL"', False)):
+                ('"firefox-esr"', '"Mission control · Argos Live with private URL"', False)):
             with self.subTest(title=title, kind=kind), patch.object(module.subprocess,
                     'check_output', side_effect=['_NET_ACTIVE_WINDOW: 0x123', kind,
                                                  '_NET_WM_NAME(UTF8_STRING) = ' + title]):
                 self.assertEqual(module.firefox_model_lab_visible(), expected)
+
+    def test_image_check_knows_the_current_page_titles(self):
+        # A renamed page otherwise fails only after a full image build.
+        pages = Path(module.__file__).resolve().parents[1] / 'runtime/argoslive/web/static'
+        for name, title in (('home.html', module.HOME_TITLE), ('index.html', module.LAB_TITLE)):
+            self.assertIn(f'<title>{title}</title>', (pages / name).read_text(encoding='utf-8'))
+        with patch.object(module.subprocess, 'check_output', side_effect=[
+                '_NET_ACTIVE_WINDOW: 0x123', '"firefox-esr"',
+                '_NET_WM_NAME(UTF8_STRING) = "Argos Live · Local workspace — Mozilla Firefox"']):
+            self.assertTrue(module.firefox_model_lab_visible(module.HOME_TITLE))
 
     def test_model_lab_click_waits_through_transient_firefox_focus_handoff(self):
         with patch.object(module, 'firefox_model_lab_visible', side_effect=[False, False, True]), \
@@ -269,7 +280,7 @@ class DiagnosticFlagsTests(unittest.TestCase):
                 'WM_CLASS(STRING) = "firefox-esr", "Firefox-esr"',
                 '_NET_WM_NAME(UTF8_STRING) = "Firefox Privacy Notice"',
                 'WM_CLASS(STRING) = "firefox-esr", "Firefox-esr"',
-                '_NET_WM_NAME(UTF8_STRING) = "Argos Live · Local workspace — Mozilla Firefox"']):
+                '_NET_WM_NAME(UTF8_STRING) = "Mission control · Argos Live — Mozilla Firefox"']):
             self.assertEqual(module.firefox_dashboard_window(), 0x20)
 
     def test_dashboard_window_lookup_does_not_match_other_pages_or_browsers(self):
