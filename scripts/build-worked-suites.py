@@ -14,7 +14,7 @@ from pathlib import Path
 import random
 
 OUT = Path(__file__).resolve().parents[1] / 'runtime/argoslive/data/ability'
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 # Practice and held-out questions use different names, so a remembered name helps nobody.
 NAMES = {
     'practice': dict(
@@ -524,9 +524,10 @@ def incident(rng, level, names):
 
 SUITES = {'long-jobs': dict(dossier=dossier, plan=plan, recover=recover, repair=repair),
           'pc-admin': dict(storage=storage, access=access, network=network, backup=backup, incident=incident)}
-# Set on 2026-12-25 from separate trial questions, aiming for 50 to 60% on qwen3.8:27b with
-# 8,192-token answers. The levels are used in turn within each half.
-LEVELS = dict(dossier=(3, 6), plan=(3, 6), recover=(12,), repair=(12,), storage=(12,), access=(6,), network=(4, 6), backup=(12,), incident=(12,))
+# Set on 2026-12-26 from separate trial questions on qwen3.8:27b with 8,192-token answers. Larger
+# dossier, plan, repair and network questions mostly run out of tokens instead of being answered
+# wrongly, so those stay small. The levels are used in turn within each half.
+LEVELS = dict(dossier=(6, 9), plan=(3,), recover=(12,), repair=(9, 12), storage=(16,), access=(9,), network=(4,), backup=(16,), incident=(12,))
 # A campaign gives one run 30 minutes, and these questions take about a minute each.
 HALF = 3
 

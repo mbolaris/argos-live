@@ -439,7 +439,9 @@ ARCHIVED_SUITE_FILES = {('mission-ops', '1.0.0'): 'archive/mission-ops-1.0.0.jso
                         ('challenge', '1.2.0'): 'archive/challenge-1.2.0.json',
                         ('challenge', '1.3.0'): 'archive/challenge-1.3.0.json',
                         ('tool-plan', '1.0.0'): 'archive/tool-plan-1.0.0.json',
-                        ('mission-budget', '1.0.0'): 'archive/mission-budget-1.0.0.json'}
+                        ('mission-budget', '1.0.0'): 'archive/mission-budget-1.0.0.json',
+                        ('long-jobs', '1.0.0'): 'archive/long-jobs-1.0.0.json',
+                        ('pc-admin', '1.0.0'): 'archive/pc-admin-1.0.0.json'}
 
 
 def load(suite='quick', version=None):
