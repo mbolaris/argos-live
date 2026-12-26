@@ -32,9 +32,11 @@
 
   function paint(data) {
     const latest = data?.evolution?.latest;
+    const experimenting = latest?.state === 'running' && !latest.synthetic_rehearsal;
     const experiment = new URL(argos.href('evolution'), location.href);
     if (latest?.experiment_id && !latest.synthetic_rehearsal) experiment.searchParams.set('id', latest.experiment_id);
     $('to-experiments').href = experiment.href;
+    $('to-experiments').textContent = experimenting ? 'Follow experiment' : 'Review experiments';
     $('experiment').textContent = experimentSummary(data?.evolution);
     $('test-progress').hidden = true;
     $('to-test').href = argos.href('watch') + '#recent-title';
@@ -65,13 +67,13 @@
       }
       $('now').textContent = 'Testing ' + (model || 'a model') + ': ' + argos.formatSuiteTitle(last.title) + '.';
       $('now-more').textContent = count || '';
+    } else if (experimenting) {
+      $('now').textContent = 'Argos is testing a change.';
+      $('now-more').textContent = '';
     } else if (last && ['stale', 'incomplete'].includes(last.status)) {
       $('now').textContent = last.status === 'stale' ? 'Test updates stopped.' : 'The last test was incomplete.';
       $('now-more').textContent = [argos.formatSuiteTitle(last.title), model, count].filter(Boolean).join(' · ');
       $('to-test').textContent = 'Check test status';
-    } else if (latest?.state === 'running' && !latest.synthetic_rehearsal) {
-      $('now').textContent = 'Argos is testing a change.';
-      $('now-more').textContent = '';
     } else if (data.health?.unchecked?.includes('Desktop results unavailable.')) {
       $('now').textContent = 'Desktop test status is unavailable.';
       $('now-more').textContent = '';
@@ -82,8 +84,19 @@
         (count ? ', ' + count : '') + (when && !isNaN(when) ? ' (' + when.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) + ')' : '') + '.' : '';
     }
   }
-  if (argos.activity !== undefined) paint(argos.activity);
-  addEventListener('argos-activity', (event) => paint(event.detail));
+  let currentActivity;
+  async function refresh(data) {
+    currentActivity = data;
+    paint(data);
+    // A rehearsal can occupy the one slot in the activity summary.
+    if (!data?.evolution?.latest?.synthetic_rehearsal || !data.evolution.has_live_experiments) return;
+    const history = await get('/api/evolution').catch(() => null);
+    if (currentActivity !== data) return;
+    const latest = history?.experiments?.find(item => !item.synthetic_rehearsal);
+    if (latest) paint({ ...data, evolution: { ...data.evolution, latest } });
+  }
+  if (argos.activity !== undefined) refresh(argos.activity);
+  addEventListener('argos-activity', (event) => refresh(event.detail));
 
   let playing = false;
   let checking;
