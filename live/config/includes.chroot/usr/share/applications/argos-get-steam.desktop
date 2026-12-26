@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Get Steam
+Comment=Install or open Steam
+Exec=argos-get-app steam
+Icon=applications-games
+Categories=Game;
+Terminal=true

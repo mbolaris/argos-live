@@ -9,6 +9,13 @@ xfce4-screensaver
 xfce4-power-manager
 lightdm
 firefox-esr
+filezilla
+transmission-gtk
+vlc
+flatpak
+xdg-desktop-portal
+xdg-desktop-portal-gtk
+steam-devices
 network-manager
 network-manager-gnome
 openssh-server

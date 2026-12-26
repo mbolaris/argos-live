@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -32,6 +33,19 @@ def code_sandbox_check():
             break
     if result['state'] != 'completed' or result['stdout'] != 'blocked False\n':
         raise ValueError(f"Code sandbox is not working in the image ({result['state']})")
+
+
+def everyday_apps_check():
+    """The owner's everyday apps are installed, and Steam and RetroDECK can be fetched from the menu."""
+    for command in ('filezilla', 'transmission-gtk', 'vlc', 'flatpak', 'argos-get-app'):
+        if not shutil.which(command):
+            raise ValueError(f'The image is missing {command}')
+    for name in ('steam', 'retrodeck'):
+        menu = Path(f'/usr/share/applications/argos-get-{name}.desktop').read_text()
+        if f'\nExec=argos-get-app {name}\n' not in menu:
+            raise ValueError(f'The menu entry for {name} does not open its installer')
+    if not list(Path('/usr/lib/udev/rules.d').glob('*steam-input.rules')):
+        raise ValueError('Game controller permissions are missing')
 
 
 def main():
@@ -257,6 +271,8 @@ def main():
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if subprocess.check_output(['ip', 'route'], text=True).strip():
         raise ValueError('Test guest unexpectedly has a network route')
+    stage('everyday-apps')
+    everyday_apps_check()
     stage('code-sandbox')
     code_sandbox_check()
     if setup_mode == 'managed':
