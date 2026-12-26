@@ -61,6 +61,19 @@ def answer_text(text):
     return text
 
 
+def last_object(text):
+    """The last JSON object in a reply that may show its work first."""
+    ends = [m.end() for m in re.finditer(r'\}', text)][-1:]
+    for end in ends:
+        for start in reversed([m.start() for m in re.finditer(r'\{', text[:end])][-64:]):
+            try:
+                if isinstance(decode(text[start:end]), dict):
+                    return text[start:end]
+            except (ValueError, RecursionError):
+                continue
+    raise ValueError('Expected a JSON object')
+
+
 def numeric(text):
     text = re.sub(r'^(?:answer|result|final answer|the answer is)\s*:?\s*', '', text, flags=re.I)
     text = text[:-1] if text.endswith('.') else text
@@ -106,7 +119,7 @@ def score(item, response):
                        and ('\n' not in text if rule['one_line'] else True)
                        and (text.isupper() if rule.get('uppercase') else True))
         elif kind in ('json', 'tool-call', 'tool-sequence'):
-            value = decode(text)
+            value = decode(last_object(text) if rule.get('reply') == 'last-object' else text)
             if not shape(value, rule['expected']):
                 raise ValueError('Expected closed JSON schema')
             if kind == 'tool-call' and not re.fullmatch(r'[a-z][a-z0-9_]{0,63}', value['name']):
@@ -378,7 +391,7 @@ def _validate_worked(items, families):
     counts = {}
     for item in items:
         family, rule = item.get('category'), item['scorer']
-        if (item['id'].rsplit('-', 1)[0] != family or not isinstance(rule.get('expected'), dict) or not rule['expected']
+        if (item['id'].rsplit('-', 1)[0] != family or rule.get('reply') != 'last-object' or not isinstance(rule.get('expected'), dict) or not rule['expected']
                 or any(f'"{key}"' not in item['prompt'] for key in rule['expected'])):
             raise ValueError('Invalid worked item family or output keys')
         counts[family, rule.get('partition')] = counts.get((family, rule.get('partition')), 0) + 1

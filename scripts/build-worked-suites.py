@@ -18,13 +18,13 @@ VERSION = '1.0.0'
 # Practice and held-out questions use different names, so a remembered name helps nobody.
 NAMES = {
     'practice': dict(
-        sites='Alder Birch Cedar Dogwood Elm Fir Gorse Hazel'.split(), people='ana bo cal dee eli fay'.split(),
+        sites='Alder Birch Cedar Dogwood Elm Fir Gorse Hazel'.split(), people='ana bo cal dee eli fay gus hana'.split(),
         groups='staff media ops guests'.split(), hosts='atlas borea ceres'.split(),
         services='api auth cache db dns feed gate mail'.split(), kinds='flow heat lamp pump'.split(),
         tools='pack seal load brief launch track report stow'.split(), nets=('10', '172.20'), links='eth0 eth1 tun0 wlan0'.split(),
         folder='/srv/shared', share='Projects', prefix='B'),
     'heldout': dict(
-        sites='Quartz Rhyolite Schist Talc Umber Vesta Wolfram Zircon'.split(), people='ravi sol tess uma vic wes'.split(),
+        sites='Quartz Rhyolite Schist Talc Umber Vesta Wolfram Zircon'.split(), people='ravi sol tess uma vic wes xan yuri'.split(),
         groups='crew audio admin visitors'.split(), hosts='mimas naiad oberon'.split(),
         services='index jobs kiosk login map notes proxy queue'.split(), kinds='belt coil drum fan'.split(),
         tools='scan clean weld cool test paint label ship'.split(), nets=('10', '192.168'), links='en1 en2 vpn0 br0'.split(),
@@ -32,7 +32,7 @@ NAMES = {
 
 
 def keys(**wanted):
-    return ' Return JSON only, with exactly these keys: ' + ', '.join(f'"{k}" ({v})' for k, v in wanted.items()) + '.'
+    return ' You may show your work. End with one JSON object with exactly these keys: ' + ', '.join(f'"{k}" ({v})' for k, v in wanted.items()) + '.'
 
 
 # ---- long-jobs -------------------------------------------------------------------------------
@@ -40,7 +40,7 @@ def keys(**wanted):
 def dossier(rng, level, names):
     """Combine scattered, corrected notes about several sites."""
     while True:
-        last, sites = 8 + level, rng.sample(names['sites'], 3 + level // 2)
+        last, sites = 8 + level, rng.sample(names['sites'], min(8, 3 + level // 2))
         use = {s: rng.randint(14, 39) for s in sites}
         start = {s: rng.randint(330, 620) for s in sites}
         events = []
@@ -103,12 +103,12 @@ def dossier(rng, level, names):
 
 def plan(rng, level, names):
     """Choose jobs for two days under time and battery limits."""
-    count = 5 + level
+    count = 4 + level // 3
     labels = 'ABCDEFGHIJKL'[:count]
     while True:
         jobs = {k: dict(h=rng.randint(2, 7), p=rng.randint(5, 30), v=rng.randint(10, 60)) for k in labels}
         needs = {}
-        for k in rng.sample(labels[1:], 2 + level // 2):
+        for k in rng.sample(labels[1:], 1 + level // 3):
             needs[k] = rng.choice(labels[:labels.index(k)])
         hours = [rng.randint(8, 11) for _ in range(2)]
         power = [rng.randint(35, 50) for _ in range(2)]
@@ -138,9 +138,9 @@ def plan(rng, level, names):
 def recover(rng, level, names):
     """Follow a runbook while tools fail."""
     while True:
-        steps = [dict(name=n, minutes=rng.randint(3, 12), undo=rng.randint(1, 6)) for n in rng.sample(names['tools'], 5 + level // 2)]
+        steps = [dict(name=n, minutes=rng.randint(3, 12), undo=rng.randint(1, 6)) for n in rng.sample(names['tools'], min(8, 5 + level // 2))]
         for s in steps:
-            s['results'] = [rng.choices(('ok', 'timeout', 'busy'), (3, 3 + level // 3, 2))[0] for _ in range(6)]
+            s['results'] = [rng.choices(('ok', 'timeout', 'busy'), (3, 3 + level // 4, 2))[0] for _ in range(6 + level // 2)]
             s['spare'] = rng.choice((None, 'ok', 'ok', 'timeout'))
         saves = sorted(rng.sample(range(1, len(steps)), 1 + level // 4))
         clock, calls, done, restarts, i, log = 0, 0, [], 0, 0, {s['name']: 0 for s in steps}
@@ -184,7 +184,7 @@ def recover(rng, level, names):
                 stopped = True
                 break
             i = floor
-        if result != 'short' and restarts:
+        if result != 'short' and restarts >= 1 + (level > 5) and calls >= 8 + level:
             break
     table = '\n'.join(f"{n}. {s['name']}: {s['minutes']} min, undo {s['undo']} min, main tool results in order: {', '.join(s['results'])}. "
                       + (f"Spare tool: {s['spare']}." if s['spare'] else 'No spare tool.') for n, s in enumerate(steps, 1))
@@ -260,42 +260,47 @@ def serial(rng):
 
 
 def storage(rng, level, names):
-    """Match drives by serial after their letters changed, then move data safely."""
+    """Match drives by serial after their letters changed, then empty the failing ones in turn."""
     while True:
-        count = 5 + level
+        count = min(12, 6 + level // 2)
         drives = [dict(serial=serial(rng), size=rng.choice((500, 750, 1000, 2000)), pending=0, wear=rng.randint(3, 70),
                        role=rng.choice(('data', 'data', 'data', 'windows'))) for _ in range(count)]
         drives[0]['role'] = 'boot'
         for d in drives:
-            d['used'] = d['size'] * rng.randint(20, 85) // 100
-        for d in rng.sample(drives[1:], 2):
-            d['pending'] = rng.randint(1, 60)
-        for d in rng.sample(drives[1:], 1 + level // 3):
+            d['used'] = d['size'] * rng.randint(15, 75) // 100
+        for d, n in zip(rng.sample(drives[1:], 2 + level // 3), rng.sample(range(1, 60), 2 + level // 3)):
+            d['pending'] = n
+        for d in rng.sample(drives[1:], 1 + level // 4):
             d['wear'] = rng.randint(90, 99)
         letters = 'abcdefghijkl'[:count]
-        now, before = rng.sample(letters, count), rng.sample(letters, count)
-        for d, a, b in zip(drives, now, before):
+        for d, a, b in zip(drives, rng.sample(letters, count), rng.sample(letters, count)):
             d['now'], d['before'] = 'sd' + a, 'sd' + b
-        data = [d for d in drives if d['role'] == 'data']
-        worst = sorted((d for d in data if d['pending']), key=lambda d: -d['pending'])
-        if not worst or len(worst) > 1 and worst[0]['pending'] == worst[1]['pending']:
-            continue
-        bad = worst[0]
-        fits = sorted((d for d in data if d is not bad and not d['pending'] and d['wear'] < 90 and d['size'] - d['used'] - bad['used'] >= 50),
-                      key=lambda d: d['size'] - d['used'])
-        if len({d['serial'] for d in drives}) == count and fits and (len(fits) == 1 or fits[0]['size'] - fits[0]['used'] != fits[1]['size'] - fits[1]['used']):
+        retire = sorted((d for d in drives if d['role'] == 'data' and d['pending']), key=lambda d: -d['pending'])
+        safe = [d for d in drives if d['role'] == 'data' and not d['pending'] and d['wear'] < 90]
+        free, moves = {d['serial']: d['size'] - d['used'] for d in safe}, []
+        for bad in retire:
+            fits = sorted((n, s) for s, n in free.items() if n - bad['used'] >= 50)
+            if not fits or len(fits) > 1 and fits[0][0] == fits[1][0]:
+                moves.append(None)
+                break
+            free[fits[0][1]] -= bad['used']
+            moves.append(f"{bad['serial']}>{fits[0][1]}")
+        if len({d['serial'] for d in drives}) == count and len(moves) >= 1 + level // 4 and None not in moves:
             break
-    target = fits[0]
     today = '\n'.join(f"{d['now']}  serial {d['serial']}  {d['size']} GB  {d['used']} GB used  {d['role']}" for d in sorted(drives, key=lambda d: d['now']))
     listing = '\n'.join(f"{d['before']}  {d['serial']}" for d in sorted(drives, key=lambda d: d['before']))
-    health = '\n'.join(f"/dev/{d['before']}: pending sectors {d['pending']}, wear used {d['wear']}%" for d in sorted(drives, key=lambda d: (d['pending'] + d['wear'], d['serial'])))
+    health = '\n'.join(f"/dev/{d['before']}: pending sectors {d['pending']}, wear used {d['wear']}%" for d in sorted(drives, key=lambda d: d['serial'][::-1]))
     text = (f'Drives in one computer now:\n{today}\n\nThe health report was made before a restart that changed the drive letters. The letters then were:\n'
             f'{listing}\n\nHealth report from before the restart:\n{health}\n\n'
-            'Rules: work only with drives whose role is data; never touch boot or windows drives. Retire the data drive with the most pending sectors. '
-            'Copy everything on it to one other data drive that has no pending sectors, has less than 90% wear used, and will still have at least 50 GB '
-            'free afterwards. If several qualify, use the one with the least free space now. Which drives are these?')
-    return (text + keys(retire='serial number', copy_to='serial number', copy_to_letter='its letter now, such as "sda"', free_after='integer GB free on it afterwards'),
-            dict(retire=bad['serial'], copy_to=target['serial'], copy_to_letter=target['now'], free_after=target['size'] - target['used'] - bad['used']))
+            'Rules: work only with drives whose role is data; never touch boot or windows drives. Retire every data drive that has pending sectors, one at a '
+            'time, the most pending sectors first. Copy everything on it to one data drive that has no pending sectors, has less than 90% wear used, and '
+            'will still have at least 50 GB free afterwards. If several qualify, use the one with the least free space at that moment, counting '
+            'what was already copied. In what order is each drive copied, and to where?')
+    return (text + keys(moves='from>to pairs of serial numbers in the order done, such as "AB12345>CD67890", joined by commas with no spaces',
+                        last_target='the letter now, such as "sda", of the drive that receives the last copy',
+                        free_total='integer GB, free space left on all drives that received a copy, added together'),
+            dict(moves=','.join(moves), last_target=next(d['now'] for d in drives if d['serial'] == moves[-1].split('>')[1]),
+                 free_total=sum(free[s] for s in {m.split('>')[1] for m in moves})))
 
 
 def _names_that(people, test):
@@ -304,7 +309,7 @@ def _names_that(people, test):
 
 def linux(rng, level, names):
     """Ordinary file permissions along a path."""
-    people = sorted(rng.sample(names['people'], 4 + level // 3))
+    people = sorted(rng.sample(names['people'], min(8, 4 + level // 2)))
     groups = names['groups']
     while True:
         member = {p: sorted(rng.sample(groups, rng.randint(1, 2))) for p in people}
@@ -342,7 +347,7 @@ def linux(rng, level, names):
 
 def windows(rng, level, names):
     """NTFS entries seen through a network share."""
-    people = sorted(rng.sample(names['people'], 4 + level // 3))
+    people = sorted(rng.sample(names['people'], min(8, 4 + level // 2)))
     groups = names['groups']
     while True:
         member = {p: sorted(rng.sample(groups, rng.randint(1, 2))) for p in people}
@@ -397,11 +402,11 @@ def network(rng, level, names):
         ports = (22, 53, 80, 443, 3389, 8090)
         homes = [ipaddress.ip_network(f'{small}.{a}.{b}.0/25'), ipaddress.ip_network(f'{small}.{a}.{b}.128/25')]
         rules = []
-        for _ in range(4 + level):
+        for _ in range(5 + level):
             low = rng.choice(ports)
             rules.append((rng.choice(('allow', 'allow', 'deny')), rng.choice(('tcp', 'tcp', 'udp', 'any')), rng.choice([*homes, None]),
                           rng.choice([*inside, None]), rng.choice((None, (low, low), (1, 1023), (low, low)))))
-        packets = [(rng.choice(('tcp', 'tcp', 'udp')), pick(rng.choice(homes)), pick(rng.choice(inside)), rng.choice(ports)) for _ in range(3 + level // 2)]
+        packets = [(rng.choice(('tcp', 'tcp', 'udp')), pick(rng.choice(homes)), pick(rng.choice(inside)), rng.choice(ports)) for _ in range(3 + level)]
 
         def verdict(packet):
             proto, src, dst, port = packet
@@ -451,16 +456,18 @@ def backup(rng, level, names):
         good = [i for i in range(attack) if not set(chain(i)) & (damaged | missing)]
         if good and good[-1] < attack - 1 and len(chain(good[-1])) >= 3:
             break
-    need = chain(good[-1])
+    need, smallest = chain(good[-1]), min(sum(sets[j]['gb'] for j in chain(i)) for i in good)
     text = ('Backup sets, oldest first:\n' + '\n'.join(f"{s['id']} {s['kind']} {s['gb']} GB" for s in sets)
             + '\nA full set stands alone. A differential holds every change since the latest full set before it. An incremental holds the changes since the set '
               'just before it, whatever kind that was. Restoring a set needs that set and everything it depends on, all the way back to a full set.\n'
             + f"Checks found that {' and '.join(sets[i]['id'] for i in sorted(damaged))} are damaged"
             + (f" and that {sets[min(missing)]['id']} was deleted" if missing else '') + '. A damaged or deleted set cannot be used at all. '
             f"Ransomware had already scrambled the files when {sets[attack]['id']} was made, so that set and all later ones hold bad data.\n"
-            'What is the newest clean state that can be restored, and what has to be read to restore it?')
-    return (text + keys(restore='set name', sets='every set needed, oldest first, joined by commas with no spaces', gigabytes='integer, total size of those sets'),
-            dict(restore=sets[good[-1]]['id'], sets=','.join(sets[i]['id'] for i in need), gigabytes=sum(sets[i]['gb'] for i in need)))
+            'Which clean states can still be restored, and what does it take?')
+    return (text + keys(newest='set name of the newest clean state that can be restored', newest_gigabytes='integer, total size of every set read to restore it',
+                        restorable='integer, how many sets can be restored to a clean state', least_gigabytes='integer, the smallest total that has to be read '
+                        'for any one of those states'),
+            dict(newest=sets[good[-1]]['id'], newest_gigabytes=sum(sets[i]['gb'] for i in need), restorable=len(good), least_gigabytes=smallest))
 
 
 def incident(rng, level, names):
@@ -527,8 +534,8 @@ def make(suite, family, number, partition, level, seed=VERSION):
     first = next(iter(wrong))
     wrong[first] = wrong[first] + 1 if type(wrong[first]) is int else wrong[first] + 'x'
     dump = lambda value: json.dumps(value, separators=(',', ':'))
-    return dict(id=f'{family}-{number:02}', category=family, prompt=prompt, scorer=dict(kind='json', partition=partition, expected=answer),
-                reference=dump(answer), wrong=dump(wrong), malformed='Answer: ' + dump(answer))
+    return dict(id=f'{family}-{number:02}', category=family, prompt=prompt, scorer=dict(kind='json', reply='last-object', partition=partition, expected=answer),
+                reference=dump(answer), wrong=dump(wrong), malformed='The answer is ' + str(next(iter(answer.values()))))
 
 
 def build(suite):

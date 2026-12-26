@@ -139,12 +139,16 @@ def solve_storage(text):
     for letter, pending, wear in ints(r'^/dev/(sd\w): pending sectors (\d+), wear used (\d+)%$', health):
         drives[old[letter]].update(pending=pending, wear=wear)
     data = {s: d for s, d in drives.items() if d['role'] == 'data'}
-    retire = max(data, key=lambda s: data[s]['pending'])
-    left = {s: d['size'] - d['used'] - data[retire]['used'] for s, d in data.items() if s != retire and d['pending'] == 0 and d['wear'] < 90}
-    left = {s: n for s, n in left.items() if n >= 50}
-    target = min(left, key=left.get)
-    assert list(left.values()).count(left[target]) == 1
-    return dict(retire=retire, copy_to=target, copy_to_letter=data[target]['letter'], free_after=left[target])
+    room = {s: d['size'] - d['used'] for s, d in data.items() if d['pending'] == 0 and d['wear'] < 90}
+    moves = []
+    for bad in sorted((s for s in data if data[s]['pending']), key=lambda s: data[s]['pending'], reverse=True):
+        able = {s: n for s, n in room.items() if n >= data[bad]['used'] + 50}
+        target = min(able, key=able.get)
+        assert list(able.values()).count(able[target]) == 1
+        room[target] -= data[bad]['used']
+        moves.append((bad, target))
+    return dict(moves=','.join('>'.join(m) for m in moves), last_target=data[moves[-1][1]]['letter'],
+                free_total=sum(n for s, n in room.items() if s in {m[1] for m in moves}))
 
 
 def members(text):
@@ -230,8 +234,8 @@ def solve_backup(text):
             return (i,)
         above = i - 1 if kind == 'incremental' else max(j for j in range(i) if sets[j][1] == 'full')
         return None if path(above) is None else path(above) + (i,)
-    newest = max(i for i in range(bad) if path(i))
-    return dict(restore=names[newest], sets=','.join(names[i] for i in path(newest)), gigabytes=sum(sets[i][2] for i in path(newest)))
+    size = {i: sum(sets[j][2] for j in path(i)) for i in range(bad) if path(i)}
+    return dict(newest=names[max(size)], newest_gigabytes=size[max(size)], restorable=len(size), least_gigabytes=min(size.values()))
 
 
 def solve_incident(text):
@@ -282,7 +286,7 @@ class WorkedSuiteTests(unittest.TestCase):
         maker = generator()
         for suite, families in FAMILIES.items():
             for family in families:
-                for level in (1, 3, 5):
+                for level in (1, 5, 9):
                     for number in range(1, 9):
                         item = maker.make(suite, family, number, ('practice', 'heldout')[number % 2], level, 'check')
                         with self.subTest(item=item['id'], level=level):
@@ -310,6 +314,15 @@ class WorkedSuiteTests(unittest.TestCase):
                     self.assertIn(f'"{key}"', item['prompt'])
                 self.assertEqual([ability.score(item, item[k])['outcome'] for k in ('reference', 'wrong', 'malformed')],
                                  ['pass', 'wrong_answer', 'format_error'])
+
+    def test_shown_work_is_allowed_and_the_last_object_decides(self):
+        item = ability.load('pc-admin')['items'][0]
+        for reply, outcome in (('I tried ' + item['wrong'] + ' first.\n```json\n' + item['reference'] + '\n```', 'pass'),
+                               (item['reference'] + '\nNo, it is ' + item['wrong'], 'wrong_answer'),
+                               ('Rows {a} and {b}: ' + item['reference'] + ' Done.', 'pass'), ('{' * 200, 'format_error'), ('', 'format_error')):
+            self.assertEqual(ability.score(item, reply)['outcome'], outcome, reply[:60])
+        strict = next(i for i in ability.load('mission-ops')['items'] if i['scorer']['kind'] == 'json')
+        self.assertEqual(ability.score(strict, 'Shown work. ' + strict['reference'])['outcome'], 'format_error')
 
 
 if __name__ == '__main__':
