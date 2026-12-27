@@ -1135,6 +1135,21 @@ if (byId('rings')) {
     if (paused) {byId('status').textContent='Updates paused'; if(data) render();}
     else {previous=null; update();}
   };
+  // The newest run of any test, from the same activity feed Home uses.
+  function showLastTest(activity) {
+    const line = byId('tests-last'), argos = window.argosWorkspace;
+    const run = (activity?.runs || []).find(row => row.status === 'running') || activity?.runs?.[0];
+    line.hidden = !run;
+    if (!run) return;
+    const model = String(run.model || '').split(',').map(tag => argos.friendlyModel(tag)).filter(Boolean).join(' and ');
+    const count = argos.formatRunProgress(run);
+    const what = argos.formatSuiteTitle(run.title) + (model ? ' with ' + model : '');
+    line.textContent = run.status === 'running' ? 'Running now: ' + what + (count ? ', ' + count : '') + '.'
+      : run.status === 'complete' ? 'Last test: ' + what + '. ' + (run.score ? count : 'No score reported') + '.'
+      : 'Last test: ' + what + '. ' + (run.status === 'stale' ? 'Its updates stopped' : 'It did not finish') + (count ? ' (' + count + ')' : '') + '.';
+  }
+  if (window.argosWorkspace?.activity) showLastTest(window.argosWorkspace.activity);
+  window.addEventListener('argos-activity', event => { if (event.detail) showLastTest(event.detail); });
   update();
   setInterval(update,5000);
 }

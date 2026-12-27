@@ -77,3 +77,16 @@ Populated-state screenshots were also captured and visually inspected:
 - The populated `d-monitor-data.png` check used a mocked `/api/monitor/watch` payload that omitted a top-level wrapper field, so it verified the idle + collapsed disclosures layout rather than an active running bar on `/monitor`.
 - Inline `upstream licence` links inside closed `<details class="pack-review">` on `/shakedown` remain standard inline text links (height ~21px); verify whether touch spacing inside open pack reviews feels comfortable on iPhone.
 - `docs/HANDOFF-advanced-pages-20261227.md` is the final commit; nothing has been pushed.
+
+## Review by Claude, 2026-12-27
+
+Corrections made after the review:
+
+- Argos experiments said a refused change "did not help". The keep rule can refuse a change that scored higher, so the sentence now says only what happened to the change. Results waiting for the owner and results that were too close now read differently, and a stopped experiment says so.
+- Test results shows the newest run of any test again. The rebuilt page had dropped it with the activity strip. It uses the same activity feed as Home.
+- Run a test no longer calls the first pinned setup the "latest", because that list is not in time order.
+- Live tests includes the score with the last saved test when there is one.
+- `smoke-places-browser.mjs` now opens all six pages on desktop and phone, and checks names, width, the newest run and the experiment sentences.
+
+`smoke-assistant-trial.mjs` passed in the review run on this branch (25 seconds), so the failure reported above did not repeat. Its cause was not found.
+Not checked: Firefox, a real iPhone, and pages filled with Toronado's own saved results.

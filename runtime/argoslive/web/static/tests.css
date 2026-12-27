@@ -19,7 +19,7 @@ body.hp-tests-page #pause[aria-pressed="true"]{background:#f5f0e4;border-color:#
 .hp-kicker{margin:0 0 4px;font-size:14px;font-weight:500;color:#a9bac9}
 .hp-root h2{margin:0;font-size:26px;color:#edf4fa}
 .hp-caveat{margin:6px 0 18px;font-size:16px;color:#b9c8d6;line-height:1.5;max-width:68ch}
-.hp-outcome-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 18px}
+.hp-outcome-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 18px}
 .hp-stat{padding:14px 16px;border:1px solid #22364a;border-radius:14px;background:#101d2b}
 .hp-stat span{display:block;font-size:14px;color:#b9c8d6}
 .hp-stat strong{display:block;margin-top:4px;font:600 30px/1.1 var(--serif,Charter,"Bitstream Charter",Georgia,serif);color:#edf4fa}

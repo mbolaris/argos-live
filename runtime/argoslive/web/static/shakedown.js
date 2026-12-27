@@ -566,10 +566,8 @@
           ? status.textContent
           : 'No saved tests yet. Start a quick test below to get your first speed and ability scores.';
       } else {
-        const last = state.data.loadouts?.[0];
-        status.textContent = last
-          ? `Showing ${state.data.rows.length} saved result rows across ${state.data.loadouts.length} model ${state.data.loadouts.length === 1 ? 'setup' : 'setups'}. Latest: ${buildTitle(last)}.`
-          : `Showing ${state.data.rows.length} saved result rows stored on this computer.`;
+        const setups = state.data.loadouts?.length || 0;
+        status.textContent = `Showing ${state.data.rows.length} saved result rows${setups ? ` for ${setups} model ${setups === 1 ? 'setup' : 'setups'}` : ''}, stored on this computer.`;
         renderControls();
         renderTable();
       }

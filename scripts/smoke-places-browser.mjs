@@ -157,6 +157,34 @@ try {
     await phone.locator('.card').first().waitFor();
     check(!await phone.locator('#to-faceoff').isVisible(), 'The phone offers Face-off, which it cannot run');
   };
+  const advanced = async () => {
+    const names = {'/tests': 'Test results', '/shakedown': 'Run a test', '/monitor': 'Live tests', '/watch': 'Live tests',
+      '/arena': 'Compare models', '/evolution': 'Argos experiments', '/practice': 'Practice runs'};
+    await Promise.all(Object.entries(names).flatMap(([path, name]) => (path === '/shakedown' || path === '/monitor' ? ['desktop'] : path === '/watch' ? ['phone'] : ['desktop', 'phone']).map(async kind => {
+      const page = await open(kind, path);
+      await page.locator('h1').getByText(name, {exact: true}).waitFor();
+      check(await page.locator('h1').count() === 1 && (await page.title()).startsWith(name), `${kind} ${path} does not use its menu name`);
+      await fits(page, `${kind} ${path}`);
+    })));
+    const results = await open('desktop', '/tests');
+    await results.locator('#tests-last').getByText('Last test: Quick check with').waitFor();
+    // A refused change may still have scored higher, so the page must not call it unhelpful.
+    const page = await open('desktop', '/evolution');
+    let verdict;
+    await page.route('**/api/evolution/*', async route => {
+      const body = await (await route.fetch()).json();
+      body.meta = {...body.meta, title: 'Fixture change', synthetic_rehearsal: false};
+      body.decision = {...body.decision, verdict};
+      return route.fulfill({json: body});
+    });
+    for (const [value, words] of [['rejected', 'Fixture change: this change was not kept.'], ['kept', 'Fixture change: Argos kept this change.'],
+      ['awaiting_owner', 'Fixture change: waiting for your decision.'], ['inconclusive', 'Fixture change: no clear improvement.']]) {
+      verdict = value;
+      await page.reload();
+      await page.locator('#evo-answer').getByText(words, {exact: true}).waitFor();
+    }
+    await page.unrouteAll({behavior: 'ignoreErrors'});
+  };
   const tuneup = async () => {
     const page = await open('desktop', '/models');
     await page.locator('#to-tuneup a').click();
@@ -189,7 +217,7 @@ try {
     await page.locator('#assistant-status').waitFor({state: 'visible'});
     check(!await page.locator('.mission-heading').isVisible(), 'Settings still shows the long page');
   };
-  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup()]);
+  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup(), advanced()]);
   check(!errors.length, errors.join('\n'));
   console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off, tune-up kept and undone');
 } finally {

@@ -407,11 +407,17 @@
     if (v.meta?.synthetic_rehearsal) {
       return 'Showing a practice rehearsal (' + title + '). It tests these screens offline and makes no claim about Argos’s real performance.';
     }
-    const verdict = v.decision?.verdict;
-    if (verdict === 'kept') return 'Argos’s last change (' + title + ') helped and was kept.';
-    if (verdict === 'rejected') return 'Argos’s last change (' + title + ') did not help and was rolled back.';
-    if (verdict === 'restore_failed') return 'Restore check failed after ' + title + '. Further experiments are paused until you review it.';
-    if (verdict === 'inconclusive' || verdict === 'awaiting_owner') return title + ' finished and is awaiting review or too close to call.';
+    // Says what happened to the change. A refused change may still have scored higher, so never call it unhelpful.
+    const outcome = {
+      kept: 'Argos kept this change',
+      rejected: 'this change was not kept',
+      restored: 'this change was not kept, and the earlier instructions were restored',
+      restore_failed: 'the restore could not be verified. Further experiments are paused until you review it',
+      inconclusive: 'no clear improvement',
+      awaiting_owner: 'waiting for your decision',
+      interrupted: 'this experiment stopped early'
+    }[v.decision?.verdict];
+    if (outcome) return title + ': ' + outcome + '.';
     if (v.state === 'running') return title + ' is running right now.';
     return 'Showing ' + title + '.';
   }

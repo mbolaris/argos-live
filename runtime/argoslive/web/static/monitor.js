@@ -1474,7 +1474,7 @@ function showWatch(data, nowMs = Date.now()) {
     } else if (latestSaved) {
       const who = window.argosWorkspace?.friendlyModel?.(latestSaved.model) || safe(latestSaved.model, 120) || 'a model';
       const what = window.argosWorkspace?.formatSuiteTitle?.(latestSaved.suite_version || latestSaved.suite) || 'a saved test';
-      answerEl.textContent = `No test is running right now. Last saved test: ${what} with ${who}.`;
+      answerEl.textContent = `No test is running right now. Last saved test: ${what} with ${who}${isCount(latestSaved.correct) && latestSaved.scored_total > 0 ? `, ${latestSaved.correct} of ${latestSaved.scored_total} correct` : ''}.`;
     } else {
       answerEl.textContent = canRunTest
         ? 'No test is running right now. Start one on Run a test to follow it here.'
