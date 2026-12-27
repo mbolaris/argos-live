@@ -1996,7 +1996,7 @@ if (byId('score-history')) {
     } else {
       const anySingleRun = flips.some(q => (q.runs?.before?.of || 0) < 2 || (q.runs?.after?.of || 0) < 2);
       if (anySingleRun) {
-        add(qBlock, 'p', 'One run of each setup is too few to tell whether a flip is steady or chance.', 'sh-cmp-note');
+        add(qBlock, 'p', 'One run of a setup is too few to tell whether a flip is steady or chance.', 'sh-cmp-note');
       }
       const steady = flips.filter(q => !isNoisyQuestion(q));
       const noisy = flips.filter(q => isNoisyQuestion(q));
@@ -2049,7 +2049,7 @@ if (byId('score-history')) {
       const tBefore = Date.parse(body?.before?.created || '');
       const tAfter = Date.parse(body?.after?.created || '');
       if (Number.isFinite(tBefore) && Number.isFinite(tAfter) && tBefore > tAfter) {
-        await openComparison(afterId, beforeId, { updateUrl, scroll: false, test: body.test || test });
+        await openComparison(afterId, beforeId, { updateUrl: true, scroll: false, test: body.test || test });
         return;
       }
       compareLoading = false;
