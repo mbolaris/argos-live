@@ -616,6 +616,24 @@ class TrialTests(unittest.TestCase):
         self.assertFalse(at.paths(self.home)[0].exists())
         self.assertTrue(self.startup.active, 'The safe rollback restarts the assistant even after Stop')
 
+    def test_rollback_after_an_idea_keeps_the_reason_private_and_reported(self):
+        trial = self.trial()
+        turn = trial.runner.turn
+
+        def failing_after_candidate(message):
+            if len(trial.runner.turns) == 9:
+                raise ValueError('lost reply detail')
+            return turn(message)
+
+        trial.runner.turn = failing_after_candidate
+        trial.start(); self.wait(trial)
+        self.assertEqual(trial.phase, 'rolled-back')
+        self.assertEqual(self.agents.read_bytes(), self.original.encode())
+        self.assertEqual(trial.snapshot()['failure_code'], 'assistant-error')
+        self.assertNotIn('lost reply detail', json.dumps(trial.snapshot()))
+        private_error = json.loads((self.home / '.config/argos-live/assistant-trial-error.json').read_text())
+        self.assertIn('lost reply detail', private_error['traceback'])
+
     def test_failed_restore_restart_retains_recoverable_journal(self):
         trial = self.trial()
         trial.start(); self.wait(trial); trial.keep()

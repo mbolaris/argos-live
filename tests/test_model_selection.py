@@ -316,6 +316,32 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(startup.active)
 
 
+class WindowsReaderTests(unittest.TestCase):
+    """Windows refuses to delete or replace a file while another thread reads it."""
+
+    def attempt(self, os_name, failures):
+        calls = []
+
+        def action():
+            calls.append(1)
+            if len(calls) <= failures:
+                raise PermissionError('in use')
+            return 'done'
+
+        with patch.object(model_selection.os, 'name', os_name), patch.object(model_selection.time, 'sleep'):
+            try:
+                return model_selection.when_unread(action, attempts=3), len(calls)
+            except PermissionError:
+                return 'refused', len(calls)
+
+    def test_windows_waits_briefly_for_a_reader_and_then_gives_up(self):
+        self.assertEqual(self.attempt('nt', 2), ('done', 3))
+        self.assertEqual(self.attempt('nt', 9), ('refused', 3))
+
+    def test_linux_never_retries_a_real_permission_failure(self):
+        self.assertEqual(self.attempt('posix', 1), ('refused', 1))
+
+
 if __name__ == '__main__':
     unittest.main()
 

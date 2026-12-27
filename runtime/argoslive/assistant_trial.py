@@ -1444,7 +1444,9 @@ class Controller:
             write_json(journal, value)
             self.message = 'I tried the reviewed ideas against the same questions. Review the comparison, then choose what stays.'
             return 'awaiting-decision'
-        except Exception:
+        except Exception as error:
+            # Keep the reason: a rollback without one cannot be diagnosed later.
+            self.record_failure(error)
             if not workspace_unchanged():
                 self.restart()
                 self.message = ('A workspace file changed during the test. The assistant is stopped; no unexpected file '
