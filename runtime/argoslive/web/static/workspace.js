@@ -92,6 +92,30 @@
     if (/[A-Z]/.test(stripped) && /\s/.test(stripped)) return stripped;
     return stripped.charAt(0).toUpperCase() + stripped.slice(1);
   }
+  function formatExperimentTitle(item, peers) {
+    if (!item) return 'Experiment';
+    if (item.synthetic_rehearsal) return String(item.title || 'Rehearsal example');
+    const baseOf = (entry) => {
+      const raw = String(entry?.title || '').trim();
+      const suite = entry?.suite ? formatSuiteTitle(entry.suite) : '';
+      if (/^instruction change\b/i.test(raw)) return suite ? 'New instructions for ' + suite : 'New instructions';
+      if (!raw) return suite ? 'Change for ' + suite : 'Experiment';
+      const short = raw.length > 44 ? raw.slice(0, 44).replace(/\s+\S*$/, '').trim() + '…' : raw;
+      return suite && !short.toLowerCase().includes(suite.toLowerCase()) ? short + ' · ' + suite : short;
+    };
+    const dateOf = (entry) => {
+      const d = entry?.last_event_at ? new Date(entry.last_event_at) : null;
+      return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+    };
+    const base = baseOf(item);
+    const dateText = dateOf(item);
+    const full = dateText ? base + ' · ' + dateText : base;
+    if (Array.isArray(peers) && item.experiment_id) {
+      const matches = peers.filter((other) => other && !other.synthetic_rehearsal && baseOf(other) === base && dateOf(other) === dateText);
+      if (matches.length > 1) return full + ' (' + String(item.experiment_id).slice(-6) + ')';
+    }
+    return full;
+  }
   function formatRunStatus(status) {
     const key = String(status || '').toLowerCase();
     return { running: 'Live', complete: 'Complete', incomplete: 'Incomplete', stale: 'Stale' }[key] || 'Recorded';
@@ -467,6 +491,7 @@
   window.argosWorkspace.route = (key) => routes[key] && (desktopMode ? routes[key].desktop : routes[key].phone) ? routes[key] : null;
   window.argosWorkspace.friendlyModel = friendlyModel;
   window.argosWorkspace.formatSuiteTitle = formatSuiteTitle;
+  window.argosWorkspace.formatExperimentTitle = formatExperimentTitle;
   window.argosWorkspace.formatRunProgress = formatRunProgress;
   window.argosWorkspace.formatDuration = formatDuration;
   window.argosWorkspace.normModel = normModel;

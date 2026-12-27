@@ -18,7 +18,6 @@
     <div class="adv-head">
       <div>
         <h1>Argos experiments</h1>
-        <p id="evo-answer" class="adv-answer" role="status">Checking saved experiments…</p>
       </div>
       <div class="adv-head-actions">
         <button id="copy-link" class="adv-btn" type="button">Copy link</button>
@@ -27,8 +26,8 @@
     </div>
 
     <div id="rehearsal-banner" class="rehearsal-banner" role="note" hidden>
-      <strong>Practice rehearsal</strong>
-      <span>This offline example tests the timeline, comparison, and recovery screens. It makes no claim about Argos’s real performance.</span>
+      <strong>Invented example (rehearsal)</strong>
+      <span>This offline example tests the timeline, comparison, and recovery screens. It is never mixed with real results and makes no claim about Argos’s real performance.</span>
     </div>
 
     <div id="halt-banner" class="halt-banner" role="alert" hidden>
@@ -40,7 +39,8 @@
       <div class="evo-pick-row">
         <div class="evo-title-block">
           <h2 id="evo-title">Loading experiment…</h2>
-          <p id="evo-subtitle" class="adv-muted">Reading saved experiment history.</p>
+          <p id="evo-raw-meta" class="evo-raw-meta"></p>
+          <p id="evo-subtitle" class="adv-muted" hidden></p>
         </div>
         <label class="picker">
           <span class="picker-label">Experiment</span>
@@ -48,6 +48,20 @@
         </label>
       </div>
       <div id="status-strip" class="status-strip" aria-label="Experiment state and details"></div>
+      <div class="evo-story">
+        <div class="evo-story-part">
+          <h3 class="evo-kicker">The idea <span class="evo-kicker-note">(the experiment’s own words)</span></h3>
+          <p id="hypothesis-text" class="hypothesis-lead">—</p>
+        </div>
+        <div class="evo-story-part">
+          <h3 class="evo-kicker">Result</h3>
+          <p id="evo-answer" class="evo-result" role="status">Checking saved experiments…</p>
+        </div>
+        <div class="evo-story-part">
+          <h3 class="evo-kicker">Why it was or was not kept</h3>
+          <div id="evo-why" class="evo-why"></div>
+        </div>
+      </div>
       <div id="connection-bar" class="connection-bar" aria-live="polite">
         <span id="connection-dot" aria-hidden="true"></span>
         <span id="connection-text">Checking local history…</span>
@@ -56,16 +70,11 @@
 
     <div id="evo-empty" class="adv-empty evo-empty" hidden>
       <strong>No experiments recorded yet.</strong>
-      <p>Run a test or check back after Argos tries a change.</p>
+      <p>Argos creates an experiment when it tries a change to its own instructions during a self-improvement run.</p>
       <div class="adv-actions">
         <button id="evo-empty-refresh" class="adv-btn" type="button">Check again</button>
       </div>
     </div>
-
-    <section class="adv-panel hyp-panel" aria-labelledby="hyp-title">
-      <h2 id="hyp-title">What is being tested</h2>
-      <p id="hypothesis-text" class="hypothesis-lead">—</p>
-    </section>
 
     <section class="band" aria-labelledby="arms-title">
       <div class="section-head">
