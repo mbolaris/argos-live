@@ -1286,6 +1286,30 @@ if (byId('score-history')) {
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   }
+  function formatDateShort(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+  function timeMs(iso) {
+    if (!iso) return 0;
+    const ms = Date.parse(iso);
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  function pointsOrdered(line) {
+    const pts = line?.points || [];
+    if (pts.length <= 1) return true;
+    const lastMs = timeMs(pts[pts.length - 1].created);
+    return pts.slice(0, -1).every(p => timeMs(p.created) <= lastMs);
+  }
+  function countSummarySentence(current, improveCount, topCount) {
+    if (!current.length) return '0 tests saved for this model.';
+    const onlyModelOnly = current.every(l => l.path === 'model-only');
+    const kind = onlyModelOnly ? ' model-only ' : ' ';
+    const noun = current.length === 1 ? 'test' : 'tests';
+    return current.length + kind + noun + ' saved. ' + improveCount + ' newest ' +
+      (improveCount === 1 ? 'run' : 'runs') + ' under 90%, ' + topCount + ' at 90% or higher.';
+  }
   function buildSparkline(line) {
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('class', 'sh-spark');
@@ -2343,18 +2367,43 @@ if (byId('score-history')) {
   function buildPickerItem(line, showTagMeta) {
     const pts = line.points || [];
     const last = pts[pts.length - 1];
-    const btn = add(document.createDocumentFragment(), 'button', '', 'sh-pick');
+    const stretch = (line.stretches || [])[line.stretches.length - 1];
+    const ordered = pointsOrdered(line);
+    const wrap = document.createElement('div');
+    wrap.className = 'sh-row-wrap';
+    wrap.dataset.lineKey = lineKey(line);
+    const btn = add(wrap, 'button', '', 'sh-pick' + (showTagMeta ? ' is-older' : ''));
     btn.type = 'button';
+    btn.dataset.lineKey = lineKey(line);
     btn.setAttribute('aria-pressed', String(lineKey(line) === selectedKey));
-    const left = add(btn, 'span');
-    add(left, 'span', friendlyTest(line.test), 'sh-pick-name');
-    const subBits = [line.version];
+    const nameCell = add(btn, 'span', '', 'sh-cell-test');
+    add(nameCell, 'span', friendlyTest(line.test), 'sh-pick-name');
+    const subBits = ['v' + line.version];
     if (showTagMeta && line.path === 'model-only') subBits.push('model-only');
+    if (!ordered) subBits.push('last listed');
     subBits.push(line.runs === 1 ? '1 run' : line.runs + ' runs');
-    add(left, 'span', subBits.join(' · '), 'sh-pick-sub');
-    const right = add(btn, 'span', '', 'sh-pick-right');
-    add(right, 'span', (last ? last.correct : 0) + '/' + line.total, 'sh-pick-score');
-    right.append(buildSparkline(line));
+    add(nameCell, 'span', subBits.join(' · '), 'sh-pick-sub');
+    const scoreText = (last ? last.correct : 0) + '/' + line.total;
+    add(btn, 'span', scoreText, 'sh-cell-score');
+    const rangeText = !stretch ? '—'
+      : stretch.runs === 1 ? scoreText + ' (1 run)'
+        : (stretch.lowest === stretch.highest ? String(stretch.lowest) : stretch.lowest + '–' + stretch.highest) + '/' + line.total;
+    add(btn, 'span', rangeText, 'sh-cell-range');
+    const vWrap = add(btn, 'span', '', 'sh-cell-verdict');
+    const vKey = stretch ? stretch.verdict : '';
+    const vWord = VERDICT_TEXT[vKey] || vKey || '—';
+    const vBadge = add(vWrap, 'span', vWord, 'sh-verdict-chip');
+    if (VERDICT_TONE[vKey]) vBadge.dataset.tone = VERDICT_TONE[vKey];
+    const sparkCell = add(btn, 'span', '', 'sh-cell-spark');
+    sparkCell.append(buildSparkline(line));
+    const dateText = formatDateShort(last?.created);
+    add(btn, 'span', dateText, 'sh-cell-date');
+    const mobileSub = [
+      'Range ' + rangeText,
+      vWord,
+      dateText !== '—' ? dateText : ''
+    ].filter(Boolean).join(' · ');
+    add(btn, 'span', mobileSub, 'sh-pick-mobile-meta');
     btn.onclick = () => {
       if (lineKey(line) !== selectedKey) leaveComparison();
       selectedKey = lineKey(line);
@@ -2365,7 +2414,7 @@ if (byId('score-history')) {
       if (!awaitingHistoryAfterRun) lapNotice = null;
       renderSelected();
     };
-    return btn;
+    return wrap;
   }
   function renderPicker(current, older) {
     const improve = [];
@@ -2376,6 +2425,19 @@ if (byId('score-history')) {
       if (pct < 0.9) improve.push(line);
       else top.push(line);
     }
+    // Lowest percentage first inside Room to improve; most recently run first inside Near the top.
+    improve.sort((a, b) => {
+      const al = a.points[a.points.length - 1], bl = b.points[b.points.length - 1];
+      const ap = al.correct / Math.max(1, a.total), bp = bl.correct / Math.max(1, b.total);
+      return ap - bp || timeMs(bl.created) - timeMs(al.created) || a.test.localeCompare(b.test);
+    });
+    top.sort((a, b) => {
+      const al = a.points[a.points.length - 1], bl = b.points[b.points.length - 1];
+      return timeMs(bl.created) - timeMs(al.created) || a.test.localeCompare(b.test);
+    });
+    const countEl = byId('sh-overview-count');
+    if (countEl) countEl.textContent = countSummarySentence(current, improve.length, top.length);
+
     const impWrap = byId('sh-picker-improve');
     const impList = byId('sh-list-improve');
     impList.replaceChildren();
@@ -2399,6 +2461,7 @@ if (byId('score-history')) {
       byId('sh-older-lines-badge').replaceChildren();
       for (const line of older) olderList.append(buildPickerItem(line, true));
     }
+    return { improve, top };
   }
   function renderSelected() {
     const models = allModels();

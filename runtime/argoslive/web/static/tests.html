@@ -30,33 +30,40 @@
     <div class="sh-head">
       <div>
         <h2 id="sh-title">Score history</h2>
-        <p id="sh-headline" class="sh-headline" role="status">Checking saved runs…</p>
-        <p id="sh-subtitle" class="adv-small"></p>
+        <p id="sh-overview-count" class="sh-overview-count">Checking saved runs…</p>
       </div>
       <div class="sh-head-actions">
         <label id="sh-model-wrap" class="sh-model-wrap" for="sh-model" hidden>Model
           <select id="sh-model" aria-label="Choose a model"></select>
         </label>
-        <a class="adv-btn sh-jump" href="#sh-tests">Choose another test</a>
         <button id="sh-refresh" class="adv-btn" type="button">Refresh</button>
       </div>
     </div>
-    <div id="sh-run-bar" class="adv-panel sh-run-bar" hidden>
-      <div id="sh-run-live-announcer" class="sr-only" role="status" aria-live="polite"></div>
-      <div id="sh-run-body"></div>
-    </div>
+    <p id="sh-missing-note" class="sh-cmp-warn" role="status" hidden></p>
     <div id="sh-state" class="adv-empty" hidden></div>
     <div id="sh-layout" class="sh-layout" hidden>
       <aside id="sh-tests" class="sh-picker-col" aria-label="Tests with saved score history">
-        <div id="sh-picker-improve" class="sh-picker-group" hidden>
-          <h3>Room to improve</h3>
-          <p class="sh-group-note">Newest run under 90%</p>
-          <div id="sh-list-improve" class="sh-picker-list"></div>
-        </div>
-        <div id="sh-picker-top" class="sh-picker-group" hidden>
-          <h3>Near the top</h3>
-          <p class="sh-group-note">Newest run 90% or higher</p>
-          <div id="sh-list-top" class="sh-picker-list"></div>
+        <div id="sh-table-wrap" class="sh-table-wrap">
+          <div id="sh-picker-improve" class="sh-picker-group" hidden>
+            <div class="sh-group-head">
+              <h3>Room to improve</h3>
+              <p class="sh-group-note">Newest run under 90% · sorted lowest score first</p>
+            </div>
+            <div class="sh-col-head" aria-hidden="true">
+              <span>Test</span><span>Score</span><span>Range</span><span>Vs before</span><span>Trend</span><span>Last</span>
+            </div>
+            <div id="sh-list-improve" class="sh-picker-list"></div>
+          </div>
+          <div id="sh-picker-top" class="sh-picker-group" hidden>
+            <div class="sh-group-head">
+              <h3>Near the top</h3>
+              <p class="sh-group-note">Newest run 90% or higher · sorted most recently run first</p>
+            </div>
+            <div class="sh-col-head" aria-hidden="true">
+              <span>Test</span><span>Score</span><span>Range</span><span>Vs before</span><span>Trend</span><span>Last</span>
+            </div>
+            <div id="sh-list-top" class="sh-picker-list"></div>
+          </div>
         </div>
         <details id="sh-older-lines-fold" class="adv-details adv-fold" hidden>
           <summary><span id="sh-older-lines-title" class="adv-summary-label">Older versions and model-only runs</span><span id="sh-older-lines-badge" class="adv-summary-meta"></span></summary>
@@ -65,38 +72,48 @@
           </div>
         </details>
       </aside>
-      <div class="sh-main">
-        <div class="adv-panel sh-chart-panel">
-          <div class="sh-chart-head">
-            <div>
-              <h3 id="sh-chart-title">Selected test</h3>
-              <p id="sh-chart-meta" class="adv-small"></p>
+      <div id="sh-detail-slot" class="sh-detail-slot">
+        <div id="sh-detail-panel" class="sh-main">
+          <div class="adv-panel sh-chart-panel">
+            <div class="sh-chart-head">
+              <div>
+                <h3 id="sh-chart-title">Selected test</h3>
+                <p id="sh-headline" class="sh-headline" role="status"></p>
+                <p id="sh-subtitle" class="adv-small"></p>
+                <p id="sh-chart-meta" class="adv-small"></p>
+              </div>
+              <div class="sh-legend" aria-hidden="true">
+                <span><i class="sh-leg-band"></i>Range</span>
+                <span><i class="sh-leg-cut"></i>Setup change</span>
+                <span><i class="sh-leg-dot"></i>Run</span>
+              </div>
             </div>
-            <div class="sh-legend" aria-hidden="true">
-              <span><i class="sh-leg-band"></i>Score range</span>
-              <span><i class="sh-leg-cut"></i>Setup changed (S2 = setup 2)</span>
-              <span><i class="sh-leg-dot"></i>Run</span>
+            <div id="sh-chart-scroll" class="sh-chart-scroll" role="region" aria-label="Score history chart scroll area">
+              <svg id="sh-chart" role="img" aria-label="Score history chart" aria-describedby="sh-stretches-title"></svg>
             </div>
+            <div id="sh-point-detail" class="sh-point-detail" aria-live="polite"></div>
           </div>
-          <div id="sh-chart-scroll" class="sh-chart-scroll" role="region" aria-label="Score history chart scroll area">
-            <svg id="sh-chart" role="img" aria-label="Score history chart" aria-describedby="sh-stretches-title"></svg>
+          <div id="sh-run-bar" class="adv-panel sh-run-bar" hidden>
+            <div id="sh-run-live-announcer" class="sr-only" role="status" aria-live="polite"></div>
+            <div id="sh-run-body"></div>
           </div>
-          <div id="sh-point-detail" class="sh-point-detail" aria-live="polite"></div>
-        </div>
-        <section id="sh-compare-panel" class="adv-panel sh-compare-panel" hidden aria-labelledby="sh-cmp-title"></section>
-        <div class="adv-panel sh-stretches-panel">
-          <h3 id="sh-stretches-title">What changed, newest first</h3>
-          <ol id="sh-stretches" class="sh-stretches"></ol>
-          <details id="sh-older-stretches-fold" class="adv-details adv-fold" hidden>
-            <summary><span id="sh-older-stretches-title" class="adv-summary-label">Older setups</span><span id="sh-older-stretches-badge" class="adv-summary-meta"></span></summary>
-            <div class="adv-details-body">
-              <ol id="sh-older-stretches" class="sh-stretches"></ol>
-            </div>
-          </details>
-          <p id="sh-left-out" class="sh-limitations"></p>
-          <p id="sh-limitations" class="sh-limitations"></p>
+          <section id="sh-compare-panel" class="adv-panel sh-compare-panel" hidden aria-labelledby="sh-cmp-title"></section>
+          <div class="adv-panel sh-stretches-panel">
+            <h3 id="sh-stretches-title">What changed, newest first</h3>
+            <ol id="sh-stretches" class="sh-stretches"></ol>
+            <details id="sh-older-stretches-fold" class="adv-details adv-fold" hidden>
+              <summary><span id="sh-older-stretches-title" class="adv-summary-label">Older setups</span><span id="sh-older-stretches-badge" class="adv-summary-meta"></span></summary>
+              <div class="adv-details-body">
+                <ol id="sh-older-stretches" class="sh-stretches"></ol>
+              </div>
+            </details>
+          </div>
         </div>
       </div>
+    </div>
+    <div id="sh-notes" class="sh-notes">
+      <p id="sh-left-out" class="sh-limitations"></p>
+      <p id="sh-limitations" class="sh-limitations"></p>
     </div>
   </section>
 
