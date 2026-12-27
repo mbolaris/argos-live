@@ -15,22 +15,55 @@
 <body class="place">
 <main>
   <h1>Can you make a model better?</h1>
-  <p class="lead">Change one thing. The model answers the same questions with and without your change, and you see whether it helped.</p>
+  <p class="lead">Change one thing. The model answers the same questions with and without your change, and you see whether it got better or worse.</p>
   <p id="kept" class="kept" hidden><span></span> <button type="button" class="quiet">Undo it</button></p>
   <form id="setup" class="setup setup-tuneup" hidden>
-    <label>Model <select id="model"></select></label>
+    <div class="tu-model-row">
+      <label class="tu-model-pick">Model <select id="model"></select></label>
+      <p id="present" class="tu-present"></p>
+    </div>
     <div id="dials" class="dials"></div>
-    <p id="cost"></p>
-    <button class="go" disabled>Test this change</button>
+    <div class="tu-go-bar">
+      <p id="cost" class="tu-cost"></p>
+      <button class="go" disabled>Test this change</button>
+    </div>
+    <section id="past-section" class="tu-past" aria-labelledby="past-heading" hidden>
+      <div class="tu-past-head">
+        <h2 id="past-heading">What you tried</h2>
+        <span id="past-count" class="adv-status"></span>
+      </div>
+      <p id="past-empty" class="tu-past-empty" hidden>No saved Tune-up tests for this model yet. Pick one change above to run the first comparison.</p>
+      <div id="past-list" class="tu-past-list" hidden></div>
+      <details id="past-older-fold" class="adv-details adv-fold tu-past-fold" hidden>
+        <summary><span id="past-older-title"></span></summary>
+        <div id="past-older-list" class="tu-past-list adv-details-body"></div>
+      </details>
+    </section>
   </form>
+  <p id="announce" class="tu-sr" role="status" aria-live="polite" aria-atomic="true"></p>
   <section id="job" hidden>
-    <h2 id="what" tabindex="-1"></h2>
-    <p id="says" class="says" role="status"></p>
-    <div id="sides" class="sides"></div>
+    <div class="tu-job-head">
+      <h2 id="what" tabindex="-1"></h2>
+      <div id="job-top-act" class="tu-job-top-act"></div>
+    </div>
+    <p id="says" class="says"></p>
     <p id="why"></p>
+    <dl id="verdict-facts" class="tu-verdict-dl" hidden></dl>
+    <p id="verdict-caveat" class="tu-verdict-caveat" hidden></p>
+    <div id="job-live" class="tu-live" hidden>
+      <div class="tu-live-row">
+        <span id="live-side" class="adv-badge" data-tone="info"></span>
+        <span id="live-q" class="tu-live-q"></span>
+        <span id="live-time" class="tu-live-time"></span>
+      </div>
+      <progress id="job-progress" class="tu-progress" max="40" value="0"></progress>
+      <p id="live-note" class="tu-live-note"></p>
+    </div>
+    <div id="sides" class="sides"></div>
+    <p id="diff-legend" class="tu-diff-legend" hidden></p>
     <div id="act" class="act"></div>
   </section>
-  <p id="trouble" role="alert" hidden></p>
+  <p id="trouble" class="adv-error tu-trouble" role="alert" hidden></p>
 </main>
 </body>
 </html>

@@ -172,6 +172,55 @@ class TuneUpTests(unittest.TestCase):
         self.models.list = lambda: {'models': [dict(name=TAG, size=9, digest='a newer build')]}
         self.assertFalse(self.finish(tune, 'room', 8192)['reused'])
 
+    def test_past_tests_are_compared_only_when_one_setting_differs(self):
+        tune = self.tune()
+        self.assertEqual(tune.snapshot()['models'][0]['past'], [])
+        tune.keep(self.finish(tune)['id'])  # Thinking off is now the present setup.
+        self.finish(tune, 'room', 8192)
+        past = tune.snapshot()['models'][0]['past']
+        self.assertEqual([(row['dial'], row['present'], row['right'], row['total']) for row in past],
+                         [('room', False, 5, 20), (None, True, 5, 20), ('thinking', False, 15, 20)])
+        self.assertEqual([row['verdict'] and row['verdict']['call'] for row in past], ['close', None, 'better'])
+        # Two settings away from the present setup: no single change to name, and no verdict.
+        tune.undo()
+        past = {json.dumps(row['settings'], sort_keys=True): row for row in tune.snapshot()['models'][0]['past']}
+        far = past[json.dumps(dict(room=8192, thinking=False, variety=0), sort_keys=True)]
+        self.assertEqual((far['differs'], far['dial'], far['verdict']), (['thinking', 'room'], None, None))
+        # Another build of the model, or another context, is not the same model with one change.
+        self.models.list = lambda: {'models': [dict(name=TAG, size=9, digest='a newer build')]}
+        self.assertEqual(tune.snapshot()['models'][0]['past'], [])
+
+    def test_a_running_test_reports_its_own_time_and_a_finished_one_its_cut_answers(self):
+        tune, now = self.tune(), [100.0]
+        tune.clock = lambda: now[0]
+        ask = self.models.chat
+
+        def chat(*args, **kwargs):
+            now[0] += 2
+            reply = ask(*args, **kwargs)
+            if not kwargs['think']:
+                reply['final']['done_reason'] = 'length'
+            return reply
+        self.models.chat = chat
+        self.models.gate.clear()
+        started = tune.start(TAG, 'thinking', False)
+        self.assertEqual((started['elapsed'], started['spent']), (0, dict(before=0, after=0)))
+        now[0] += 30
+        self.assertGreaterEqual(tune.snapshot()['job']['elapsed'], 30)
+        self.models.gate.set()
+        tune.worker.join(10)
+        job = tune.snapshot()['job']
+        self.assertNotIn('elapsed', job)
+        self.assertEqual(job['spent']['after'], 40)
+        self.assertEqual(job['verdict']['cut'], [0, 20])
+
+    def test_undo_takes_the_finished_test_off_the_page(self):
+        tune = self.tune()
+        tune.keep(self.finish(tune)['id'])
+        tune.undo()
+        self.assertIsNone(tune.snapshot()['job'])
+        self.assertEqual(len(tune.snapshot()['models'][0]['past']), 2)
+
     def test_keep_and_undo_change_only_that_setting(self):
         tune = self.tune()
         original = json.loads(self.path.read_text())

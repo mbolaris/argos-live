@@ -86,6 +86,7 @@ def verdict(before, after):
                 after=sum(row['right'] for row in after['items']), total=len(was),
                 full=sum(not row['right'] for row in before['items']) < MISSES_NEEDED,
                 seconds=[round(value) for value in seconds],
+                cut=[sum(bool(row.get('cut')) for row in run['items']) for run in (before, after)],
                 speed=round(seconds[0] / seconds[1], 2) if min(seconds) > 0 else None)
 
 
@@ -95,6 +96,7 @@ class TuneUp:
         self.client = client or Client(timeout=300)
         self.lock = threading.Lock()
         self.job = self.worker = self.cancel = None
+        self.began = 0
 
     # Reading
 
@@ -130,10 +132,34 @@ class TuneUp:
             row['seconds'] = round(sum(item['seconds'] for item in past[-1]['items'])) if past else None
             same = self._reuse(tag, row)
             row['right'] = sum(item['right'] for item in same['items']) if same else None
-        value['models'] = [dict(tag=tag, now=row['now'], context=row['context'], size=row['size'], seconds=row['seconds'], right=row['right'],
+            row['past'] = self._past(row, past, same)
+        value['models'] = [dict(tag=tag, now=row['now'], context=row['context'], size=row['size'], seconds=row['seconds'], right=row['right'], past=row['past'],
                                 full=row['right'] is not None and value['questions'] - row['right'] < MISSES_NEEDED) for tag, row in available.items()]
         value['chat'], value['tested'] = evaluation_context.chat_model(self.home), self._tested()
         return value
+
+    @staticmethod
+    def _past(row, runs, same):
+        """Newest first: each setup this model was tested with, and how it compares with the present one.
+
+        `dial` is set only when that one setting is all that differs. A verdict needs a test of the present setup.
+        """
+        found, seen = [], set()
+        for run in reversed(runs):
+            settings, key = run['settings'], json.dumps([run['settings'], run.get('context')], sort_keys=True)
+            if key in seen:
+                continue
+            seen.add(key)
+            differs = [dial for dial in DIALS if settings.get(dial) != row['now'].get(dial)]
+            same_context = run.get('context') == row['context']
+            alone = differs[0] if len(differs) == 1 and same_context else None
+            found.append(dict(settings=settings, context=run.get('context'), when=run.get('when'),
+                              right=sum(item['right'] for item in run['items']), total=len(run['items']),
+                              cut=sum(bool(item.get('cut')) for item in run['items']),
+                              seconds=round(sum(item['seconds'] for item in run['items'])),
+                              present=not differs and same_context, differs=differs, dial=alone,
+                              verdict=verdict(same, run) if alone and same else None))
+        return found
 
     def _tested(self):
         try:
@@ -143,7 +169,12 @@ class TuneUp:
             return None
 
     def _public(self):
-        return None if self.job is None else json.loads(json.dumps(self.job))
+        if self.job is None:
+            return None
+        value = json.loads(json.dumps(self.job))
+        if value['phase'] == 'testing':
+            value['elapsed'] = round(self.clock() - self.began)
+        return value
 
     # Testing
 
@@ -166,9 +197,10 @@ class TuneUp:
                 raise Refused('A tune-up is already running, or still stopping. Try again in a moment.')
             self._require_quiet()
             self.cancel = threading.Event()
+            self.began = self.clock()
             self.job = dict(id=secrets.token_hex(8), model=model, dial=dial, was=row['now'][dial], now=choice,
                             phase='testing', side='before', reused=False, total=TOTAL,
-                            before=[], after=[], verdict=None, kept=False, problem=None)
+                            before=[], after=[], spent=dict(before=0, after=0), verdict=None, kept=False, problem=None)
             self.worker = threading.Thread(target=self._run, args=(self.job, row, self.cancel), daemon=True,
                                            name='argos-tune-up')
             self.worker.start()
@@ -214,7 +246,7 @@ class TuneUp:
         options = {'num_ctx': row['context'], 'num_predict': settings['room'], 'seed': 1}
         if settings['variety'] is not None:
             options['temperature'] = settings['variety']
-        items = []
+        items, began = [], self.clock()
         for question in asked:
             self._require_quiet()
             reply = self.client.chat(job['model'], [{'role': 'user', 'content': question['prompt']}],
@@ -226,6 +258,7 @@ class TuneUp:
                               cut=reply['final'].get('done_reason') == 'length'))
             with self.lock:
                 job[side].append(items[-1]['right'])
+                job['spent'][side] = round(self.clock() - began, 1)  # The page works out the time left from this.
         run = dict(test=TEST, model=job['model'], digest=row['digest'], context=row['context'], settings=settings,
                    when=datetime.now(timezone.utc).isoformat(timespec='seconds'), items=items)
         with self.lock:
@@ -272,8 +305,8 @@ class TuneUp:
             last = saved['kept'].pop()
             self._write(last['model'], last['dial'], last['now'], last['was'], 'undid', remove=last['added'])
             self._save(saved)
-            if self.job is not None:
-                self.job['kept'] = False
+            if self.job is not None and self.job['phase'] == 'done':
+                self.job = None  # Its numbers stay in the saved runs. The page goes back to choosing.
             return self._public()
 
     def _write(self, model, dial, expected, value, did, *, remove=None):
