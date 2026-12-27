@@ -27,6 +27,9 @@
   let fetchGen = 0;
   let lastCountText = '';
   let lastConnectionText = '';
+  let lastCasesSig = '';
+  let lastLogSig = '';
+  let lastTpSig = '';
 
   const VERDICT_WORDS = {
     kept: 'kept',
@@ -148,9 +151,19 @@
     replaySeq = null;
     selectedCaseKey = null;
     lastAnswer = '';
+    lastCasesSig = '';
+    lastLogSig = '';
+    lastTpSig = '';
+    $('replay-drawer').open = false;
+    $('cases-drawer').open = false;
     $('case-detail').hidden = true;
+    $('case-detail').replaceChildren();
+    $('cases-body').replaceChildren();
+    $('event-log-list').replaceChildren();
+    $('turning-points').replaceChildren();
     $('evo-bar-body').replaceChildren();
     $('evo-bar-panel').hidden = true;
+    $('settings-note').textContent = '';
     renderUrlState();
     const reals = listData.filter(i => !i.synthetic_rehearsal);
     const rehs = listData.filter(i => i.synthetic_rehearsal);
@@ -263,16 +276,21 @@
     $('btn-turn').disabled = !(v.turning_points || []).length;
     $('commentary').textContent = v.commentary || 'No commentary recorded.';
 
-    const tpRow = $('turning-points');
-    tpRow.replaceChildren();
-    for (const tp of (v.turning_points || [])) {
-      const chip = el('button', 'tp-chip ' + (tp.tone || ''), 'Step ' + tp.seq + ' · ' + tp.label);
-      chip.type = 'button';
-      chip.addEventListener('click', () => {
-        stopPlay();
-        jumpToSeq(tp.seq);
-      });
-      tpRow.append(chip);
+    const tps = v.turning_points || [];
+    const tpSig = tps.map(tp => tp.seq + ':' + tp.label + ':' + (tp.tone || '')).join('|');
+    if (tpSig !== lastTpSig) {
+      lastTpSig = tpSig;
+      const tpRow = $('turning-points');
+      tpRow.replaceChildren();
+      for (const tp of tps) {
+        const chip = el('button', 'tp-chip ' + (tp.tone || ''), 'Step ' + tp.seq + ' · ' + tp.label);
+        chip.type = 'button';
+        chip.addEventListener('click', () => {
+          stopPlay();
+          jumpToSeq(tp.seq);
+        });
+        tpRow.append(chip);
+      }
     }
   }
 
@@ -508,18 +526,31 @@
     cb.append(left, right);
   }
 
+  function displayCaseId(rawId) {
+    const text = String(rawId || '');
+    const held = text.match(/^r(\d+):heldout:/i);
+    if (held) return 'Held-out question (run ' + held[1] + ')';
+    if (/:heldout:/i.test(text)) return 'Held-out question';
+    return text;
+  }
   function renderCases(v) {
+    const cases = v.paired_cases || [];
+    const sig = v.experiment_id + '|' + v.at_seq + '|' + (selectedCaseKey || '') + '|' +
+      cases.map(c => c.stage + ':' + c.case_id + ':' + (c.baseline?.outcome || '') + ':' + (c.challenger?.outcome || '')).join(',');
+    if (sig === lastCasesSig) return;
+    lastCasesSig = sig;
     const body = $('cases-body');
     const detail = $('case-detail');
+    const focusedCase = document.activeElement?.dataset?.caseKey || '';
     body.replaceChildren();
-    const cases = v.paired_cases || [];
     if (!cases.length) {
       const tr = el('tr');
-      const td = el('td', '', 'No paired cases recorded yet at this sequence.');
+      const td = el('td', '', 'No paired questions recorded yet at step ' + v.at_seq + '.');
       td.colSpan = 5;
       tr.append(td);
       body.append(tr);
       detail.hidden = true;
+      detail.replaceChildren();
       return;
     }
     const fmt = (entry) => {
@@ -536,8 +567,9 @@
       if (isSel) activeCase = c;
       const tr = el('tr', 'case-row' + (isSel ? ' is-selected' : '') + (c.turning_point ? ' is-turning' : ''));
       const first = el('td');
-      const btn = el('button', 'case-btn', c.case_id);
+      const btn = el('button', 'case-btn', displayCaseId(c.case_id));
       btn.type = 'button';
+      btn.dataset.caseKey = key;
       first.append(btn);
       const stg = el('td');
       stg.append(pill(c.stage === 'validation' ? 'Validation' : 'Practice', c.stage === 'validation' ? 'pill-replay' : ''));
@@ -551,22 +583,28 @@
       tr.append(first, stg, bTd, cTd, sTd);
       tr.addEventListener('click', () => {
         selectedCaseKey = key;
+        lastCasesSig = '';
         renderCases(view);
       });
       body.append(tr);
     }
+    if (focusedCase) {
+      const match = [...body.querySelectorAll('.case-btn')].find(b => b.dataset.caseKey === focusedCase);
+      if (match) match.focus();
+    }
     if (!activeCase) {
       detail.hidden = true;
+      detail.replaceChildren();
       return;
     }
     detail.hidden = false;
     detail.replaceChildren();
-    detail.append(el('h3', '', activeCase.case_id + ' · ' + activeCase.stage + ' (' + activeCase.suite + ')'));
-    for (const [role, entry] of [['Baseline', activeCase.baseline], ['Challenger', activeCase.challenger]]) {
+    detail.append(el('h3', '', displayCaseId(activeCase.case_id) + ' · ' + activeCase.stage + (activeCase.suite ? ' (' + activeCase.suite + ')' : '')));
+    for (const [sideLabel, entry] of [['Before', activeCase.baseline], ['With the change', activeCase.challenger]]) {
       const row = el('div', 'kv');
-      const k = el('div', 'kv-k', role);
+      const k = el('div', 'kv-k', sideLabel);
       if (!entry) {
-        row.append(k, el('div', 'kv-v', 'Pending — no attempt recorded at seq ' + v.at_seq + '.'));
+        row.append(k, el('div', 'kv-v', 'Pending — no attempt recorded at step ' + v.at_seq + '.'));
       } else {
         const parts = [entry.outcome];
         if (entry.elapsed_s != null) parts.push(entry.elapsed_s + 's');
@@ -620,12 +658,17 @@
 
   function renderEventLog(v) {
     const evs = v.events || [];
+    const sig = v.experiment_id + '|' + v.at_seq + '|' + evs.length + '|' + (evs[evs.length - 1]?.event_id || '');
+    if (sig === lastLogSig) return;
+    lastLogSig = sig;
     $('event-log-count').textContent = String(evs.length);
     const list = $('event-log-list');
+    const focusedSeq = document.activeElement?.dataset?.evSeq || '';
     list.replaceChildren();
     for (const ev of evs) {
       const btn = el('button', 'ev-row' + (ev.seq === v.at_seq ? ' is-current' : ''));
       btn.type = 'button';
+      btn.dataset.evSeq = String(ev.seq);
       btn.append(
         el('span', 'ev-seq', '#' + ev.seq),
         el('span', '', ev.summary + ' · ' + ev.actor.label),
@@ -636,6 +679,10 @@
         jumpToSeq(ev.seq);
       });
       list.append(btn);
+    }
+    if (focusedSeq) {
+      const match = [...list.querySelectorAll('.ev-row')].find(b => b.dataset.evSeq === focusedSeq);
+      if (match) match.focus();
     }
   }
 
@@ -732,6 +779,12 @@
     $('evo-empty').hidden = true;
     $('rehearsal-banner').hidden = !v.meta?.synthetic_rehearsal;
     $('halt-banner').hidden = !v.recovery?.halted;
+    if (v.recovery?.halted) {
+      $('halt-copy').textContent = v.recovery.baseline_hash_expected && v.recovery.baseline_hash_actual
+        ? 'The earlier version did not verify after this experiment (expected ' + v.recovery.baseline_hash_expected.slice(0, 12) +
+          ', found ' + v.recovery.baseline_hash_actual.slice(0, 12) + '). Further experiments are paused until you resolve this.'
+        : 'The starting version hash did not match. Further experiments are paused until you resolve this.';
+    }
     const ans = answerSentence(v);
     if (ans !== lastAnswer) {
       lastAnswer = ans;

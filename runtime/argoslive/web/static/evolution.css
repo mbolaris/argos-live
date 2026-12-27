@@ -32,7 +32,8 @@
   border-radius: 12px; padding: 12px 16px; margin-top: 18px; font-size: 15px; line-height: 1.5;
 }
 .evo-page .rehearsal-banner { background: #2b2112; border: 1px solid #6f5527; color: #ffebc7; }
-.evo-page .halt-banner { background: #3a1c1a; border: 1px solid #7b3e37; color: #ffe3de; }
+.evo-page .halt-banner { background: #4e1f1b; border: 2px solid #f08a70; color: #fff1ee; font-size: 16px; padding: 16px 20px; }
+.evo-page .halt-banner strong { font-size: 18px; color: #ffffff; }
 
 .evo-page .evo-pick-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 14px 24px; }
 .evo-page .evo-title-block { min-width: 0; flex: 1 1 320px; }
@@ -207,6 +208,19 @@
   .evo-page .stepper { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .evo-page .meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .evo-page .tri-grid { grid-template-columns: 1fr; }
+}
+@media (min-width: 701px) {
+  .evo-page main { padding: 20px 28px 32px; }
+  .evo-page h1 { font-size: clamp(28px, 3.6vw, 36px); }
+  .evo-page .evo-summary-card { padding: 16px 20px; }
+  .evo-page .evo-story { gap: 9px; margin-top: 10px; padding-top: 10px; }
+  .evo-page .evo-bar-panel { margin-top: 10px; padding-top: 10px; gap: 8px; }
+  .evo-page .adv-details { margin-top: 10px; }
+  .evo-page .adv-details > summary { min-height: 46px; padding: 8px 16px; }
+  .evo-page .adv-note { margin-top: 14px; padding-top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .evo-page * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
 @media (max-width: 700px) {
   .evo-page .picker { flex: 1 1 100%; width: 100%; }
