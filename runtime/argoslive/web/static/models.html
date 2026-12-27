@@ -15,22 +15,78 @@
 <body class="place">
 <main>
   <h1>Models</h1>
-  <section class="duty">
-    <div><h2>Answers your chat</h2><p id="chat-model" class="model">Checking…</p><p id="chat-tag" class="tag"></p></div>
-    <div><h2>Used for tests</h2><p id="test-model" class="model">Checking…</p><p id="test-tag" class="tag"></p></div>
-    <p><a id="to-settings"></a></p>
-    <p id="to-tuneup" hidden><a>Tune-up: change one thing and see if a model gets better</a></p>
-    <p id="to-score-history" hidden><a>See score history</a></p>
+  <section class="duty m-hero" aria-label="Active models">
+    <div class="m-hero-grid">
+      <div class="m-chat-block">
+        <h2>Answers your chat</h2>
+        <p id="chat-model" class="model">Checking…</p>
+        <p id="chat-tag" class="tag"></p>
+        <p id="test-same" class="m-same" hidden>Also used for tests.</p>
+        <div class="m-settings-wrap">
+          <p id="chat-settings-note" class="m-settings-note">Checking settings…</p>
+          <dl id="chat-settings" class="m-settings" hidden></dl>
+        </div>
+      </div>
+      <div id="test-slot" class="m-test-block">
+        <h2>Used for tests</h2>
+        <p id="test-model" class="model">Checking…</p>
+        <p id="test-tag" class="tag"></p>
+      </div>
+    </div>
+    <div class="m-hero-links">
+      <a id="to-settings"></a>
+      <span id="to-tuneup" hidden><a>Tune-up: change one thing and see if a model gets better</a></span>
+      <span id="to-score-history" hidden><a>See score history</a></span>
+    </div>
   </section>
   <section id="health" class="health" tabindex="-1">
-    <h2>Is everything working?</h2>
-    <p id="health-says" role="status">Checking…</p>
+    <div class="m-health-head">
+      <h2>Is everything working?</h2>
+      <p id="health-says" role="status">Checking…</p>
+    </div>
     <ul id="health-items"></ul>
   </section>
-  <section id="advanced">
-    <h2>Advanced</h2>
-    <p class="lead">Tests, results and experiments, for when you want to see how it works.</p>
-    <div id="tools" class="tools"></div>
+  <section id="weak" class="m-section" aria-labelledby="weak-title">
+    <div class="m-section-head">
+      <h2 id="weak-title">Where it is weak</h2>
+      <p id="weak-summary" class="m-summary"></p>
+    </div>
+    <div id="next-step" class="m-next-step">
+      <div class="m-next-copy">
+        <p class="m-kicker">Suggested next step</p>
+        <h3 id="next-step-title" aria-live="polite">Checking saved scores…</h3>
+        <p id="next-step-why" class="m-next-why"></p>
+      </div>
+      <div id="next-step-action" class="m-next-action"></div>
+    </div>
+    <p id="weak-state" class="m-state" role="status" hidden></p>
+    <div id="weak-list" class="m-weak-grid"></div>
+  </section>
+  <section id="last-change" class="m-section" aria-labelledby="last-change-title">
+    <div class="m-section-head">
+      <h2 id="last-change-title">What changed last</h2>
+    </div>
+    <div id="last-change-card" class="m-change-card">
+      <p id="last-change-empty" class="m-state">Checking saved setup changes…</p>
+      <div id="last-change-body" hidden>
+        <div class="m-change-top">
+          <div class="m-change-copy">
+            <p id="last-change-heading" class="m-change-heading"></p>
+            <p id="last-change-changes" class="m-change-detail"></p>
+          </div>
+          <span id="last-change-verdict" class="adv-badge"></span>
+        </div>
+        <div class="m-change-foot">
+          <p id="last-change-who" class="m-change-who"></p>
+          <div id="last-change-links" class="m-change-links"></div>
+        </div>
+      </div>
+      <p id="kept-change" class="m-kept" hidden><span></span> <a>Open Tune-up to undo</a></p>
+    </div>
+  </section>
+  <section id="advanced" class="m-advanced" tabindex="-1">
+    <h2>More tools</h2>
+    <div id="tools" class="m-groups"></div>
   </section>
 </main>
 </body>

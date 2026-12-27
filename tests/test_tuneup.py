@@ -256,6 +256,19 @@ class TuneUpTests(unittest.TestCase):
             with self.assertRaises(faceoff.Refused, msg=(model, dial, choice)):
                 tune.start(model, dial, choice)
 
+    def test_room_goes_up_to_16384_but_never_past_the_context(self):
+        config = json.loads(self.path.read_text())
+        config['models']['providers']['ollama']['models'][1]['contextWindow'] = 65536
+        self.path.write_text(json.dumps(config))
+        tune = self.tune(lambda think, options: 5)
+        view = tune.snapshot()
+        self.assertEqual(view['dials']['room'][-1], 16384)
+        self.assertEqual({row['tag']: row['context'] for row in view['models']}, {TAG: 8192, 'plain:1b': 65536})
+        with self.assertRaisesRegex(faceoff.Refused, 'more than this model can hold'):
+            tune.start(TAG, 'room', 16384)
+        self.assertEqual(self.finish(tune, 'room', 16384, 'plain:1b')['phase'], 'done')
+        self.assertEqual(self.models.asked[-1][2]['num_predict'], 16384)
+
     def test_stopping_a_failure_and_other_work(self):
         tune = self.tune()
         self.models.gate.clear()

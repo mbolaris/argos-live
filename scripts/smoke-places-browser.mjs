@@ -105,6 +105,7 @@ try {
     for (const [name, title] of [['Play', 'Can you beat the models?'], ['Models', 'Models']]) {
       await nav.getByRole('link', {name}).tap();
       await phone.locator('main h1').getByText(title, {exact: true}).waitFor();
+      await nav.locator('[aria-current]').first().waitFor();
       check(await nav.locator('[aria-current]').count() === 1, name + ' did not mark one place');
     }
   };
@@ -226,7 +227,7 @@ try {
     await page.locator('#model').selectOption('chat-model:30b');
     await page.getByText('This model decides that for itself.').waitFor();
     await page.locator('#model').selectOption('qwen3.8:27b');
-    await page.getByRole('button', {name: '8,192 tokens'}).click();
+    await page.getByRole('button', {name: '16,384 tokens'}).click();
     await page.getByRole('button', {name: 'Off', exact: true}).click();
     check(await page.locator('.dials [aria-pressed="true"]').count() === 1, 'Tune-up allowed two changes at once');
     await go.click();
@@ -336,6 +337,13 @@ try {
     await page.locator('#sh-run-body').getByText('Chat Model is not the chat model').waitFor();
     check(await page.getByRole('button', {name: 'Run this test again'}).count() === 0, 'Offered start for non-chat model');
     await page.unrouteAll({behavior: 'ignoreErrors'});
+    // "Run it again" on Models opens the question, starts nothing, and is asked once.
+    const asked = await open('desktop', '/tests?test=long-jobs&again=1');
+    let started = 0;
+    asked.on('request', request => { if (request.method() === 'POST') started += 1; });
+    await asked.locator('.sh-run-confirm h3').getByText('Run Long jobs again?').waitFor();
+    await asked.waitForLoadState('networkidle');
+    check(started === 0 && !asked.url().includes('again='), 'The link started a test, or would ask again on reload');
     // Phone has no start button and no dead end.
     const phoneTests = await open('phone', '/tests');
     await phoneTests.locator('#sh-headline').getByText('Long jobs:').waitFor();
@@ -655,7 +663,260 @@ try {
     await fits(phoneCmp, 'phone /tests compare');
     await phoneCmp.unrouteAll({behavior: 'ignoreErrors'});
   };
+  const modelsLoop = async () => {
+    const page = await open('desktop', '/models');
+    await page.locator('#next-step[data-rule]').waitFor();
+    await page.waitForLoadState('networkidle');
+    // Different chat and test models in default fixture.
+    check(await page.locator('#chat-model').textContent() === 'Chat Model', 'Models missing friendly chat model');
+    check(await page.locator('#test-slot').isVisible() && await page.locator('#test-same').isHidden(), 'Different test model was not shown beside chat model');
+    check(await page.locator('#chat-settings-note').textContent() === 'Present settings', 'Desktop did not show present settings from Tune-up');
+    check(await page.locator('#health').getAttribute('data-state') === 'ok' && await page.locator('#health-items').isHidden(), 'Healthy state was not compact');
+    check(await page.locator('#tools .m-group').count() === 3 && await page.locator('#tools .m-group[open]').count() === 3, 'Desktop did not show 3 open tool groups');
+    check(await page.locator('#tools a', {hasText: 'Face-off'}).count() === 1, 'Face-off missing from desktop Models groups');
+    check(await page.locator('#tools a', {hasText: 'Compare models'}).count() === 1, 'Compare models missing from desktop Models groups');
+    check(await page.locator('#last-change-verdict').textContent() === 'Every run after scored higher' || await page.locator('#last-change-verdict').textContent() === 'Too few runs to tell',
+      'Unexpected last-change verdict: ' + await page.locator('#last-change-verdict').textContent());
+    check(await page.locator('#last-change-who').textContent() === 'Not recorded who made this change.', 'Rehearsal or unknown change was attributed to Argos');
+    check(await page.locator('#kept-change').isHidden(), 'Kept line appeared with no kept change');
+    const deskHeight = await page.evaluate(() => ({h: document.documentElement.scrollHeight, w: document.documentElement.scrollWidth, iw: innerWidth}));
+    check(deskHeight.w <= deskHeight.iw, 'Desktop /models scrolls sideways');
+    check(deskHeight.h < 1290, `Desktop /models too tall: ${deskHeight.h}px (limit 1290px)`);
+    // Default fixture weak list: Quick check (13/20, 2 runs) and Long jobs (20/24, 1 run).
+    check(await page.locator('#weak-list .m-weak-card').count() === 2, 'Expected 2 weak current tests in default fixture');
+    check((await page.locator('#weak-list').textContent()).includes('1 run with its newest setup'), 'Missing 1-run setup range');
+    check(!/present setup/i.test(await page.locator('main').innerText()), 'A tested setup was called the present one');
+    const bodyText = (await page.locator('#weak').innerText()) + ' ' + (await page.locator('#last-change').innerText());
+    check(!/\b(will help|will fix|helped|caused)\b/i.test(bodyText), 'Models made a causal or promise claim: ' + bodyText);
+    const btnColors = await page.locator('#next-step-action a').evaluate(el => {
+      const s = getComputedStyle(el);
+      return {color: s.color, bg: s.backgroundColor};
+    });
+    check(btnColors.color !== btnColors.bg, 'Next-step primary link text matches its background: ' + JSON.stringify(btnColors));
+
+    // Same chat and test model shows one compact line.
+    const rawAct = await page.evaluate(async t => (await fetch('/api/activity', {headers: {'X-Argos-Token': t}})).json(), info.token);
+    const savedHist = await page.evaluate(async t => (await fetch('/api/score-history', {headers: {'X-Argos-Token': t}})).json(), info.token);
+    const rawTune = await page.evaluate(async t => (await fetch('/api/tuneup', {headers: {'X-Argos-Token': t}})).json(), info.token);
+    // No recorded settings means nothing can have moved since; the cases about moved settings say so themselves.
+    const setupOf = (line, setup) => ({...line, stretches: line.stretches.map(s => ({...s, setup: {...s.setup, ...setup}}))});
+    const unknown = {answer_limit: null, thinking: null, context: null, temperature: null};
+    const rawHist = {...savedHist, lines: savedHist.lines.map(l => setupOf(l, unknown))};
+    const lLine = rawHist.lines.find(l => l.test === 'long-jobs');
+    const lAfter = lLine.points.at(-1).run_id;
+
+    let actMock = {...rawAct, testModel: rawAct.assistant};
+    let histMock = rawHist;
+    let histStatus = 200;
+    let tuneMock = rawTune;
+    let tuneStatus = 200;
+    let cmpNoReply = 0;
+    let evoMock = {schema: 'argos-evolution-view/1', has_live_experiments: false, experiments: []};
+    let evoViews = {};
+    await page.route('**/api/activity', r => r.fulfill({json: actMock}));
+    await page.route('**/api/score-history', r => histStatus === 200 ? r.fulfill({json: histMock}) : r.fulfill({status: histStatus, json: {}}));
+    await page.route('**/api/score-history/compare**', r => r.fulfill({json: {after: {no_reply: cmpNoReply}}}));
+    await page.route('**/api/tuneup', r => { tuneStatus === 200 ? r.fulfill({json: tuneMock}) : r.fulfill({status: tuneStatus, json: {}}); });
+    await page.route('**/api/evolution', r => { r.fulfill({json: evoMock}); });
+    await page.route('**/api/evolution/*', r => {
+      const id = decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop());
+      return evoViews[id] ? r.fulfill({json: evoViews[id]}) : r.fulfill({status: 404, json: {}});
+    });
+
+    const experiment = (role, label) => [{kind: 'hypothesis', actor: {role}, evidence_refs: [{kind: 'change', id: 'c1'}]},
+      {kind: 'case_result', actor: {role: 'host'}, evidence_refs: [{kind: 'run', id: lAfter, label}]}];
+    const waitSettled = async () => page.locator('#next-step[data-rule]:not([data-rule="loading"]):not([data-rule="checking-compare"])').waitFor();
+
+    // Same model + Rule 7 (weakest has 2 runs, 0 unanswered, Tune-up online) + Argos attribution + kept Tune-up change (no second Undo button).
+    evoMock = {schema: 'argos-evolution-view/1', has_live_experiments: true, experiments: [{experiment_id: 'exp-argos', title: 'Try shorter reply', synthetic_rehearsal: false}]};
+    evoViews = {'exp-argos': {meta: {title: 'Try shorter reply', synthetic_rehearsal: false}, events: experiment('argos', 'challenger run')}};
+    tuneMock = {...rawTune, job: null, kept: {model: 'qwen3.8:27b', dial: 'room', was: 4096, now: 8192}};
+    await page.reload({waitUntil: 'networkidle'});
+    await waitSettled();
+    check(await page.locator('#test-same').isVisible() && await page.locator('#test-slot').isHidden(), 'Same model did not collapse to one line');
+    const rule7 = await page.locator('#next-step').getAttribute('data-rule');
+    check(rule7 === 'tuneup', 'Rule 7 did not fire for 0 unanswered (got ' + rule7 + ')');
+    check((await page.locator('#next-step-action a').getAttribute('href')).includes('/tuneup?model=chat-model%3A30b') &&
+      !(await page.locator('#next-step-action a').getAttribute('href')).includes('dial=room'), 'Rule 7 linked to room dial unexpectedly');
+    await page.locator('#last-change-who').getByText('Tested in an experiment that Argos proposed: Try shorter reply.').waitFor();
+    check((await page.locator('#last-change-links a', {hasText: 'Open the experiment'}).getAttribute('href')).includes('/evolution?id=exp-argos'), 'Missing Evolution link');
+    check(await page.locator('#kept-change').isVisible() && (await page.locator('#kept-change').textContent()).includes('room to answer 4,096 tokens → 8,192 tokens'), 'Kept change line missing');
+    check(await page.locator('#kept-change a').textContent() === 'Open Tune-up to undo', 'Missing Open Tune-up to undo link');
+    check(await page.locator('main button', {hasText: /undo/i}).count() === 0, 'Models added a second Undo button');
+
+    // Real records often leave the proposer out: link the experiment, name nobody. Its baseline run links nothing.
+    for (const [role, label, words] of [['host', 'challenger run', 'Tested in an experiment: Try shorter reply. It does not record who proposed the change.'],
+      ['owner', 'challenger practice run', 'Tested in an experiment that the owner proposed: Try shorter reply.'],
+      ['argos', 'baseline run', 'Not recorded who made this change.']]) {
+      evoViews = {'exp-argos': {meta: {title: 'Try shorter reply', synthetic_rehearsal: false}, events: experiment(role, label)}};
+      await page.reload({waitUntil: 'networkidle'});
+      await waitSettled();
+      await page.locator('#last-change-who').getByText(words, {exact: true}).waitFor();
+    }
+
+    // Rule 6 (unanswered-room): 3 unanswered and room < max offered -> links straight to dial=room.
+    cmpNoReply = 3;
+    tuneMock = {...rawTune, job: null, kept: null, models: rawTune.models.map(m => m.tag === 'chat-model:30b' ? {...m, now: {...m.now, room: 4096}, context: 65536} : m)};
+    await page.reload({waitUntil: 'networkidle'});
+    await waitSettled();
+    const rule6 = await page.locator('#next-step').getAttribute('data-rule');
+    check(rule6 === 'unanswered-room', 'Rule 6 did not fire for 3 unanswered (got ' + rule6 + ')');
+    check((await page.locator('#next-step-action a').getAttribute('href')).includes('dial=room'), 'Rule 6 did not link to dial=room');
+    check((await page.locator('#next-step-why').textContent()).includes('3 questions unanswered'), 'Rule 6 omitted unanswered count');
+
+    // Negative Rule 6: room already at max offered (16,384) -> must NOT suggest more room.
+    tuneMock = {...rawTune, job: null, kept: null, models: rawTune.models.map(m => m.tag === 'chat-model:30b' ? {...m, now: {...m.now, room: 16384}, context: 65536} : m)};
+    await page.reload({waitUntil: 'networkidle'});
+    await waitSettled();
+    check(await page.locator('#next-step').getAttribute('data-rule') === 'tuneup', 'Rule 6 fired even though room is already max offered');
+
+    // Settings that moved since the newest run: run it again first, and never suggest more room from a score made with less.
+    const chatNow = rawTune.models.find(m => m.tag === 'chat-model:30b');
+    const roomy = {...rawTune, job: null, kept: null, models: [{...chatNow, now: {...chatNow.now, room: 8192}, context: 65536}]};
+    cmpNoReply = 3;
+    tuneMock = roomy;
+    histMock = {...rawHist, lines: rawHist.lines.map(l => setupOf(l, {answer_limit: 4096}))};
+    await page.reload({waitUntil: 'networkidle'});
+    await waitSettled();
+    check(await page.locator('#next-step').getAttribute('data-rule') === 'settings-changed', 'Moved settings did not suggest running the test again');
+    check((await page.locator('#next-step-why').textContent()).includes('room to answer 4,096 tokens → 8,192 tokens'), 'Moved settings were not named');
+    check(/\/tests\?.*again=1/.test(await page.locator('#next-step-action a').getAttribute('href')), 'Run it again does not open its question');
+    check(await page.locator('#weak-list .m-weak-since').count() === 2, 'Weak tests did not say their settings moved');
+    histMock = {...histMock, lines: histMock.lines.map(l => ({...l, can_start: false}))};
+    await page.reload({waitUntil: 'networkidle'});
+    await waitSettled();
+    check(!['settings-changed', 'unanswered-room'].includes(await page.locator('#next-step').getAttribute('data-rule')), 'Suggested a rerun that cannot start, or room from an old setting');
+    histMock = {...rawHist, lines: rawHist.lines.map(l => setupOf(l, {answer_limit: 8192}))};
+    await page.reload({waitUntil: 'networkidle'});
+    await waitSettled();
+    check(await page.locator('#weak-list .m-weak-since').count() === 0, 'Unmoved settings were called changed');
+
+    // The last change is the newest setup, not an older one that was run again later. A finished test brings new scores,
+    // and the 30-second refresh leaves keyboard focus where it is.
+    const rerun = {...lLine, test: 'pc-admin', points: lLine.points.map((p, i, all) => ({...p, created: i === all.length - 1 ? '2027-01-02T12:00:00Z' : p.created}))};
+    rerun.points.splice(-1, 0, {...rerun.points.at(-1), run_id: 'e'.repeat(32), created: '2026-12-01T12:00:00Z'});
+    rerun.stretches = rerun.stretches.map((s, i, all) => i === all.length - 1 ? {...s, last: s.last + 1, runs: s.runs + 1} : s);
+    histMock = {...rawHist, lines: [rerun, lLine]};
+    actMock = {...rawAct, runs: []};
+    await page.reload({waitUntil: 'networkidle'});
+    await waitSettled();
+    check((await page.locator('#last-change-heading').textContent()).startsWith('Long jobs'), 'A rerun of an old setup was called the last change');
+    const pulse = () => page.evaluate(detail => dispatchEvent(new CustomEvent('argos-activity', {detail})), actMock);
+    await page.locator('#weak-list a').first().focus();
+    await pulse();
+    await page.waitForLoadState('networkidle');
+    check(await page.evaluate(() => document.activeElement.closest('#weak-list') !== null), 'A refresh took keyboard focus away');
+    histMock = {...rawHist, lines: [{...lLine, points: lLine.points.map(p => ({...p, correct: 24}))}]};
+    actMock = {...rawAct, runs: [{...rawAct.runs[0], run_id: 'f'.repeat(32), status: 'completed'}]};
+    await pulse();
+    await page.locator('#weak-state').getByText('No current tests are below 90%.').waitFor();
+    actMock = {...rawAct, testModel: rawAct.assistant};
+    cmpNoReply = 0;
+
+    // Rule 5 (one-run) with can_start true and negative can_start false.
+    histMock = {...rawHist, lines: [lLine]};
+    await page.reload({waitUntil: 'networkidle'});
+    await waitSettled();
+    check(await page.locator('#next-step').getAttribute('data-rule') === 'one-run', 'Rule 5 did not fire for 1-run weakest test');
+    check(await page.locator('#next-step-action a').textContent() === 'Run it again', 'Startable 1-run test did not offer Run it again');
+    histMock = {...rawHist, lines: [{...lLine, can_start: false}]};
+    await page.reload({waitUntil: 'networkidle'});
+    await waitSettled();
+    check(await page.locator('#next-step').getAttribute('data-rule') === 'one-run', 'Rule 5 missing for non-startable test');
+    check(await page.locator('#next-step-action a').textContent() === 'See score history', 'Non-startable test offered to run again');
+    check(await page.locator('#weak-list a', {hasText: 'Run it again'}).count() === 0, 'Non-startable weak card offered Run it again');
+
+    // Rule 8 (Tune-up offline fallback): honest settings label + see-change next step.
+    histMock = rawHist;
+    tuneMock = {...rawTune, job: null, offline: true};
+    await page.reload({waitUntil: 'networkidle'});
+    await waitSettled();
+    check((await page.locator('#chat-settings-note').textContent()).includes('As of its last test,'), 'Offline Tune-up did not label fallback settings honestly');
+    check(await page.locator('#next-step').getAttribute('data-rule') === 'see-change', 'Offline Tune-up did not pick see-change');
+
+    // Rule 9 (all tests near top >= 90%).
+    const topPoints = lLine.points.map(p => ({...p, correct: 23}));
+    const topStretches = lLine.stretches.map(s => ({...s, lowest: 23, highest: 23}));
+    histMock = {...rawHist, lines: [{...lLine, points: topPoints, stretches: topStretches}]};
+    tuneMock = {...rawTune, job: null};
+    await page.reload({waitUntil: 'networkidle'});
+    await waitSettled();
+    check(await page.locator('#next-step').getAttribute('data-rule') === 'top-see-change', 'All-near-top did not pick top-see-change');
+    check((await page.locator('#weak-summary').textContent()).includes('near the top'), 'Missing near-top summary');
+    check(await page.locator('#weak-list .m-weak-card').count() === 0, 'Near-top test appeared in weak list');
+
+    // Rule 4 (model with no saved scores).
+    histMock = {...rawHist, lines: []};
+    await page.reload({waitUntil: 'networkidle'});
+    await waitSettled();
+    check(await page.locator('#next-step').getAttribute('data-rule') === 'no-scores', 'No-scores state did not fire');
+    check(await page.locator('#next-step-action a').textContent() === 'Run a test', 'Desktop no-scores missing Run a test link');
+
+    // Rule 2 (failing score-history feed).
+    histStatus = 503;
+    await page.reload({waitUntil: 'networkidle'});
+    await waitSettled();
+    check(await page.locator('#next-step').getAttribute('data-rule') === 'feed-error', 'Failing feed did not show feed-error state');
+    check(await page.locator('#next-step-action button', {hasText: 'Try again'}).count() === 1, 'Failing feed missing Try again button');
+
+    // Rule 1 (running test beats feed-error and everything else).
+    actMock = {...rawAct, runs: [{...rawAct.runs[0], status: 'running'}]};
+    await page.reload({waitUntil: 'networkidle'});
+    await waitSettled();
+    check(await page.locator('#next-step').getAttribute('data-rule') === 'running', 'Running test did not take priority');
+    check(await page.locator('#next-step-action a').textContent() === 'Watch live', 'Running test missing Watch live link');
+    await page.unrouteAll({behavior: 'ignoreErrors'});
+
+    // Phone /models: never fetches /api/tuneup, honest empty state for untested phone chat model,
+    // honest "As of its last test" settings when tested, closed groups, no Tune-up/Face-off/Run links, height < 2.5 screens.
+    const phone = await open('phone', '/models');
+    let phoneTuneup = 0;
+    await phone.route('**/api/tuneup**', r => { phoneTuneup += 1; return r.abort(); });
+    await phone.locator('#next-step[data-rule]').waitFor();
+    await phone.waitForLoadState('networkidle');
+    check(phoneTuneup === 0, 'Phone /models called desktop-only /api/tuneup');
+    check((await phone.locator('#chat-settings-note').textContent()).includes('No saved assistant tests yet'), 'Phone borrowed another model’s settings');
+    check(await phone.locator('#tools .m-group').count() === 3 && await phone.locator('#tools .m-group[open]').count() === 0, 'Phone groups did not start closed');
+    // Phone with a tested chat model labels settings "As of its last test, <date>."
+    const rawPhoneAct = await phone.evaluate(async () => (await fetch('/api/activity')).json());
+    await phone.route('**/api/activity', r => r.fulfill({json: {...rawPhoneAct, assistant: 'chat-model:30b', testModel: 'qwen3.8:27b'}}));
+    await phone.reload({waitUntil: 'networkidle'});
+    await phone.locator('#next-step[data-rule="see-change"]').waitFor();
+    check((await phone.locator('#chat-settings-note').textContent()).startsWith('As of its last test,'), 'Phone did not label settings as of last test');
+    check(phoneTuneup === 0, 'Phone /models called desktop-only /api/tuneup after reload');
+    const badLinks = await phone.evaluate(() => [...document.querySelectorAll('a')].map(a => a.getAttribute('href') || '').filter(h => /\/(tuneup|faceoff|shakedown)\b/.test(h)));
+    check(badLinks.length === 0, 'Phone /models leaked desktop-only links: ' + badLinks.join(', '));
+    check(await phone.locator('a', {hasText: 'Run it again'}).count() === 0, 'Phone /models offered Run it again');
+    const phoneMetrics = await phone.evaluate(() => ({h: document.documentElement.scrollHeight, w: document.documentElement.scrollWidth, iw: innerWidth}));
+    check(phoneMetrics.w <= phoneMetrics.iw, 'Phone /models scrolls sideways');
+    check(phoneMetrics.h < 1850, `Phone /models too tall: ${phoneMetrics.h}px (limit 1850px)`);
+    await phone.unrouteAll({behavior: 'ignoreErrors'});
+
+    // Tune-up deep link (good and bad values), context cap, and responsive layout at 1280, 1024, 360.
+    // Intercept job: null because tuneup() left its undone job in memory on the shared fixture server.
+    const tp = await open('desktop', '/tuneup?model=qwen3.8%3A27b&dial=room');
+    await tp.route('**/api/tuneup', r => r.fulfill({json: {...rawTune, job: null}}));
+    await tp.goto(new URL(`/tuneup?token=${info.token}&model=qwen3.8%3A27b&dial=room`, tp.url()).href, {waitUntil: 'networkidle'});
+    await tp.locator('#setup').waitFor();
+    check(await tp.locator('#model').inputValue() === 'qwen3.8:27b', 'Tune-up link did not pick model');
+    check(await tp.locator('fieldset[data-dial="room"].is-linked').count() === 1, 'Tune-up link did not highlight room dial');
+    check(await tp.locator('.dials [aria-pressed="true"]').count() === 0 && await tp.locator('#setup .go').isDisabled(), 'Tune-up link pre-picked a value or enabled start');
+    await fits(tp, 'Tune-up 1280');
+    await tp.setViewportSize({width: 1024, height: 768});
+    await fits(tp, 'Tune-up 1024');
+    await tp.setViewportSize({width: 360, height: 740});
+    await fits(tp, 'Tune-up 360');
+    // Bad values are ignored quietly.
+    await tp.goto(new URL(`/tuneup?token=${info.token}&model=no-such-model&dial=bogus`, tp.url()).href, {waitUntil: 'networkidle'});
+    check(await tp.locator('#trouble').isHidden() && await tp.locator('.is-linked').count() === 0 && await tp.locator('#setup .go').isDisabled(), 'Tune-up did not quietly ignore bad link params');
+    // Context cap hides sizes larger than model context.
+    await tp.route('**/api/tuneup', r => r.fulfill({json: {...rawTune, job: null, models: rawTune.models.map(m => m.tag === 'qwen3.8:27b' ? {...m, now: {...m.now, room: 4096}, context: 4096} : m)}}));
+    await tp.goto(new URL(`/tuneup?token=${info.token}&model=qwen3.8%3A27b&dial=room`, tp.url()).href, {waitUntil: 'networkidle'});
+    check(await tp.locator('fieldset[data-dial="room"] button', {hasText: '16,384 tokens'}).count() === 0 && await tp.locator('fieldset[data-dial="room"] button', {hasText: '8,192 tokens'}).count() === 0, 'Tune-up offered sizes above context');
+    await tp.unrouteAll({behavior: 'ignoreErrors'});
+  };
   await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup(), advanced(), runAgain(), liveTests(), compareRuns()]);
+  await modelsLoop();
   check(!errors.length, errors.join('\n'));
   console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off, tune-up kept and undone');
 } finally {

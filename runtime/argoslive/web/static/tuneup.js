@@ -11,6 +11,11 @@
       say: (value) => value === null ? 'Model’s own' : String(value) }
   };
   let data = null, chosen = null, shown = '', timer = 0;
+  const initParams = new URLSearchParams(location.search);
+  const linkModel = (initParams.get('model') || '').trim();
+  const linkDial = (initParams.get('dial') || '').trim();
+  const norm = (raw) => argos.normModel ? argos.normModel(raw) : String(raw || '').replace(/^ollama\//i, '').trim();
+  let appliedLink = false;
 
   function make(tag, className, text) {
     const node = document.createElement(tag);
@@ -53,6 +58,7 @@
       const { dial, value } = node.choice, now = model.now[dial] === value;
       const picked = Boolean(chosen && chosen.dial === dial && chosen.value === value);
       node.disabled = now;
+      node.classList.toggle('is-now', now);
       node.classList.toggle('on', picked);
       node.setAttribute('aria-pressed', String(picked));
       node.textContent = DIALS[dial].say(value) + (now ? ' (now)' : '');
@@ -69,12 +75,18 @@
     const model = data.models.find((row) => row.tag === $('model').value);
     $('dials').replaceChildren(...Object.keys(DIALS).map((dial) => {
       const box = make('fieldset');
+      box.dataset.dial = dial;
       box.append(make('legend', '', DIALS[dial].title), make('p', '', DIALS[dial].about));
       if (!(dial in model.now)) { box.append(make('p', 'pending', 'This model decides that for itself.')); return box; }
       const row = make('div', 'chips');
-      if (!data.dials[dial].includes(model.now[dial])) row.append(make('span', 'pending', 'Now: ' + DIALS[dial].say(model.now[dial])));
-      for (const value of data.dials[dial]) {
-        const node = button('', '', () => { chosen = { dial, value }; paintChoice(); });
+      if (!data.dials[dial].includes(model.now[dial])) row.append(make('span', 'pending is-now-note', 'Now: ' + DIALS[dial].say(model.now[dial])));
+      // Room beyond the model's context could never be used, except when it is already set that way.
+      for (const value of data.dials[dial].filter((one) => dial !== 'room' || one <= model.context || one === model.now.room)) {
+        const node = button('', '', () => {
+          chosen = { dial, value };
+          for (const fs of $('dials').querySelectorAll('.is-linked')) { fs.classList.remove('is-linked'); delete fs.dataset.linked; }
+          paintChoice();
+        });
         node.choice = { dial, value };
         row.append(node);
       }
@@ -88,7 +100,10 @@
     shown = '';
     if (data.offline) { trouble('The model server is not answering. Start the assistant in Settings, then reload this page.'); return; }
     if (!data.models.length) { trouble('No models are installed yet.'); return; }
-    const before = $('model').value || data.chat;
+    const linkedMatch = !appliedLink && linkModel
+      ? data.models.find((model) => model.tag === linkModel || norm(model.tag) === norm(linkModel))
+      : null;
+    const before = (linkedMatch && linkedMatch.tag) || $('model').value || data.chat;
     $('model').replaceChildren(...data.models.map((model) => {
       const option = make('option', '', label(model.tag) + (model.size > 24e9 ? ', bigger than the graphics card, so slow' : ''));
       option.value = model.tag;
@@ -97,6 +112,17 @@
     $('model').value = data.models.some((model) => model.tag === before) ? before : data.models[0].tag;
     $('setup').hidden = false;
     paintDials();
+    if (!appliedLink) {
+      appliedLink = true;
+      if (linkDial && Object.prototype.hasOwnProperty.call(DIALS, linkDial)) {
+        const target = $('dials').querySelector('fieldset[data-dial="' + linkDial + '"]');
+        if (target) {
+          target.classList.add('is-linked');
+          target.dataset.linked = 'true';
+          target.scrollIntoView({ block: 'nearest' });
+        }
+      }
+    }
   }
 
   function sideRow(name, marks, total, asking) {

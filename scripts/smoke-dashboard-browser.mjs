@@ -691,7 +691,12 @@ try {
   home.pathname = '/models';
   for (const name of ['Run a test', 'Live tests', 'Test results', 'Archive search', 'Flight deck', 'Guided missions', 'Self-improvement', 'Change models and settings']) {
     await phone.goto(home.href);
-    await phone.locator('main').getByRole('link', {name}).tap();
+    const link = phone.locator('main').getByRole('link', {name});
+    if (!(await link.isVisible())) {
+      const closedGroup = phone.locator('details.m-group:not([open])').filter({has: phone.locator('a', {hasText: name})});
+      if (await closedGroup.count()) await closedGroup.first().locator('summary').tap();
+    }
+    await link.tap();
     const where = name === 'Change models and settings' ? 'Settings' : name === 'Self-improvement' ? 'Guided missions' : name;
     await phone.locator('#argos-trail').getByText(where, {exact: true}).waitFor();
     if (await phone.locator('#argos-workspace-nav a[aria-current]').count() !== 1) throw new Error(name + ' did not mark one place');
