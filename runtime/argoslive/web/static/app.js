@@ -535,6 +535,25 @@ function card(parent, heading, detail) {
   article.append(title, value);
   parent.append(article);
 }
+function modelCard(parent, rawTag, prefix, detail) {
+  const friendly = window.argosWorkspace?.friendlyModel?.(rawTag) || '';
+  const heading = friendly || rawTag;
+  const article = document.createElement('article');
+  article.className = 'card';
+  const title = document.createElement('h3');
+  title.textContent = heading;
+  const tagLine = document.createElement('p');
+  tagLine.className = 'model-card-tag';
+  tagLine.textContent = prefix ? `${prefix} · ${rawTag}` : rawTag;
+  const value = document.createElement('p');
+  value.textContent = detail;
+  article.append(title, tagLine, value);
+  parent.append(article);
+}
+function syncEmptyHeading(listEl, emptyId) {
+  const emptyEl = document.getElementById(emptyId);
+  if (emptyEl) emptyEl.hidden = Boolean(listEl && listEl.children.length > 0);
+}
 const gib = bytes => typeof bytes === 'number' ? `${(bytes / 2 ** 30).toFixed(1)} GiB` : 'Unknown';
 const byteSize = bytes => !Number.isFinite(bytes) ? 'Unknown' : bytes >= 2 ** 30 ? `${(bytes / 2 ** 30).toFixed(2)} GiB` :
   bytes >= 2 ** 20 ? `${(bytes / 2 ** 20).toFixed(1)} MiB` : bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} KiB` : `${bytes} bytes`;
@@ -628,7 +647,7 @@ async function refreshModels() {
     if (result.bundled?.state === 'available') {
       const bundledTag = result.bundled.models[0].tag;
       selectionSourceMap.set(bundledTag, 'bundled');
-      card(bundled, `Bundled starter · ${bundledTag}`,
+      modelCard(bundled, bundledTag, 'Bundled starter',
         'Stored in the read-only live image. No download or weight copy needed.' +
         (result.selected_source === 'bundled' ? ' Selected for this session.' : '') +
         ' Startup checks full integrity; this view does not test a reply.');
@@ -640,18 +659,18 @@ async function refreshModels() {
     const distinctInstalled = (result.installed || []).filter(model => !sameBundledModel(model, result.bundled));
     for (const model of distinctInstalled) {
       selectionSourceMap.set(model.tag, 'managed');
-      card(installed, model.tag, `${model.files_present ? 'Model files present' : 'Model files incomplete'} · ` +
+      modelCard(installed, model.tag, '', `${model.files_present ? 'Model files present' : 'Model files incomplete'} · ` +
         `${model.catalog_manifest_match ? 'Matches catalog manifest' : 'Outside reviewed catalog revision'} · ` +
         'Full artifact checks and current reply test are not performed by this view.');
       if (model.files_present && model.catalog_manifest_match) selectionButton(installed.lastElementChild, model.tag, result.selected_model, 'managed');
     }
     syncAssistantPanel();
-    if (result.installed !== null && distinctInstalled.length === 0) card(installed, 'No additional models yet', 'Choose a candidate below. Download and verify it, then compare it with your starter on the same trials.');
+    syncEmptyHeading(installed, 'installed-models-empty');
     for (const job of result.jobs || []) {
       const progress = job.progress;
       const speed = progress.recent_mib_per_second === null ? 'Speed unknown' : `${progress.recent_mib_per_second.toFixed(1)} MiB/s`;
       const eta = progress.eta_seconds === null ? 'ETA unknown' : `${Math.ceil(progress.eta_seconds)} seconds remaining`;
-      card(jobs, job.tag, `${job.state} · ${byteSize(progress.bytes_done)} / ${byteSize(progress.bytes_total)} · Last measured: ${speed} · Last estimate: ${eta}` +
+      modelCard(jobs, job.tag, '', `${job.state} · ${byteSize(progress.bytes_done)} / ${byteSize(progress.bytes_total)} · Last measured: ${speed} · Last estimate: ${eta}` +
         (job.previous_reply_verified ? ' · A previous onboarding reply passed; current readiness has not been rechecked.' : ''));
       if (downloadAvailable && ['queued', 'paused', 'interrupted', 'failed', 'downloading', 'verifying', 'loading', 'testing', 'publishing'].includes(job.state)) {
         const button = document.createElement('button'); button.type = 'button';
@@ -660,11 +679,11 @@ async function refreshModels() {
         jobs.lastElementChild.append(button);
       }
     }
-    if (result.jobs !== null && result.jobs.length === 0) card(jobs, 'No download jobs', 'Existing verified-download jobs will appear here as they progress.');
+    syncEmptyHeading(jobs, 'model-jobs-empty');
     for (const model of result.catalog) {
       const isCurated = model.curated === true;
       if (catalog) {
-        card(catalog, model.tag + (isCurated ? ` (${model.curated_label || model.role})` : ''),
+        modelCard(catalog, model.tag, isCurated ? (model.curated_label || model.role) : '',
           `${model.rationale || model.description} · ${model.parameter_label} · ${model.quantization} · ` +
           `${gib(model.total_download_bytes)} download (${model.total_download_bytes.toLocaleString()} bytes) · ${model.license} · ` +
           `${model.context_tokens.toLocaleString()} context · CPU: ${model.cpu_fit.status} · GPU: ${model.gpu_fit.status} (estimates)`);
@@ -677,8 +696,7 @@ async function refreshModels() {
         }
       }
       if (curatedEl && isCurated && model.downloadable !== false) {
-        const title = `${model.curated_label || model.role}: ${model.tag}`;
-        card(curatedEl, title,
+        modelCard(curatedEl, model.tag, model.curated_label || model.role,
           `${model.rationale || model.description} · ${model.parameter_label} · ${model.quantization} · ` +
           `${gib(model.total_download_bytes)} download (${model.total_download_bytes.toLocaleString()} bytes) · ${model.license} · ` +
           `${model.context_tokens.toLocaleString()} context · CPU: ${model.cpu_fit.status} · GPU: ${model.gpu_fit.status} (estimates)`);
@@ -694,6 +712,8 @@ async function refreshModels() {
   } catch (_) {
     if (generation !== modelsRefreshGeneration) return;
     clear();
+    syncEmptyHeading(installed, 'installed-models-empty');
+    syncEmptyHeading(jobs, 'model-jobs-empty');
     lastModelsView = null;
     lastModelsError = true;
     selectionSourceMap = new Map();
@@ -3370,13 +3390,26 @@ const systemState = {unknown: 'Not yet tested', 'bench-test': 'Bench test', qual
 let commandAction = null;
 function focusSection(id, control) {
   const target = document.getElementById(id);
-  if (!target) return;
-  for (let parent = target.parentElement; parent; parent = parent.parentElement) {
-    if (parent.tagName === 'DETAILS') parent.open = true;
+  const controlEl = control ? document.getElementById(control) : null;
+  if (!target && !controlEl) return;
+  const openAncestors = el => {
+    for (let parent = el; parent; parent = parent.parentElement) {
+      if (parent.tagName === 'DETAILS') parent.open = true;
+    }
+  };
+  openAncestors(target);
+  openAncestors(controlEl);
+  const sectionFold = {
+    'storage-title': 'settings-storage-details',
+    'capabilities-title': 'settings-capabilities-details',
+    'hardware-title': 'settings-hardware-details'
+  }[id];
+  if (sectionFold) {
+    const fold = document.getElementById(sectionFold);
+    if (fold) fold.open = true;
   }
-  if (target.tagName === 'DETAILS') target.open = true;
-  target.scrollIntoView({behavior: 'smooth', block: 'start'});
-  if (control) document.getElementById(control)?.focus({preventScroll: true});
+  (target || controlEl).scrollIntoView({behavior: 'smooth', block: 'start'});
+  if (controlEl) controlEl.focus({preventScroll: true});
 }
 document.addEventListener('click', event => {
   const link = event.target.closest('a[href^="#"]');

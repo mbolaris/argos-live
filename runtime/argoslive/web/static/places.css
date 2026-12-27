@@ -406,6 +406,21 @@ body[data-view="settings"] .card :is(h3, h4, strong) {
   color: #edf4fa;
   margin: 0 0 4px;
 }
+body[data-view="settings"] .card p {
+  margin: 6px 0 0;
+}
+body[data-view="settings"] .card .model-card-tag {
+  margin: 0 0 6px;
+  color: #a9bac9;
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+body[data-view="settings"] .settings-empty-note {
+  margin: 6px 0 12px;
+  color: #a9bac9;
+  font-size: 14px;
+}
 body[data-view="settings"] .card :is(p, span, dd, dt, li, small) {
   font-size: 14px;
   line-height: 1.45;

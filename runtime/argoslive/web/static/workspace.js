@@ -195,18 +195,45 @@
 
   function setupSettingsView() {
     if (document.body?.dataset?.view !== 'settings') return;
-    for (const id of ['settings-storage-details', 'settings-capabilities-details', 'settings-hardware-details']) {
+    for (const id of ['settings-curated-details', 'settings-storage-details', 'settings-capabilities-details', 'settings-hardware-details']) {
       const node = document.getElementById(id);
       if (node && !node.dataset.settingsInit) {
         node.open = false;
         node.dataset.settingsInit = 'true';
       }
     }
+    const openForHash = () => {
+      const id = window.location.hash.slice(1);
+      if (!id) return;
+      const target = document.getElementById(id);
+      if (target) {
+        for (let p = target; p; p = p.parentElement) {
+          if (p.tagName === 'DETAILS') p.open = true;
+        }
+      }
+      const mapped = {
+        'storage-title': 'settings-storage-details',
+        'capabilities-title': 'settings-capabilities-details',
+        'hardware-title': 'settings-hardware-details'
+      }[id];
+      if (mapped) {
+        const fold = document.getElementById(mapped);
+        if (fold) fold.open = true;
+      }
+    };
+    if (!document.body.dataset.settingsHashListener) {
+      document.body.dataset.settingsHashListener = 'true';
+      window.addEventListener('hashchange', openForHash);
+    }
+    openForHash();
     const updateCounts = () => {
+      const curatedCount = document.querySelectorAll('#model-curated .card').length;
       const capCount = document.querySelectorAll('#capabilities .card').length;
       const hwCount = document.querySelectorAll('#hardware .card').length;
+      const curSum = document.getElementById('settings-curated-summary');
       const capSum = document.getElementById('settings-capabilities-summary');
       const hwSum = document.getElementById('settings-hardware-summary');
+      if (curSum) curSum.textContent = curatedCount ? `Curated upgrade candidates (${curatedCount})` : 'Curated upgrade candidates';
       if (capSum) capSum.textContent = capCount ? `Show extra capabilities (${capCount})` : 'Show extra capabilities';
       if (hwSum) hwSum.textContent = hwCount ? `Show computer details (${hwCount})` : 'Show computer details';
     };
@@ -239,7 +266,7 @@
     if (!document.body.dataset.settingsObserved) {
       document.body.dataset.settingsObserved = 'true';
       const observer = new MutationObserver(() => { updateCounts(); paintAnswer(latest); });
-      for (const id of ['capabilities', 'hardware', 'assistant-chat-state']) {
+      for (const id of ['model-curated', 'capabilities', 'hardware', 'assistant-chat-state']) {
         const host = document.getElementById(id);
         if (host) observer.observe(host, { childList: true, characterData: true, subtree: true });
       }

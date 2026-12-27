@@ -802,14 +802,20 @@
       </div>
 
       <div id="bundled-models" class="cards"></div>
-      <h3>Curated upgrade candidates</h3>
-      <p class="section-sub">At most three reviewed downloadable options with distinct roles, evaluated for local usefulness at acceptable cost.</p>
-      <div id="model-curated" class="cards"></div>
-      <h3>Downloaded models</h3>
+      <h3 id="installed-models-heading">Downloaded models</h3>
+      <p id="installed-models-empty" class="settings-empty-note" hidden>None yet.</p>
       <div id="installed-models" class="cards"></div>
-      <h3>Downloads in progress</h3>
+      <h3 id="model-jobs-heading">Downloads in progress</h3>
+      <p id="model-jobs-empty" class="settings-empty-note" hidden>None yet.</p>
       <div id="model-jobs" class="cards"></div>
-      <details id="catalog-panel"><summary>Compatibility &amp; specialist models (collapsed by default)</summary>
+      <details id="settings-curated-details" class="settings-fold" open>
+        <summary id="settings-curated-summary">Curated upgrade candidates</summary>
+        <div class="settings-fold-body">
+          <p class="section-sub">Reviewed downloadable options with distinct roles, evaluated for local usefulness at acceptable cost.</p>
+          <div id="model-curated" class="cards"></div>
+        </div>
+      </details>
+      <details id="catalog-panel"><summary>Compatibility &amp; specialist models</summary>
         <p>Specialist, legacy and larger community models. Preserved for installed weights and rollback compatibility.</p>
         <div id="model-catalog" class="cards"></div>
       </details>
