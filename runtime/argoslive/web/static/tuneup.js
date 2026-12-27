@@ -30,8 +30,46 @@
     return node;
   }
   const label = (tag) => argos.friendlyModel(tag) + (tag.includes(':') ? ' (' + tag.split(':').pop() + ')' : '');
+  const saySetting = (dial, settings) => {
+    if (!settings || !(dial in settings)) return dial === 'thinking' ? 'model decides for itself' : 'model decides';
+    return DIALS[dial].say(settings[dial]).toLowerCase();
+  };
   const change = (row) => DIALS[row.dial].title.toLowerCase() + ' ' + DIALS[row.dial].say(row.was).toLowerCase() + ' → ' + DIALS[row.dial].say(row.now).toLowerCase();
   const minutes = (seconds) => { const m = Math.max(1, Math.round(seconds / 60)); return m + (m === 1 ? ' minute' : ' minutes'); };
+  const VERDICT_WORDS = { better: 'Better', worse: 'Worse', close: 'Too close to call' };
+  const VERDICT_TONES = { better: 'pass', worse: 'fail', close: 'warn' };
+  const verdictWord = (call) => VERDICT_WORDS[call] || '';
+  function formatDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const sameYear = d.getFullYear() === new Date().getFullYear();
+    return d.toLocaleDateString(undefined, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  const presentPastFor = (model) => (model.past || []).find((row) => row.present === true) || null;
+  const choicePastFor = (model, dial, value) => (model.past || []).find((row) =>
+    row.dial === dial && row.settings && (dial in row.settings) && row.settings[dial] === value) || null;
+  function presentSummary(model) {
+    const parts = [];
+    for (const dial of Object.keys(DIALS)) {
+      parts.push(DIALS[dial].title + ': ' + saySetting(dial, model.now));
+    }
+    return parts.join(' · ');
+  }
+  function paintPresent(model) {
+    const el = $('present');
+    if (!el || !model) return;
+    const now = presentPastFor(model);
+    const when = now ? formatDate(now.when) : '';
+    const score = now
+      ? now.right + ' of ' + now.total + (now.cut > 0 ? ' (' + now.cut + ' cut off)' : '') + (when ? ' · ' + when : '')
+      : 'Not tested yet';
+    el.replaceChildren(
+      make('span', 'tu-present-label', 'Present setup'),
+      make('span', 'tu-present-settings', presentSummary(model)),
+      make('span', now ? 'tu-present-score' : 'tu-present-score is-untested', score)
+    );
+  }
   function trouble(text) { $('trouble').textContent = text || ''; $('trouble').hidden = !text; }
 
   async function call(action, body) {
@@ -54,19 +92,60 @@
   function paintChoice() {
     const model = data && data.models.find((row) => row.tag === $('model').value);
     if (!model) return;
+    paintPresent(model);
+    const presentEntry = presentPastFor(model);
     for (const node of $('dials').querySelectorAll('button')) {
-      const { dial, value } = node.choice, now = model.now[dial] === value;
+      const { dial, value } = node.choice;
+      const now = model.now[dial] === value;
       const picked = Boolean(chosen && chosen.dial === dial && chosen.value === value);
+      const past = !now ? choicePastFor(model, dial, value) : null;
       node.disabled = now;
       node.classList.toggle('is-now', now);
+      node.classList.toggle('is-tried', Boolean(past));
       node.classList.toggle('on', picked);
       node.setAttribute('aria-pressed', String(picked));
-      node.textContent = DIALS[dial].say(value) + (now ? ' (now)' : '');
+      node.replaceChildren();
+      const head = make('span', 'tu-choice-head');
+      head.append(make('span', 'tu-choice-val', DIALS[dial].say(value) + (now ? ' (now)' : '')));
+      if (now) {
+        const badge = make('span', 'adv-badge tu-choice-badge', 'In use now');
+        badge.dataset.tone = 'pass';
+        head.append(badge);
+        const when = presentEntry ? formatDate(presentEntry.when) : '';
+        const meta = presentEntry
+          ? presentEntry.right + ' of ' + presentEntry.total + (when ? ' · ' + when : '')
+          : 'Not tested yet';
+        node.append(head, make('span', 'tu-choice-meta', meta));
+      } else if (past) {
+        const when = formatDate(past.when);
+        if (past.verdict && verdictWord(past.verdict.call)) {
+          const vWord = verdictWord(past.verdict.call);
+          const badge = make('span', 'adv-badge tu-choice-badge', vWord);
+          badge.dataset.tone = VERDICT_TONES[past.verdict.call] || 'info';
+          head.append(badge);
+          const diff = past.right - past.verdict.before;
+          const delta = diff === 0 ? 'same score as now' : Math.abs(diff) + (diff > 0 ? ' more than now' : ' fewer than now');
+          node.append(head, make('span', 'tu-choice-meta',
+            past.right + ' of ' + past.total + ', ' + delta + '. ' + vWord + '.' + (when ? ' ' + when + '.' : '')));
+        } else {
+          const badge = make('span', 'adv-badge tu-choice-badge', 'Tried');
+          head.append(badge);
+          node.append(head, make('span', 'tu-choice-meta',
+            past.right + ' of ' + past.total + (when ? ' · ' + when : '') + '. Present setup needs a test first.'));
+        }
+      } else {
+        head.append(make('span', 'tu-choice-untested', 'Not tried'));
+        node.append(head);
+      }
     }
-    $('setup').querySelector('.go').disabled = !chosen;
+    const chosenPast = chosen ? choicePastFor(model, chosen.dial, chosen.value) : null;
+    const goBtn = $('setup').querySelector('.go');
+    goBtn.disabled = !chosen;
+    goBtn.textContent = chosenPast ? 'Test this change again' : 'Test this change';
     $('cost').textContent = (chosen ? 'One change picked: ' + change({ dial: chosen.dial, was: model.now[chosen.dial], now: chosen.value }) + '. ' : 'Pick one change. ') +
       (model.seconds ? 'The last run of these ' + data.questions + ' questions took this model about ' + minutes(model.seconds) + '.'
         : 'The first test of a model asks ' + data.questions + ' questions twice, so give it 10 to 30 minutes.') +
+      (presentEntry && !chosenPast ? ' The present setup is already tested, so only the new choice runs.' : '') +
       (model.full ? ' It already gets ' + model.right + ' of ' + data.questions + ' right, so this test can show worse, faster or slower, but not better.' : '') +
       ' Chat will be slower while it runs.';
   }
@@ -195,7 +274,7 @@
       data = await call('');
       trouble('');
       const job = data.job;
-      if (choosing || (!shown && job && (job.phase === 'failed' || job.kept))) { data.job = null; paint(); return; }
+      if (choosing && !(job && job.phase === 'testing') || (!shown && job && (job.phase === 'failed' || job.kept))) { data.job = null; paint(); return; }
       paint();
       if (job && job.phase === 'testing') timer = setTimeout(load, 1500);
     } catch (error) {
