@@ -1143,15 +1143,34 @@ if (byId('rings')) {
     if (!run) return;
     const model = String(run.model || '').split(',').map(tag => argos.friendlyModel(tag)).filter(Boolean).join(' and ');
     const count = argos.formatRunProgress(run);
-    const what = argos.formatSuiteTitle(run.title) + (model ? ' with ' + model : '');
+    const when = run.updated ? new Date(run.updated) : null;
+    const whenText = when && !Number.isNaN(when.getTime())
+      ? ' (' + when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) + ')'
+      : '';
+    const what = argos.formatSuiteTitle(run.title) + (model ? ' with ' + model : '') + whenText;
     line.textContent = run.status === 'running' ? 'Running now: ' + what + (count ? ', ' + count : '') + '.'
       : run.status === 'complete' ? 'Last test: ' + what + '. ' + (run.score ? count : 'No score reported') + '.'
       : 'Last test: ' + what + '. ' + (run.status === 'stale' ? 'Its updates stopped' : 'It did not finish') + (count ? ' (' + count + ')' : '') + '.';
   }
   if (window.argosWorkspace?.activity) showLastTest(window.argosWorkspace.activity);
   window.addEventListener('argos-activity', event => { if (event.detail) showLastTest(event.detail); });
-  update();
-  setInterval(update,5000);
+  // Poll extra comparison reports only while their disclosure is open.
+  let orbitTimer = 0;
+  const orbitFold = byId('orbit-disclosure');
+  function syncOrbitPolling() {
+    if (orbitTimer) { window.clearInterval(orbitTimer); orbitTimer = 0; }
+    if (orbitFold && orbitFold.open && !paused) {
+      update();
+      orbitTimer = window.setInterval(update, 5000);
+    }
+  }
+  if (orbitFold) {
+    orbitFold.addEventListener('toggle', syncOrbitPolling);
+    if (orbitFold.open) syncOrbitPolling();
+  } else {
+    update();
+    orbitTimer = window.setInterval(update, 5000);
+  }
 }
 
 /* Score history from GET /api/score-history (first on Test results). */
@@ -1286,6 +1305,30 @@ if (byId('score-history')) {
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   }
+  function formatDateShort(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+  function timeMs(iso) {
+    if (!iso) return 0;
+    const ms = Date.parse(iso);
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  function pointsOrdered(line) {
+    const pts = line?.points || [];
+    if (pts.length <= 1) return true;
+    const lastMs = timeMs(pts[pts.length - 1].created);
+    return pts.slice(0, -1).every(p => timeMs(p.created) <= lastMs);
+  }
+  function countSummarySentence(current, improveCount, topCount) {
+    if (!current.length) return '0 tests saved for this model.';
+    const onlyModelOnly = current.every(l => l.path === 'model-only');
+    const kind = onlyModelOnly ? ' model-only ' : ' ';
+    const noun = current.length === 1 ? 'test' : 'tests';
+    return current.length + kind + noun + ' saved. ' + improveCount + ' newest ' +
+      (improveCount === 1 ? 'run' : 'runs') + ' under 90%, ' + topCount + ' at 90% or higher.';
+  }
   function buildSparkline(line) {
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('class', 'sh-spark');
@@ -1327,10 +1370,17 @@ if (byId('score-history')) {
   let selectedPoint = 0;
   let olderLinesOpen = false;
   let olderStretchesOpen = false;
+  let runDetailOpen = false;
   let loadingHistory = false;
   let lastRenderWidth = 0;
-  let initialTestParam = (new URLSearchParams(location.search).get('test') || '').trim().toLowerCase();
+  let histReqSeq = 0;
+  const isPhoneLayout = () => window.matchMedia('(max-width: 960px)').matches;
   const initialQuery = new URLSearchParams(location.search);
+  let initialTestParam = (initialQuery.get('test') || '').trim().toLowerCase();
+  let hadInitialTestParam = Boolean(initialTestParam);
+  let missingTestName = '';
+  let pendingAgain = initialQuery.get('again') === '1';
+  let pendingKey = window.history.state?.key || '';
   let pendingCompare = (initialQuery.get('before') && initialQuery.get('after'))
     ? { before: initialQuery.get('before').trim(), after: initialQuery.get('after').trim(), fromUrl: true }
     : null;
@@ -1729,6 +1779,25 @@ if (byId('score-history')) {
     }
     select.value = selectedModel;
   }
+  function placeDetailPanel(active) {
+    const panel = byId('sh-detail-panel');
+    const slot = byId('sh-detail-slot');
+    if (!panel || !slot) return;
+    if (!active) {
+      panel.hidden = true;
+      if (panel.parentElement !== slot) slot.append(panel);
+      return;
+    }
+    panel.hidden = false;
+    if (isPhoneLayout()) {
+      const targetWrap = [...document.querySelectorAll('#sh-tests .sh-row-wrap')].find(el => el.dataset.lineKey === lineKey(active));
+      if (targetWrap) {
+        if (panel.parentElement !== targetWrap) targetWrap.append(panel);
+        return;
+      }
+    }
+    if (panel.parentElement !== slot) slot.append(panel);
+  }
   function renderPointDetail(line) {
     const host = byId('sh-point-detail');
     host.replaceChildren();
@@ -1745,7 +1814,19 @@ if (byId('score-history')) {
     const sum = add(top, 'div', '', 'sh-point-summary');
     add(sum, 'strong', 'Run ' + (idx + 1) + ' of ' + pts.length + ' · ' + p.correct + ' of ' + line.total + ' (' + pct + '%)');
     add(sum, 'span', formatDateLocal(p.created) + (stretch ? ' · Setup ' + (stretchIdx + 1) + ' (' + (VERDICT_TEXT[stretch.verdict] || stretch.verdict) + ')' : ''));
-    const nav = add(top, 'div', '', 'sh-point-nav');
+
+    const fold = add(host, 'details', '', 'adv-details adv-fold sh-run-detail-fold');
+    fold.id = 'sh-run-detail-fold';
+    fold.open = runDetailOpen;
+    fold.addEventListener('toggle', () => {
+      if (fold.dataset.syncing) { delete fold.dataset.syncing; return; }
+      runDetailOpen = fold.open;
+    });
+    const summary = add(fold, 'summary', 'Run details and compare');
+    summary.className = 'sh-run-detail-summary';
+    const body = add(fold, 'div', '', 'adv-details-body');
+
+    const nav = add(body, 'div', '', 'sh-point-nav');
     const prevBtn = add(nav, 'button', '← Older', 'adv-btn');
     prevBtn.type = 'button';
     prevBtn.disabled = idx <= 0;
@@ -1756,7 +1837,7 @@ if (byId('score-history')) {
     nextBtn.onclick = () => selectPoint(line, idx + 1, false);
 
     const setup = p.setup || {};
-    const dl = add(host, 'dl', '', 'adv-dl');
+    const dl = add(body, 'dl', '', 'adv-dl');
     const dur = fmtDuration(p.seconds);
     const fields = [
       ['Answer limit', formatVal(setup.answer_limit, 'tokens')],
@@ -1774,7 +1855,7 @@ if (byId('score-history')) {
       add(box, 'dd', v);
     }
     if (pts.length >= 2) {
-      const bar = add(host, 'div', '', 'sh-cmp-bar');
+      const bar = add(body, 'div', '', 'sh-cmp-bar');
       const selId = 'sh-cmp-target';
       const lbl = add(bar, 'label', 'Compare with');
       lbl.htmlFor = selId;
@@ -1834,7 +1915,7 @@ if (byId('score-history')) {
       url.searchParams.delete('before');
       url.searchParams.delete('after');
     }
-    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
   }
   // A comparison belongs to the test it was opened from, on the page and in its address.
   function leaveComparison() {
@@ -2107,11 +2188,11 @@ if (byId('score-history')) {
     lastRenderWidth = availW;
     const perRun = n > 60 ? 6 : n > 30 ? 11 : 0;
     const width = perRun ? Math.max(availW, n * perRun + 74) : availW;
-    const height = 276;
+    const height = 204;
     const padL = 42;
     const padR = 18;
-    const padT = 56;
-    const padB = 34;
+    const padT = 46;
+    const padB = 28;
     const plotW = Math.max(120, width - padL - padR);
     const plotH = height - padT - padB;
     const xAt = i => (n <= 1 ? padL + plotW / 2 : padL + (i / (n - 1)) * plotW);
@@ -2259,32 +2340,36 @@ if (byId('score-history')) {
   }
   function buildStretchItem(line, s, index) {
     const li = document.createElement('li');
-    const btn = add(li, 'button', '', 'sh-stretch');
+    li.className = 'sh-stretch-row';
+    li.dataset.verdict = s.verdict;
+    const btn = add(li, 'button', '', 'sh-stretch-main');
     btn.type = 'button';
-    btn.dataset.verdict = s.verdict;
-    const top = add(btn, 'div', '', 'sh-stretch-top');
     const range = s.first === s.last ? 'Run ' + (s.first + 1) : 'Runs ' + (s.first + 1) + '–' + (s.last + 1);
     const runWord = s.runs === 1 ? '1 run' : s.runs + ' runs';
-    add(top, 'span', 'Setup ' + (index + 1) + ' · ' + range + ' (' + runWord + ')', 'sh-stretch-title');
-    const badge = add(top, 'span', VERDICT_TEXT[s.verdict] || s.verdict, 'adv-badge');
+    const scoreText = s.lowest === s.highest
+      ? s.lowest + '/' + line.total
+      : s.lowest + '–' + s.highest + '/' + line.total;
+    const changes = s.changes || [];
+
+    const lineEl = add(btn, 'span', '', 'sh-stretch-line');
+    add(lineEl, 'strong', 'Setup ' + (index + 1) + ' · ' + range + ' (' + runWord + ')', 'sh-stretch-title');
+    add(lineEl, 'span', scoreText, 'sh-stretch-score');
+    if (changes.length) {
+      add(lineEl, 'span', changes.map(formatChange).join(' · '), 'sh-stretch-diff');
+    }
+    if (changes.length >= 2) {
+      add(lineEl, 'span', 'More than one thing changed', 'sh-multi-note');
+    }
+    const badge = add(lineEl, 'span', VERDICT_TEXT[s.verdict] || s.verdict, 'adv-badge sh-stretch-verdict');
     const tone = VERDICT_TONE[s.verdict];
     if (tone) badge.dataset.tone = tone;
-    const scoreText = s.lowest === s.highest
-      ? s.lowest + ' of ' + line.total
-      : s.lowest + '–' + s.highest + ' of ' + line.total;
-    add(btn, 'div', 'Score range: ' + scoreText, 'sh-stretch-score');
-    const changes = s.changes || [];
-    if (changes.length) {
-      const list = add(btn, 'ul', '', 'sh-stretch-changes');
-      for (const c of changes) add(list, 'li', formatChange(c));
-      if (changes.length >= 2) add(btn, 'span', 'More than one thing changed', 'sh-multi-note');
-      const near = s.closest;
-      if (near) {
-        const scores = near.lowest === near.highest ? String(near.lowest) : near.lowest + '–' + near.highest;
-        add(btn, 'div', 'Closest comparison: setup ' + (near.stretch + 1) + ', where only this differs: ' + formatChange(near.change) +
-          '. It scored ' + scores + ' of ' + line.total + ' over ' + (near.runs === 1 ? '1 run' : near.runs + ' runs') +
-          '. ' + (VERDICT_TEXT[near.verdict] || near.verdict) + '.', 'sh-stretch-near');
-      }
+
+    const near = s.closest;
+    if (near) {
+      const scores = near.lowest === near.highest ? String(near.lowest) : near.lowest + '–' + near.highest;
+      add(btn, 'span', 'Closest comparison: setup ' + (near.stretch + 1) + ', where only this differs: ' + formatChange(near.change) +
+        '. It scored ' + scores + ' of ' + line.total + ' over ' + (near.runs === 1 ? '1 run' : near.runs + ' runs') +
+        '. ' + (VERDICT_TEXT[near.verdict] || near.verdict) + '.', 'sh-stretch-near');
     }
     btn.onclick = () => {
       selectPoint(line, s.last, false);
@@ -2294,8 +2379,7 @@ if (byId('score-history')) {
       const prevPt = (line.points || [])[line.stretches[index - 1].last];
       const curPt = (line.points || [])[s.last];
       if (prevPt?.run_id && curPt?.run_id && prevPt.run_id !== curPt.run_id) {
-        const act = add(li, 'div', '', 'sh-stretch-actions');
-        const cmpBtn = add(act, 'button', 'See what changed', 'adv-btn sh-stretch-cmp');
+        const cmpBtn = add(li, 'button', 'See what changed', 'adv-btn sh-stretch-cmp');
         cmpBtn.type = 'button';
         cmpBtn.onclick = () => openComparison(prevPt.run_id, curPt.run_id, {
           updateUrl: true, scroll: true, test: line.test
@@ -2311,8 +2395,8 @@ if (byId('score-history')) {
     newest.replaceChildren();
     olderHost.replaceChildren();
     const reversed = (line.stretches || []).map((s, i) => ({ s, i })).reverse();
-    const head = reversed.slice(0, 5);
-    const tail = reversed.slice(5);
+    const head = reversed.slice(0, 3);
+    const tail = reversed.slice(3);
     for (const item of head) newest.append(buildStretchItem(line, item.s, item.i));
     fold.hidden = !tail.length;
     if (tail.length) {
@@ -2332,40 +2416,108 @@ if (byId('score-history')) {
       }
       for (const item of tail) olderHost.append(buildStretchItem(line, item.s, item.i));
     }
-    const leftOut = historyData?.left_out || {};
-    const bits = [];
-    if (leftOut.incomplete) bits.push(leftOut.incomplete + ' incomplete');
-    if (leftOut.other_question_set) bits.push(leftOut.other_question_set + ' with a different question set');
-    if (leftOut.unreadable) bits.push(leftOut.unreadable + ' unreadable');
-    byId('sh-left-out').textContent = bits.length ? 'Left out of score history: ' + bits.join(', ') + '.' : '';
-    byId('sh-limitations').textContent = historyData?.limitations || '';
+  }
+  // Choosing a row rebuilds the list. Keep the row where it was tapped, keep keyboard focus on it, and
+  // on a desktop bring the start of the opened test into view when a low row was chosen.
+  function keepRowInPlace(key, top) {
+    const row = [...document.querySelectorAll('#sh-tests .sh-pick')].find(b => b.dataset.lineKey === key);
+    if (!row) return;
+    row.focus({ preventScroll: true });
+    if (isPhoneLayout()) {
+      window.scrollBy({ top: row.getBoundingClientRect().top - top, behavior: 'instant' });
+      return;
+    }
+    const start = byId('sh-detail-slot').getBoundingClientRect().top;
+    if (start < 0) window.scrollBy({ top: start - 12, behavior: 'instant' });
+  }
+  // After Back, or from a link on the phone, the open test can be far from what is on the screen.
+  function revealSelected() {
+    window.requestAnimationFrame(() => {
+      const row = document.querySelector('#sh-tests .sh-pick[aria-pressed="true"]');
+      if (!row) return;
+      const target = isPhoneLayout() ? row : byId('sh-detail-slot');
+      const top = target.getBoundingClientRect().top;
+      if (top < 0 || top > window.innerHeight / 2) window.scrollBy({ top: top - 12, behavior: 'instant' });
+    });
   }
   function buildPickerItem(line, showTagMeta) {
     const pts = line.points || [];
     const last = pts[pts.length - 1];
-    const btn = add(document.createDocumentFragment(), 'button', '', 'sh-pick');
+    const stretch = (line.stretches || [])[line.stretches.length - 1];
+    const ordered = pointsOrdered(line);
+    const wrap = document.createElement('div');
+    wrap.className = 'sh-row-wrap';
+    wrap.dataset.lineKey = lineKey(line);
+    const btn = add(wrap, 'button', '', 'sh-pick' + (showTagMeta ? ' is-older' : ''));
     btn.type = 'button';
+    btn.dataset.lineKey = lineKey(line);
     btn.setAttribute('aria-pressed', String(lineKey(line) === selectedKey));
-    const left = add(btn, 'span');
-    add(left, 'span', friendlyTest(line.test), 'sh-pick-name');
-    const subBits = [line.version];
+    const nameCell = add(btn, 'span', '', 'sh-cell-test');
+    add(nameCell, 'span', friendlyTest(line.test), 'sh-pick-name');
+    const vKey = stretch ? stretch.verdict : '';
+    const vWord = VERDICT_TEXT[vKey] || vKey || '—';
+    const subBits = ['v' + line.version];
     if (showTagMeta && line.path === 'model-only') subBits.push('model-only');
+    if (!ordered) subBits.push('last listed');
     subBits.push(line.runs === 1 ? '1 run' : line.runs + ' runs');
-    add(left, 'span', subBits.join(' · '), 'sh-pick-sub');
-    const right = add(btn, 'span', '', 'sh-pick-right');
-    add(right, 'span', (last ? last.correct : 0) + '/' + line.total, 'sh-pick-score');
-    right.append(buildSparkline(line));
+    if (/^every-run-/.test(vKey) && stretch.changes?.length >= 2) subBits.push(stretch.changes.length + ' things changed');
+    const subLine = add(nameCell, 'span', '', 'sh-pick-sub');
+    add(subLine, 'span', subBits.join(' · '), 'sh-pick-ver');
+    const vBadge = add(subLine, 'span', vWord, 'sh-verdict-chip');
+    if (VERDICT_TONE[vKey]) vBadge.dataset.tone = VERDICT_TONE[vKey];
+    const scoreText = (last ? last.correct : 0) + '/' + line.total;
+    add(btn, 'span', scoreText, 'sh-cell-score');
+    const rangeText = !stretch ? '—'
+      : stretch.runs === 1 ? scoreText + ' (1)'
+        : (stretch.lowest === stretch.highest ? String(stretch.lowest) : stretch.lowest + '–' + stretch.highest) + '/' + line.total;
+    add(btn, 'span', rangeText, 'sh-cell-range');
+    const sparkCell = add(btn, 'span', '', 'sh-cell-spark');
+    sparkCell.append(buildSparkline(line));
+    const dateText = formatDateShort(last?.created);
+    add(btn, 'span', dateText, 'sh-cell-date');
+    const mobileSub = [
+      rangeText,
+      vWord,
+      dateText !== '—' ? dateText : ''
+    ].filter(Boolean).join(' · ');
+    add(btn, 'span', mobileSub, 'sh-pick-mobile-meta');
     btn.onclick = () => {
-      if (lineKey(line) !== selectedKey) leaveComparison();
-      selectedKey = lineKey(line);
-      selectedPoint = Math.max(0, (line.points || []).length - 1);
-      olderStretchesOpen = false;
-      confirmingRun = false;
-      lapError = '';
-      if (!awaitingHistoryAfterRun) lapNotice = null;
-      renderSelected();
+      const nextKey = lineKey(line);
+      missingTestName = '';
+      const top = btn.getBoundingClientRect().top;
+      if (isPhoneLayout() && nextKey === selectedKey) {
+        leaveComparison();
+        selectedKey = '';
+        olderStretchesOpen = false;
+        confirmingRun = false;
+        lapError = '';
+        const url = new URL(location.href);
+        url.searchParams.delete('test');
+        url.searchParams.delete('before');
+        url.searchParams.delete('after');
+        window.history.pushState({ test: '' }, '', url.pathname + url.search + url.hash);
+        renderSelected();
+        keepRowInPlace(nextKey, top);
+        return;
+      }
+      if (nextKey !== selectedKey) {
+        leaveComparison();
+        selectedKey = nextKey;
+        selectedPoint = Math.max(0, (line.points || []).length - 1);
+        olderStretchesOpen = false;
+        confirmingRun = false;
+        lapError = '';
+        if (!awaitingHistoryAfterRun) lapNotice = null;
+        const url = new URL(location.href);
+        url.searchParams.set('test', line.test);
+        url.searchParams.delete('before');
+        url.searchParams.delete('after');
+        window.history.pushState({ test: line.test, key: nextKey }, '', url.pathname + url.search + url.hash);
+        renderSelected();
+        keepRowInPlace(nextKey, top);
+      }
     };
-    return btn;
+    return wrap;
   }
   function renderPicker(current, older) {
     const improve = [];
@@ -2376,6 +2528,19 @@ if (byId('score-history')) {
       if (pct < 0.9) improve.push(line);
       else top.push(line);
     }
+    // Lowest percentage first inside Room to improve; most recently run first inside Near the top.
+    improve.sort((a, b) => {
+      const al = a.points[a.points.length - 1], bl = b.points[b.points.length - 1];
+      const ap = al.correct / Math.max(1, a.total), bp = bl.correct / Math.max(1, b.total);
+      return ap - bp || timeMs(bl.created) - timeMs(al.created) || a.test.localeCompare(b.test);
+    });
+    top.sort((a, b) => {
+      const al = a.points[a.points.length - 1], bl = b.points[b.points.length - 1];
+      return timeMs(bl.created) - timeMs(al.created) || a.test.localeCompare(b.test);
+    });
+    const countEl = byId('sh-overview-count');
+    if (countEl) countEl.textContent = countSummarySentence(current, improve.length, top.length);
+
     const impWrap = byId('sh-picker-improve');
     const impList = byId('sh-list-improve');
     impList.replaceChildren();
@@ -2399,13 +2564,18 @@ if (byId('score-history')) {
       byId('sh-older-lines-badge').replaceChildren();
       for (const line of older) olderList.append(buildPickerItem(line, true));
     }
+    return { improve, top };
   }
   function renderSelected() {
     const models = allModels();
+    const missingEl = byId('sh-missing-note');
     if (!models.length) {
       byId('sh-model-wrap').hidden = true;
+      byId('sh-overview-count').textContent = '0 tests saved.';
       byId('sh-headline').textContent = 'No completed test runs are saved yet.';
       byId('sh-subtitle').textContent = '';
+      if (missingEl) missingEl.hidden = true;
+      placeDetailPanel(null);
       showState(
         'No score history yet.',
         'Run a completed test to start tracking scores over time and comparing settings.',
@@ -2417,13 +2587,21 @@ if (byId('score-history')) {
     if (initialTestParam) {
       const target = initialTestParam;
       initialTestParam = '';
+      // The address names the test; history remembers which version and model of it was open.
+      const exact = (historyData.lines || []).find(line => lineKey(line) === pendingKey && line.test.toLowerCase() === target);
+      pendingKey = '';
+      if (exact) {
+        if (exact.model !== selectedModel) { selectedModel = exact.model; userPickedModel = true; }
+      }
       const modelMatch = partitionLines(currentModelLines());
-      const foundHere = [...modelMatch.current, ...modelMatch.older].find(line => line.test.toLowerCase() === target);
+      const foundHere = exact || [...modelMatch.current, ...modelMatch.older].find(line => line.test.toLowerCase() === target);
       if (foundHere) {
+        missingTestName = '';
         selectedKey = lineKey(foundHere);
         selectedPoint = Math.max(0, (foundHere.points || []).length - 1);
         // "Run it again" on Models opens the question here. Only the owner's answer starts a test.
-        if (initialQuery.get('again') === '1') {
+        if (pendingAgain) {
+          pendingAgain = false;
           confirmingRun = true;
           const address = new URL(location.href);
           address.searchParams.delete('again');
@@ -2432,26 +2610,72 @@ if (byId('score-history')) {
       } else {
         const foundAny = (historyData.lines || []).find(line => line.test.toLowerCase() === target);
         if (foundAny && !userPickedModel) {
+          missingTestName = '';
           selectedModel = foundAny.model;
+          userPickedModel = true; // Otherwise the next status update goes back to the chat model and closes this test.
           selectedKey = lineKey(foundAny);
           selectedPoint = Math.max(0, (foundAny.points || []).length - 1);
+          if (pendingAgain) {
+            pendingAgain = false;
+            confirmingRun = true;
+            const address = new URL(location.href);
+            address.searchParams.delete('again');
+            history.replaceState(history.state, '', address);
+          }
+        } else {
+          missingTestName = target;
+          selectedKey = '';
+          pendingAgain = false;
         }
       }
+    }
+    if (missingEl) {
+      missingEl.textContent = missingTestName ? 'No saved runs were found for "' + missingTestName + '".' : '';
+      missingEl.hidden = !missingTestName;
     }
     renderModelMenu(models);
     const { current, older } = partitionLines(currentModelLines());
     const visibleAll = [...current, ...older];
-    let active = visibleAll.find(line => lineKey(line) === selectedKey);
+    const panel = byId('sh-detail-panel');
+    const focusedInside = panel.contains(document.activeElement) ? document.activeElement : null;
+    byId('sh-detail-slot').append(panel);
+    const orderedGroups = renderPicker(current, older);
+    let active = selectedKey ? visibleAll.find(line => lineKey(line) === selectedKey) : null;
     if (!active) {
-      active = current[0] || older[0];
-      selectedKey = lineKey(active);
-      selectedPoint = Math.max(0, (active.points || []).length - 1);
-      olderStretchesOpen = false;
+      if (!isPhoneLayout() && !hadInitialTestParam && !missingTestName) {
+        active = orderedGroups.improve[0] || orderedGroups.top[0] || older[0] || null;
+        if (active) {
+          selectedKey = lineKey(active);
+          selectedPoint = Math.max(0, (active.points || []).length - 1);
+          olderStretchesOpen = false;
+        }
+      } else {
+        selectedKey = '';
+      }
     } else if (awaitingHistoryAfterRun) {
       selectedPoint = Math.max(0, (active.points || []).length - 1);
     }
+    // Re-sync aria-pressed after auto-picking the first Room to improve row on desktop.
+    document.querySelectorAll('#sh-tests .sh-pick').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.lineKey === selectedKey));
+    });
     byId('sh-state').hidden = true;
     byId('sh-layout').hidden = false;
+    byId('sh-layout').classList.toggle('is-empty-detail', !active);
+    const leftOut = historyData?.left_out || {};
+    const bits = [];
+    if (leftOut.incomplete) bits.push(leftOut.incomplete + ' incomplete');
+    if (leftOut.other_question_set) bits.push(leftOut.other_question_set + ' with a different question set');
+    if (leftOut.unreadable) bits.push(leftOut.unreadable + ' unreadable');
+    byId('sh-left-out').textContent = bits.length ? 'Left out of score history: ' + bits.join(', ') + '.' : '';
+    byId('sh-limitations').textContent = historyData?.limitations || '';
+    placeDetailPanel(active);
+    if (!active) {
+      byId('sh-headline').textContent = '';
+      byId('sh-subtitle').textContent = '';
+      renderRunBar(null);
+      return;
+    }
     byId('sh-headline').textContent = headlineFor(active);
     const modelFriendly = friendlyModelText(active.model);
     const modelShort = normModel(active.model);
@@ -2461,43 +2685,97 @@ if (byId('score-history')) {
     byId('sh-chart-title').textContent = friendlyTest(active.test);
     byId('sh-chart-meta').textContent = active.test + ' · version ' + active.version + ' · ' + active.total + ' questions · ' + (active.runs === 1 ? '1 run' : active.runs + ' runs');
     renderRunBar(active);
-    renderPicker(current, older);
     renderChart(active);
     renderPointDetail(active);
     renderStretches(active);
+    if (focusedInside?.isConnected && focusedInside !== document.activeElement) focusedInside.focus({ preventScroll: true });
   }
   async function loadHistory() {
-    if (loadingHistory) return;
+    const reqId = ++histReqSeq;
     loadingHistory = true;
     try {
       const response = await fetch('/api/score-history', { cache: 'no-store', headers: tokenHeaders() });
       if (!response.ok) throw Error('Unavailable');
-      historyData = await response.json();
-      if (!Array.isArray(historyData.lines)) throw Error('Invalid');
+      const next = await response.json();
+      if (reqId !== histReqSeq) return;
+      if (!Array.isArray(next.lines)) throw Error('Invalid');
+      // Read scroll position and focused row just before redrawing so scrolling during a fetch is never undone.
+      const savedY = window.scrollY;
+      const focusedLineKey = document.activeElement?.dataset?.lineKey || '';
+      const firstLoad = !historyData;
+      historyData = next;
       if (!userPickedModel) selectedModel = '';
       renderSelected();
+      if (focusedLineKey) {
+        const match = [...document.querySelectorAll('#sh-tests .sh-pick')].find(b => b.dataset.lineKey === focusedLineKey);
+        if (match) match.focus({ preventScroll: true });
+      }
+      if (firstLoad && hadInitialTestParam && isPhoneLayout()) revealSelected();
+      else window.scrollTo({ top: savedY, behavior: 'instant' });
       if (pendingCompare) {
         const req = pendingCompare;
         pendingCompare = null;
         openComparison(req.before, req.after, { updateUrl: false, scroll: false });
       }
     } catch {
-      byId('sh-headline').textContent = 'Could not load score history right now.';
+      if (reqId !== histReqSeq) return;
+      if (historyData?.lines?.length) {
+        const note = byId('sh-missing-note');
+        note.textContent = 'Could not refresh the scores. These are the ones loaded before.';
+        note.hidden = false;
+        return;
+      }
+      historyData = null;
+      byId('sh-overview-count').textContent = 'Score history could not be loaded.';
+      byId('sh-headline').textContent = '';
       byId('sh-subtitle').textContent = '';
+      byId('sh-left-out').textContent = '';
+      byId('sh-limitations').textContent = '';
+      placeDetailPanel(null);
       showState(
         'Could not load score history.',
         'Check that Argos is running and try again.',
         true
       );
     } finally {
-      loadingHistory = false;
+      if (reqId === histReqSeq) loadingHistory = false;
     }
   }
+  window.addEventListener('popstate', () => {
+    if (!historyData?.lines) return;
+    const q = new URLSearchParams(location.search);
+    const testName = (q.get('test') || '').trim().toLowerCase();
+    leaveComparison();
+    confirmingRun = false;
+    olderStretchesOpen = false;
+    if (!testName) {
+      selectedKey = '';
+      missingTestName = '';
+      hadInitialTestParam = false;
+      renderSelected();
+      return;
+    }
+    initialTestParam = testName;
+    pendingKey = window.history.state?.key || '';
+    hadInitialTestParam = true;
+    renderSelected();
+    revealSelected();
+  });
+  window.matchMedia('(max-width: 960px)').addEventListener('change', () => {
+    if (!historyData || byId('sh-layout').hidden) return;
+    renderSelected();
+  });
   byId('sh-model').addEventListener('change', e => {
     leaveComparison();
     userPickedModel = true;
     selectedModel = e.target.value;
     selectedKey = '';
+    missingTestName = '';
+    hadInitialTestParam = false;
+    // The test in the address belonged to the other model.
+    const address = new URL(location.href);
+    address.searchParams.delete('test');
+    window.history.replaceState(null, '', address.pathname + address.search + address.hash);
     olderLinesOpen = false;
     olderStretchesOpen = false;
     confirmingRun = false;
