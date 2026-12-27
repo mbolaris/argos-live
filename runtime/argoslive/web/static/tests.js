@@ -1351,10 +1351,16 @@ if (byId('score-history')) {
   let selectedPoint = 0;
   let olderLinesOpen = false;
   let olderStretchesOpen = false;
+  let runDetailOpen = false;
   let loadingHistory = false;
   let lastRenderWidth = 0;
-  let initialTestParam = (new URLSearchParams(location.search).get('test') || '').trim().toLowerCase();
+  let histReqSeq = 0;
+  const isPhoneLayout = () => window.matchMedia('(max-width: 960px)').matches;
   const initialQuery = new URLSearchParams(location.search);
+  let initialTestParam = (initialQuery.get('test') || '').trim().toLowerCase();
+  let hadInitialTestParam = Boolean(initialTestParam);
+  let missingTestName = '';
+  let pendingAgain = initialQuery.get('again') === '1';
   let pendingCompare = (initialQuery.get('before') && initialQuery.get('after'))
     ? { before: initialQuery.get('before').trim(), after: initialQuery.get('after').trim(), fromUrl: true }
     : null;
@@ -1753,6 +1759,25 @@ if (byId('score-history')) {
     }
     select.value = selectedModel;
   }
+  function placeDetailPanel(active) {
+    const panel = byId('sh-detail-panel');
+    const slot = byId('sh-detail-slot');
+    if (!panel || !slot) return;
+    if (!active) {
+      panel.hidden = true;
+      if (panel.parentElement !== slot) slot.append(panel);
+      return;
+    }
+    panel.hidden = false;
+    if (isPhoneLayout()) {
+      const targetWrap = [...document.querySelectorAll('#sh-tests .sh-row-wrap')].find(el => el.dataset.lineKey === lineKey(active));
+      if (targetWrap) {
+        if (panel.parentElement !== targetWrap) targetWrap.append(panel);
+        return;
+      }
+    }
+    if (panel.parentElement !== slot) slot.append(panel);
+  }
   function renderPointDetail(line) {
     const host = byId('sh-point-detail');
     host.replaceChildren();
@@ -1769,7 +1794,19 @@ if (byId('score-history')) {
     const sum = add(top, 'div', '', 'sh-point-summary');
     add(sum, 'strong', 'Run ' + (idx + 1) + ' of ' + pts.length + ' · ' + p.correct + ' of ' + line.total + ' (' + pct + '%)');
     add(sum, 'span', formatDateLocal(p.created) + (stretch ? ' · Setup ' + (stretchIdx + 1) + ' (' + (VERDICT_TEXT[stretch.verdict] || stretch.verdict) + ')' : ''));
-    const nav = add(top, 'div', '', 'sh-point-nav');
+
+    const fold = add(host, 'details', '', 'adv-details adv-fold sh-run-detail-fold');
+    fold.id = 'sh-run-detail-fold';
+    fold.open = runDetailOpen;
+    fold.addEventListener('toggle', () => {
+      if (fold.dataset.syncing) { delete fold.dataset.syncing; return; }
+      runDetailOpen = fold.open;
+    });
+    const summary = add(fold, 'summary', 'Run details and compare');
+    summary.className = 'sh-run-detail-summary';
+    const body = add(fold, 'div', '', 'adv-details-body');
+
+    const nav = add(body, 'div', '', 'sh-point-nav');
     const prevBtn = add(nav, 'button', '← Older', 'adv-btn');
     prevBtn.type = 'button';
     prevBtn.disabled = idx <= 0;
@@ -1780,7 +1817,7 @@ if (byId('score-history')) {
     nextBtn.onclick = () => selectPoint(line, idx + 1, false);
 
     const setup = p.setup || {};
-    const dl = add(host, 'dl', '', 'adv-dl');
+    const dl = add(body, 'dl', '', 'adv-dl');
     const dur = fmtDuration(p.seconds);
     const fields = [
       ['Answer limit', formatVal(setup.answer_limit, 'tokens')],
@@ -1798,7 +1835,7 @@ if (byId('score-history')) {
       add(box, 'dd', v);
     }
     if (pts.length >= 2) {
-      const bar = add(host, 'div', '', 'sh-cmp-bar');
+      const bar = add(body, 'div', '', 'sh-cmp-bar');
       const selId = 'sh-cmp-target';
       const lbl = add(bar, 'label', 'Compare with');
       lbl.htmlFor = selId;
@@ -2131,11 +2168,11 @@ if (byId('score-history')) {
     lastRenderWidth = availW;
     const perRun = n > 60 ? 6 : n > 30 ? 11 : 0;
     const width = perRun ? Math.max(availW, n * perRun + 74) : availW;
-    const height = 276;
+    const height = 204;
     const padL = 42;
     const padR = 18;
-    const padT = 56;
-    const padB = 34;
+    const padT = 46;
+    const padB = 28;
     const plotW = Math.max(120, width - padL - padR);
     const plotH = height - padT - padB;
     const xAt = i => (n <= 1 ? padL + plotW / 2 : padL + (i / (n - 1)) * plotW);
@@ -2405,14 +2442,37 @@ if (byId('score-history')) {
     ].filter(Boolean).join(' · ');
     add(btn, 'span', mobileSub, 'sh-pick-mobile-meta');
     btn.onclick = () => {
-      if (lineKey(line) !== selectedKey) leaveComparison();
-      selectedKey = lineKey(line);
-      selectedPoint = Math.max(0, (line.points || []).length - 1);
-      olderStretchesOpen = false;
-      confirmingRun = false;
-      lapError = '';
-      if (!awaitingHistoryAfterRun) lapNotice = null;
-      renderSelected();
+      const nextKey = lineKey(line);
+      missingTestName = '';
+      if (isPhoneLayout() && nextKey === selectedKey) {
+        leaveComparison();
+        selectedKey = '';
+        olderStretchesOpen = false;
+        confirmingRun = false;
+        lapError = '';
+        const url = new URL(location.href);
+        url.searchParams.delete('test');
+        url.searchParams.delete('before');
+        url.searchParams.delete('after');
+        window.history.pushState({ test: '' }, '', url.pathname + url.search + url.hash);
+        renderSelected();
+        return;
+      }
+      if (nextKey !== selectedKey) {
+        leaveComparison();
+        selectedKey = nextKey;
+        selectedPoint = Math.max(0, (line.points || []).length - 1);
+        olderStretchesOpen = false;
+        confirmingRun = false;
+        lapError = '';
+        if (!awaitingHistoryAfterRun) lapNotice = null;
+        const url = new URL(location.href);
+        url.searchParams.set('test', line.test);
+        url.searchParams.delete('before');
+        url.searchParams.delete('after');
+        window.history.pushState({ test: line.test, key: nextKey }, '', url.pathname + url.search + url.hash);
+        renderSelected();
+      }
     };
     return wrap;
   }
@@ -2465,10 +2525,14 @@ if (byId('score-history')) {
   }
   function renderSelected() {
     const models = allModels();
+    const missingEl = byId('sh-missing-note');
     if (!models.length) {
       byId('sh-model-wrap').hidden = true;
+      byId('sh-overview-count').textContent = '0 tests saved.';
       byId('sh-headline').textContent = 'No completed test runs are saved yet.';
       byId('sh-subtitle').textContent = '';
+      if (missingEl) missingEl.hidden = true;
+      placeDetailPanel(null);
       showState(
         'No score history yet.',
         'Run a completed test to start tracking scores over time and comparing settings.',
@@ -2483,10 +2547,12 @@ if (byId('score-history')) {
       const modelMatch = partitionLines(currentModelLines());
       const foundHere = [...modelMatch.current, ...modelMatch.older].find(line => line.test.toLowerCase() === target);
       if (foundHere) {
+        missingTestName = '';
         selectedKey = lineKey(foundHere);
         selectedPoint = Math.max(0, (foundHere.points || []).length - 1);
         // "Run it again" on Models opens the question here. Only the owner's answer starts a test.
-        if (initialQuery.get('again') === '1') {
+        if (pendingAgain) {
+          pendingAgain = false;
           confirmingRun = true;
           const address = new URL(location.href);
           address.searchParams.delete('again');
@@ -2495,26 +2561,68 @@ if (byId('score-history')) {
       } else {
         const foundAny = (historyData.lines || []).find(line => line.test.toLowerCase() === target);
         if (foundAny && !userPickedModel) {
+          missingTestName = '';
           selectedModel = foundAny.model;
           selectedKey = lineKey(foundAny);
           selectedPoint = Math.max(0, (foundAny.points || []).length - 1);
+          if (pendingAgain) {
+            pendingAgain = false;
+            confirmingRun = true;
+            const address = new URL(location.href);
+            address.searchParams.delete('again');
+            history.replaceState(history.state, '', address);
+          }
+        } else {
+          missingTestName = target;
+          selectedKey = '';
+          pendingAgain = false;
         }
       }
+    }
+    if (missingEl) {
+      missingEl.textContent = missingTestName ? 'No saved runs were found for "' + missingTestName + '".' : '';
+      missingEl.hidden = !missingTestName;
     }
     renderModelMenu(models);
     const { current, older } = partitionLines(currentModelLines());
     const visibleAll = [...current, ...older];
-    let active = visibleAll.find(line => lineKey(line) === selectedKey);
+    const orderedGroups = renderPicker(current, older);
+    let active = selectedKey ? visibleAll.find(line => lineKey(line) === selectedKey) : null;
     if (!active) {
-      active = current[0] || older[0];
-      selectedKey = lineKey(active);
-      selectedPoint = Math.max(0, (active.points || []).length - 1);
-      olderStretchesOpen = false;
+      if (!isPhoneLayout() && !hadInitialTestParam && !missingTestName) {
+        active = orderedGroups.improve[0] || orderedGroups.top[0] || older[0] || null;
+        if (active) {
+          selectedKey = lineKey(active);
+          selectedPoint = Math.max(0, (active.points || []).length - 1);
+          olderStretchesOpen = false;
+        }
+      } else {
+        selectedKey = '';
+      }
     } else if (awaitingHistoryAfterRun) {
       selectedPoint = Math.max(0, (active.points || []).length - 1);
     }
+    // Re-sync aria-pressed after auto-picking the first Room to improve row on desktop.
+    document.querySelectorAll('#sh-tests .sh-pick').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.lineKey === selectedKey));
+    });
     byId('sh-state').hidden = true;
     byId('sh-layout').hidden = false;
+    byId('sh-layout').classList.toggle('is-empty-detail', !active);
+    const leftOut = historyData?.left_out || {};
+    const bits = [];
+    if (leftOut.incomplete) bits.push(leftOut.incomplete + ' incomplete');
+    if (leftOut.other_question_set) bits.push(leftOut.other_question_set + ' with a different question set');
+    if (leftOut.unreadable) bits.push(leftOut.unreadable + ' unreadable');
+    byId('sh-left-out').textContent = bits.length ? 'Left out of score history: ' + bits.join(', ') + '.' : '';
+    byId('sh-limitations').textContent = historyData?.limitations || '';
+    placeDetailPanel(active);
+    if (!active) {
+      byId('sh-headline').textContent = '';
+      byId('sh-subtitle').textContent = '';
+      renderRunBar(null);
+      return;
+    }
     byId('sh-headline').textContent = headlineFor(active);
     const modelFriendly = friendlyModelText(active.model);
     const modelShort = normModel(active.model);
@@ -2524,7 +2632,6 @@ if (byId('score-history')) {
     byId('sh-chart-title').textContent = friendlyTest(active.test);
     byId('sh-chart-meta').textContent = active.test + ' · version ' + active.version + ' · ' + active.total + ' questions · ' + (active.runs === 1 ? '1 run' : active.runs + ' runs');
     renderRunBar(active);
-    renderPicker(current, older);
     renderChart(active);
     renderPointDetail(active);
     renderStretches(active);
@@ -2556,11 +2663,33 @@ if (byId('score-history')) {
       loadingHistory = false;
     }
   }
+  window.addEventListener('popstate', () => {
+    if (!historyData) return;
+    const q = new URLSearchParams(location.search);
+    const testName = (q.get('test') || '').trim().toLowerCase();
+    leaveComparison();
+    if (!testName) {
+      selectedKey = '';
+      missingTestName = '';
+      hadInitialTestParam = false;
+      renderSelected();
+      return;
+    }
+    initialTestParam = testName;
+    hadInitialTestParam = true;
+    renderSelected();
+  });
+  window.matchMedia('(max-width: 960px)').addEventListener('change', () => {
+    if (!historyData || byId('sh-layout').hidden) return;
+    placeDetailPanel(selectedKey ? currentModelLines().find(line => lineKey(line) === selectedKey) : null);
+  });
   byId('sh-model').addEventListener('change', e => {
     leaveComparison();
     userPickedModel = true;
     selectedModel = e.target.value;
     selectedKey = '';
+    missingTestName = '';
+    hadInitialTestParam = false;
     olderLinesOpen = false;
     olderStretchesOpen = false;
     confirmingRun = false;
