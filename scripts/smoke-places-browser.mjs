@@ -355,13 +355,151 @@ try {
     await shake.locator('#lap-history-link').getByText('See Long jobs in Score history').waitFor();
     await fits(shake, 'desktop /shakedown longer test');
     await shake.unrouteAll({behavior: 'ignoreErrors'});
-    // Home View test results links to Score history for the completed test.
+    // Home View test results links to Score history for the newest completed test.
     const homePage = await open('desktop', '/home');
     await homePage.locator('#to-test').getByText('View test results').waitFor();
+    const expectedTest = await homePage.evaluate(async () => {
+      const data = await (await fetch('/api/activity', {headers: {'X-Argos-Token': new URLSearchParams(location.search).get('token')}})).json();
+      const last = (data.runs || []).find(r => r.status === 'complete');
+      return window.argosWorkspace.suiteKey(last?.title || '');
+    });
     const href = await homePage.locator('#to-test').getAttribute('href');
-    check(href && href.includes('/tests') && href.includes('test=quick'), 'Home View test results did not link to Score history: ' + href);
+    check(expectedTest && href && href.includes('/tests') && href.includes('test=' + expectedTest),
+      `Home View test results did not link to Score history for ${expectedTest}: ${href}`);
   };
-  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup(), advanced(), runAgain()]);
+  const liveTests = async () => {
+    const baseHistory = await (async () => {
+      const p = await open('desktop', '/monitor');
+      const h = await p.evaluate(async () => {
+        const res = await fetch('/api/score-history', {headers: {'X-Argos-Token': new URLSearchParams(location.search).get('token')}});
+        return res.json();
+      });
+      await p.close();
+      return h;
+    })();
+    const timedHistory = {
+      ...baseHistory,
+      lines: baseHistory.lines.map(l => ({
+        ...l,
+        points: l.points.map((pt, i, arr) => i === arr.length - 1 && l.test === 'long-jobs' ? {...pt, seconds: 1560} : pt),
+      })),
+    };
+    const newestLongRunId = timedHistory.lines.find(l => l.test === 'long-jobs').points.at(-1).run_id;
+    const sampleRecent = [{
+      run_id: newestLongRunId, suite: 'openclaw-long-jobs', suite_version: 'argos-openclaw-ability/long-jobs/1.1.0',
+      model: 'ollama/chat-model:30b', created: '2026-12-26T12:00:00Z', complete: true, scored_total: 24, correct: 20, personal_best: true,
+    }];
+    const emptyWatch = {recovery_required: false, schema: 'argos-monitor-watch/1', activity: null, profile: null, exams: [], concurrent: [], recent_results: [], personal_bests: [], comparison: null};
+
+    const page = await open('desktop', '/monitor');
+    let watchBody = {...emptyWatch, recent_results: sampleRecent};
+    let watchStatus = 200;
+    let stopCalls = [];
+    await page.route('**/api/score-history**', r => r.fulfill({json: timedHistory}));
+    await page.route('**/api/monitor/watch**', r => watchStatus === 200 ? r.fulfill({json: watchBody}) : r.fulfill({status: watchStatus, json: {}}));
+    await page.route('**/api/telemetry**', r => r.fulfill({json: {}}));
+    await page.route('**/api/shakedown/lap/cancel**', r => { stopCalls.push('lap'); return r.fulfill({status: 202, json: {state: 'cancelling'}}); });
+
+    // 1. Idle state: no ring, no attempted count, compact last result + links.
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#watch-idle-text').getByText('Last result: Long jobs with Chat Model — 20 of 24').waitFor();
+    check(await page.locator('#coverage-ring').count() === 0, 'Idle Live tests still rendered a ring');
+    check(!(await page.locator('.hero').textContent()).includes('attempted'), 'Idle Live tests showed attempted count');
+    check(await page.locator('#watch-idle-history').isVisible() && await page.locator('#monitor-cta-link').isVisible(), 'Idle missing Score history or Run a test link');
+    await fits(page, 'desktop /monitor idle');
+
+    // 2. All 5 kinds + under 5 answers (history estimate) + over 5 answers (own pace, no seconds) + no earlier run.
+    const kinds = [
+      [{kind: 'lap', label: 'Shakedown lap', title: 'ability · long-jobs', stage: 'ability:long-jobs', model: 'ollama/chat-model:30b', state: 'running', elapsed_seconds: 120, completed: 2, total: 24, correct: 2, scored_total: 2, pass_streak: 2, miss_streak: 0, current: {category: 'plan', state: 'asking'}}, 'Started from Run a test', '#live-eta-note', 'Based on last run', true],
+      [{kind: 'command-run', label: 'Test', title: 'long-jobs', stage: '', model: 'ollama/chat-model:30b', state: 'running', elapsed_seconds: 520, completed: 8, total: 24, correct: 7, scored_total: 8, pass_streak: 3, miss_streak: 0, current: {category: 'repair', state: 'asking'}}, 'Started outside the app', '#live-eta-note', 'From this run’s pace', false],
+      [{kind: 'campaign', label: 'Campaign', title: 'challenge', stage: 'evaluation-question', model: 'ollama/chat-model:30b', state: 'running', elapsed_seconds: 300, completed: 2, total: 20, correct: 1, scored_total: 2, pass_streak: 0, miss_streak: 1, current: {partition: 'heldout', category: 'logic', state: 'thinking'}}, 'Started as a Campaign', '#live-eta', 'Time left not known', true],
+      [{kind: 'auto-climb', label: 'Auto Climb', title: 'Harder practice', stage: 'retest', model: 'ollama/chat-model:30b', state: 'running', elapsed_seconds: 240, completed: 3, total: 10, correct: 2, scored_total: 3, pass_streak: 1, miss_streak: 0, current: {item_id: 'ex-ar-01', category: 'reasoning', state: 'thinking'}}, 'Started by Auto Climb', '#live-eta', 'Time left not known', true],
+      [{kind: 'queue', label: 'Shakedown queue', title: 'Lap 1 of 3 · pc-admin', stage: 'pc-admin', model: 'ollama/chat-model:30b', state: 'running', elapsed_seconds: 180, completed: 2, total: 25, correct: 2, scored_total: 2, pass_streak: 2, miss_streak: 0, current: {category: 'storage', state: 'asking'}}, 'Started from Test queue', '#live-eta', 'Time left not known', true],
+    ];
+    for (const [activity, sourceText, etaSel, etaTextMatch, hasStop] of kinds) {
+      watchBody = {...emptyWatch, recent_results: sampleRecent, activity};
+      await page.reload({waitUntil: 'networkidle'});
+      await page.locator('#watch-source').getByText(sourceText).waitFor();
+      await page.locator(etaSel).getByText(etaTextMatch).waitFor();
+      const etaText = await page.locator('#live-eta').textContent();
+      check(!/\bsecond/i.test(etaText) && !/:\d\d/.test(etaText), 'ETA showed seconds countdown: ' + etaText);
+      check((await page.locator('#watch-stop-bar button', {hasText: 'Stop test'}).count() > 0) === hasStop, `Unexpected stop button for ${activity.kind}`);
+      if (activity.kind === 'campaign') check((await page.locator('#watch-campaign-caveat').textContent()).includes('held-out'), 'Campaign missing held-out caveat');
+      if (activity.kind === 'command-run') check((await page.locator('#watch-stop-bar').textContent()).includes('can’t be stopped from here'), 'command-run missing non-stoppable explanation');
+    }
+
+    // 3. Desktop stop confirmation on lap (Keep running sends nothing; Stop test sends one cancel).
+    watchBody = {...emptyWatch, recent_results: sampleRecent, activity: kinds[0][0]};
+    await page.reload({waitUntil: 'networkidle'});
+    await page.getByRole('button', {name: 'Stop test'}).click();
+    await page.getByRole('button', {name: 'Keep running'}).click();
+    check(stopCalls.length === 0, 'Keep running sent a stop request');
+    await page.getByRole('button', {name: 'Stop test'}).click();
+    await page.locator('.watch-stop-confirm').getByRole('button', {name: 'Stop test'}).click();
+    await page.waitForFunction(() => true);
+    await new Promise(r => setTimeout(r, 300));
+    check(stopCalls.length === 1 && stopCalls[0] === 'lap', 'Stop test did not send one lap cancel: ' + JSON.stringify(stopCalls));
+
+    // 4. End while open WITH matching run_id -> reports exact saved score + Score history link.
+    watchBody = {...emptyWatch, recent_results: sampleRecent, activity: {...kinds[1][0], run_id: newestLongRunId}};
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#watch-question-line').getByText('Question 9 of 24').waitFor();
+    watchBody = {...emptyWatch, recent_results: sampleRecent, activity: null};
+    await page.locator('#watch-ended-text').getByText('Finished: Long jobs — 20 of 24. The best run before it was 17.').waitFor({timeout: 8000});
+    check(await page.locator('#watch-ended-link').getAttribute('href').then(h => h && h.includes('test=long-jobs')), 'Ended banner missing Score history link');
+
+    // 5. End while open WITHOUT matching run_id in history -> must NOT borrow 20 of 24!
+    watchBody = {...emptyWatch, recent_results: sampleRecent, activity: {...kinds[1][0], run_id: '0'.repeat(32)}};
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#watch-question-line').getByText('Question 9 of 24').waitFor();
+    watchBody = {...emptyWatch, recent_results: sampleRecent, activity: null};
+    await page.locator('#watch-ended-text').getByText('No saved result was found for this run.').waitFor({timeout: 8000});
+    check(!(await page.locator('#watch-ended-box').textContent()).includes('20 of 24'), 'Unmatched ended run borrowed another run score');
+
+    // 6. No saved runs at all -> empty rows shown, empty <details> hidden.
+    watchBody = emptyWatch;
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#watch-idle-text').getByText('No saved results yet.').waitFor();
+    for (const id of ['insights-section', 'skills-section', 'exams-section', 'compare-section', 'machine']) {
+      check(await page.locator('#' + id).isHidden(), `Empty fold ${id} stayed openable`);
+    }
+
+    // 7. Feed failing -> shows unavailable message and hides stale bars.
+    watchStatus = 503;
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#activity-title').getByText('Live feed unavailable').waitFor();
+    check(await page.locator('#running-details').isHidden() && await page.locator('#watch-idle-row').isHidden(), 'Feed error left stale panel visible');
+    await page.unrouteAll({behavior: 'ignoreErrors'});
+
+    // 8. Phone has no stop button and fits at 360px.
+    const phoneWatch = await open('phone', '/watch');
+    await phoneWatch.route('**/api/score-history**', r => r.fulfill({json: timedHistory}));
+    await phoneWatch.route('**/api/monitor/watch**', r => r.fulfill({json: {...emptyWatch, recent_results: sampleRecent, activity: kinds[0][0]}}));
+    await phoneWatch.route('**/api/telemetry**', r => r.fulfill({json: {}}));
+    await phoneWatch.reload({waitUntil: 'networkidle'});
+    await phoneWatch.locator('#watch-stop-bar').getByText('You can’t stop tests from a phone.').waitFor();
+    check(await phoneWatch.locator('#watch-stop-bar button').count() === 0, 'Phone showed a stop button');
+    await fits(phoneWatch, 'phone /watch running');
+    await phoneWatch.unrouteAll({behavior: 'ignoreErrors'});
+
+    // 9. Home "Right now" formats every running kind cleanly and hides placeholder "See Watch".
+    const homeLive = await open('desktop', '/home');
+    for (const [title, model, expected] of [
+      ['ability · long-jobs', 'ollama/qwen3.8:27b', 'Testing Qwen3.8: Long jobs.'],
+      ['speed · speed', 'See Watch', 'Testing a model: Speed test.'],
+      ['pc-admin', 'ollama/qwen3.8:27b', 'Testing Qwen3.8: PC administrator.'],
+      ['Lap 1 of 3 · long-jobs', 'ollama/qwen3.8:27b', 'Testing Qwen3.8: Lap 1 of 3 · Long jobs.'],
+    ]) {
+      await homeLive.route('**/api/activity**', async route => {
+        const body = await (await route.fetch()).json();
+        return route.fulfill({json: {...body, runs: [{id: 'live', title, model, status: 'running', completed: 2, total: 24, updated: '2026-12-27T12:00:00Z', issues: 0}]}});
+      });
+      await homeLive.reload({waitUntil: 'networkidle'});
+      await homeLive.locator('#now').getByText(expected, {exact: true}).waitFor();
+      await homeLive.unroute('**/api/activity**');
+    }
+  };
+  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup(), advanced(), runAgain(), liveTests()]);
   check(!errors.length, errors.join('\n'));
   console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off, tune-up kept and undone');
 } finally {
