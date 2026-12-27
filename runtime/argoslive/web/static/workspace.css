@@ -294,7 +294,11 @@ html { scrollbar-color: #4f7896 transparent; }
 .argos-trail a::after { content: '›'; display: inline-block; padding: 0 9px; color: #a9bac9; }
 
 /* The Settings page is the main page with only its controls showing. */
-body[data-view="settings"] main > :not(#workbench, #argos-trail, dialog),
+body:not([data-view="settings"]) #settings-header { display: none !important; }
+body:not([data-view="settings"]) .settings-fold > summary { display: none !important; }
+body:not([data-view="settings"]) .settings-fold { border: 0; background: none; padding: 0; margin: 0; }
+body:not([data-view="settings"]) .settings-fold-body { padding: 0; }
+body[data-view="settings"] main > :not(#settings-header, #workbench, #argos-trail, dialog),
 body[data-view="settings"] #workbench > :is(summary, .lab-nav, #improve, [aria-labelledby="benchmarks-title"]) { display: none !important; }
 
 @media (min-width: 701px) {

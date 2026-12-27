@@ -193,6 +193,64 @@
     window.dispatchEvent(new CustomEvent('argos-activity', { detail: latest }));
   }
 
+  function setupSettingsView() {
+    if (document.body?.dataset?.view !== 'settings') return;
+    for (const id of ['settings-storage-details', 'settings-capabilities-details', 'settings-hardware-details']) {
+      const node = document.getElementById(id);
+      if (node && !node.dataset.settingsInit) {
+        node.open = false;
+        node.dataset.settingsInit = 'true';
+      }
+    }
+    const updateCounts = () => {
+      const capCount = document.querySelectorAll('#capabilities .card').length;
+      const hwCount = document.querySelectorAll('#hardware .card').length;
+      const capSum = document.getElementById('settings-capabilities-summary');
+      const hwSum = document.getElementById('settings-hardware-summary');
+      if (capSum) capSum.textContent = capCount ? `Show extra capabilities (${capCount})` : 'Show extra capabilities';
+      if (hwSum) hwSum.textContent = hwCount ? `Show computer details (${hwCount})` : 'Show computer details';
+    };
+    const paintAnswer = (data) => {
+      const el = document.getElementById('settings-answer');
+      if (!el) return;
+      const chatState = (document.getElementById('assistant-chat-state')?.textContent || '').trim();
+      const chatKnown = chatState && !/checking/i.test(chatState);
+      if (data === false) {
+        el.textContent = 'Argos is not answering right now, so chat readiness could not be checked.';
+      } else if (!data) {
+        el.textContent = 'Checking which model answers chat…';
+      } else if (!data.assistant) {
+        el.textContent = 'No chat model is selected yet. Choose one under Models below.';
+      } else {
+        const name = friendlyModel(data.assistant) || data.assistant;
+        const label = name !== data.assistant ? `${name} (${data.assistant})` : name;
+        if (chatKnown) {
+          el.textContent = /^chat ready$/i.test(chatState)
+            ? `${label} answers chat and is ready.`
+            : /^chat setup needed$/i.test(chatState)
+              ? `${label} is configured for chat, but chat setup is not finished yet.`
+              : `${label} answers chat. Status: ${chatState}.`;
+        } else {
+          el.textContent = `${label} is configured to answer chat. Checking chat readiness…`;
+        }
+      }
+    };
+    updateCounts();
+    if (!document.body.dataset.settingsObserved) {
+      document.body.dataset.settingsObserved = 'true';
+      const observer = new MutationObserver(() => { updateCounts(); paintAnswer(latest); });
+      for (const id of ['capabilities', 'hardware', 'assistant-chat-state']) {
+        const host = document.getElementById(id);
+        if (host) observer.observe(host, { childList: true, characterData: true, subtree: true });
+      }
+    }
+    paintAnswer(latest);
+    if (!document.body.dataset.settingsListener) {
+      document.body.dataset.settingsListener = 'true';
+      window.addEventListener('argos-activity', (event) => paintAnswer(event.detail));
+    }
+  }
+
   function renderNav() {
     if (!document.body) return;
     const existing = document.getElementById('argos-workspace-nav');
@@ -210,6 +268,7 @@
     document.body.insertBefore(nav, document.body.firstChild);
     paintHealth();
     nameAdvancedPage(active);
+    setupSettingsView();
   }
 
   // Advanced pages say where they are, using the same name as the link that opened them.
