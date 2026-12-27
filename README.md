@@ -30,6 +30,7 @@ built for people who tune local models and agents: change one thing, run a fair 
 | Understand how improvement and verdicts work | [docs/HOW-IMPROVEMENT-WORKS.md](docs/HOW-IMPROVEMENT-WORKS.md) |
 | Boot and set up | [First run](#first-run) below and [docs/FIRST-BOOT.md](docs/FIRST-BOOT.md) |
 | Benchmark models | [Speed measurements](#speed-measurements) below and [docs/ABILITY-BENCHMARK.md](docs/ABILITY-BENCHMARK.md) |
+| Contribute or check a saved run | [Contributor guide](docs/CONTRIBUTING-ARGOS.md) and [offline log walkthrough](docs/PREPAREDNESS-WORK.md#inspect-a-synthetic-log) |
 | Find any other document | [docs/README.md](docs/README.md) |
 | Build the image | [Build the image](#build-the-image) below |
 
