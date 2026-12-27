@@ -288,11 +288,11 @@ async function load() {
     if (gen !== loadGeneration) return;
     el('inventory').hidden = !data.mounted;
     if (data.mounted) render(data);
-    else el('status').textContent = 'Archive SSD is not mounted. Reconnect it on Toronado, then refresh.';
+    else el('status').textContent = 'The archive drive is not connected. Reconnect it on this computer, then select Refresh.';
   } catch {
     if (gen !== loadGeneration) return;
     el('inventory').hidden = true;
-    el('status').textContent = 'Archive inventory unavailable. Try refreshing.';
+    el('status').textContent = 'Could not read the archive list right now. Select Refresh to try again.';
   } finally {
     if (gen === loadGeneration) el('refresh').disabled = false;
   }

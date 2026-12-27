@@ -240,6 +240,22 @@ function applyStatus(view, nextPhase) {
   coreReady = info.coreReady;
   kiwixReady = info.kiwixReady;
   $('archive-state-title').textContent = info.title;
+  const answer = $('archive-answer');
+  if (answer) {
+    if (!view || typeof view !== 'object') {
+      answer.textContent = 'Could not check whether the archive drive is connected right now. Select Refresh status to try again.';
+    } else if (info.coreReady && info.kiwixReady) {
+      answer.textContent = 'Guides and full-text Kiwix books are ready to search offline.';
+    } else if (info.coreReady) {
+      answer.textContent = 'Saved guides are ready to search. Kiwix full-text search is offline right now.';
+    } else if (info.kiwixReady) {
+      answer.textContent = 'Kiwix full-text search is ready, but the saved guide index could not be read.';
+    } else if (view.mounted === true) {
+      answer.textContent = 'The archive drive is connected, but guides and Kiwix are unavailable right now.';
+    } else {
+      answer.textContent = 'The archive drive is not connected. Reconnect it on this computer, then select Refresh status.';
+    }
+  }
   document.querySelector('.state-pulse').dataset.state = info.pulseState;
   for (const [id, label, state] of [
     ['core-state', info.coreLabel, info.coreState],
