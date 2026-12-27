@@ -1349,7 +1349,7 @@ function showDuel(row, live) {
   if (!best || !row) return;
   const plainModel = tag => window.argosWorkspace?.friendlyModel?.(tag) || safe(tag, 256);
   const delta = row.correct - best.matched;
-  put('benchmark-name', `Same point vs best earlier run · ${plainModel(best.model)} (${safe(best.model, 256)}) · ${best.correct}/${best.total} full score`);
+  put('benchmark-name', `Against the best earlier run at the same point (${plainModel(best.model)}, which finished with ${best.correct} of ${best.total})`);
   for (const [id, name, value] of [['own', 'This run', row.correct], ['best', 'Best earlier', best.matched]]) {
     const bar = byId(`${id}-bar`);
     bar.max = best.count;
@@ -1374,8 +1374,10 @@ function fillMissList(ul, items, cssClass = '') {
 function renderTroubleSpots(activity, profile) {
   const box = byId('trouble-spots');
   const info = summarizeTroubleSpots(activity, profile);
-  box.hidden = !info.visible;
-  if (!info.visible) return;
+  // The score line already says how many were missed. Show this only when it can say which ones.
+  const useful = info.visible && (info.missedItems.length > 0 || info.heldoutMissedCount > 0);
+  box.hidden = !useful;
+  if (!useful) return;
   box.dataset.state = info.state;
   put('trouble-summary', info.summary);
   const liveWrap = byId('trouble-live-misses');
@@ -1431,8 +1433,8 @@ const argos = window.argosWorkspace;
 const KIND_META = {
   lap: { source: 'Started from Run a test', stopPath: '/api/shakedown/lap/cancel', clockScope: 'Includes the short speed test' },
   queue: { source: 'Started from Test queue', stopPath: '/api/shakedown/queue/cancel', clockScope: 'Full queue time' },
-  campaign: { source: 'Started as a Campaign', stopPath: '/api/proctor-campaign/stop', clockScope: 'Full campaign time' },
-  'auto-climb': { source: 'Started by Auto Climb', stopPath: '/api/auto-climb/stop', clockScope: 'Full session time' },
+  campaign: { source: 'Started as a campaign', stopPath: '', clockScope: 'Full campaign time' },
+  'auto-climb': { source: 'Started by Auto Climb', stopPath: '', clockScope: 'Full session time' },
   'command-run': { source: 'Started outside the app', stopPath: '', clockScope: 'This test’s clock' },
 };
 let watchHistory = null;
@@ -1469,7 +1471,11 @@ function renderEndedNotice() {
   if (!endedNotice) return;
   box.dataset.tone = endedNotice.tone || 'warn';
   text.textContent = endedNotice.text;
-  if (endedNotice.testKey && argos?.route?.('lab')) {
+  if (endedNotice.place && argos?.route?.(endedNotice.place)) {
+    link.hidden = false;
+    link.href = argos.href(endedNotice.place);
+    link.textContent = 'See what was decided';
+  } else if (endedNotice.testKey && argos?.route?.('lab')) {
     link.hidden = false;
     link.href = scoreHistoryHref(endedNotice.testKey);
     link.textContent = `See ${friendlySuiteText(endedNotice.testKey)} in Score history`;
@@ -1502,22 +1508,24 @@ async function resolveEndedRun(ended, recentRows) {
       }
     }
     await loadWatchHistory();
-    let matched = null;
-    if (candidateIds.size && watchHistory?.lines?.length) {
-      for (const line of watchHistory.lines) {
-        const pts = line.points || [];
-        const idx = pts.findIndex(p => p && candidateIds.has(p.run_id));
-        if (idx >= 0) { matched = { line, idx }; break; }
-      }
+    const matches = [];
+    for (const line of candidateIds.size ? watchHistory?.lines || [] : []) {
+      (line.points || []).forEach((point, idx) => { if (point && candidateIds.has(point.run_id)) matches.push({ line, idx }); });
     }
-    if (matched) {
-      const { line, idx } = matched;
+    if (ended.kind === 'campaign' || ended.kind === 'auto-climb') {
+      // These hold several runs, and their outcome is a decision, not one of the scores.
+      endedNotice = { tone: 'done', text: `The ${ended.kind === 'campaign' ? 'campaign' : 'Auto Climb session'} on ${testName} ended.`, testKey: '', place: 'evolution' };
+    } else if (matches.length > 1) {
+      const each = matches.map(({ line, idx }) => `${friendlySuiteText(line.test)} ${line.points[idx].correct} of ${line.total}`);
+      endedNotice = { tone: 'done', text: `Finished ${matches.length} tests: ${each.join(', ')}.`, testKey: '' };
+    } else if (matches.length) {
+      const { line, idx } = matches[0];
       const pts = line.points;
       const pt = pts[idx];
       const name = friendlySuiteText(line.test);
       let detail;
-      if (pts.length === 1 && idx === 0) {
-        detail = `${name} — ${pt.correct} of ${line.total} on the first saved run.`;
+      if (pts.length === 1) {
+        detail = `${name} — ${pt.correct} of ${line.total}, the first saved run.`;
       } else if (idx > 0) {
         const before = pts.slice(0, idx);
         const ordered = before.every(p => String(p.created || '') <= String(pt.created || ''));
@@ -1562,6 +1570,9 @@ async function resolveEndedRun(ended, recentRows) {
   }
   announceWatch(endedNotice.text);
   renderEndedNotice();
+  if (endedNotice.testKey) {
+    for (const id of ['watch-idle-text', 'watch-idle-history']) { const el = byId(id); if (el) el.hidden = true; }
+  }
 }
 
 async function loadWatchHistory() {
@@ -1654,6 +1665,8 @@ function computeLiveEta(activity, nowMs, { hasConflict = false, recovery = false
 
   const prior = lastTimedRunFor(activity);
   const singleTestClock = activity.kind === 'command-run' || activity.kind === 'lap';
+  // The others hold several tests, so an estimate covers only the one being asked now.
+  const scope = singleTestClock ? '' : 'This test only. ';
 
   if (done >= 5) {
     if (tracked.text && tracked.text !== '—') {
@@ -1661,7 +1674,7 @@ function computeLiveEta(activity, nowMs, { hasConflict = false, recovery = false
         .replace(/^Under ~1 min.*/, 'About 1 minute')
         .replace(/^~(\d+) min \(est\.\)$/, (_, m) => m === '1' ? 'About 1 minute' : `About ${m} minutes`)
         .replace(/^~(\d+)–(\d+) min \(est\.\)$/, 'About $1–$2 minutes');
-      return { text: clean, note: 'From this run’s pace' };
+      return { text: clean, note: scope + 'From this run’s pace' };
     }
     if (singleTestClock && elapsed !== null && elapsed > 0) {
       const rem = (elapsed / done) * (total - done);
@@ -1669,7 +1682,7 @@ function computeLiveEta(activity, nowMs, { hasConflict = false, recovery = false
     }
     if (prior) {
       const dur = argos?.formatDuration ? argos.formatDuration(prior.seconds) : formatApproxLeft(prior.seconds).toLowerCase();
-      return { text: formatApproxLeft(prior.seconds), note: `Based on last run (${dur})` };
+      return { text: formatApproxLeft(prior.seconds), note: `${scope}Based on last run (${dur})` };
     }
     return { text: 'Time left not known', note: 'Learning this run’s pace' };
   }
@@ -1680,7 +1693,7 @@ function computeLiveEta(activity, nowMs, { hasConflict = false, recovery = false
       return { text: 'Longer than last run', note: `Last run took ${dur}` };
     }
     const rem = singleTestClock && elapsed !== null ? Math.max(60, prior.seconds - elapsed) : prior.seconds;
-    return { text: formatApproxLeft(rem), note: `Based on last run (${dur})` };
+    return { text: formatApproxLeft(rem), note: `${scope}Based on last run (${dur})` };
   }
   return { text: 'Time left not known', note: 'No earlier timed run for this test and model' };
 }
@@ -1721,6 +1734,19 @@ function renderStopBar(activity) {
     const note = document.createElement('p');
     note.className = 'watch-stop-note';
     note.textContent = `${meta.source}. You can’t stop tests from a phone.`;
+    bar.append(note);
+    return;
+  }
+  if (!meta.stopPath) {
+    const note = document.createElement('p');
+    note.className = 'watch-stop-note';
+    note.textContent = `${meta.source}. It can’t be stopped from this page.`;
+    if (activity.kind === 'campaign' && argos?.route?.('selfImprove')) {
+      const link = document.createElement('a');
+      link.href = argos.href('selfImprove');
+      link.textContent = 'Open the campaign controls';
+      note.append(' ', link);
+    }
     bar.append(note);
     return;
   }
@@ -1906,6 +1932,9 @@ function showWatch(data, nowMs = Date.now()) {
   alert.textContent = conflicts.length
     ? `More than one controller reports active: ${conflicts.map(row => safe(row.label, 80)).join(', ')}. Progress is withheld until the host state is clear.`
     : '';
+  const lastLine = byId('watch-idle-text');
+  if (lastLine) lastLine.hidden = Boolean(endedNotice?.testKey);  // The notice above already gives this result.
+  if (idleHistory && endedNotice?.testKey) idleHistory.hidden = true;
   showDuel(conflicts.length ? null : activity, !!activity);
   byId('running-details').hidden = !activity;
   if (runHead) runHead.hidden = !activity && !conflicts.length && !recovery;
@@ -1954,7 +1983,8 @@ function showWatch(data, nowMs = Date.now()) {
     put('activity-title', friendlyTest);
     const rawTitleEl = byId('watch-raw-title');
     if (rawTitleEl) {
-      rawTitleEl.hidden = !rawTitle || rawTitle.toLowerCase() === friendlyTest.toLowerCase();
+      const plain = (text) => text.toLowerCase().replace(/^ability\W+/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+      rawTitleEl.hidden = !rawTitle || plain(rawTitle) === plain(friendlyTest);
       rawTitleEl.textContent = rawTitle;
     }
     put('watch-model-name', friendlyModel);
@@ -2004,12 +2034,13 @@ function showWatch(data, nowMs = Date.now()) {
 
     const current = activity.current || {};
     const curParts = current.partition === 'heldout'
-      ? ['Held-out item', safeId(current.category, 40, true)].filter(Boolean)
+      ? ['Held-out question', safeId(current.category, 40, true)].filter(Boolean)
       : [safeId(current.item_id, 64, false), safeId(current.category, 40, true)].filter(Boolean);
     const curState = safeId(current.state, 32, false);
     put('live-item', curParts.join(' · ') || (speed ? 'Speed check' : 'Between questions'));
     const stateLabel = safe(activity.state, 80).replaceAll('-', ' ') || 'running';
-    put('live-phase', [stateLabel, curState].filter(Boolean).join(' · '));
+    const doing = { asking: 'Answering', thinking: 'Answering', scored: 'Scored', grading: 'Checking the answer' }[curState] || curState;
+    put('live-phase', [stateLabel === 'running' && doing ? '' : stateLabel.replace(/^./, (c) => c.toUpperCase()), doing].filter(Boolean).join(' · '));
     put('pass-streak', isCount(activity.pass_streak) ? activity.pass_streak : '—');
     put('miss-streak', isCount(activity.miss_streak) ? activity.miss_streak : '—');
 

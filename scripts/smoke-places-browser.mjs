@@ -412,8 +412,8 @@ try {
     const kinds = [
       [{kind: 'lap', label: 'Shakedown lap', title: 'ability · long-jobs', stage: 'ability:long-jobs', model: 'ollama/chat-model:30b', state: 'running', elapsed_seconds: 120, completed: 2, total: 24, correct: 2, scored_total: 2, pass_streak: 2, miss_streak: 0, current: {category: 'plan', state: 'asking'}}, 'Started from Run a test', '#live-eta-note', 'Based on last run', true],
       [{kind: 'command-run', label: 'Test', title: 'long-jobs', stage: '', model: 'ollama/chat-model:30b', state: 'running', elapsed_seconds: 520, completed: 8, total: 24, correct: 7, scored_total: 8, pass_streak: 3, miss_streak: 0, current: {category: 'repair', state: 'asking'}}, 'Started outside the app', '#live-eta-note', 'From this run’s pace', false],
-      [{kind: 'campaign', label: 'Campaign', title: 'challenge', stage: 'evaluation-question', model: 'ollama/chat-model:30b', state: 'running', elapsed_seconds: 300, completed: 2, total: 20, correct: 1, scored_total: 2, pass_streak: 0, miss_streak: 1, current: {partition: 'heldout', category: 'logic', state: 'thinking'}}, 'Started as a Campaign', '#live-eta', 'Time left not known', true],
-      [{kind: 'auto-climb', label: 'Auto Climb', title: 'Harder practice', stage: 'retest', model: 'ollama/chat-model:30b', state: 'running', elapsed_seconds: 240, completed: 3, total: 10, correct: 2, scored_total: 3, pass_streak: 1, miss_streak: 0, current: {item_id: 'ex-ar-01', category: 'reasoning', state: 'thinking'}}, 'Started by Auto Climb', '#live-eta', 'Time left not known', true],
+      [{kind: 'campaign', label: 'Campaign', title: 'challenge', stage: 'evaluation-question', model: 'ollama/chat-model:30b', state: 'running', elapsed_seconds: 300, completed: 2, total: 20, correct: 1, scored_total: 2, pass_streak: 0, miss_streak: 1, current: {partition: 'heldout', category: 'logic', state: 'thinking'}}, 'Started as a campaign', '#live-eta', 'Time left not known', false],
+      [{kind: 'auto-climb', label: 'Auto Climb', title: 'Harder practice', stage: 'retest', model: 'ollama/chat-model:30b', state: 'running', elapsed_seconds: 240, completed: 3, total: 10, correct: 2, scored_total: 3, pass_streak: 1, miss_streak: 0, current: {item_id: 'ex-ar-01', category: 'reasoning', state: 'thinking'}}, 'Started by Auto Climb', '#live-eta', 'Time left not known', false],
       [{kind: 'queue', label: 'Shakedown queue', title: 'Lap 1 of 3 · pc-admin', stage: 'pc-admin', model: 'ollama/chat-model:30b', state: 'running', elapsed_seconds: 180, completed: 2, total: 25, correct: 2, scored_total: 2, pass_streak: 2, miss_streak: 0, current: {category: 'storage', state: 'asking'}}, 'Started from Test queue', '#live-eta', 'Time left not known', true],
     ];
     for (const [activity, sourceText, etaSel, etaTextMatch, hasStop] of kinds) {
@@ -455,6 +455,27 @@ try {
     watchBody = {...emptyWatch, recent_results: sampleRecent, activity: null};
     await page.locator('#watch-ended-text').getByText('No saved result was found for this run.').waitFor({timeout: 8000});
     check(!(await page.locator('#watch-ended-box').textContent()).includes('20 of 24'), 'Unmatched ended run borrowed another run score');
+
+    // A campaign holds several runs. Its end is a decision, so none of their scores may stand for it.
+    watchBody = {...emptyWatch, recent_results: sampleRecent, activity: {...kinds[2][0], title: 'long-jobs', run_id: newestLongRunId}};
+    await page.reload({waitUntil: 'networkidle'});
+    check((await page.locator('#watch-stop-bar').textContent()).includes('can’t be stopped from this page'), 'A campaign does not say it cannot be stopped here');
+    watchBody = {...emptyWatch, recent_results: sampleRecent, activity: null};
+    await page.locator('#watch-ended-text').getByText('The campaign on Long jobs ended.').waitFor({timeout: 8000});
+    check(!(await page.locator('#watch-ended-box').textContent()).includes('20 of 24'), 'A campaign ended with the score of one of its runs');
+    check((await page.locator('#watch-ended-link').getAttribute('href')).includes('/evolution'), 'A finished campaign does not lead to its decision');
+
+    // Two tests in one go: name both, not whichever comes first.
+    const other = timedHistory.lines.find(l => l.test !== 'long-jobs' && l.points.length);
+    await page.route('**/api/shakedown/lap?**', r => r.fulfill({json: {state: 'completed', steps: [
+      {kind: 'ability', run_id: newestLongRunId}, {kind: 'ability', run_id: other.points.at(-1).run_id}]}}));
+    await page.route('**/api/shakedown/lap', r => r.fulfill({json: {state: 'completed', steps: [
+      {kind: 'ability', run_id: newestLongRunId}, {kind: 'ability', run_id: other.points.at(-1).run_id}]}}));
+    watchBody = {...emptyWatch, recent_results: sampleRecent, activity: kinds[0][0]};
+    await page.reload({waitUntil: 'networkidle'});
+    watchBody = {...emptyWatch, recent_results: sampleRecent, activity: null};
+    await page.locator('#watch-ended-text').getByText('Finished 2 tests:').waitFor({timeout: 8000});
+    check((await page.locator('#watch-ended-text').textContent()).includes('Long jobs 20 of 24'), 'Two finished tests are not both named');
 
     // 6. No saved runs at all -> empty rows shown, empty <details> hidden.
     watchBody = emptyWatch;

@@ -730,9 +730,12 @@ def exam_summary(server):
 def running_now(server, match=None):
     """The app's own work first; otherwise a test started outside it, such as a baseline."""
     from argoslive.web import live_run
+    match = {} if match is None else match
     activity, concurrent = _activity_snapshot(server, match)
     if activity is None and not concurrent:
-        activity = live_run.current(live_run.owner_home(server))
+        activity = live_run.current(live_run.owner_home(server), match)
+    if activity is not None and isinstance(match.get('run_id'), str):
+        activity['run_id'] = _label(match['run_id'])  # So a page can find the saved run when this ends.
     return activity, concurrent
 
 

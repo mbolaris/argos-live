@@ -45,6 +45,11 @@ class LiveRunTests(unittest.TestCase):
         self.assertEqual((run['elapsed_seconds'], run['pass_streak'], run['miss_streak']), (900, 2, 0))
         self.assertEqual(run['current'], {'category': 'plan', 'state': 'asking'})
         self.assertNotIn('secret', json.dumps(run))
+        match = {}
+        self.save(run_id='a' * 32, suite_version='argos-openclaw-ability/long-jobs/1.1.0')
+        run = live_run.current(self.home, match, now=NOW)
+        self.assertEqual((match['run_id'], match['scored_ids'][0]), ('a' * 32, 'secret-item-0'))
+        self.assertNotIn('secret', json.dumps(run))
 
     def test_a_finished_silent_or_damaged_file_is_not_a_running_test(self):
         for changes in ({'phase': 'completed'}, {'phase': 'interrupted'}, {'updated': ago(601)}, {'updated': ago(-3600)},
@@ -64,11 +69,12 @@ class LiveRunTests(unittest.TestCase):
     def test_the_real_writer_is_readable_before_and_after_the_first_answer(self):
         board = bench_openclaw.LiveBoard(self.home, 'pc-admin')
         self.assertEqual(live_run.current(self.home)['state'], 'starting')
-        board.update({'phase': 'asking', 'completed': 0, 'total': 25, 'run_id': 'a', 'item_id': 'x', 'category': 'storage',
+        board.update({'phase': 'asking', 'completed': 0, 'total': 25, 'run_id': 'a', 'item_id': 'x', 'category': 'storage', 'suite_version': 'argos-openclaw-ability/pc-admin/1.0.0',
                       'model': 'ollama/fixture:8b'})
         run = live_run.current(self.home)
         self.assertEqual((run['title'], run['model'], run['completed'], run['total'], run['scored_total']),
                          ('pc-admin', 'ollama/fixture:8b', 0, 25, 0))
+        self.assertEqual(remote_monitor.running_now(self.server({'state': 'idle'}))[0]['run_id'], 'a')
         board.finish({'state': 'completed', 'id': 'a'})
         self.assertIsNone(live_run.current(self.home))
 
@@ -80,9 +86,11 @@ class LiveRunTests(unittest.TestCase):
 
     def test_the_apps_own_work_comes_first(self):
         bench_openclaw.LiveBoard(self.home, 'pc-admin')
-        self.assertEqual(remote_monitor.running_now(self.server({'state': 'idle'}))[0]['kind'], 'command-run')
-        lap = {'state': 'running', 'stage': 'ability:long-jobs', 'progress': {'completed': 1, 'total': 24}}
-        self.assertEqual(remote_monitor.running_now(self.server(lap))[0]['kind'], 'lap')
+        run = remote_monitor.running_now(self.server({'state': 'idle'}))[0]
+        self.assertEqual((run['kind'], 'run_id' in run), ('command-run', False))  # No question asked yet, so no id.
+        lap = {'state': 'running', 'stage': 'ability:long-jobs', 'progress': {'completed': 1, 'total': 24, 'run_id': 'b' * 32}}
+        run = remote_monitor.running_now(self.server(lap))[0]
+        self.assertEqual((run['kind'], run['run_id']), ('lap', 'b' * 32))
 
     def test_home_on_the_desktop_shows_both_kinds(self):
         def running(lap):

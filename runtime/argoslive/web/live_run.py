@@ -1,8 +1,8 @@
 """The assistant test that is running now, when it was started outside the app's own controllers.
 
 Baselines and other command-line runs save their progress to one small file. This reads that file and
-returns only counts, names and times: never a question, an answer or a question's id. It takes no lock,
-because probing the workload lock could turn away a run that is just starting.
+returns only counts, names, times and the run's own id: never a question, an answer or a question's id
+(those go only to `match`, which the server uses to compare with earlier runs). It takes no lock, because probing the workload lock could turn away a run that is just starting.
 """
 from datetime import datetime, timezone
 import json
@@ -37,7 +37,7 @@ def _streaks(items):
     return passed, missed
 
 
-def current(home, *, now=None):
+def current(home, match=None, *, now=None):
     """Return the running test in the shape of a Live tests activity, or None."""
     now = now or datetime.now(timezone.utc)
     path = Path(home) / FILE
@@ -57,6 +57,9 @@ def current(home, *, now=None):
     asking = board.get('current') if isinstance(board.get('current'), dict) else {}
     category = asking.get('category')
     passed, missed = _streaks(items)
+    if match is not None:
+        match.update(run_id=board.get('run_id'), suite_version=board.get('suite_version'),
+                     scored_ids=[item.get('item_id') for item in items])
     return {'kind': 'command-run', 'label': 'Test', 'title': suite if re.fullmatch(r'[a-z0-9-]{1,60}', suite) else 'Test',
             'model': str(board.get('model') or '')[:256], 'state': board['phase'], 'stage': '',
             'elapsed_seconds': elapsed, 'completed': _count(board.get('completed')), 'total': _count(board.get('total')),

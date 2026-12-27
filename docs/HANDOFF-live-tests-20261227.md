@@ -107,3 +107,16 @@ Reviewer: Claude (pending review before anything is pushed).
 ## Next ready item
 
 Claude review of `056d8cd..HEAD` on `ui/live-tests` before merging or pushing; optionally consider exposing `run_id` on `/api/monitor/watch`'s `activity` object so `command-run`, `campaign`, `auto-climb`, and phone `/watch` can match finished runs by `run_id` directly.
+
+## Review by Claude (2026-12-27)
+
+Accepted, with these corrections:
+
+- **A finished baseline was reported as "No saved result was found".** The page had no run id to look for. `/api/monitor/watch` now sends the running test's `run_id`, for every kind that has one, on desktop and phone.
+- **A campaign or a run of several tests ended with one arbitrary score.** The page took the first saved run that matched. A campaign now says it ended and links to its decision; several tests are all named with their scores.
+- **Campaign and Auto Climb had a stop button.** The brief limited stopping to tests started from the app. They now say so, and a campaign links to its own controls.
+- **"Time left" for a campaign, queue or Auto Climb covers only the current test.** The note says that now.
+- Tests started outside the app can be compared with the best earlier run at the same point. The progress file now records the question set's version for this.
+- Trouble spots appears only when it can say which questions were missed. Plainer wording for the current step, streaks and comparison. The finished result is shown once, not twice.
+
+Checks: 187 Python files, one failure (`test_faceoff`, a dropped local connection under load; it passed three times alone), 14 of 15 JavaScript files (`typebox` is missing here), all eight smoke scripts that open these pages. Viewed on desktop and phone in five states. Not checked: a real run, Firefox, a real iPhone.
