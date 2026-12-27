@@ -1,36 +1,74 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Phone controls · Argos Live</title>
-<link rel="stylesheet" href="/monitor.css"><link rel="stylesheet" href="/navigation.css">
-<link rel="stylesheet" href="/controls.css">
-<script defer src="/navigation.js"></script><script defer src="/controls.js"></script>
-</head><body data-watch-only>
-<main>
-<header><a class="brand" href="/">Argos Live</a><button id="end" hidden>Disconnect</button></header>
-<h1>Phone controls</h1>
-<p id="session" role="status">Checking pairing…</p>
-<p id="asked"></p>
-<section id="pairing" class="card">
-<h2>Pair with your desktop</h2>
-<p>Request a code here. Compare it with the number on Toronado before approving there. Approval lasts 30 minutes. Pairing again replaces the previous session.</p>
-<strong id="code"></strong><button id="pair">Request code</button>
-</section>
-<p id="notice" role="status"></p>
-<div id="actions" hidden>
-<section class="card">
-<h2>Start an evaluation</h2>
-<p>Shakedown uses the desktop build and may interrupt chat. Track progress in <a href="/">Live feed</a>.</p>
-<label for="size">Lap size</label>
-<select id="size"><option value="quick">Quick</option><option value="standard">Standard</option><option value="full">Full</option></select>
-<button id="run">Start lap</button>
-</section>
-<section class="card">
-<h2>Chat with the local model</h2>
-<p><span id="phone-model"></span>Direct model chat uses the last four exchanges here. No agent tools or desktop chat history. Leaving this page clears the conversation.</p>
-<div id="thread" role="log"></div>
-<form><label for="message">Message</label>
-<textarea id="message" required maxlength="2000" rows="3"></textarea>
-<button id="send">Send</button></form>
-</section></div>
-</main></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070d15">
+  <title>Phone controls · Argos Live</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/workspace.css">
+  <link rel="stylesheet" href="/places.css">
+  <link rel="stylesheet" href="/controls.css">
+  <script defer src="/workspace.js"></script>
+  <script defer src="/controls.js"></script>
+</head>
+<body class="place adv-page controls-page" data-watch-only>
+  <main>
+    <div class="adv-head">
+      <div>
+        <h1>Phone controls</h1>
+        <p id="session" class="adv-answer" role="status">Checking pairing…</p>
+      </div>
+      <div class="adv-head-actions">
+        <button id="end" class="adv-btn adv-btn-danger" type="button" hidden>Disconnect</button>
+      </div>
+    </div>
+
+    <p id="asked" class="asked-note" hidden></p>
+
+    <section id="pairing" class="adv-panel controls-card" aria-labelledby="pairing-title">
+      <h2 id="pairing-title">Pair with your desktop</h2>
+      <p class="adv-muted">Request a code here. Compare it with the number on your desktop before approving there. Approval lasts 30 minutes. Pairing again replaces the previous session.</p>
+      <p id="code-wrap" class="code-wrap" hidden>
+        <span class="adv-small">Pairing code</span>
+        <strong id="code"></strong>
+      </p>
+      <div class="adv-actions">
+        <button id="pair" class="adv-btn adv-btn-primary" type="button">Request code</button>
+      </div>
+    </section>
+
+    <p id="notice" class="controls-notice" role="status"></p>
+
+    <div id="actions" hidden>
+      <section class="adv-panel controls-card" aria-labelledby="run-title">
+        <h2 id="run-title">Start a test</h2>
+        <p class="adv-muted">Uses your desktop setup and may interrupt chat. Follow progress in <a href="/watch">Live tests</a>.</p>
+        <div class="controls-run-row">
+          <label for="size">Test size
+            <select id="size">
+              <option value="quick">Quick</option>
+              <option value="standard">Standard</option>
+              <option value="full">Full</option>
+            </select>
+          </label>
+          <button id="run" class="adv-btn adv-btn-primary" type="button">Start test</button>
+        </div>
+      </section>
+
+      <section class="adv-panel controls-card" aria-labelledby="chat-title">
+        <h2 id="chat-title">Chat with the local model</h2>
+        <p class="adv-muted"><span id="phone-model"></span>Direct model chat keeps the last four exchanges here. No agent tools or desktop chat history. Leaving this page clears the conversation.</p>
+        <div id="thread" class="chat-thread" role="log"></div>
+        <form id="chat-form" class="chat-form">
+          <label for="message">Message</label>
+          <textarea id="message" required maxlength="2000" rows="3"></textarea>
+          <div class="adv-actions">
+            <button id="send" class="adv-btn adv-btn-primary" type="submit">Send</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
