@@ -30,42 +30,52 @@
         <h2 id="activity-title-heading">Right now</h2>
         <span id="watch-state" class="adv-badge">Checking</span>
       </div>
-      <article class="card hero" aria-live="polite">
-        <div class="duel" id="duel" hidden>
-          <div class="overview">
-            <svg id="coverage-ring" viewBox="0 0 120 120" role="img" hidden>
-              <circle cx="60" cy="60" r="57" class="ticks" pathLength="240" stroke-dasharray="1 3"/>
-              <circle cx="60" cy="60" r="57" class="cardinals" pathLength="240" stroke-dasharray="3 57"/>
-              <circle cx="60" cy="60" r="41" class="dial"/>
-              <circle cx="60" cy="60" r="49" class="track"/>
-              <circle cx="60" cy="60" r="49" pathLength="100" transform="rotate(-90 60 60)" id="coverage-arc"/>
-              <text x="60" y="59" id="ring-value"></text>
-              <text x="60" y="77" id="ring-label"></text>
-            </svg>
-            <div>
-              <small id="model-role"></small>
-              <strong id="tested-model"></strong>
-              <small id="tested-tag"></small>
-              <span id="form-label"></span>
-            </div>
-          </div>
-          <div id="round-summary" hidden></div>
-          <div id="benchmark" hidden>
-            <p id="benchmark-name"></p>
-            <div><span id="own-count"></span><progress id="own-bar"></progress></div>
-            <div><span id="best-count"></span><progress id="best-bar"></progress></div>
-            <p id="margin"></p>
+      <article class="card hero">
+        <div id="watch-live-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+        <div id="watch-ended-box" class="watch-ended-box" role="status" hidden>
+          <p id="watch-ended-text"></p>
+          <a id="watch-ended-link" class="adv-btn" hidden></a>
+        </div>
+        <div id="watch-idle-row" class="watch-idle-row" hidden>
+          <p id="watch-idle-text" class="watch-idle-text"></p>
+          <div class="watch-idle-actions">
+            <a id="watch-idle-history" class="adv-btn" hidden>See in Score history</a>
+            <a id="monitor-cta-link" class="adv-btn adv-btn-primary" hidden>Run a test</a>
           </div>
         </div>
-        <div id="activity-title" class="run-name">Checking for active tests…</div>
+        <div id="watch-run-head" class="watch-run-head" hidden>
+          <div class="watch-run-title-block">
+            <p id="watch-source" class="watch-source"></p>
+            <h3 id="activity-title" class="watch-run-title">Checking for active tests…</h3>
+            <p id="watch-raw-title" class="watch-raw-id" hidden></p>
+          </div>
+          <div class="watch-run-model-block">
+            <strong id="watch-model-name" class="watch-model-name"></strong>
+            <small id="watch-model-tag" class="watch-raw-id" hidden></small>
+          </div>
+        </div>
         <div id="activity-stage" class="muted">Waiting for the latest update from this computer.</div>
-        <p id="monitor-cta" class="monitor-cta" hidden><a id="monitor-cta-link" class="adv-btn adv-btn-primary">Go to Run a test</a></p>
         <div id="concurrent-alert" class="alert" role="alert" hidden></div>
         <div id="running-details" hidden>
-          <div class="progress-block">
-            <div class="progress-meta"><span id="run-progress-label">Completed</span><strong id="run-count">—</strong></div>
-            <progress id="run-progress" max="1" value="0" aria-labelledby="run-progress-label" aria-describedby="run-count"></progress>
+          <div class="watch-glance-counts">
+            <strong id="watch-question-line" class="watch-big-count">—</strong>
+            <span id="watch-score-line" class="watch-big-score">—</span>
           </div>
+          <div class="progress-block watch-progress-block">
+            <progress id="run-progress" max="1" value="0" aria-labelledby="watch-question-line" aria-describedby="watch-score-line"></progress>
+          </div>
+          <div class="facts watch-facts">
+            <div><span id="live-clock-label">Running for</span><strong id="live-clock">—</strong><small id="live-clock-scope" class="fact-sub"></small></div>
+            <div><span id="live-eta-label">Time left</span><strong id="live-eta">—</strong><small id="live-eta-note" class="fact-sub"></small></div>
+            <div><span>Now</span><strong id="live-item">—</strong><small id="live-phase" class="fact-sub"></small></div>
+          </div>
+          <div id="benchmark" class="watch-benchmark" hidden>
+            <p id="benchmark-name"></p>
+            <div class="watch-bench-row"><span id="own-count"></span><progress id="own-bar"></progress></div>
+            <div class="watch-bench-row"><span id="best-count"></span><progress id="best-bar"></progress></div>
+            <p id="margin"></p>
+          </div>
+          <div class="streaks watch-streaks"><span>Right in a row <strong id="pass-streak">—</strong></span><span>Missed in a row <strong id="miss-streak">—</strong></span></div>
           <div id="trouble-spots" class="trouble-spots" hidden>
             <div class="trouble-head"><strong>Trouble spots</strong><span id="trouble-summary"></span></div>
             <div id="trouble-live-misses" class="trouble-live-misses" hidden>
@@ -76,209 +86,197 @@
               </details>
             </div>
             <p id="trouble-note" class="trouble-note" hidden></p>
-            <div id="trouble-saved" class="trouble-saved" hidden>
-              <small id="trouble-saved-label"></small>
-              <ul id="trouble-saved-skills" class="trouble-saved-skills"></ul>
-            </div>
+            <details id="trouble-saved-fold" class="trouble-saved-fold" hidden>
+              <summary id="trouble-saved-label"></summary>
+              <div id="trouble-saved" class="trouble-saved">
+                <ul id="trouble-saved-skills" class="trouble-saved-skills"></ul>
+              </div>
+            </details>
           </div>
-          <div class="streaks"><span>Pass streak <strong id="pass-streak">—</strong></span><span>Miss streak <strong id="miss-streak">—</strong></span></div>
-          <div class="facts">
-            <div><span>Graded</span><strong id="live-graded">—</strong></div>
-            <div><span>Correct</span><strong id="live-score">—</strong></div>
-            <div><span>Current question</span><strong id="live-item">—</strong></div>
-            <div><span>Stage</span><strong id="live-phase">—</strong></div>
-            <div><span id="live-clock-label">Test timer</span><strong id="live-clock">—</strong><small id="live-clock-scope" class="fact-sub"></small></div>
-            <div><span id="live-eta-label">Estimated time left</span><strong id="live-eta">—</strong><small id="live-eta-note" class="fact-sub"></small></div>
-          </div>
+          <p id="watch-campaign-caveat" class="watch-caveat" hidden></p>
+          <div id="watch-stop-bar" class="watch-stop-bar"></div>
         </div>
-        <p id="unmatched" class="comparison-note"></p>
         <p id="watch-note" class="note">Only active tests appear here. Prompts and answers stay on this computer.</p>
       </article>
     </section>
 
-    <section aria-labelledby="skills-title" class="adv-section">
-      <div class="section-heading">
-        <h2 id="skills-title">Skills in everyday terms</h2>
-        <span class="muted">Last saved test</span>
-      </div>
-      <article class="card skills">
-        <strong id="skill-model"></strong>
-        <p id="coverage-note"></p>
-        <div id="prior-rounds" hidden></div>
-        <div id="skill-rows"></div>
-        <p class="muted">Grades describe the topic of these examples. A few questions cannot establish a grade level for a model.</p>
-        <details class="adv-details inner-details">
-          <summary>Reasoning and SAT-style results</summary>
-          <div class="adv-details-body">
-            <div id="exam-counts"></div>
-            <p class="muted">Original Argos forms. No human IQ estimate, percentile or official SAT score is available. Exam records are separate from the model above.</p>
-          </div>
-        </details>
-      </article>
-    </section>
+    <details id="recent-details" class="watch-recent-fold" open>
+      <summary class="watch-recent-summary">
+        <span id="recent-title" class="watch-recent-heading">Last five results</span>
+        <span id="recent-summary-status" class="adv-status">Select a test for score history</span>
+      </summary>
+      <ul id="recent-results" class="result-list recent-compact card"><li>Loading saved results…</li></ul>
+    </details>
 
-    <section aria-labelledby="recent-title" class="adv-section">
-      <div class="section-heading">
-        <h2 id="recent-title">Last five results</h2>
-        <span class="muted">Select a result for details</span>
-      </div>
-      <ul id="recent-results" class="result-list card"><li>Loading saved results…</li></ul>
-    </section>
-
-    <section aria-labelledby="bests-title" class="adv-section">
-      <div class="section-heading">
-        <h2 id="bests-title">Personal bests</h2>
-        <span class="muted">Complete tests</span>
-      </div>
-      <ul id="personal-bests" class="result-list card"><li>Loading personal bests…</li></ul>
-      <p class="footnote">A best applies only to its recorded form and slice. Scores from different forms are not combined.</p>
-    </section>
-
-    <details class="adv-details" id="insights-section">
-      <summary><span>Model insights and trends</span><span class="adv-status">Recent complete tests</span></summary>
-      <div class="adv-details-body insights-card">
-        <h2 id="insights-title" class="sr-only">Model insights</h2>
-        <p id="insights-status" class="muted">Checking matching test records…</p>
-        <div id="insights-body" hidden>
-          <div class="insights-controls">
-            <div class="compare-field">
-              <label for="insights-model">Model</label>
-              <select id="insights-model"></select>
-            </div>
-            <div class="compare-field">
-              <label for="insights-suite">Test for trend and misses</label>
-              <select id="insights-suite"></select>
-            </div>
-          </div>
-
-          <div class="insights-block">
-            <div class="insights-head"><strong>Selected test report</strong><span id="insights-sample-note" class="muted"></span></div>
-            <div id="insights-selected-card" class="report-suite-card selected-suite-card"></div>
-            <p id="insights-compare-caveat" class="insights-caveat" role="status" hidden></p>
-            <p id="insights-rec" class="insights-rec" role="status" hidden></p>
-            <details id="insights-other-wrap" class="other-suites-wrap" hidden>
-              <summary id="insights-other-summary">Other tests</summary>
-              <div id="insights-other-list" class="other-suites-list"></div>
-            </details>
-          </div>
-
-          <div class="insights-block">
-            <div class="insights-head"><strong>Score over time</strong><span id="trend-summary" class="insights-stat"></span></div>
-            <p id="trend-note" class="muted"></p>
-            <p id="trend-cat-changes" class="trend-cat-changes" hidden></p>
-            <div id="trend-chart-wrap" class="trend-chart-wrap"></div>
-            <div id="trend-legend" class="trend-legend" hidden></div>
-            <ol id="trend-list" class="trend-list"></ol>
-          </div>
-
-          <div class="insights-block">
-            <div class="insights-head"><strong>Where it missed</strong><span id="explorer-summary" class="insights-stat"></span></div>
-            <p id="explorer-note" class="muted"></p>
-            <div class="explorer-filters">
+    <div class="watch-folds">
+      <div id="insights-empty-row" class="adv-fold-empty" hidden><strong>More about past tests</strong><span id="insights-empty-status" class="adv-status">No matching complete tests yet</span></div>
+      <details class="adv-details" id="insights-section">
+        <summary><span>More about past tests</span><span id="insights-summary-status" class="adv-status">Category changes and missed questions</span></summary>
+        <div class="adv-details-body insights-card">
+          <h2 id="insights-title" class="sr-only">More about past tests</h2>
+          <p id="insights-status" class="muted">Checking matching test records…</p>
+          <div id="insights-body" hidden>
+            <div class="insights-controls">
               <div class="compare-field">
-                <label for="explorer-category">Category</label>
-                <select id="explorer-category"></select>
+                <label for="insights-model">Model</label>
+                <select id="insights-model"></select>
               </div>
               <div class="compare-field">
-                <label for="explorer-outcome">Observed outcome</label>
-                <select id="explorer-outcome">
-                  <option value="all">All outcomes</option>
-                  <option value="wrong_answer">Wrong answer</option>
-                  <option value="format_error">Format error</option>
-                  <option value="unclassified">Unclassified</option>
-                </select>
+                <label for="insights-suite">Test</label>
+                <select id="insights-suite"></select>
               </div>
             </div>
-            <div id="explorer-results" class="explorer-results"></div>
+
+            <div class="insights-block">
+              <div class="insights-head"><strong>Selected test report</strong><span id="insights-sample-note" class="muted"></span></div>
+              <div id="insights-selected-card" class="report-suite-card selected-suite-card"></div>
+              <p id="insights-compare-caveat" class="insights-caveat" role="status" hidden></p>
+              <p id="insights-rec" class="insights-rec" role="status" hidden></p>
+              <details id="insights-other-wrap" class="other-suites-wrap" hidden>
+                <summary id="insights-other-summary">Other tests</summary>
+                <div id="insights-other-list" class="other-suites-list"></div>
+              </details>
+            </div>
+
+            <div class="insights-block">
+              <div class="insights-head"><strong>Category changes between matched runs</strong></div>
+              <p id="trend-cat-changes" class="trend-cat-changes" hidden></p>
+              <p id="trend-cat-empty" class="muted">Need two matched runs with the same settings to show category changes.</p>
+            </div>
+
+            <div class="insights-block">
+              <div class="insights-head"><strong>Where it missed</strong><span id="explorer-summary" class="insights-stat"></span></div>
+              <p id="explorer-note" class="muted"></p>
+              <div class="explorer-filters">
+                <div class="compare-field">
+                  <label for="explorer-category">Category</label>
+                  <select id="explorer-category"></select>
+                </div>
+                <div class="compare-field">
+                  <label for="explorer-outcome">Observed outcome</label>
+                  <select id="explorer-outcome">
+                    <option value="all">All outcomes</option>
+                    <option value="wrong_answer">Wrong answer</option>
+                    <option value="format_error">Format error</option>
+                    <option value="unclassified">Unclassified</option>
+                  </select>
+                </div>
+              </div>
+              <div id="explorer-results" class="explorer-results"></div>
+            </div>
+            <p class="footnote">Based strictly on validated complete tests (up to 8 recent runs per test). Verified practice question IDs only; held-out and unverified IDs, prompts, and outputs stay hidden. Score-over-time charts live in Score history.</p>
           </div>
-          <p class="footnote">Based strictly on validated complete tests (up to 8 recent runs per test). Verified practice question IDs only; held-out and unverified IDs, prompts, and outputs stay hidden. No universal ranking or guessed causes.</p>
         </div>
-      </div>
-    </details>
+      </details>
 
-    <details class="adv-details" id="compare-section">
-      <summary><span>Compare two models</span><span class="adv-status">Matching complete tests</span></summary>
-      <div class="adv-details-body compare-card">
-        <h2 id="compare-title" class="sr-only">Model comparison</h2>
-        <p id="compare-status" class="muted">Checking saved matching tests…</p>
-        <button id="compare-load-legacy" type="button" class="adv-btn" hidden>Load from saved runs</button>
-        <div id="compare-body" hidden>
-          <div class="compare-controls">
-            <div id="compare-suite-wrap" class="compare-field" hidden>
-              <label for="compare-suite">Test and version</label>
-              <select id="compare-suite"></select>
-            </div>
-            <p id="compare-suite-caption" class="compare-caption"></p>
-            <div class="compare-pair">
-              <div class="compare-field">
-                <label for="compare-a">Model A</label>
-                <select id="compare-a"></select>
-              </div>
-              <div class="compare-field">
-                <label for="compare-b">Model B</label>
-                <select id="compare-b"></select>
-              </div>
-            </div>
-          </div>
-          <p id="compare-settings-flag" class="compare-flag" role="status" hidden></p>
-          <div id="compare-confidence" class="compare-confidence" hidden>
-            <div class="compare-conf-head"><strong>How steady is this comparison?</strong><span id="compare-conf-badge" class="compare-badge"></span></div>
-            <p id="compare-conf-text" class="muted"></p>
-          </div>
-          <p id="compare-pair-note" class="muted" hidden></p>
-          <div id="compare-results" hidden>
-            <div id="compare-summary" class="compare-summary"></div>
-            <div id="compare-breakdown" class="compare-breakdown"></div>
-            <div id="compare-miss-groups" class="compare-miss-groups"></div>
-          </div>
-          <p class="footnote">Complete validated runs with identical test version and question order only. Descriptive comparison — no winner or ranking claim.</p>
+      <div id="skills-empty-row" class="adv-fold-empty" hidden><strong>Skills in everyday terms</strong><span class="adv-status">No saved skill examples yet</span></div>
+      <details class="adv-details" id="skills-section">
+        <summary><span>Skills in everyday terms</span><span id="skills-summary-status" class="adv-status">Last saved test</span></summary>
+        <div class="adv-details-body skills">
+          <h2 id="skills-title" class="sr-only">Skills in everyday terms</h2>
+          <strong id="skill-model"></strong>
+          <small id="skill-model-tag" class="watch-raw-id" hidden></small>
+          <p id="coverage-note"></p>
+          <div id="skill-rows"></div>
+          <p class="muted">Grades describe the topic of these examples. A few questions cannot establish a grade level for a model.</p>
         </div>
-      </div>
-    </details>
+      </details>
 
-    <details class="adv-details machine-details" id="machine">
-      <summary><span>Hardware and temperature</span><span class="adv-status">Graphics card, memory and disk</span></summary>
-      <div class="adv-details-body">
-        <section aria-labelledby="speed-title">
-          <div class="section-heading"><h2 id="speed-title">Model speed</h2><span class="muted">Last startup reply</span></div>
-          <div class="metric-grid system-grid">
-            <article class="card metric"><span>Output speed</span><strong id="token-rate">—</strong><small id="token-rate-unit">tokens/s</small></article>
-            <article class="card metric"><span>First token</span><strong id="first-token">—</strong><small id="first-token-unit">seconds</small></article>
-            <article class="card metric"><span>Assistant</span><strong id="assistant-state">—</strong><small id="assistant-model">Model unavailable</small></article>
-            <article class="card metric"><span>CPU load</span><strong id="cpu-load">—</strong><small>1 minute average · not percent</small></article>
-          </div>
-        </section>
+      <div id="exams-empty-row" class="adv-fold-empty" hidden><strong>Reasoning and SAT-style results</strong><span class="adv-status">No exam records yet</span></div>
+      <details class="adv-details" id="exams-section">
+        <summary><span>Reasoning and SAT-style results</span><span id="exams-summary-status" class="adv-status">Exam section counts</span></summary>
+        <div class="adv-details-body">
+          <div id="exam-counts"></div>
+          <p class="muted">Original Argos forms. No human IQ estimate, percentile or official SAT score is available. Exam records are separate from the model above.</p>
+        </div>
+      </details>
 
-        <section aria-labelledby="gpu-title" class="adv-section">
-          <div class="section-heading"><h2 id="gpu-title">Graphics card</h2><span id="gpu-name" class="muted">—</span></div>
-          <div class="metric-grid">
-            <article class="card metric"><span>Temperature</span><strong id="gpu-temp">—</strong><small>°C</small></article>
-            <article class="card metric"><span>Use</span><strong id="gpu-util">—</strong><small>%</small></article>
-            <article class="card metric"><span>Video memory</span><strong id="gpu-vram">—</strong><small id="gpu-vram-total">used / total</small></article>
-            <article class="card metric"><span>Power draw</span><strong id="gpu-power">—</strong><small id="gpu-power-limit">watts</small></article>
+      <div id="compare-empty-row" class="adv-fold-empty" hidden><strong>Compare two models</strong><span id="compare-empty-status" class="adv-status">Need 2 matching complete runs</span></div>
+      <details class="adv-details" id="compare-section">
+        <summary><span>Compare two models</span><span id="compare-summary-status" class="adv-status">Matching complete tests</span></summary>
+        <div class="adv-details-body compare-card">
+          <h2 id="compare-title" class="sr-only">Model comparison</h2>
+          <p id="compare-status" class="muted">Checking saved matching tests…</p>
+          <button id="compare-load-legacy" type="button" class="adv-btn" hidden>Load from saved runs</button>
+          <div id="compare-body" hidden>
+            <div class="compare-controls">
+              <div id="compare-suite-wrap" class="compare-field" hidden>
+                <label for="compare-suite">Test and version</label>
+                <select id="compare-suite"></select>
+              </div>
+              <p id="compare-suite-caption" class="compare-caption"></p>
+              <div class="compare-pair">
+                <div class="compare-field">
+                  <label for="compare-a">Model A</label>
+                  <select id="compare-a"></select>
+                </div>
+                <div class="compare-field">
+                  <label for="compare-b">Model B</label>
+                  <select id="compare-b"></select>
+                </div>
+              </div>
+            </div>
+            <p id="compare-settings-flag" class="compare-flag" role="status" hidden></p>
+            <div id="compare-confidence" class="compare-confidence" hidden>
+              <div class="compare-conf-head"><strong>How steady is this comparison?</strong><span id="compare-conf-badge" class="compare-badge"></span></div>
+              <p id="compare-conf-text" class="muted"></p>
+            </div>
+            <p id="compare-pair-note" class="muted" hidden></p>
+            <div id="compare-results" hidden>
+              <div id="compare-summary" class="compare-summary"></div>
+              <div id="compare-breakdown" class="compare-breakdown"></div>
+              <div id="compare-miss-groups" class="compare-miss-groups"></div>
+            </div>
+            <p class="footnote">Complete validated runs with identical test version and question order only. Descriptive comparison — no winner or ranking claim.</p>
           </div>
-          <svg class="chart card" viewBox="0 0 600 120" role="img" aria-label="Recent graphics card temperature and usage trend">
-            <text x="12" y="21">Temperature °C</text><path id="temp-line" d="" />
-            <text x="12" y="111">Usage %</text><path id="util-line" d="" />
-          </svg>
-        </section>
+        </div>
+      </details>
 
-        <section aria-labelledby="system-title" class="adv-section">
-          <h2 id="system-title">System health</h2>
-          <div class="metric-grid system-grid">
-            <article class="card metric"><span>Memory free</span><strong id="ram">—</strong><small id="ram-total">of —</small></article>
-            <article class="card metric"><span>Disk free</span><strong id="disk">—</strong><small id="disk-total">of —</small></article>
-            <article class="card metric"><span>CPU temperature</span><strong id="cpu-temp">—</strong><small id="cpu-sensor">Unavailable until a CPU sensor is reported</small></article>
-            <article class="card metric"><span>Hottest SSD</span><strong id="nvme-temp">—</strong><small>composite sensor · °C</small></article>
-            <article class="card metric"><span>Uptime</span><strong id="uptime">—</strong><small>since boot</small></article>
-          </div>
-          <p id="health-note" class="muted">Unavailable measurements are shown as —.</p>
-        </section>
-      </div>
-    </details>
+      <div id="machine-empty-row" class="adv-fold-empty" hidden><strong>Hardware and temperature</strong><span class="adv-status">No hardware sensors reported</span></div>
+      <details class="adv-details machine-details" id="machine">
+        <summary><span>Hardware and temperature</span><span id="machine-summary-status" class="adv-status">Graphics card, memory and disk</span></summary>
+        <div class="adv-details-body">
+          <section aria-labelledby="speed-title">
+            <div class="section-heading"><h2 id="speed-title">Model speed</h2><span class="muted">Last startup reply</span></div>
+            <div class="metric-grid system-grid">
+              <article class="card metric"><span>Output speed</span><strong id="token-rate">—</strong><small id="token-rate-unit">tokens/s</small></article>
+              <article class="card metric"><span>First token</span><strong id="first-token">—</strong><small id="first-token-unit">seconds</small></article>
+              <article class="card metric"><span>Assistant</span><strong id="assistant-state">—</strong><small id="assistant-model">Model unavailable</small></article>
+              <article class="card metric"><span>CPU load</span><strong id="cpu-load">—</strong><small>1 minute average · not percent</small></article>
+            </div>
+          </section>
+
+          <section aria-labelledby="gpu-title" class="adv-section">
+            <div class="section-heading"><h2 id="gpu-title">Graphics card</h2><span id="gpu-name" class="muted">—</span></div>
+            <div class="metric-grid">
+              <article class="card metric"><span>Temperature</span><strong id="gpu-temp">—</strong><small>°C</small></article>
+              <article class="card metric"><span>Use</span><strong id="gpu-util">—</strong><small>%</small></article>
+              <article class="card metric"><span>Video memory</span><strong id="gpu-vram">—</strong><small id="gpu-vram-total">used / total</small></article>
+              <article class="card metric"><span>Power draw</span><strong id="gpu-power">—</strong><small id="gpu-power-limit">watts</small></article>
+            </div>
+            <svg class="chart card" viewBox="0 0 600 120" role="img" aria-label="Recent graphics card temperature and usage trend">
+              <text x="12" y="21">Temperature °C</text><path id="temp-line" d="" />
+              <text x="12" y="111">Usage %</text><path id="util-line" d="" />
+            </svg>
+          </section>
+
+          <section aria-labelledby="system-title" class="adv-section">
+            <h2 id="system-title">System health</h2>
+            <div class="metric-grid system-grid">
+              <article class="card metric"><span>Memory free</span><strong id="ram">—</strong><small id="ram-total">of —</small></article>
+              <article class="card metric"><span>Disk free</span><strong id="disk">—</strong><small id="disk-total">of —</small></article>
+              <article class="card metric"><span>CPU temperature</span><strong id="cpu-temp">—</strong><small id="cpu-sensor">Unavailable until a CPU sensor is reported</small></article>
+              <article class="card metric"><span>Hottest SSD</span><strong id="nvme-temp">—</strong><small>composite sensor · °C</small></article>
+              <article class="card metric"><span>Uptime</span><strong id="uptime">—</strong><small>since boot</small></article>
+            </div>
+            <p id="health-note" class="muted">Unavailable measurements are shown as —.</p>
+          </section>
+        </div>
+      </details>
+    </div>
 
     <footer class="adv-note monitor-footer">
-      <span>Authenticated read-only view · updates every 5 seconds</span>
+      <span>Updates every 5 seconds</span>
       <span id="connection">Connecting</span>
     </footer>
 

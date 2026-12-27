@@ -542,6 +542,9 @@ class LiveBoard:
     def update(self, event):
         self.state.update(phase='running', run_id=event.get('run_id'), total=event.get('total'),
                           completed=event.get('completed'), updated=datetime.now(timezone.utc).isoformat())
+        for key in ('model', 'suite_version'):
+            if event.get(key):
+                self.state[key] = event[key]
         if event.get('phase') == 'asking':
             self.state['current'] = {'item_id': event.get('item_id'), 'category': event.get('category')}
         elif event.get('phase') == 'scored':

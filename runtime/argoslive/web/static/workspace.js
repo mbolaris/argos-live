@@ -63,6 +63,14 @@
       const rest = text.slice('model comparison · '.length);
       return 'Model comparison · ' + formatSuiteTitle(rest);
     }
+    const lapMatch = text.match(/^(lap\s+\d+\s+of\s+\d+)\s*·\s*(.+)$/i);
+    if (lapMatch) return lapMatch[1] + ' · ' + formatSuiteTitle(lapMatch[2]);
+    if (/^speed(\s*[·:]\s*[a-z0-9-]+)?$/i.test(text)) return 'Speed test';
+    const abilityPrefix = text.match(/^ability\s*[·:]\s*(.+)$/i);
+    if (abilityPrefix) return formatSuiteTitle(abilityPrefix[1]);
+    if (low === 'shakedown lap') return 'Test run';
+    if (low === 'shakedown queue') return 'Test queue';
+    if (low === 'preparing queue') return 'Preparing test queue';
     // OpenClaw runs are recorded as argos-openclaw-ability/<test>/<version>.
     const test = text.match(/^argos-openclaw-ability\/([^/]+)/i);
     if (test) return formatSuiteTitle(/^(quick|standard|full)$/i.test(test[1]) ? 'ability/' + test[1] : test[1]);
@@ -367,6 +375,11 @@
   function suiteKey(raw) {
     const text = String(raw || '').trim();
     if (!text) return '';
+    if (/^speed(\s*[·:]\s*[a-z0-9-]+)?$/i.test(text)) return '';
+    const lapMatch = text.match(/^lap\s+\d+\s+of\s+\d+\s*·\s*(.+)$/i);
+    if (lapMatch) return suiteKey(lapMatch[1]);
+    const abilityPrefix = text.match(/^ability\s*[·:]\s*(.+)$/i);
+    if (abilityPrefix) return suiteKey(abilityPrefix[1]);
     const openclaw = text.match(/^argos-openclaw-ability\/([^/]+)/i);
     if (openclaw) return openclaw[1].toLowerCase();
     const ability = text.match(/^ability\/([^/]+)/i);

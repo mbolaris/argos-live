@@ -26,6 +26,15 @@ test('formatSuiteTitle replaces raw suite identifiers with readable labels', () 
   assert.equal(helpers.formatSuiteTitle('Model comparison · field-math'), 'Model comparison · Field math');
   assert.equal(helpers.formatSuiteTitle('argos-larch-row-ice-storm-v1/1'), 'Larch row ice storm');
   assert.equal(helpers.formatSuiteTitle('Larch Row Ice Storm V1'), 'Larch Row Ice Storm');
+  assert.equal(helpers.formatSuiteTitle('ability · long-jobs'), 'Long jobs');
+  assert.equal(helpers.formatSuiteTitle('ability · pc-admin'), 'PC administrator');
+  assert.equal(helpers.formatSuiteTitle('speed · speed'), 'Speed test');
+  assert.equal(helpers.formatSuiteTitle('speed:short'), 'Speed test');
+  assert.equal(helpers.formatSuiteTitle('Lap 1 of 3 · long-jobs'), 'Lap 1 of 3 · Long jobs');
+  assert.equal(helpers.formatSuiteTitle('Lap 2 of 4 · speed'), 'Lap 2 of 4 · Speed test');
+  assert.equal(helpers.formatSuiteTitle('Shakedown lap'), 'Test run');
+  assert.equal(helpers.formatSuiteTitle('Shakedown queue'), 'Test queue');
+  assert.equal(helpers.formatSuiteTitle('Preparing queue'), 'Preparing test queue');
   assert.equal(helpers.formatSuiteTitle(''), 'Recorded run');
 });
 

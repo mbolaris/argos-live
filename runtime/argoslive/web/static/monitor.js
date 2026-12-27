@@ -1341,29 +1341,16 @@ const machineLink = byId('machine-link');
 if (machineLink) machineLink.addEventListener('click', () => { byId('machine').open = true; });
 if (location.hash === '#machine') byId('machine').open = true;
 
-function showDuel(row, live, profile) {
-  const panel = byId('duel');
-  panel.hidden = !row;
-  panel.classList.toggle('live-compact', Boolean(live && row));
-  if (!row) {
-    byId('unmatched').hidden = true;
-    return;
-  }
-  overview(row, live, profile);
-  put('model-role', live ? (row.model ? 'MODEL UNDER TEST' : 'CURRENT MODEL NOT REPORTED') : 'LAST SAVED ROUND');
-  // The large name is the short one. The exact tag stays under it, because two builds can share a short name.
+function showDuel(row, live) {
+  const bench = byId('benchmark');
+  if (!bench) return;
+  const best = live ? row?.prior_best : null;
+  bench.hidden = !best;
+  if (!best || !row) return;
   const plainModel = tag => window.argosWorkspace?.friendlyModel?.(tag) || safe(tag, 256);
-  put('tested-model', row.model ? plainModel(row.model) : row.last_step_model ? `Last test step · ${plainModel(row.last_step_model)}` : 'Model not reported');
-  put('tested-tag', safe(row.model || row.last_step_model, 256));
-  const best = row.prior_best;
-  byId('benchmark').hidden = !best;
-  byId('unmatched').hidden = !!best;
-  put('unmatched', live ? 'Waiting for comparable graded items.' :
-    row.complete ? 'No earlier complete run with the same questions.' : 'Partial run · comparison withheld');
-  if (!best) return;
   const delta = row.correct - best.matched;
-  put('benchmark-name', `Previous best · ${safe(best.model, 256)} · ${best.correct}/${best.total} overall`);
-  for (const [id, name, value] of [['own', 'This run', row.correct], ['best', 'Prior best', best.matched]]) {
+  put('benchmark-name', `Against the best earlier run at the same point (${plainModel(best.model)}, which finished with ${best.correct} of ${best.total})`);
+  for (const [id, name, value] of [['own', 'This run', row.correct], ['best', 'Best earlier', best.matched]]) {
     const bar = byId(`${id}-bar`);
     bar.max = best.count;
     bar.value = value;
@@ -1387,8 +1374,10 @@ function fillMissList(ul, items, cssClass = '') {
 function renderTroubleSpots(activity, profile) {
   const box = byId('trouble-spots');
   const info = summarizeTroubleSpots(activity, profile);
-  box.hidden = !info.visible;
-  if (!info.visible) return;
+  // The score line already says how many were missed. Show this only when it can say which ones.
+  const useful = info.visible && (info.missedItems.length > 0 || info.heldoutMissedCount > 0);
+  box.hidden = !useful;
+  if (!useful) return;
   box.dataset.state = info.state;
   put('trouble-summary', info.summary);
   const liveWrap = byId('trouble-live-misses');
@@ -1417,12 +1406,12 @@ function renderTroubleSpots(activity, profile) {
   const noteEl = byId('trouble-note');
   noteEl.hidden = !info.note;
   noteEl.textContent = info.note;
-  const savedBox = byId('trouble-saved');
+  const savedFold = byId('trouble-saved-fold');
   const savedList = byId('trouble-saved-skills');
   savedList.replaceChildren();
-  savedBox.hidden = !info.savedSkills.length;
+  if (savedFold) savedFold.hidden = !info.savedSkills.length;
   if (info.savedSkills.length) {
-    put('trouble-saved-label', info.savedLabel);
+    put('trouble-saved-label', `${info.savedLabel} (${info.savedSkills.length} skill${info.savedSkills.length === 1 ? '' : 's'} with misses)`);
     for (const skill of info.savedSkills) {
       const li = document.createElement('li');
       const name = document.createElement('span');
@@ -1440,12 +1429,443 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) markEtaHidden(etaTracker);
 });
 
+const argos = window.argosWorkspace;
+const KIND_META = {
+  lap: { source: 'Started from Run a test', stopPath: '/api/shakedown/lap/cancel', clockScope: 'Includes the short speed test' },
+  queue: { source: 'Started from Test queue', stopPath: '/api/shakedown/queue/cancel', clockScope: 'Full queue time' },
+  campaign: { source: 'Started as a campaign', stopPath: '', clockScope: 'Full campaign time' },
+  'auto-climb': { source: 'Started by Auto Climb', stopPath: '', clockScope: 'Full session time' },
+  'command-run': { source: 'Started outside the app', stopPath: '', clockScope: 'This test’s clock' },
+};
+let watchHistory = null;
+let watchHistoryLoaded = false;
+let confirmingStop = false;
+let stoppingRun = false;
+let stopError = '';
+let stopBarDrawn = '';
+let lastWatchAnnounced = '';
+let lastWatchPayload = null;
+let lastActiveRun = null;
+let endedNotice = null;
+let resolvingEnded = false;
+
+function formatDateLocal(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function scoreHistoryHref(testKey) {
+  if (!argos?.href) return '';
+  const dest = new URL(argos.href('lab'), location.href);
+  if (testKey) dest.searchParams.set('test', testKey);
+  return dest.pathname + dest.search;
+}
+
+function renderEndedNotice() {
+  const box = byId('watch-ended-box');
+  const text = byId('watch-ended-text');
+  const link = byId('watch-ended-link');
+  if (!box || !text || !link) return;
+  box.hidden = !endedNotice;
+  if (!endedNotice) return;
+  box.dataset.tone = endedNotice.tone || 'warn';
+  text.textContent = endedNotice.text;
+  if (endedNotice.place && argos?.route?.(endedNotice.place)) {
+    link.hidden = false;
+    link.href = argos.href(endedNotice.place);
+    link.textContent = 'See what was decided';
+  } else if (endedNotice.testKey && argos?.route?.('lab')) {
+    link.hidden = false;
+    link.href = scoreHistoryHref(endedNotice.testKey);
+    link.textContent = `See ${friendlySuiteText(endedNotice.testKey)} in Score history`;
+  } else if (endedNotice.tone === 'done' && argos?.route?.('lab')) {
+    link.hidden = false;
+    link.href = scoreHistoryHref('');
+    link.textContent = 'See Score history';
+  } else {
+    link.hidden = true;
+  }
+}
+
+async function resolveEndedRun(ended, recentRows) {
+  if (resolvingEnded || !ended) return;
+  resolvingEnded = true;
+  const testName = friendlySuiteText(ended.title || ended.kind);
+  const candidateIds = new Set(ended.runIds || []);
+  try {
+    if (!phone && ended.kind === 'lap' && argos?.lap) {
+      const rec = await argos.lap.get().catch(() => null);
+      for (const step of rec?.steps || []) {
+        if (step?.kind === 'ability' && step.run_id) candidateIds.add(String(step.run_id));
+      }
+    } else if (!phone && ended.kind === 'queue') {
+      const q = await api('/api/shakedown/queue').catch(() => null);
+      for (const entry of q?.entries || []) {
+        for (const step of entry?.steps || []) {
+          if (step?.kind === 'ability' && step.run_id) candidateIds.add(String(step.run_id));
+        }
+      }
+    }
+    await loadWatchHistory();
+    const matches = [];
+    for (const line of candidateIds.size ? watchHistory?.lines || [] : []) {
+      (line.points || []).forEach((point, idx) => { if (point && candidateIds.has(point.run_id)) matches.push({ line, idx }); });
+    }
+    if (ended.kind === 'campaign' || ended.kind === 'auto-climb') {
+      // These hold several runs, and their outcome is a decision, not one of the scores.
+      endedNotice = { tone: 'done', text: `The ${ended.kind === 'campaign' ? 'campaign' : 'Auto Climb session'} on ${testName} ended.`, testKey: '', place: 'evolution' };
+    } else if (matches.length > 1) {
+      const each = matches.map(({ line, idx }) => `${friendlySuiteText(line.test)} ${line.points[idx].correct} of ${line.total}`);
+      endedNotice = { tone: 'done', text: `Finished ${matches.length} tests: ${each.join(', ')}.`, testKey: '' };
+    } else if (matches.length) {
+      const { line, idx } = matches[0];
+      const pts = line.points;
+      const pt = pts[idx];
+      const name = friendlySuiteText(line.test);
+      let detail;
+      if (pts.length === 1) {
+        detail = `${name} — ${pt.correct} of ${line.total}, the first saved run.`;
+      } else if (idx > 0) {
+        const before = pts.slice(0, idx);
+        const ordered = before.every(p => String(p.created || '') <= String(pt.created || ''));
+        const bestBefore = Math.max(...before.map(p => Number(p.correct) || 0));
+        detail = `${name} — ${pt.correct} of ${line.total}.${ordered ? ` The best run before it was ${bestBefore}.` : ''}`;
+      } else {
+        detail = `${name} — ${pt.correct} of ${line.total}.`;
+      }
+      endedNotice = { tone: 'done', text: `Finished: ${detail}`, testKey: line.test };
+    } else {
+      const recentMatch = candidateIds.size
+        ? (Array.isArray(recentRows) ? recentRows : []).find(r => r && candidateIds.has(r.run_id))
+        : null;
+      if (recentMatch && !recentMatch.complete) {
+        const name = friendlySuiteText(recentMatch.suite_version || recentMatch.suite);
+        const scored = isCount(recentMatch.correct) && isCount(recentMatch.scored_total) && recentMatch.scored_total > 0
+          ? ` — ${recentMatch.correct} of ${recentMatch.scored_total} scored` : '';
+        endedNotice = {
+          tone: 'warn',
+          text: `${name} ended without completing${scored}. Not added to Score history.`,
+          testKey: argos?.suiteKey?.(recentMatch.suite_version || recentMatch.suite) || '',
+        };
+      } else if (recentMatch && recentMatch.complete) {
+        const name = friendlySuiteText(recentMatch.suite_version || recentMatch.suite);
+        const scored = isCount(recentMatch.correct) && isCount(recentMatch.scored_total) && recentMatch.scored_total > 0
+          ? ` — ${recentMatch.correct} of ${recentMatch.scored_total}` : '';
+        endedNotice = {
+          tone: 'done',
+          text: `Finished: ${name}${scored}.`,
+          testKey: argos?.suiteKey?.(recentMatch.suite_version || recentMatch.suite) || '',
+        };
+      } else {
+        endedNotice = {
+          tone: 'warn',
+          text: `${testName} ended. No saved result was found for this run.`,
+          testKey: '',
+        };
+      }
+    }
+  } finally {
+    resolvingEnded = false;
+  }
+  announceWatch(endedNotice.text);
+  renderEndedNotice();
+  if (endedNotice.testKey) {
+    for (const id of ['watch-idle-text', 'watch-idle-history']) { const el = byId(id); if (el) el.hidden = true; }
+  }
+}
+
+async function loadWatchHistory() {
+  try {
+    const data = await api('/api/score-history');
+    if (data && Array.isArray(data.lines)) {
+      watchHistory = data;
+      watchHistoryLoaded = true;
+    }
+  } catch {
+    watchHistoryLoaded = true;
+  }
+  return watchHistory;
+}
+
+function friendlyModelText(tag) {
+  const clean = safe(tag, 256);
+  if (!clean) return '';
+  return argos?.friendlyModel?.(clean) || clean;
+}
+
+function friendlySuiteText(raw) {
+  const clean = safe(raw, 160);
+  if (!clean) return 'Test';
+  return argos?.formatSuiteTitle?.(clean) || clean.replaceAll('-', ' ').replace(/^./, c => c.toUpperCase());
+}
+
+function formatRoughElapsed(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return 'Not reported';
+  if (seconds < 60) return 'Under 1 min';
+  const totalMin = Math.floor(seconds / 60);
+  if (totalMin < 60) return `${totalMin} min`;
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  return mins ? `${hours}h ${mins}m` : `${hours}h`;
+}
+
+function formatApproxLeft(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return 'Time left not known';
+  if (seconds < 90) return 'About 1 minute';
+  const mins = Math.round(seconds / 60);
+  if (mins < 90) return mins === 1 ? 'About 1 minute' : `About ${mins} minutes`;
+  const hours = Math.floor(mins / 60);
+  const rem = mins % 60;
+  const hWord = hours === 1 ? '1 hour' : `${hours} hours`;
+  return rem ? `About ${hWord} ${rem} ${rem === 1 ? 'minute' : 'minutes'}` : `About ${hWord}`;
+}
+
+function activityTestKey(activity) {
+  if (!activity) return '';
+  const fromTitle = argos?.suiteKey?.(activity.title || '') || '';
+  if (fromTitle) return fromTitle;
+  const fromStage = argos?.suiteKey?.(activity.stage || '') || '';
+  return fromStage;
+}
+
+function lastTimedRunFor(activity) {
+  if (!watchHistory?.lines?.length || !activity?.model) return null;
+  const testKey = activityTestKey(activity);
+  const norm = argos?.normModel ? argos.normModel(activity.model) : String(activity.model).replace(/^ollama\//i, '').trim();
+  if (!testKey || !norm) return null;
+  const line = watchHistory.lines.find(l =>
+    l.path === 'assistant'
+    && String(l.test || '').toLowerCase() === testKey
+    && (argos?.normModel ? argos.normModel(l.model) : String(l.model || '').replace(/^ollama\//i, '').trim()) === norm
+  );
+  if (!line?.points?.length) return null;
+  for (let i = line.points.length - 1; i >= 0; i--) {
+    const pt = line.points[i];
+    if (Number.isFinite(pt?.seconds) && pt.seconds > 0) {
+      return { line, point: pt, seconds: pt.seconds };
+    }
+  }
+  return null;
+}
+
+function computeLiveEta(activity, nowMs, { hasConflict = false, recovery = false } = {}) {
+  const tracked = updateEtaTracker(etaTracker, hasConflict ? null : activity, nowMs, { hasConflict, recovery });
+  if (hasConflict) return { text: 'No estimate', note: 'Paused during conflicting status' };
+  if (recovery) return { text: 'No estimate', note: 'Waiting for recovery' };
+  if (!activity) return { text: '—', note: '' };
+  if (isBlockedPhase(activity)) return { text: 'No estimate', note: blockedReason(activity) };
+  if (isSpeedActivity(activity)) return { text: 'No estimate', note: 'Short speed test runs first' };
+
+  const done = isCount(activity.completed) ? activity.completed : null;
+  const total = isCount(activity.total) && activity.total > 0 ? activity.total : null;
+  const elapsed = Number.isFinite(activity.elapsed_seconds) && activity.elapsed_seconds >= 0 ? activity.elapsed_seconds : null;
+  if (done === null || total === null) return { text: 'Time left not known', note: 'Waiting for question count' };
+  if (done >= total) return { text: 'Finishing up', note: 'All questions sent' };
+
+  const prior = lastTimedRunFor(activity);
+  const singleTestClock = activity.kind === 'command-run' || activity.kind === 'lap';
+  // The others hold several tests, so an estimate covers only the one being asked now.
+  const scope = singleTestClock ? '' : 'This test only. ';
+
+  if (done >= 5) {
+    if (tracked.text && tracked.text !== '—') {
+      const clean = tracked.text
+        .replace(/^Under ~1 min.*/, 'About 1 minute')
+        .replace(/^~(\d+) min \(est\.\)$/, (_, m) => m === '1' ? 'About 1 minute' : `About ${m} minutes`)
+        .replace(/^~(\d+)–(\d+) min \(est\.\)$/, 'About $1–$2 minutes');
+      return { text: clean, note: scope + 'From this run’s pace' };
+    }
+    if (singleTestClock && elapsed !== null && elapsed > 0) {
+      const rem = (elapsed / done) * (total - done);
+      return { text: formatApproxLeft(rem), note: 'From this run’s pace' };
+    }
+    if (prior) {
+      const dur = argos?.formatDuration ? argos.formatDuration(prior.seconds) : formatApproxLeft(prior.seconds).toLowerCase();
+      return { text: formatApproxLeft(prior.seconds), note: `${scope}Based on last run (${dur})` };
+    }
+    return { text: 'Time left not known', note: 'Learning this run’s pace' };
+  }
+
+  if (prior) {
+    const dur = argos?.formatDuration ? argos.formatDuration(prior.seconds) : formatApproxLeft(prior.seconds).toLowerCase();
+    if (singleTestClock && elapsed !== null && elapsed >= prior.seconds) {
+      return { text: 'Longer than last run', note: `Last run took ${dur}` };
+    }
+    const rem = singleTestClock && elapsed !== null ? Math.max(60, prior.seconds - elapsed) : prior.seconds;
+    return { text: formatApproxLeft(rem), note: `${scope}Based on last run (${dur})` };
+  }
+  return { text: 'Time left not known', note: 'No earlier timed run for this test and model' };
+}
+
+function announceWatch(text) {
+  const el = byId('watch-live-announcer');
+  if (!el || !text || text === lastWatchAnnounced) return;
+  lastWatchAnnounced = text;
+  el.textContent = text;
+}
+
+function renderStopBar(activity) {
+  const bar = byId('watch-stop-bar');
+  if (!bar) return;
+  const meta = activity ? (KIND_META[activity.kind] || KIND_META['command-run']) : null;
+  const canStop = Boolean(!phone && activity && meta?.stopPath && !/cancel/i.test(String(activity.state || '')));
+  const key = JSON.stringify([activity?.kind || '', activity?.state || '', canStop, confirmingStop, stoppingRun, stopError]);
+  if (key === stopBarDrawn) return;
+  stopBarDrawn = key;
+  const held = bar.contains(document.activeElement) ? document.activeElement.textContent : null;
+  bar.replaceChildren();
+  if (!activity) return;
+
+  if (stopError) {
+    const errEl = document.createElement('p');
+    errEl.className = 'watch-stop-error';
+    errEl.textContent = stopError;
+    bar.append(errEl);
+  }
+  if (activity.kind === 'command-run') {
+    const note = document.createElement('p');
+    note.className = 'watch-stop-note';
+    note.textContent = 'Started outside the app (for example, a baseline script). It can’t be stopped from here.';
+    bar.append(note);
+    return;
+  }
+  if (phone) {
+    const note = document.createElement('p');
+    note.className = 'watch-stop-note';
+    note.textContent = `${meta.source}. You can’t stop tests from a phone.`;
+    bar.append(note);
+    return;
+  }
+  if (!meta.stopPath) {
+    const note = document.createElement('p');
+    note.className = 'watch-stop-note';
+    note.textContent = `${meta.source}. It can’t be stopped from this page.`;
+    if (activity.kind === 'campaign' && argos?.route?.('selfImprove')) {
+      const link = document.createElement('a');
+      link.href = argos.href('selfImprove');
+      link.textContent = 'Open the campaign controls';
+      note.append(' ', link);
+    }
+    bar.append(note);
+    return;
+  }
+  if (/cancel/i.test(String(activity.state || ''))) {
+    const note = document.createElement('p');
+    note.className = 'watch-stop-note';
+    note.textContent = 'Stopping the test…';
+    bar.append(note);
+    return;
+  }
+  if (!canStop) return;
+
+  if (confirmingStop) {
+    const box = document.createElement('div');
+    box.className = 'watch-stop-confirm';
+    const prompt = document.createElement('p');
+    prompt.textContent = 'Stop this test? Progress so far will not be saved as a complete run.';
+    const actions = document.createElement('div');
+    actions.className = 'watch-stop-actions';
+    const yes = document.createElement('button');
+    yes.type = 'button';
+    yes.className = 'adv-btn adv-btn-danger';
+    yes.textContent = stoppingRun ? 'Stopping…' : 'Stop test';
+    yes.disabled = stoppingRun;
+    yes.addEventListener('click', () => handleStopRun(activity, meta.stopPath));
+    const no = document.createElement('button');
+    no.type = 'button';
+    no.className = 'adv-btn';
+    no.textContent = 'Keep running';
+    no.disabled = stoppingRun;
+    no.addEventListener('click', () => {
+      confirmingStop = false;
+      stopError = '';
+      renderStopBar(activity);
+    });
+    actions.append(yes, no);
+    box.append(prompt, actions);
+    bar.append(box);
+  } else {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'adv-btn adv-btn-danger';
+    btn.textContent = 'Stop test';
+    btn.addEventListener('click', () => {
+      confirmingStop = true;
+      stopError = '';
+      renderStopBar(activity);
+    });
+    bar.append(btn);
+  }
+  if (held !== null) {
+    const next = [...bar.querySelectorAll('button')].find(b => !b.disabled && b.textContent === held) || bar.querySelector('button:not(:disabled)');
+    if (next) next.focus({ preventScroll: true });
+  }
+}
+
+async function handleStopRun(activity, path) {
+  if (stoppingRun || phone || !path) return;
+  stoppingRun = true;
+  stopError = '';
+  renderStopBar(activity);
+  try {
+    const headers = token ? { 'X-Argos-Token': token } : {};
+    const response = await fetch(path, { method: 'POST', headers, cache: 'no-store' });
+    if (!response.ok) {
+      let msg = 'Could not stop the test right now.';
+      try {
+        const body = await response.json();
+        if (body?.error) msg = body.error;
+      } catch {}
+      throw new Error(msg);
+    }
+    confirmingStop = false;
+    announceWatch('Stopping the test.');
+    await refresh();
+  } catch (err) {
+    stopError = `${err?.message || 'Could not stop the test.'} Check status and try again.`;
+    announceWatch(stopError);
+  } finally {
+    stoppingRun = false;
+    renderStopBar(lastWatchPayload?.activity || null);
+  }
+}
+
+function syncFoldEmpty(detailsId, emptyRowId, statusId, isEmpty, activeText, emptyText) {
+  const details = byId(detailsId);
+  const emptyRow = byId(emptyRowId);
+  const statusEl = byId(statusId);
+  if (statusEl) statusEl.textContent = isEmpty ? emptyText : activeText;
+  if (details) {
+    if (isEmpty) details.open = false;
+    details.hidden = isEmpty;
+  }
+  if (emptyRow) emptyRow.hidden = !isEmpty;
+}
+
 function showWatch(data, nowMs = Date.now()) {
+  lastWatchPayload = data;
   const activity = data?.activity || null;
   const conflicts = Array.isArray(data?.concurrent) ? data.concurrent : [];
   const alert = byId('concurrent-alert');
   const state = byId('watch-state');
   const recovery = data?.recovery_required === true && !activity && !conflicts.length;
+  if (!activity) {
+    confirmingStop = false;
+    stopError = '';
+    if (lastActiveRun && !conflicts.length) {
+      const ended = lastActiveRun;
+      lastActiveRun = null;
+      resolveEndedRun(ended, data?.recent_results);
+    }
+  } else {
+    endedNotice = null;
+    const nextIds = new Set(lastActiveRun && lastActiveRun.kind === activity.kind && lastActiveRun.title === activity.title
+      ? lastActiveRun.runIds : []);
+    if (typeof activity.run_id === 'string' && activity.run_id.trim()) nextIds.add(activity.run_id.trim());
+    lastActiveRun = { kind: activity.kind, title: activity.title || activity.label, model: activity.model || '', runIds: [...nextIds] };
+  }
+  renderEndedNotice();
 
   const activityState = String(activity?.state || '');
   const isCancelling = Boolean(activity && /cancel/i.test(activityState));
@@ -1457,58 +1877,87 @@ function showWatch(data, nowMs = Date.now()) {
   state.dataset.tone = recovery || conflicts.length || isCancelling || isWaiting || isPaused ? 'warn' : activity ? 'pass' : 'neutral';
 
   const answerEl = byId('monitor-answer');
-  const cta = byId('monitor-cta');
+  const idleRow = byId('watch-idle-row');
+  const idleText = byId('watch-idle-text');
+  const idleHistory = byId('watch-idle-history');
   const ctaLink = byId('monitor-cta-link');
-  const canRunTest = Boolean(window.argosWorkspace?.route?.('evaluate'));
-  if (cta && ctaLink && canRunTest) {
-    ctaLink.href = window.argosWorkspace.href('evaluate');
+  const canRunTest = Boolean(argos?.route?.('evaluate'));
+  if (ctaLink && canRunTest) {
+    ctaLink.href = argos.href('evaluate');
   }
+  const latestSaved = Array.isArray(data?.recent_results) && data.recent_results.length ? data.recent_results[0] : null;
+  const runHead = byId('watch-run-head');
   if (answerEl) {
-    const latestSaved = Array.isArray(data?.recent_results) ? data.recent_results[0] : null;
     if (recovery) {
       answerEl.textContent = 'A previous test stopped early and needs recovery on the desktop before starting another.';
     } else if (conflicts.length) {
       answerEl.textContent = 'More than one test controller says it is active. Progress is hidden until that clears up.';
     } else if (activity) {
-      const scores = formatScoreFields(activity);
-      const who = window.argosWorkspace?.friendlyModel?.(activity.model) || safe(activity.model, 120) || 'A model';
-      const what = safe(activity.label || activity.title, 120) || 'a test';
-      answerEl.textContent = `${who} is running ${what}${scores.completedText ? ` (${scores.completedText})` : ''}.`;
+      const testName = friendlySuiteText(activity.title || activity.label);
+      const who = friendlyModelText(activity.model) || 'A model';
+      const meta = KIND_META[activity.kind] || KIND_META['command-run'];
+      answerEl.textContent = `Testing ${who}: ${testName}. ${meta.source}.`;
     } else if (latestSaved) {
-      const who = window.argosWorkspace?.friendlyModel?.(latestSaved.model) || safe(latestSaved.model, 120) || 'a model';
-      const what = window.argosWorkspace?.formatSuiteTitle?.(latestSaved.suite_version || latestSaved.suite) || 'a saved test';
-      answerEl.textContent = `No test is running right now. Last saved test: ${what} with ${who}${isCount(latestSaved.correct) && latestSaved.scored_total > 0 ? `, ${latestSaved.correct} of ${latestSaved.scored_total} correct` : ''}.`;
+      answerEl.textContent = 'No test is running right now.';
     } else {
       answerEl.textContent = canRunTest
-        ? 'No test is running right now. Start one on Run a test to follow it here.'
+        ? 'No test is running and no saved results exist yet.'
         : 'No test is running right now.';
     }
   }
-  if (cta) cta.hidden = !canRunTest || Boolean(activity) || Boolean(conflicts.length);
+  const showIdle = !activity && !conflicts.length && !recovery;
+  if (idleRow) idleRow.hidden = !showIdle;
+  if (showIdle && idleText) {
+    if (latestSaved) {
+      const who = friendlyModelText(latestSaved.model) || 'a model';
+      const what = friendlySuiteText(latestSaved.suite_version || latestSaved.suite);
+      const score = isCount(latestSaved.correct) && isCount(latestSaved.scored_total) && latestSaved.scored_total > 0
+        ? `${latestSaved.complete ? '' : 'partial '}${latestSaved.correct} of ${latestSaved.scored_total}` : '';
+      const when = formatDateLocal(latestSaved.created);
+      idleText.textContent = `Last result: ${what} with ${who}${score ? ` — ${score}` : ''}${when ? ` (${when})` : ''}.`;
+      if (idleHistory && argos?.route?.('lab')) {
+        idleHistory.hidden = false;
+        idleHistory.href = scoreHistoryHref(argos?.suiteKey?.(latestSaved.suite_version || latestSaved.suite) || '');
+      }
+    } else {
+      idleText.textContent = canRunTest
+        ? 'No saved results yet. Start one on Run a test to follow it here.'
+        : 'No saved results yet. Start a test on your desktop computer to follow it here.';
+      if (idleHistory) idleHistory.hidden = true;
+    }
+    if (ctaLink) ctaLink.hidden = !canRunTest;
+  }
 
   alert.hidden = !conflicts.length;
   alert.textContent = conflicts.length
     ? `More than one controller reports active: ${conflicts.map(row => safe(row.label, 80)).join(', ')}. Progress is withheld until the host state is clear.`
     : '';
-  showDuel(conflicts.length ? null : activity || data?.recent_results?.[0], !!activity, data?.profile);
+  const lastLine = byId('watch-idle-text');
+  if (lastLine) lastLine.hidden = Boolean(endedNotice?.testKey);  // The notice above already gives this result.
+  if (idleHistory && endedNotice?.testKey) idleHistory.hidden = true;
+  showDuel(conflicts.length ? null : activity, !!activity);
   byId('running-details').hidden = !activity;
-  byId('activity-title').classList.toggle('blocked', recovery);
-  put('watch-note', 'Updates every 5 seconds. Only active tests, campaigns, Auto Climb, and queued tests show here. Prompts and answers stay on this computer.');
+  if (runHead) runHead.hidden = !activity && !conflicts.length && !recovery;
+  byId('activity-stage').hidden = !activity && !conflicts.length && !recovery;
+  put('watch-note', 'Updates every 5 seconds. Prompts and answers stay on this computer.');
 
-  const eta = updateEtaTracker(etaTracker, conflicts.length ? null : activity, nowMs, {
+  const eta = computeLiveEta(conflicts.length ? null : activity, nowMs, {
     hasConflict: Boolean(conflicts.length),
     recovery,
   });
 
   if (!activity && !conflicts.length) {
+    put('watch-source', recovery ? 'Needs attention' : '');
     put('activity-title', recovery ? 'A test needs recovery' : 'No test running right now');
+    byId('activity-title').classList.toggle('blocked', recovery);
+    byId('watch-raw-title').hidden = true;
+    put('watch-model-name', '');
+    byId('watch-model-tag').hidden = true;
     put('activity-stage', recovery
       ? 'Review the stopped test on the desktop before starting another.'
-      : 'Command-line runs, chat, downloads, and separate lab trials are not tracked here.');
-    put('run-progress-label', 'Completed');
-    put('run-count', '—');
-    put('live-graded', '—');
-    put('live-score', '—');
+      : 'Nothing is running right now.');
+    put('watch-question-line', '—');
+    put('watch-score-line', '—');
     put('live-item', '—');
     put('live-clock', '—');
     put('live-clock-scope', '');
@@ -1518,39 +1967,116 @@ function showWatch(data, nowMs = Date.now()) {
     put('pass-streak', '—');
     put('miss-streak', '—');
     byId('trouble-spots').hidden = true;
+    byId('watch-campaign-caveat').hidden = true;
+    renderStopBar(null);
     const bar = byId('run-progress'); bar.max = 1; bar.value = 0; bar.removeAttribute('aria-valuetext');
   } else if (activity) {
     const scores = formatScoreFields(activity);
-    put('activity-title', `${safe(activity.label, 80)} · ${safe(activity.title, 160)}`);
-    put('activity-stage', safe(activity.stage, 120).replaceAll('-', ' ') || safe(activity.state, 80));
-    put('live-phase', safe(activity.state, 80).replaceAll('-', ' ') || '—');
-    put('live-clock', fmtElapsed(activity.elapsed_seconds));
-    put('live-clock-scope', clockScopes[activity.kind] || 'Reported workload clock');
+    const meta = KIND_META[activity.kind] || KIND_META['command-run'];
+    const friendlyTest = friendlySuiteText(activity.title || activity.label);
+    const rawTitle = safe(activity.title, 160);
+    const friendlyModel = friendlyModelText(activity.model) || (activity.last_step_model ? `Last step · ${friendlyModelText(activity.last_step_model)}` : 'Model not reported');
+    const rawModel = safe(activity.model || activity.last_step_model, 256);
+
+    byId('activity-title').classList.remove('blocked');
+    put('watch-source', meta.source);
+    put('activity-title', friendlyTest);
+    const rawTitleEl = byId('watch-raw-title');
+    if (rawTitleEl) {
+      const plain = (text) => text.toLowerCase().replace(/^ability\W+/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+      rawTitleEl.hidden = !rawTitle || plain(rawTitle) === plain(friendlyTest);
+      rawTitleEl.textContent = rawTitle;
+    }
+    put('watch-model-name', friendlyModel);
+    const rawModelEl = byId('watch-model-tag');
+    if (rawModelEl) {
+      rawModelEl.hidden = !rawModel || rawModel === friendlyModel;
+      rawModelEl.textContent = rawModel;
+    }
+
+    const stageClean = safe(activity.stage, 120).replaceAll('-', ' ').replaceAll(':', ' · ').trim();
+    const rawNorm = rawTitle.replaceAll('-', ' ').replaceAll(':', ' · ').trim().toLowerCase();
+    const stageEl = byId('activity-stage');
+    if (stageEl) {
+      const showStage = Boolean(stageClean)
+        && stageClean.toLowerCase() !== friendlyTest.toLowerCase()
+        && !rawNorm.includes(stageClean.toLowerCase());
+      stageEl.textContent = showStage ? stageClean : '';
+      stageEl.hidden = !showStage;
+    }
+
+    const speed = isSpeedActivity(activity);
+    let qLine;
+    if (scores.done !== null && scores.total !== null) {
+      const qNum = scores.done < scores.total ? scores.done + 1 : scores.total;
+      if (speed) qLine = scores.done >= scores.total ? `${scores.total} of ${scores.total} steps done` : `Step ${qNum} of ${scores.total}`;
+      else qLine = scores.done >= scores.total ? `${scores.total} of ${scores.total} done` : `Question ${qNum} of ${scores.total}`;
+    } else if (scores.done !== null) {
+      qLine = speed ? `Step ${scores.done}` : `${scores.done} answered`;
+    } else {
+      qLine = 'Progress not reported';
+    }
+    let sLine;
+    if (speed) sLine = 'No score (speed test)';
+    else if (scores.graded === 0) sLine = 'No graded answers yet';
+    else if (scores.correct !== null) {
+      sLine = `${scores.correct} right so far` + (scores.graded !== null && scores.done !== null && scores.graded < scores.done ? ` · ${scores.graded} graded` : '');
+    } else {
+      sLine = 'Score not reported';
+    }
+
+    put('watch-question-line', qLine);
+    put('watch-score-line', sLine);
+    put('live-clock', formatRoughElapsed(activity.elapsed_seconds));
+    put('live-clock-scope', meta.clockScope || '');
     put('live-eta', eta.text);
     put('live-eta-note', eta.note);
+
     const current = activity.current || {};
     const curParts = current.partition === 'heldout'
-      ? ['heldout item', safeId(current.category, 40, true), safeId(current.state, 32, false)].filter(Boolean)
-      : [safeId(current.item_id, 64, false), safeId(current.category, 40, true), safeId(current.state, 32, false)].filter(Boolean);
-    put('live-item', curParts.join(' · ') || 'Between items');
-    put('live-graded', scores.gradedText);
-    put('live-score', scores.correctText);
+      ? ['Held-out question', safeId(current.category, 40, true)].filter(Boolean)
+      : [safeId(current.item_id, 64, false), safeId(current.category, 40, true)].filter(Boolean);
+    const curState = safeId(current.state, 32, false);
+    put('live-item', curParts.join(' · ') || (speed ? 'Speed check' : 'Between questions'));
+    const stateLabel = safe(activity.state, 80).replaceAll('-', ' ') || 'running';
+    const doing = { asking: 'Answering', thinking: 'Answering', scored: 'Scored', grading: 'Checking the answer' }[curState] || curState;
+    put('live-phase', [stateLabel === 'running' && doing ? '' : stateLabel.replace(/^./, (c) => c.toUpperCase()), doing].filter(Boolean).join(' · '));
     put('pass-streak', isCount(activity.pass_streak) ? activity.pass_streak : '—');
     put('miss-streak', isCount(activity.miss_streak) ? activity.miss_streak : '—');
-    put('run-progress-label', 'Completed');
-    put('run-count', scores.barText);
+
     const bar = byId('run-progress');
     bar.max = scores.total || 1;
     bar.value = scores.total && scores.done !== null ? Math.min(scores.done, scores.total) : 0;
-    bar.setAttribute('aria-valuetext', scores.completedText);
+    bar.setAttribute('aria-valuetext', `${qLine}, ${sLine}`);
+
+    const caveatEl = byId('watch-campaign-caveat');
+    if (caveatEl) {
+      if (activity.kind === 'campaign' || activity.kind === 'auto-climb') {
+        caveatEl.hidden = false;
+        caveatEl.textContent = activity.kind === 'campaign'
+          ? 'Campaign rule: held-out question IDs, prompts, and answers stay hidden during and after the run.'
+          : 'Auto Climb rule: held-out question IDs, prompts, and answers stay hidden.';
+      } else {
+        caveatEl.hidden = true;
+      }
+    }
+
+    if (scores.done !== null && (scores.done === 0 || scores.done % 5 === 0 || scores.done === scores.total)) {
+      announceWatch(`${friendlyTest}: ${qLine}, ${sLine}.`);
+    }
     renderTroubleSpots(activity, data?.profile);
+    renderStopBar(activity);
   } else {
-    put('activity-title', 'Multiple active workloads reported');
-    put('activity-stage', 'The host reported concurrent activity.');
-    put('run-progress-label', 'Completed');
-    put('run-count', '—');
-    put('live-graded', 'Withheld');
-    put('live-score', 'Withheld');
+    byId('activity-title').classList.add('blocked');
+    put('watch-source', 'Conflict');
+    put('activity-title', 'Multiple active tests reported');
+    byId('watch-raw-title').hidden = true;
+    put('watch-model-name', '');
+    byId('watch-model-tag').hidden = true;
+    put('activity-stage', 'Progress is hidden until only one test controller reports active.');
+    byId('activity-stage').hidden = false;
+    put('watch-question-line', '—');
+    put('watch-score-line', '—');
     put('live-item', 'Withheld');
     put('live-clock', '—');
     put('live-clock-scope', '');
@@ -1560,13 +2086,29 @@ function showWatch(data, nowMs = Date.now()) {
     put('pass-streak', '—');
     put('miss-streak', '—');
     byId('trouble-spots').hidden = true;
+    byId('watch-campaign-caveat').hidden = true;
+    renderStopBar(null);
     const bar = byId('run-progress'); bar.max = 1; bar.value = 0; bar.removeAttribute('aria-valuetext');
   }
   showSkills(data?.profile, data?.exams);
   showInsights(data?.comparison);
   showComparison(data?.comparison, data?.recent_results);
   showRecent(data?.recent_results);
-  showBests(data?.personal_bests);
+  const recentFold = byId('recent-details');
+  if (recentFold && !recentFold.dataset.userToggled) {
+    recentFold.dataset.syncing = '1';
+    recentFold.open = !activity;
+  }
+  const recentSum = byId('recent-summary-status');
+  if (recentSum) {
+    if (activity && latestSaved) {
+      const sc = isCount(latestSaved.correct) && isCount(latestSaved.scored_total) && latestSaved.scored_total > 0
+        ? ` ${latestSaved.correct}/${latestSaved.scored_total}` : '';
+      recentSum.textContent = `Last: ${friendlySuiteText(latestSaved.suite_version || latestSaved.suite)}${sc}`;
+    } else {
+      recentSum.textContent = latestSaved ? 'Select a test for score history' : 'No saved results yet';
+    }
+  }
 }
 
 let insightsState = {signature: '', model: '', suiteId: '', failCategory: 'all', failOutcome: 'all', data: null};
@@ -1850,27 +2392,30 @@ function renderInsightsSelection() {
   insightsState.model = card.selectedModel;
 
   const modelSel = byId('insights-model');
-  syncSelectOptions(modelSel, card.models.map(m => ({value: m, text: m})));
+  syncSelectOptions(modelSel, card.models.map(m => {
+    const f = friendlyModelText(m);
+    return { value: m, text: f && f !== m ? `${f} (${m})` : m };
+  }));
   modelSel.value = card.selectedModel;
 
   const suiteSel = byId('insights-suite');
   syncSelectOptions(suiteSel, card.suites.map(s => ({
     value: s.id,
-    text: `${s.suiteName} · ${s.suiteVersion.split('/').at(-1)} · ${s.runCount} run${s.runCount === 1 ? '' : 's'}`,
+    text: `${friendlySuiteText(s.suiteName)} · ${s.suiteVersion.split('/').at(-1)} · ${s.runCount} run${s.runCount === 1 ? '' : 's'}`,
   })));
   const suiteEntry = card.suites.find(s => s.id === insightsState.suiteId) || card.suites[0];
   if (!suiteEntry) return;
   insightsState.suiteId = suiteEntry.id;
   suiteSel.value = suiteEntry.id;
 
-  put('insights-sample-note', `${card.suites.length} matched suite${card.suites.length === 1 ? '' : 's'} in sample`);
+  put('insights-sample-note', `${card.suites.length} matched test${card.suites.length === 1 ? '' : 's'} in sample`);
 
   const selCard = byId('insights-selected-card');
   selCard.replaceChildren();
   const head = document.createElement('div');
   head.className = 'report-suite-head';
   const name = document.createElement('strong');
-  name.textContent = suiteEntry.suiteName;
+  name.textContent = friendlySuiteText(suiteEntry.suiteName);
   const score = document.createElement('span');
   score.className = 'report-suite-score';
   score.textContent = `${suiteEntry.latestRun.correct}/${suiteEntry.itemCount}`;
@@ -1906,14 +2451,14 @@ function renderInsightsSelection() {
   otherWrap.hidden = !others.length;
   otherList.replaceChildren();
   if (others.length) {
-    put('insights-other-summary', `Other suites (${others.length}) — tap to switch`);
+    put('insights-other-summary', `Other tests (${others.length}) — tap to switch`);
     for (const s of others) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'other-suite-row';
       btn.dataset.suiteId = s.id;
       const oName = document.createElement('strong');
-      oName.textContent = s.suiteName;
+      oName.textContent = friendlySuiteText(s.suiteName);
       const oScore = document.createElement('span');
       oScore.className = 'other-score';
       oScore.textContent = `${s.latestRun.correct}/${s.itemCount}`;
@@ -1933,10 +2478,11 @@ function renderInsightsSelection() {
   }
 
   const deltaEl = byId('trend-cat-changes');
+  const deltaEmpty = byId('trend-cat-empty');
   deltaEl.hidden = !suiteEntry.categoryDeltas;
   deltaEl.textContent = suiteEntry.categoryDeltas ? suiteEntry.categoryDeltas.text : '';
+  if (deltaEmpty) deltaEmpty.hidden = Boolean(suiteEntry.categoryDeltas);
 
-  renderTrendChart(byId('trend-chart-wrap'), byId('trend-legend'), byId('trend-list'), suiteEntry);
   const rawGroup = parsed.groups.find(g => g.id === suiteEntry.id);
   renderExplorer(rawGroup, card.selectedModel);
 }
@@ -1950,8 +2496,9 @@ function showInsights(rawComparison) {
     bodyEl.hidden = true;
     statusEl.hidden = false;
     statusEl.textContent = phone
-      ? 'Model insights require the updated monitor backend.'
-      : 'Model insights metadata is not included by this backend.';
+      ? 'Additional test details require the updated monitor backend.'
+      : 'Additional test metadata is not included by this backend.';
+    syncFoldEmpty('insights-section', 'insights-empty-row', 'insights-summary-status', true, '', 'Unavailable on this backend');
     return;
   }
   const parsed = sanitizeCompareData(rawComparison);
@@ -1960,9 +2507,11 @@ function showInsights(rawComparison) {
     insightsState.signature = '';
     bodyEl.hidden = true;
     statusEl.hidden = false;
-    statusEl.textContent = 'No complete matching tests are available yet for model insights.';
+    statusEl.textContent = 'No complete matching tests are available yet.';
+    syncFoldEmpty('insights-section', 'insights-empty-row', 'insights-summary-status', true, '', 'No matching complete tests yet');
     return;
   }
+  syncFoldEmpty('insights-section', 'insights-empty-row', 'insights-summary-status', false, `${parsed.groups.length} matching ${parsed.groups.length === 1 ? 'test' : 'tests'}`, 'No matching complete tests yet');
   const sig = JSON.stringify(parsed);
   if (sig === insightsState.signature && !bodyEl.hidden) return;
   insightsState.signature = sig;
@@ -1997,14 +2546,16 @@ let latestRecentRuns = [];
 
 function compareGroupLabel(group) {
   const verParts = group.suite_version.split('/').filter(Boolean);
-  const suiteLabel = group.suite ? group.suite.replace(/^openclaw-/, '') : (verParts.length >= 2 ? verParts.at(-2) : verParts[0] || 'Suite');
+  const rawLabel = group.suite ? group.suite.replace(/^openclaw-/, '') : (verParts.length >= 2 ? verParts.at(-2) : verParts[0] || 'Suite');
+  const suiteLabel = friendlySuiteText(rawLabel);
   const versionNum = verParts.length >= 2 ? verParts.at(-1) : '';
   return [suiteLabel, versionNum, `${group.item_count} matching items`].filter(Boolean).join(' · ');
 }
 
 function compareRunOptionLabel(run) {
-  const dateText = run.created ? new Date(run.created).toLocaleDateString() : '';
-  return [run.model, `${run.correct}/${run.scored_total}`, dateText].filter(Boolean).join(' · ');
+  const dateText = formatDateLocal(run.created);
+  const name = friendlyModelText(run.model) || run.model;
+  return [name, `${run.correct}/${run.scored_total}`, dateText].filter(Boolean).join(' · ');
 }
 
 function renderComparePair() {
@@ -2067,7 +2618,8 @@ function renderComparePair() {
     const num = document.createElement('strong');
     num.textContent = value;
     const detail = document.createElement('small');
-    detail.textContent = modelName;
+    const friendly = friendlyModelText(modelName);
+    detail.textContent = friendly && friendly !== modelName ? `${friendly} (${modelName})` : modelName;
     cell.append(title, num, detail);
     legend.append(cell);
   }
@@ -2280,12 +2832,17 @@ function showComparison(rawComparison, recentRows) {
     if (compareState.legacy && compareState.data?.groups.length) return;
     bodyEl.hidden = true;
     statusEl.hidden = false;
-    if (phone) {
+    if (phone || latestRecentRuns.length < 2) {
       legacyBtn.hidden = true;
-      statusEl.textContent = 'Model comparison requires the updated monitor backend.';
+      statusEl.textContent = phone
+        ? 'Model comparison requires the updated monitor backend.'
+        : 'Need at least two complete validated runs to compare models.';
+      syncFoldEmpty('compare-section', 'compare-empty-row', 'compare-summary-status', true, '',
+        phone ? 'Unavailable on this backend' : 'Need 2 matching complete runs');
     } else {
       legacyBtn.hidden = false;
       statusEl.textContent = 'Comparison metadata is not sent by this older backend. Load complete saved rounds on demand (checks up to 6 recent rounds).';
+      syncFoldEmpty('compare-section', 'compare-empty-row', 'compare-summary-status', false, 'Load from saved runs', 'Need 2 matching complete runs');
     }
     return;
   }
@@ -2299,8 +2856,10 @@ function showComparison(rawComparison, recentRows) {
     bodyEl.hidden = true;
     statusEl.hidden = false;
     statusEl.textContent = 'Need at least two complete validated runs on the same suite version and item order to compare models.';
+    syncFoldEmpty('compare-section', 'compare-empty-row', 'compare-summary-status', true, '', 'Need 2 matching complete runs');
     return;
   }
+  syncFoldEmpty('compare-section', 'compare-empty-row', 'compare-summary-status', false, `${parsed.groups.length} matching ${parsed.groups.length === 1 ? 'test' : 'tests'}`, 'Need 2 matching complete runs');
 
   const sig = JSON.stringify(parsed);
   if (sig === compareState.signature && !bodyEl.hidden) return;
@@ -2405,43 +2964,23 @@ byId('compare-load-legacy').addEventListener('click', async () => {
   }
 });
 
-function showPriorRounds(profile) {
-  const panel = byId('prior-rounds');
-  panel.replaceChildren();
-  const scores = profile?.prior_scores || [];
-  panel.hidden = !scores.length;
-  if (panel.hidden) return;
-  const total = profile.total;
-  const heading = document.createElement('strong');
-  heading.textContent = `Previous complete run · ${scores.at(-1)} / ${total}`;
-  const bars = document.createElement('div');
-  bars.className = 'score-history';
-  scores.forEach((value, index) => {
-    const column = document.createElement('div');
-    const bar = document.createElement('progress');
-    bar.max = total;
-    bar.value = value;
-    bar.setAttribute('aria-label', `Prior run ${index + 1} of ${scores.length}, ${value} of ${total} correct`);
-    column.append(String(value), bar);
-    bars.append(column);
-  });
-  const note = document.createElement('small');
-  note.textContent = 'Same model build and form version · ' + (profile.complete ? 'matching question order' : 'matching attempted questions in order') +
-    (scores.length > 1 ? ` · ${scores.length} prior runs, oldest to newest` : '');
-  panel.append(heading, bars, note);
-}
-
 function showSkills(profile, exams) {
-  showPriorRounds(profile);
-  put('skill-model', safe(profile?.model, 256) || 'No model record available');
+  const rawModel = safe(profile?.model, 256);
+  const friendlyModel = friendlyModelText(rawModel);
+  put('skill-model', friendlyModel || 'No model record available');
+  const tagEl = byId('skill-model-tag');
+  if (tagEl) {
+    tagEl.hidden = !rawModel || rawModel === friendlyModel;
+    tagEl.textContent = rawModel;
+  }
   const rows = byId('skill-rows');
   rows.replaceChildren();
-  const name = safe(profile?.form, 160).split('/')[1] || 'Round';
-  const form = name[0].toUpperCase() + name.slice(1);
+  const form = profile?.form ? friendlySuiteText(profile.form) : 'Saved test';
   put('coverage-note', profile ? `${form} · ${profile.complete ? 'complete' : 'incomplete'}` +
-    (isCount(profile.total) && profile.total > 0 && isCount(profile.completed) ? ` · ${profile.completed}/${profile.total} attempted` : '') +
+    (isCount(profile.total) && profile.total > 0 && isCount(profile.completed) ? ` · ${profile.completed}/${profile.total} answered` : '') +
     (profile.failure ? ` · ${safe(profile.failure, 64).replaceAll('-', ' ')}` : '') : 'Waiting for a saved evaluation.');
-  for (const skill of profile?.skills || []) {
+  const skillList = Array.isArray(profile?.skills) ? profile.skills : [];
+  for (const skill of skillList) {
     const line = document.createElement('div');
     const label = document.createElement('span');
     label.textContent = skill.label;
@@ -2449,18 +2988,20 @@ function showSkills(profile, exams) {
     score.textContent = isCount(skill.correct) && isCount(skill.answered) ? `${skill.correct} / ${skill.answered}` : '—';
     const missed = isCount(skill.correct) && isCount(skill.answered) && skill.correct <= skill.answered ? skill.answered - skill.correct : null;
     const note = document.createElement('small');
-    note.textContent = skill.form + (skill.partial ? ' · interrupted form' : '') +
+    note.textContent = friendlySuiteText(skill.form) + (skill.partial ? ' · interrupted form' : '') +
       (missed > 0 ? ` · ${missed} missed` : '') +
       (isCount(skill.answered) && isCount(skill.total) && skill.answered < skill.total ? ` · ${skill.total - skill.answered} ungraded` : '');
     line.append(label, score, note);
     rows.append(line);
   }
-  if (!rows.children.length) rows.textContent = 'No mapped skill examples in this run.';
+  syncFoldEmpty('skills-section', 'skills-empty-row', 'skills-summary-status', !skillList.length, `${form} · ${skillList.length} ${skillList.length === 1 ? 'skill' : 'skills'}`, 'No saved skill examples yet');
+
   const target = byId('exam-counts');
   target.replaceChildren();
-  for (const exam of exams || []) {
+  const examList = Array.isArray(exams) ? exams : [];
+  for (const exam of examList) {
     const heading = document.createElement('strong');
-    heading.textContent = `${exam.form} · ${exam.partition}`;
+    heading.textContent = `${friendlySuiteText(exam.form)} · ${exam.partition}`;
     target.append(heading);
     for (const section of exam.sections) {
       const line = document.createElement('p');
@@ -2473,7 +3014,7 @@ function showSkills(profile, exams) {
     info.textContent = exam.disclaimer;
     target.append(info);
   }
-  if (!target.children.length) target.textContent = 'No completed exam sections available on this host.';
+  syncFoldEmpty('exams-section', 'exams-empty-row', 'exams-summary-status', !examList.length, `${examList.length} ${examList.length === 1 ? 'exam record' : 'exam records'}`, 'No exam records yet');
 }
 
 const sheet = byId('run-sheet');
@@ -2586,9 +3127,11 @@ function review(index) {
   const scored = isCount(total) && total > 0 && isCount(row.correct) && row.correct <= total;
   put('sheet-position', `SAVED RUN ${index + 1} OF ${openRuns.length}`);
   put('sheet-title', formName(row) || 'Ability run');
-  put('sheet-model', safe(row.model, 256) || 'Model unavailable');
+  const rawModel = safe(row.model, 256);
+  const fModel = friendlyModelText(rawModel);
+  put('sheet-model', fModel && fModel !== rawModel ? `${fModel} (${rawModel})` : (rawModel || 'Model unavailable'));
   put('sheet-meta', [row.complete ? 'Complete' : 'Partial', safe(row.suite_version, 160).split('/').at(-1),
-    row.created && new Date(row.created).toLocaleString()].filter(Boolean).join(' · '));
+    formatDateLocal(row.created)].filter(Boolean).join(' · '));
   byId('sheet-chart').replaceChildren();
   if (scored) comparisonBar(row.complete ? 'This run' : 'Scored so far', '', row.correct, total, 'own');
   let takeaway = row.complete ? 'No earlier matching run available.' :
@@ -2638,59 +3181,65 @@ function showRecent(rows) {
   const list = byId('recent-results');
   list.replaceChildren();
   if (!runs.length) {
-    const item = document.createElement('li'); item.textContent = 'No saved ability results yet.'; list.append(item); return;
+    const item = document.createElement('li');
+    item.className = 'recent-empty';
+    item.textContent = 'No saved results yet.';
+    list.append(item);
+    return;
   }
   for (const [index, row] of runs.entries()) {
     const item = document.createElement('li');
-    const button = document.createElement('button');
-    button.setAttribute('aria-haspopup', 'dialog');
+    const link = document.createElement('a');
+    link.className = 'recent-link';
+    const testKey = argos?.suiteKey?.(row.suite_version || row.suite) || '';
+    link.href = scoreHistoryHref(testKey);
     const title = document.createElement('strong');
-    title.textContent = formName(row) || 'Ability run';
+    title.textContent = formName(row) || 'Saved test';
     const score = document.createElement('span');
+    score.className = row.complete ? 'recent-score' : 'recent-score interrupted';
     score.textContent = isCount(row.correct) && isCount(row.scored_total) && row.scored_total > 0
-      ? `${row.complete ? '' : 'Partial '}${row.correct} / ${row.scored_total}` : safe(row.state || 'incomplete', 64);
-    if (!row.complete) score.className = 'interrupted';
-    const detail = document.createElement('small');
-    detail.textContent = [safe(row.model, 256) || 'Model unavailable', row.created && new Date(row.created).toLocaleString(),
-      row.personal_best && 'Personal best'].filter(Boolean).join(' · ');
-    button.append(title, score, detail);
+      ? `${row.complete ? '' : 'Partial '}${row.correct} of ${row.scored_total}` : safe(row.state || 'incomplete', 64);
+    const detailBits = [
+      friendlyModelText(row.model) || 'Model unavailable',
+      formatDateLocal(row.created),
+      row.personal_best && 'Best saved',
+    ];
     if (row.complete && row.prior_best) {
-      const line = document.createElement('small');
       const delta = row.correct - row.prior_best.correct;
-      line.className = delta < 0 ? 'delta behind' : 'delta';
-      line.textContent = `${delta === 0 ? 'Tied' : `${delta > 0 ? '+' : ''}${delta}`} vs previous best`;
-      button.append(line);
+      detailBits.push(`${delta === 0 ? 'Tied' : `${delta > 0 ? '+' : ''}${delta}`} vs best before`);
     }
-    button.onclick = () => {
-      lastSheetTrigger = button;
+    const detail = document.createElement('small');
+    detail.textContent = detailBits.filter(Boolean).join(' · ');
+    link.append(title, score, detail);
+    const detailsBtn = document.createElement('button');
+    detailsBtn.type = 'button';
+    detailsBtn.className = 'recent-detail-btn';
+    detailsBtn.setAttribute('aria-haspopup', 'dialog');
+    detailsBtn.setAttribute('aria-label', `Details for ${formName(row) || 'saved test'}`);
+    detailsBtn.textContent = 'Details';
+    detailsBtn.addEventListener('click', () => {
+      lastSheetTrigger = detailsBtn;
       openRuns = runs;
       review(index);
       sheet.showModal();
-    };
-    item.append(button);
+    });
+    item.append(link, detailsBtn);
     list.append(item);
   }
 }
 
-function showBests(rows) {
-  const list = byId('personal-bests'); list.replaceChildren();
-  if (!Array.isArray(rows) || !rows.length) {
-    const item = document.createElement('li'); item.textContent = 'No personal bests saved yet.'; list.append(item); return;
-  }
-  for (const row of rows.slice(0, 5)) {
-    const item = document.createElement('li');
-    const title = document.createElement('strong');
-    title.textContent = `${formName(row) || 'Form'}${row.slice_name ? ` · ${safe(row.slice_name, 48)}` : ''}`;
-    const score = document.createElement('span');
-    score.textContent = isCount(row.correct) && isCount(row.total) ? `${row.correct} / ${row.total}` : 'Score unavailable';
-    const model = document.createElement('small');
-    model.textContent = [safe(row.model || 'Model unavailable', 256), safe(row.suite_version, 160).split('/').at(-1),
-      row.created && new Date(row.created).toLocaleDateString()].filter(Boolean).join(' · ');
-    item.append(title, score, model); list.append(item);
-  }
-}
-
 function showTelemetry(t) {
+  const hasAny = Boolean(
+    (Array.isArray(t?.gpu) && t.gpu.length)
+    || (Array.isArray(t?.cpu_temperature_sensors) && t.cpu_temperature_sensors.length)
+    || (Array.isArray(t?.nvme_temperature_sensors) && t.nvme_temperature_sensors.length)
+    || Number.isFinite(t?.memory?.available_bytes)
+    || Number.isFinite(t?.root_disk?.free_bytes)
+    || Number.isFinite(t?.uptime_seconds)
+    || Number.isFinite(t?.assistant?.generation_tokens_per_second)
+    || Number.isFinite(t?.cpu_load_1m)
+  );
+  syncFoldEmpty('machine', 'machine-empty-row', 'machine-summary-status', !hasAny, 'Graphics card, memory and disk', 'No hardware sensors reported');
   const gpu = Array.isArray(t.gpu) ? t.gpu[0] : null;
   put('gpu-name', gpu?.name || 'GPU metrics unavailable');
   put('gpu-temp', Number.isFinite(gpu?.temperature_c) ? `${gpu.temperature_c}` : '—');
@@ -2711,9 +3260,10 @@ function showTelemetry(t) {
   const assistant = t.assistant || {};
   put('token-rate', Number.isFinite(assistant.generation_tokens_per_second) ? assistant.generation_tokens_per_second.toFixed(1) : '—');
   put('first-token', Number.isFinite(assistant.time_to_first_token_seconds) ? assistant.time_to_first_token_seconds.toFixed(1) : '—');
-  put('assistant-state', safe(assistant.phase || 'unknown', 64)); put('assistant-model', safe(assistant.chat_model || assistant.model || 'Model unavailable', 256));
-  // The speed comes from the start-up check, which runs the test model.
-  const measured = assistant.chat_model && assistant.model && assistant.chat_model !== assistant.model ? ` · ${safe(assistant.model, 256)}` : '';
+  put('assistant-state', safe(assistant.phase || 'unknown', 64));
+  const aModel = safe(assistant.chat_model || assistant.model || '', 256);
+  put('assistant-model', aModel ? (friendlyModelText(aModel) !== aModel ? `${friendlyModelText(aModel)} (${aModel})` : aModel) : 'Model unavailable');
+  const measured = assistant.chat_model && assistant.model && assistant.chat_model !== assistant.model ? ` · ${friendlyModelText(assistant.model)}` : '';
   put('token-rate-unit', 'tokens/s' + measured); put('first-token-unit', 'seconds' + measured);
   put('cpu-load', Number.isFinite(t.cpu_load_1m) ? t.cpu_load_1m.toFixed(2) : '—');
   history.push({temp: gpu?.temperature_c, util: gpu?.utilization_percent});
@@ -2722,6 +3272,7 @@ function showTelemetry(t) {
 }
 
 async function refresh() {
+  if (!watchHistoryLoaded) await loadWatchHistory();
   const [watch, telemetry] = await Promise.allSettled([api('/api/monitor/watch'), api('/api/telemetry')]);
   if (watch.status === 'fulfilled') {
     showWatch(watch.value);
@@ -2730,27 +3281,48 @@ async function refresh() {
     updateEtaTracker(etaTracker, null, Date.now());
     showDuel(null);
     byId('running-details').hidden = true;
+    byId('watch-idle-row').hidden = true;
+    byId('watch-ended-box').hidden = true;
     byId('trouble-spots').hidden = true;
     byId('concurrent-alert').hidden = true;
+    byId('watch-run-head').hidden = false;
+    byId('watch-campaign-caveat').hidden = true;
+    renderStopBar(null);
     byId('insights-body').hidden = true;
     byId('insights-status').hidden = false;
-    put('insights-status', 'Watch insights unavailable — retrying automatically.');
+    put('insights-status', 'Additional test details unavailable — retrying automatically.');
+    syncFoldEmpty('insights-section', 'insights-empty-row', 'insights-summary-status', true, '', 'Unavailable right now — retrying');
     byId('compare-body').hidden = true;
     byId('compare-load-legacy').hidden = true;
     byId('compare-status').hidden = false;
     put('compare-status', 'Model comparison unavailable — retrying automatically.');
-    byId('watch-state').className = 'pill warning';
+    syncFoldEmpty('compare-section', 'compare-empty-row', 'compare-summary-status', true, '', 'Unavailable right now — retrying');
+    byId('watch-state').className = 'adv-badge warning';
+    byId('watch-state').dataset.tone = 'warn';
     put('monitor-answer', 'Could not check live test status right now. Argos will retry automatically.');
     put('updated', 'Update unavailable');
     put('watch-state', 'Unavailable');
+    put('watch-source', '');
     put('activity-title', 'Live feed unavailable');
+    put('watch-model-name', '');
+    byId('watch-model-tag').hidden = true;
+    byId('watch-raw-title').hidden = true;
     put('activity-stage', 'The last snapshot may be stale; retrying automatically.');
+    byId('activity-stage').hidden = false;
     put('watch-note', 'Saved results below may be out of date.');
   }
   showTelemetry(telemetry.status === 'fulfilled' ? telemetry.value : {});
   const failures = [watch, telemetry].filter(value => value.status === 'rejected').length;
   put('connection', failures === 0 ? 'Connected' : failures === 2 ? 'Connection lost' : 'Partial connection');
   byId('connection').className = failures ? 'bad' : 'ok';
+}
+
+const recentDetailsEl = byId('recent-details');
+if (recentDetailsEl) {
+  recentDetailsEl.addEventListener('toggle', () => {
+    if (recentDetailsEl.dataset.syncing) { delete recentDetailsEl.dataset.syncing; return; }
+    recentDetailsEl.dataset.userToggled = '1';
+  });
 }
 
 async function pollFeed() {
