@@ -79,7 +79,11 @@ def snapshot(server, watch=None):
             arena = lab.get('arena') or {}
             current = dict(kind=lab.get('run_id') or 'lab', model=lab.get('model'), title='Desktop evaluation',
                            completed=arena.get('completed'), total=arena.get('total')) if lab.get('active') else None
-            _monitor(rows, {'recent_results': recent, 'activity': current})
+            concurrent = []
+            if current is None:
+                from argoslive.web.remote_monitor import running_now  # Imported late: it also uses this module.
+                current, concurrent = running_now(server)
+            _monitor(rows, {'recent_results': recent, 'activity': current, 'concurrent': concurrent})
     except (OSError, ValueError, TypeError, KeyError, AttributeError, ImportError):
         gaps.append('Desktop results unavailable.')
     try:

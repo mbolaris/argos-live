@@ -727,9 +727,18 @@ def exam_summary(server):
         return []
 
 
+def running_now(server, match=None):
+    """The app's own work first; otherwise a test started outside it, such as a baseline."""
+    from argoslive.web import live_run
+    activity, concurrent = _activity_snapshot(server, match)
+    if activity is None and not concurrent:
+        activity = live_run.current(live_run.owner_home(server))
+    return activity, concurrent
+
+
 def watch_payload(server):
     match = {}
-    activity, concurrent = _activity_snapshot(server, match)
+    activity, concurrent = running_now(server, match)
     store = getattr(server, 'store', None)
     if store is None:
         store = server.benchmarks.store
