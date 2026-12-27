@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -22,6 +23,8 @@ from .workload import Busy, held, reserve
 
 
 PROTECTED_LIMIT = 1024 ** 2
+MIN_TURN_SECONDS, MAX_TURN_SECONDS = 180, 600
+SLOW_TOKENS_PER_SECOND = 60
 SUITES = ('quick', 'standard', 'challenge', 'tool-schema', 'tool-plan', 'tool-sequence',
           'challenge-hard', 'challenge-deep', 'mission-ops', budgeted.SUITE, 'documents-short', 'documents-long',
           'documents-long-clear', *ability.WORKED_FAMILIES,
@@ -300,6 +303,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
         runner.model_tag = model_tag
         runner.recipe = recipe
         runner.output_tokens = budgeted.OUTPUT_TOKENS if suite == budgeted.SUITE else None
+        runner.turn_seconds = turn_seconds(configuration, runner.output_tokens)
     started = clock()
     result = {
         'schema': 'argos-bench/1', 'id': secrets.token_hex(16),
@@ -317,6 +321,8 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
         'omitted_categories': omitted_categories,
         'restoration': {'succeeded': True, 'mutated': False},
     }
+    if isinstance(runner, OpenClawRunner):
+        result['turn_seconds'] = runner.turn_seconds
     if recipe is not None:
         result['recipe'] = recipe
     if recipe is not None and configuration['model']['primary'].startswith('llamacpp/'):
@@ -496,6 +502,23 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
         result['calibration_status'] = data['calibration_status']
         result['task_measurement'] = owner_recovery_eval.summarize(result['items'])
     return result
+
+
+def turn_seconds(configuration, output_tokens=None):
+    """Time for one question: two full answers at a modest speed, and never less than three minutes.
+
+    When a model uses its whole answer limit without replying, OpenClaw asks it once more. A fixed three
+    minutes left no room for that once the limit reached 16,384 tokens, and one timeout ends the whole run.
+    """
+    limit = output_tokens
+    if limit is None:
+        limit = ((configuration.get('model') or {}).get('metadata') or {}).get('maxTokens')
+        generation = configuration.get('configured_generation') or {}
+        for layer in ('default_params', 'model_params', 'agent_model_params', 'agent_params'):
+            limit = (generation.get(layer) or {}).get('maxTokens', limit)
+    if type(limit) is not int or limit <= 0:
+        return MIN_TURN_SECONDS
+    return min(MAX_TURN_SECONDS, max(MIN_TURN_SECONDS, 30 + math.ceil(2 * limit / SLOW_TOKENS_PER_SECOND)))
 
 
 class LiveBoard:

@@ -656,6 +656,7 @@ class OpenClawRunner:
         self.model_tag = None
         self.recipe = None
         self.output_tokens = None
+        self.turn_seconds = 180
         self.failure_context = {}
         self.practice_recovery = None
 
@@ -717,7 +718,8 @@ class OpenClawRunner:
             if path.read_bytes() != expected:
                 raise ValueError('A workspace default could not be verified')
 
-    def turn(self, text, timeout=180):
+    def turn(self, text, timeout=None):
+        timeout = self.turn_seconds if timeout is None else timeout
         from .evaluation_context import isolated
         with isolated(self.home, agents_path(self.home).parent,
                       model_tag=self.model_tag, recipe=self.recipe,
