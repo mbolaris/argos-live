@@ -195,6 +195,19 @@
 .dials { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .dials fieldset { margin: 0; padding: 20px; border: 1px solid var(--rule); border-radius: 16px; min-width: 0; } .dials legend { padding: 0 8px; font-weight: 600; }
 .dials p { margin: 0 0 14px; color: var(--soft); font-size: 16px; } .dials .chips { align-items: center; }
+.setup-tuneup { max-width: 960px; }
+.setup-tuneup .dials { grid-template-columns: minmax(0, .9fr) minmax(0, 1.45fr) minmax(0, .9fr); gap: 16px; }
+.setup-tuneup .dials fieldset { padding: 18px; background: #0d1824; scroll-margin-top: 20px; }
+.setup-tuneup .dials fieldset.is-linked { border-color: var(--amber); background: #142233; box-shadow: 0 0 0 1px rgba(242, 180, 90, .35); }
+.setup-tuneup .dials legend { color: #edf4fa; }
+.setup-tuneup .dials p { font-size: 15px; line-height: 1.45; }
+.setup-tuneup .dials .chips { align-items: stretch; }
+.setup-tuneup .dials .chips button { min-height: 46px; padding: 8px 13px; font-size: 15px; }
+.setup-tuneup .dials .chips button.is-now:disabled { opacity: 1; border: 1.5px dashed var(--teal); background: #0f2f2c; color: #c4e8e2; font-weight: 600; cursor: default; }
+.setup-tuneup .dials .is-now-note { display: inline-flex; align-items: center; min-height: 46px; padding: 8px 12px; border: 1.5px dashed var(--teal); border-radius: 10px; background: #0f2f2c; color: #c4e8e2; font-size: 15px; font-weight: 600; }
+@media (max-width: 1120px) {
+  .setup-tuneup .dials { grid-template-columns: minmax(0, 1fr); }
+}
 #job { margin-top: 30px; } #job .says { font-size: 28px; } #job[data-call="better"] .says { color: var(--teal); } #why { max-width: 760px; }
 .sides { display: grid; gap: 22px; margin: 20px 0; } .side h3 { display: inline; font-size: 20px; } .side .count { display: inline; margin-left: 14px; color: var(--soft); }
 .marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
