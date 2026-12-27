@@ -86,10 +86,12 @@
               </details>
             </div>
             <p id="trouble-note" class="trouble-note" hidden></p>
-            <div id="trouble-saved" class="trouble-saved" hidden>
-              <small id="trouble-saved-label"></small>
-              <ul id="trouble-saved-skills" class="trouble-saved-skills"></ul>
-            </div>
+            <details id="trouble-saved-fold" class="trouble-saved-fold" hidden>
+              <summary id="trouble-saved-label"></summary>
+              <div id="trouble-saved" class="trouble-saved">
+                <ul id="trouble-saved-skills" class="trouble-saved-skills"></ul>
+              </div>
+            </details>
           </div>
           <p id="watch-campaign-caveat" class="watch-caveat" hidden></p>
           <div id="watch-stop-bar" class="watch-stop-bar"></div>
@@ -98,13 +100,13 @@
       </article>
     </section>
 
-    <section aria-labelledby="recent-title" class="adv-section watch-compact-section">
-      <div class="section-heading">
-        <h2 id="recent-title">Last five results</h2>
-        <span class="muted">Select a test for score history</span>
-      </div>
+    <details id="recent-details" class="watch-recent-fold" open>
+      <summary class="watch-recent-summary">
+        <span id="recent-title" class="watch-recent-heading">Last five results</span>
+        <span id="recent-summary-status" class="adv-status">Select a test for score history</span>
+      </summary>
       <ul id="recent-results" class="result-list recent-compact card"><li>Loading saved results…</li></ul>
-    </section>
+    </details>
 
     <div class="watch-folds">
       <div id="insights-empty-row" class="adv-fold-empty" hidden><strong>More about past tests</strong><span id="insights-empty-status" class="adv-status">No matching complete tests yet</span></div>

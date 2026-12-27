@@ -1404,12 +1404,12 @@ function renderTroubleSpots(activity, profile) {
   const noteEl = byId('trouble-note');
   noteEl.hidden = !info.note;
   noteEl.textContent = info.note;
-  const savedBox = byId('trouble-saved');
+  const savedFold = byId('trouble-saved-fold');
   const savedList = byId('trouble-saved-skills');
   savedList.replaceChildren();
-  savedBox.hidden = !info.savedSkills.length;
+  if (savedFold) savedFold.hidden = !info.savedSkills.length;
   if (info.savedSkills.length) {
-    put('trouble-saved-label', info.savedLabel);
+    put('trouble-saved-label', `${info.savedLabel} (${info.savedSkills.length} skill${info.savedSkills.length === 1 ? '' : 's'} with misses)`);
     for (const skill of info.savedSkills) {
       const li = document.createElement('li');
       const name = document.createElement('span');
@@ -1964,10 +1964,16 @@ function showWatch(data, nowMs = Date.now()) {
       rawModelEl.textContent = rawModel;
     }
 
-    const stageLabel = safe(activity.stage, 120).replaceAll('-', ' ').replaceAll(':', ' · ');
-    const stateLabel = safe(activity.state, 80).replaceAll('-', ' ') || 'running';
-    put('activity-stage', stageLabel && stageLabel.toLowerCase() !== friendlyTest.toLowerCase() ? stageLabel : '');
-    byId('activity-stage').hidden = !byId('activity-stage').textContent;
+    const stageClean = safe(activity.stage, 120).replaceAll('-', ' ').replaceAll(':', ' · ').trim();
+    const rawNorm = rawTitle.replaceAll('-', ' ').replaceAll(':', ' · ').trim().toLowerCase();
+    const stageEl = byId('activity-stage');
+    if (stageEl) {
+      const showStage = Boolean(stageClean)
+        && stageClean.toLowerCase() !== friendlyTest.toLowerCase()
+        && !rawNorm.includes(stageClean.toLowerCase());
+      stageEl.textContent = showStage ? stageClean : '';
+      stageEl.hidden = !showStage;
+    }
 
     const speed = isSpeedActivity(activity);
     let qLine;
@@ -2002,6 +2008,7 @@ function showWatch(data, nowMs = Date.now()) {
       : [safeId(current.item_id, 64, false), safeId(current.category, 40, true)].filter(Boolean);
     const curState = safeId(current.state, 32, false);
     put('live-item', curParts.join(' · ') || (speed ? 'Speed check' : 'Between questions'));
+    const stateLabel = safe(activity.state, 80).replaceAll('-', ' ') || 'running';
     put('live-phase', [stateLabel, curState].filter(Boolean).join(' · '));
     put('pass-streak', isCount(activity.pass_streak) ? activity.pass_streak : '—');
     put('miss-streak', isCount(activity.miss_streak) ? activity.miss_streak : '—');
@@ -2056,6 +2063,21 @@ function showWatch(data, nowMs = Date.now()) {
   showInsights(data?.comparison);
   showComparison(data?.comparison, data?.recent_results);
   showRecent(data?.recent_results);
+  const recentFold = byId('recent-details');
+  if (recentFold && !recentFold.dataset.userToggled) {
+    recentFold.dataset.syncing = '1';
+    recentFold.open = !activity;
+  }
+  const recentSum = byId('recent-summary-status');
+  if (recentSum) {
+    if (activity && latestSaved) {
+      const sc = isCount(latestSaved.correct) && isCount(latestSaved.scored_total) && latestSaved.scored_total > 0
+        ? ` ${latestSaved.correct}/${latestSaved.scored_total}` : '';
+      recentSum.textContent = `Last: ${friendlySuiteText(latestSaved.suite_version || latestSaved.suite)}${sc}`;
+    } else {
+      recentSum.textContent = latestSaved ? 'Select a test for score history' : 'No saved results yet';
+    }
+  }
 }
 
 let insightsState = {signature: '', model: '', suiteId: '', failCategory: 'all', failOutcome: 'all', data: null};
@@ -2779,10 +2801,13 @@ function showComparison(rawComparison, recentRows) {
     if (compareState.legacy && compareState.data?.groups.length) return;
     bodyEl.hidden = true;
     statusEl.hidden = false;
-    if (phone) {
+    if (phone || latestRecentRuns.length < 2) {
       legacyBtn.hidden = true;
-      statusEl.textContent = 'Model comparison requires the updated monitor backend.';
-      syncFoldEmpty('compare-section', 'compare-empty-row', 'compare-summary-status', true, '', 'Unavailable on this backend');
+      statusEl.textContent = phone
+        ? 'Model comparison requires the updated monitor backend.'
+        : 'Need at least two complete validated runs to compare models.';
+      syncFoldEmpty('compare-section', 'compare-empty-row', 'compare-summary-status', true, '',
+        phone ? 'Unavailable on this backend' : 'Need 2 matching complete runs');
     } else {
       legacyBtn.hidden = false;
       statusEl.textContent = 'Comparison metadata is not sent by this older backend. Load complete saved rounds on demand (checks up to 6 recent rounds).';
@@ -3259,6 +3284,14 @@ async function refresh() {
   const failures = [watch, telemetry].filter(value => value.status === 'rejected').length;
   put('connection', failures === 0 ? 'Connected' : failures === 2 ? 'Connection lost' : 'Partial connection');
   byId('connection').className = failures ? 'bad' : 'ok';
+}
+
+const recentDetailsEl = byId('recent-details');
+if (recentDetailsEl) {
+  recentDetailsEl.addEventListener('toggle', () => {
+    if (recentDetailsEl.dataset.syncing) { delete recentDetailsEl.dataset.syncing; return; }
+    recentDetailsEl.dataset.userToggled = '1';
+  });
 }
 
 async function pollFeed() {
