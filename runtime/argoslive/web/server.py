@@ -400,6 +400,10 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 self.reply(503, {'error': 'Score history unavailable'}, head=head)
             return
+        if path == '/api/score-history/compare':
+            from argoslive import score_history
+            self.reply(*score_history.compare_reply(self.server.benchmarks.store, urlsplit(self.path).query), head=head)
+            return
         if path == '/api/shakedown/scorecard':
             try:
                 query = parse_qs(urlsplit(self.path).query, max_num_fields=5)

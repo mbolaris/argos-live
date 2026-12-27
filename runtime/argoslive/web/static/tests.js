@@ -1330,6 +1330,15 @@ if (byId('score-history')) {
   let loadingHistory = false;
   let lastRenderWidth = 0;
   let initialTestParam = (new URLSearchParams(location.search).get('test') || '').trim().toLowerCase();
+  const initialQuery = new URLSearchParams(location.search);
+  let pendingCompare = (initialQuery.get('before') && initialQuery.get('after'))
+    ? { before: initialQuery.get('before').trim(), after: initialQuery.get('after').trim(), fromUrl: true }
+    : null;
+  let compareSeq = 0;
+  let compareData = null;
+  let compareError = '';
+  let compareLoading = false;
+  let comparePair = null;
   let lapRecord = null;
   let lapPolling = false;
   let lapTimer = null;
@@ -1444,7 +1453,15 @@ if (byId('score-history')) {
     }
     if (lapNotice) {
       const cls = lapNotice.tone === 'done' ? 'sh-run-done' : lapNotice.tone === 'fail' ? 'sh-run-error' : 'sh-run-note';
-      add(body, 'p', lapNotice.text, cls);
+      const noticeRow = add(body, 'div', '', 'sh-run-notice-row');
+      add(noticeRow, 'p', lapNotice.text, cls);
+      if (lapNotice.compareBefore && lapNotice.compareAfter) {
+        const cmpBtn = add(noticeRow, 'button', 'See what changed', 'adv-btn');
+        cmpBtn.type = 'button';
+        cmpBtn.onclick = () => openComparison(lapNotice.compareBefore, lapNotice.compareAfter, {
+          updateUrl: true, scroll: true, test: lapNotice.compareTest || line.test
+        });
+      }
     }
     if (lapError) {
       add(body, 'p', lapError, 'sh-run-error');
@@ -1608,7 +1625,15 @@ if (byId('score-history')) {
             const bestBefore = Math.max(...before.map(p => Number(p.correct) || 0));
             summary = friendlyTest(refreshed.test) + ', ' + last.correct + ' of ' + refreshed.total + '. The best run before it was ' + bestBefore + '.';
           }
-          lapNotice = { tone: 'done', text: 'Finished: ' + summary };
+          const stepIds = new Set((record?.steps || []).filter(step => step.kind === 'ability' && step.run_id).map(step => step.run_id));
+          const finIdx = Math.max(0, pts.findIndex(p => stepIds.has(p.run_id)));
+          lapNotice = {
+            tone: 'done',
+            text: 'Finished: ' + summary,
+            compareBefore: finIdx > 0 ? pts[finIdx - 1].run_id : '',
+            compareAfter: finIdx > 0 ? pts[finIdx].run_id : '',
+            compareTest: refreshed.test
+          };
           announcePolitely('Test finished. ' + summary);
         } else {
           lapNotice = { tone: 'done', text: 'Test finished. It ran part of a test, or its result could not be read, so it is not in Score history. See Run a test for its result.' };
@@ -1747,6 +1772,306 @@ if (byId('score-history')) {
       const box = add(dl, 'div');
       add(box, 'dt', k);
       add(box, 'dd', v);
+    }
+    if (pts.length >= 2) {
+      const bar = add(host, 'div', '', 'sh-cmp-bar');
+      const selId = 'sh-cmp-target';
+      const lbl = add(bar, 'label', 'Compare with');
+      lbl.htmlFor = selId;
+      const sel = add(bar, 'select');
+      sel.id = selId;
+      const beforeIdx = idx > 0 ? idx - 1 : -1;
+      let bestOtherIdx = -1;
+      for (let i = 0; i < pts.length; i++) {
+        if (i === idx) continue;
+        if (bestOtherIdx < 0 || pts[i].correct > pts[bestOtherIdx].correct) bestOtherIdx = i;
+      }
+      const order = [];
+      if (beforeIdx >= 0) order.push({ i: beforeIdx, note: beforeIdx === bestOtherIdx ? 'run before it · best other' : 'run before it' });
+      if (bestOtherIdx >= 0 && bestOtherIdx !== beforeIdx) order.push({ i: bestOtherIdx, note: 'best other run' });
+      for (let i = pts.length - 1; i >= 0; i--) {
+        if (i === idx || i === beforeIdx || i === bestOtherIdx) continue;
+        order.push({ i, note: '' });
+      }
+      for (const item of order) {
+        const other = pts[item.i];
+        const opt = document.createElement('option');
+        opt.value = other.run_id;
+        opt.dataset.index = String(item.i);
+        opt.textContent = 'Run ' + (item.i + 1) + ' (' + other.correct + '/' + line.total + ', ' +
+          formatDateLocal(other.created) + ')' + (item.note ? ' — ' + item.note : '');
+        sel.append(opt);
+      }
+      const cmpBtn = add(bar, 'button', 'Compare', 'adv-btn');
+      cmpBtn.type = 'button';
+      cmpBtn.onclick = () => {
+        const chosenOpt = sel.selectedOptions[0];
+        const otherIdx = chosenOpt ? Number(chosenOpt.dataset.index) : -1;
+        const otherPt = otherIdx >= 0 ? pts[otherIdx] : null;
+        if (!otherPt) return;
+        const tSel = Date.parse(p.created || '') || 0;
+        const tOther = Date.parse(otherPt.created || '') || 0;
+        const selOlder = tSel < tOther || (tSel === tOther && idx < otherIdx);
+        const beforeId = selOlder ? p.run_id : otherPt.run_id;
+        const afterId = selOlder ? otherPt.run_id : p.run_id;
+        openComparison(beforeId, afterId, { updateUrl: true, scroll: true, test: line.test });
+      };
+    }
+  }
+  function formatCategory(raw) {
+    const clean = String(raw || '').trim();
+    if (!clean) return 'Other';
+    if (clean === 'not_stated') return 'Not stated';
+    return clean.replace(/[_-]+/g, ' ').replace(/^./, c => c.toUpperCase());
+  }
+  function syncCompareUrl(beforeId, afterId, testName) {
+    const url = new URL(location.href);
+    if (beforeId && afterId) {
+      url.searchParams.set('before', beforeId);
+      url.searchParams.set('after', afterId);
+      if (testName) url.searchParams.set('test', testName);
+    } else {
+      url.searchParams.delete('before');
+      url.searchParams.delete('after');
+    }
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }
+  // A comparison belongs to the test it was opened from, on the page and in its address.
+  function leaveComparison() {
+    if (compareData || compareError || compareLoading) closeComparison();
+  }
+  function closeComparison() {
+    compareSeq++;
+    compareData = null;
+    compareError = '';
+    compareLoading = false;
+    comparePair = null;
+    syncCompareUrl('', '', '');
+    renderComparePanel();
+  }
+  function isNoisyQuestion(q) {
+    const b = q?.runs?.before;
+    const a = q?.runs?.after;
+    const sideNoisy = side => side && side.of >= 2 && side.right > 0 && side.right < side.of;
+    return Boolean(sideNoisy(b) || sideNoisy(a));
+  }
+  function renderComparePanel() {
+    const panel = byId('sh-compare-panel');
+    if (!panel) return;
+    panel.replaceChildren();
+    if (!compareLoading && !compareError && !compareData) {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    const head = add(panel, 'div', '', 'sh-cmp-head');
+    const titleWrap = add(head, 'div');
+    const title = add(titleWrap, 'h3', 'What changed between two runs');
+    title.id = 'sh-cmp-title';
+    const closeBtn = add(head, 'button', 'Close comparison', 'adv-btn sh-cmp-btn-quiet');
+    closeBtn.type = 'button';
+    closeBtn.onclick = closeComparison;
+
+    if (compareLoading) {
+      add(panel, 'p', 'Loading question-by-question comparison…', 'sh-cmp-note');
+      return;
+    }
+    if (compareError) {
+      add(panel, 'p', compareError, 'sh-cmp-err');
+      if (comparePair && !compareError.includes('cannot be compared') && !compareError.includes('not found') && !compareError.includes('Two different') && !compareError.includes('Both runs') && !compareError.includes('same questions')) {
+        const actions = add(panel, 'div', '', 'sh-cmp-actions');
+        const retry = add(actions, 'button', 'Try again', 'adv-btn');
+        retry.type = 'button';
+        retry.onclick = () => openComparison(comparePair.before, comparePair.after, { updateUrl: false, scroll: false });
+      }
+      return;
+    }
+
+    const d = compareData;
+    const b = d.before;
+    const a = d.after;
+    const qs = Array.isArray(d.questions) ? d.questions : [];
+    const held = d.heldout || { total: 0, before: 0, after: 0, gained: 0, lost: 0 };
+    const visGained = qs.filter(q => q.after > q.before).length;
+    const visLost = qs.filter(q => q.after < q.before).length;
+    const gained = visGained + (Number(held.gained) || 0);
+    const lost = visLost + (Number(held.lost) || 0);
+    const diff = a.correct - b.correct;
+    let lead;
+    if (diff > 0) {
+      lead = diff + ' more right: ' + gained + ' ' + (gained === 1 ? 'question' : 'questions') + ' gained, ' + lost + ' lost.';
+    } else if (diff < 0) {
+      lead = Math.abs(diff) + ' fewer right: ' + gained + ' ' + (gained === 1 ? 'question' : 'questions') + ' gained, ' + lost + ' lost.';
+    } else if (gained > 0 || lost > 0) {
+      lead = 'Same total score (' + a.correct + ' of ' + a.total + '): ' + gained + ' ' + (gained === 1 ? 'question' : 'questions') + ' gained, ' + lost + ' lost.';
+    } else {
+      lead = 'No change: every question scored the same (' + a.correct + ' of ' + a.total + ').';
+    }
+    add(titleWrap, 'p', friendlyTest(d.test) + ' · version ' + d.version, 'adv-small');
+    add(panel, 'p', lead, 'sh-cmp-lead');
+
+    if (held.total > 0) {
+      const hDiff = (held.gained || 0) || (held.lost || 0)
+        ? ' (' + held.gained + ' gained, ' + held.lost + ' lost)'
+        : '';
+      add(panel, 'p',
+        'Includes ' + held.total + ' held-out ' + (held.total === 1 ? 'question' : 'questions') +
+        ', ' + held.before + ' → ' + held.after + ' right' + hDiff + '. They cannot be named.',
+        'sh-cmp-note');
+    }
+
+    if ((b.no_reply || 0) > 0 || (a.no_reply || 0) > 0) {
+      add(panel, 'p',
+        (b.no_reply || 0) + ' unanswered before, ' + (a.no_reply || 0) + ' after. An unanswered question is not the same as a wrong answer.',
+        'sh-cmp-warn');
+    }
+
+    const sides = add(panel, 'div', '', 'sh-cmp-sides');
+    for (const [label, side] of [['Before (older)', b], ['After (newer)', a]]) {
+      const box = add(sides, 'div', '', 'sh-cmp-side');
+      add(box, 'span', label, 'sh-cmp-side-label');
+      add(box, 'strong', side.correct + ' of ' + side.total);
+      const mName = friendlyModelText(side.model);
+      const mTag = normModel(side.model);
+      const mText = mName !== mTag ? mName + ' (' + mTag + ')' : mTag;
+      add(box, 'small', mText);
+      const dur = fmtDuration(side.seconds);
+      add(box, 'small', formatDateLocal(side.created) + ' · ' + (dur || 'time not recorded'));
+    }
+
+    const setBlock = add(panel, 'div', '', 'sh-cmp-block');
+    add(setBlock, 'h4', 'What differed in the settings');
+    const changes = Array.isArray(d.changes) ? d.changes : [];
+    if (!d.same_model) {
+      add(setBlock, 'p', 'Two different models were compared, so the difference cannot be put down to settings alone.', 'sh-cmp-warn');
+    }
+    if (!changes.length) {
+      add(setBlock, 'p', 'No recorded setting differences between these two runs.', 'sh-cmp-note');
+    } else {
+      const ul = add(setBlock, 'ul', '', 'sh-cmp-changes');
+      for (const c of changes) add(ul, 'li', formatChange(c));
+      if (changes.length >= 2) {
+        add(setBlock, 'p', 'More than one setting changed, so the difference cannot be put down to one of them.', 'sh-cmp-warn');
+      }
+    }
+
+    const cats = Array.isArray(d.categories) ? d.categories : [];
+    if (cats.length) {
+      const catBlock = add(panel, 'div', '', 'sh-cmp-block');
+      add(catBlock, 'h4', 'By kind of question');
+      // Equal scores can hide one question gained and another lost, so count the questions themselves.
+      const moved = c => {
+        const own = qs.filter(q => q.category === c.category);
+        return { gained: own.filter(q => q.after > q.before).length, lost: own.filter(q => q.after < q.before).length };
+      };
+      const isMoved = c => { const m = moved(c); return c.after !== c.before || m.gained + m.lost > 0; };
+      if (held.total > 0) add(catBlock, 'p', 'Held-out questions are not included here.', 'sh-cmp-note');
+      const changedCats = cats
+        .filter(isMoved)
+        .sort((x, y) => Math.abs((y.after - y.before)) - Math.abs((x.after - x.before)) || String(x.category).localeCompare(String(y.category)));
+      const sameCats = cats
+        .filter(c => !isMoved(c))
+        .sort((x, y) => String(x.category).localeCompare(String(y.category)));
+      if (changedCats.length) {
+        const ul = add(catBlock, 'ul', '', 'sh-cmp-cats');
+        for (const c of changedCats) {
+          const li = add(ul, 'li');
+          add(li, 'span', formatCategory(c.category), 'sh-cmp-cat-name');
+          const right = add(li, 'span', '', 'sh-cmp-cat-score');
+          add(right, 'span', c.before + '/' + c.total + ' → ' + c.after + '/' + c.total);
+          const { gained: won, lost: missed } = moved(c);
+          if (won) add(right, 'span', won + ' gained', 'adv-badge').dataset.tone = 'pass';
+          if (missed) add(right, 'span', missed + ' lost', 'adv-badge').dataset.tone = 'fail';
+        }
+      } else {
+        add(catBlock, 'p', 'No question changed in any kind.', 'sh-cmp-note');
+      }
+      if (sameCats.length) {
+        const fold = add(catBlock, 'details', '', 'adv-details sh-cmp-fold');
+        add(fold, 'summary', 'Unchanged kinds (' + sameCats.length + ')');
+        const body = add(fold, 'div', '', 'adv-details-body');
+        const ul = add(body, 'ul', '', 'sh-cmp-cats');
+        for (const c of sameCats) {
+          const li = add(ul, 'li');
+          add(li, 'span', formatCategory(c.category), 'sh-cmp-cat-name');
+          add(li, 'span', c.before + '/' + c.total + ' → ' + c.after + '/' + c.total + ' (no change)', 'sh-cmp-cat-score');
+        }
+      }
+    }
+
+    const qBlock = add(panel, 'div', '', 'sh-cmp-block');
+    add(qBlock, 'h4', 'Questions that changed');
+    const flips = qs.filter(q => q.before !== q.after);
+    if (!flips.length) {
+      add(qBlock, 'p', 'No named questions changed between these two runs.', 'sh-cmp-note');
+    } else {
+      const anySingleRun = flips.some(q => (q.runs?.before?.of || 0) < 2 || (q.runs?.after?.of || 0) < 2);
+      if (anySingleRun) {
+        add(qBlock, 'p', 'One run of a setup is too few to tell whether a flip is steady or chance.', 'sh-cmp-note');
+      }
+      const steady = flips.filter(q => !isNoisyQuestion(q));
+      const noisy = flips.filter(q => isNoisyQuestion(q));
+      const ordered = [...steady, ...noisy];
+      const ul = add(qBlock, 'ul', '', 'sh-cmp-qs');
+      for (const q of ordered) {
+        const li = add(ul, 'li');
+        const top = add(li, 'div', '', 'sh-cmp-q-top');
+        add(top, 'span', q.item_id + ' · ' + formatCategory(q.category), 'sh-cmp-q-id');
+        const badges = add(top, 'div', '', 'sh-cmp-q-badges');
+        if (isNoisyQuestion(q)) {
+          const nb = add(badges, 'span', 'Varies from run to run', 'adv-badge');
+          nb.dataset.tone = 'warn';
+        }
+        const dir = add(badges, 'span', q.after > q.before ? 'Gained' : 'Lost', 'adv-badge');
+        dir.dataset.tone = q.after > q.before ? 'pass' : 'fail';
+        const rb = q.runs?.before || { right: q.before, of: 1 };
+        const ra = q.runs?.after || { right: q.after, of: 1 };
+        const bits = ['right in ' + rb.right + ' of ' + rb.of + ' ' + (rb.of === 1 ? 'run' : 'runs') + ' before, ' + ra.right + ' of ' + ra.of + ' after'];
+        if (q.before_no_reply) bits.push('unanswered before');
+        if (q.after_no_reply) bits.push('unanswered after');
+        add(li, 'span', bits.join(' · '), 'sh-cmp-q-meta');
+      }
+    }
+    if (d.limitations) add(panel, 'p', d.limitations, 'sh-limitations');
+  }
+  async function openComparison(beforeId, afterId, { updateUrl = true, scroll = true, test = '' } = {}) {
+    if (!beforeId || !afterId) return;
+    const seq = ++compareSeq;
+    comparePair = { before: beforeId, after: afterId };
+    compareData = null;
+    compareError = '';
+    compareLoading = true;
+    renderComparePanel();
+    if (scroll) byId('sh-compare-panel')?.scrollIntoView({ block: 'nearest' });
+    try {
+      const qs = 'before=' + encodeURIComponent(beforeId) + '&after=' + encodeURIComponent(afterId);
+      const res = await fetch('/api/score-history/compare?' + qs, { cache: 'no-store', headers: tokenHeaders() });
+      let body = null;
+      try { body = await res.json(); } catch (_) {}
+      if (seq !== compareSeq) return;
+      if (!res.ok) {
+        compareLoading = false;
+        compareError = res.status === 400
+          ? 'That pair of runs cannot be compared: ' + (body?.error || 'run not found or incompatible') + '.'
+          : 'Could not load the comparison right now. Check that Argos is running and try again.';
+        renderComparePanel();
+        return;
+      }
+      const tBefore = Date.parse(body?.before?.created || '');
+      const tAfter = Date.parse(body?.after?.created || '');
+      if (Number.isFinite(tBefore) && Number.isFinite(tAfter) && tBefore > tAfter) {
+        await openComparison(afterId, beforeId, { updateUrl: true, scroll: false, test: body.test || test });
+        return;
+      }
+      compareLoading = false;
+      compareData = body;
+      if (updateUrl) syncCompareUrl(body.before.run_id, body.after.run_id, body.test || test);
+      renderComparePanel();
+    } catch (_) {
+      if (seq !== compareSeq) return;
+      compareLoading = false;
+      compareError = 'Could not load the comparison right now. Check that Argos is running and try again.';
+      renderComparePanel();
     }
   }
   function updateChartSelection(line, focusDot) {
@@ -1965,6 +2290,18 @@ if (byId('score-history')) {
       selectPoint(line, s.last, false);
       byId('sh-chart-scroll').scrollIntoView({ block: 'nearest' });
     };
+    if (index > 0 && (line.stretches || [])[index - 1]) {
+      const prevPt = (line.points || [])[line.stretches[index - 1].last];
+      const curPt = (line.points || [])[s.last];
+      if (prevPt?.run_id && curPt?.run_id && prevPt.run_id !== curPt.run_id) {
+        const act = add(li, 'div', '', 'sh-stretch-actions');
+        const cmpBtn = add(act, 'button', 'See what changed', 'adv-btn sh-stretch-cmp');
+        cmpBtn.type = 'button';
+        cmpBtn.onclick = () => openComparison(prevPt.run_id, curPt.run_id, {
+          updateUrl: true, scroll: true, test: line.test
+        });
+      }
+    }
     return li;
   }
   function renderStretches(line) {
@@ -2019,6 +2356,7 @@ if (byId('score-history')) {
     add(right, 'span', (last ? last.correct : 0) + '/' + line.total, 'sh-pick-score');
     right.append(buildSparkline(line));
     btn.onclick = () => {
+      if (lineKey(line) !== selectedKey) leaveComparison();
       selectedKey = lineKey(line);
       selectedPoint = Math.max(0, (line.points || []).length - 1);
       olderStretchesOpen = false;
@@ -2131,6 +2469,11 @@ if (byId('score-history')) {
       if (!Array.isArray(historyData.lines)) throw Error('Invalid');
       if (!userPickedModel) selectedModel = '';
       renderSelected();
+      if (pendingCompare) {
+        const req = pendingCompare;
+        pendingCompare = null;
+        openComparison(req.before, req.after, { updateUrl: false, scroll: false });
+      }
     } catch {
       byId('sh-headline').textContent = 'Could not load score history right now.';
       byId('sh-subtitle').textContent = '';
@@ -2144,6 +2487,7 @@ if (byId('score-history')) {
     }
   }
   byId('sh-model').addEventListener('change', e => {
+    leaveComparison();
     userPickedModel = true;
     selectedModel = e.target.value;
     selectedKey = '';

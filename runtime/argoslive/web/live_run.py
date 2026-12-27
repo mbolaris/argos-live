@@ -11,7 +11,7 @@ import re
 
 FILE = '.local/state/argos-live/assistant-bench-live.json'
 MAX_BYTES = 8 * 2 ** 20
-QUIET_SECONDS = 600  # One question may take three minutes. After ten without news the run has ended or died.
+QUIET_SECONDS = 900  # One question may take ten minutes. After fifteen without news the run has ended or died.
 
 
 def _seconds_since(stamp, now):

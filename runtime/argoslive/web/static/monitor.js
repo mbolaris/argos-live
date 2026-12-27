@@ -1466,11 +1466,24 @@ function renderEndedNotice() {
   const box = byId('watch-ended-box');
   const text = byId('watch-ended-text');
   const link = byId('watch-ended-link');
+  const cmpLink = byId('watch-ended-compare');
   if (!box || !text || !link) return;
   box.hidden = !endedNotice;
   if (!endedNotice) return;
   box.dataset.tone = endedNotice.tone || 'warn';
   text.textContent = endedNotice.text;
+  if (cmpLink) {
+    if (endedNotice.compareBefore && endedNotice.compareAfter && argos?.route?.('lab')) {
+      const dest = new URL(argos.href('lab'), location.href);
+      if (endedNotice.testKey) dest.searchParams.set('test', endedNotice.testKey);
+      dest.searchParams.set('before', endedNotice.compareBefore);
+      dest.searchParams.set('after', endedNotice.compareAfter);
+      cmpLink.href = dest.pathname + dest.search;
+      cmpLink.hidden = false;
+    } else {
+      cmpLink.hidden = true;
+    }
+  }
   if (endedNotice.place && argos?.route?.(endedNotice.place)) {
     link.hidden = false;
     link.href = argos.href(endedNotice.place);
@@ -1534,7 +1547,13 @@ async function resolveEndedRun(ended, recentRows) {
       } else {
         detail = `${name} — ${pt.correct} of ${line.total}.`;
       }
-      endedNotice = { tone: 'done', text: `Finished: ${detail}`, testKey: line.test };
+      endedNotice = {
+        tone: 'done',
+        text: `Finished: ${detail}`,
+        testKey: line.test,
+        compareBefore: idx > 0 ? pts[idx - 1].run_id : '',
+        compareAfter: idx > 0 ? pt.run_id : '',
+      };
     } else {
       const recentMatch = candidateIds.size
         ? (Array.isArray(recentRows) ? recentRows : []).find(r => r && candidateIds.has(r.run_id))

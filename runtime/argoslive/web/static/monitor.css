@@ -292,6 +292,8 @@ body:has(#run-sheet[open]) { overflow: hidden; }
 .watch-ended-box p { margin: 0; font-size: 15px; font-weight: 600; color: #edf4fa; flex: 1 1 220px; }
 .watch-ended-box[data-tone="done"] p { color: #9fe9de; }
 .watch-ended-box[data-tone="warn"] p { color: #ffd082; }
+.watch-ended-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.watch-ended-actions a { min-height: 44px; }
 .watch-idle-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
 .watch-idle-text { margin: 0; font-size: 16px; line-height: 1.45; color: #edf4fa; flex: 1 1 260px; }
 .watch-idle-actions { display: flex; flex-wrap: wrap; gap: 10px; }

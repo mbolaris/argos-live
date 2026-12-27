@@ -678,6 +678,15 @@
     try {
       state.data = await get(scorecardUrl());
       byId('bench').hidden = state.data.empty;
+      const scDetails = byId('scorecard-details');
+      if (scDetails) {
+        scDetails.hidden = state.data.empty;
+        const scStatus = byId('scorecard-summary-status');
+        if (scStatus) {
+          const nBuilds = (state.data.builds || []).length;
+          scStatus.textContent = nBuilds ? `${nBuilds} saved ${nBuilds === 1 ? 'setup' : 'setups'} · queue and export` : 'Saved setups, queue and export';
+        }
+      }
       byId('lap-launch').hidden = false;
       syncLapChoiceControls();
       byId('empty').hidden = !state.data.empty;
@@ -718,6 +727,14 @@
       byId('packs-status').textContent = 'No reviewed benchmark packs are included in this build.';
       return;
     }
+    const packSum = byId('packs-summary-status');
+    const packFold = byId('packs-details');
+    if (packSum) {
+      const n = (data.packs || []).length;
+      const dl = (data.packs || []).filter(p => p.state === 'downloaded').length;
+      packSum.textContent = active ? 'Downloading…' : `${dl} of ${n} downloaded`;
+    }
+    if (active && packFold) packFold.open = true;
     byId('packs-status').textContent = active
       ? `${data.download.label}: ${data.download.state} · ${data.download.progress?.bytes_done || 0} / ${data.download.progress?.bytes_total || 0} bytes`
       : 'Pack state is checked locally. No source is contacted until you confirm a download.';
@@ -811,7 +828,11 @@
   }
   async function loadPacks() {
     try { renderPacks(await get('/api/shakedown/packs')); }
-    catch (error) { byId('packs-status').textContent = error.message; }
+    catch (error) {
+      byId('packs-status').textContent = error.message;
+      const packSum = byId('packs-summary-status');
+      if (packSum) packSum.textContent = 'Unavailable';
+    }
   }
   let examPolling = false;
   let examClockDeadline = null;

@@ -947,6 +947,10 @@ class RemoteMonitorHandler(BaseHTTPRequestHandler):
                 body = re.sub(rb'<body(?![^>]*data-watch-only)', b'<body data-watch-only', body, count=1)
             self.reply(200, body, mime)
             return
+        if path == '/api/score-history/compare':
+            from argoslive import score_history
+            self.reply(*score_history.compare_reply(getattr(self.server, 'store', None), parsed.query))
+            return
         if parsed.query:
             self.reply(400, {'error': 'Unexpected monitor query'})
             return

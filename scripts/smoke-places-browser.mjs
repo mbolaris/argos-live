@@ -447,6 +447,9 @@ try {
     watchBody = {...emptyWatch, recent_results: sampleRecent, activity: null};
     await page.locator('#watch-ended-text').getByText('Finished: Long jobs — 20 of 24. The best run before it was 17.').waitFor({timeout: 8000});
     check(await page.locator('#watch-ended-link').getAttribute('href').then(h => h && h.includes('test=long-jobs')), 'Ended banner missing Score history link');
+    check(await page.locator('#watch-ended-compare').isVisible() &&
+      await page.locator('#watch-ended-compare').getAttribute('href').then(h => h && h.includes('before=') && h.includes('after=' + newestLongRunId) && h.includes('test=long-jobs')),
+      'Ended banner missing See what changed link');
 
     // 5. End while open WITHOUT matching run_id in history -> must NOT borrow 20 of 24!
     watchBody = {...emptyWatch, recent_results: sampleRecent, activity: {...kinds[1][0], run_id: '0'.repeat(32)}};
@@ -455,6 +458,7 @@ try {
     watchBody = {...emptyWatch, recent_results: sampleRecent, activity: null};
     await page.locator('#watch-ended-text').getByText('No saved result was found for this run.').waitFor({timeout: 8000});
     check(!(await page.locator('#watch-ended-box').textContent()).includes('20 of 24'), 'Unmatched ended run borrowed another run score');
+    check(await page.locator('#watch-ended-compare').isHidden(), 'Unmatched ended run showed See what changed link');
 
     // A campaign holds several runs. Its end is a decision, so none of their scores may stand for it.
     watchBody = {...emptyWatch, recent_results: sampleRecent, activity: {...kinds[2][0], title: 'long-jobs', run_id: newestLongRunId}};
@@ -464,6 +468,7 @@ try {
     await page.locator('#watch-ended-text').getByText('The campaign on Long jobs ended.').waitFor({timeout: 8000});
     check(!(await page.locator('#watch-ended-box').textContent()).includes('20 of 24'), 'A campaign ended with the score of one of its runs');
     check((await page.locator('#watch-ended-link').getAttribute('href')).includes('/evolution'), 'A finished campaign does not lead to its decision');
+    check(await page.locator('#watch-ended-compare').isHidden(), 'Campaign showed See what changed link');
 
     // Two tests in one go: name both, not whichever comes first.
     const other = timedHistory.lines.find(l => l.test !== 'long-jobs' && l.points.length);
@@ -520,7 +525,137 @@ try {
       await homeLive.unroute('**/api/activity**');
     }
   };
-  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup(), advanced(), runAgain(), liveTests()]);
+  const compareRuns = async () => {
+    const page = await open('desktop', '/tests');
+    await page.locator('#sh-headline').getByText('Long jobs: 20 of 24 on the latest run.').waitFor();
+    const lj = await page.evaluate(async () => {
+      const h = await (await fetch('/api/score-history', {headers: {'X-Argos-Token': new URLSearchParams(location.search).get('token')}})).json();
+      return h.lines.find(l => l.test === 'long-jobs');
+    });
+    const firstId = lj.points[0].run_id;
+    const prevId = lj.points.at(-2).run_id;
+    const lastId = lj.points.at(-1).run_id;
+    // Setup 1 (oldest) has no See what changed button; newer setups do.
+    const setupButtons = await page.locator('#sh-stretches .sh-stretch-cmp').count();
+    check(setupButtons === lj.stretches.length - 1, `Expected ${lj.stretches.length - 1} setup compare buttons, got ${setupButtons}`);
+
+    // Real backend comparison: gains, multiple settings changed, unanswered not present.
+    await page.locator('#sh-point-detail button', {hasText: 'Compare'}).click();
+    await page.locator('#sh-compare-panel .sh-cmp-lead').waitFor();
+    check(await page.evaluate(() => location.search.includes('before=') && location.search.includes('after=')), 'URL did not store compare pair');
+    const realText = await page.locator('#sh-compare-panel').textContent();
+    check(realText.includes('3 more right') && realText.includes('More than one setting changed'), 'Missing real delta or multi-setting caveat: ' + realText);
+    check(!realText.includes('not the same as a wrong answer'), 'Unanswered warning shown when unanswered counts are 0');
+
+    // Shared link opened directly in REVERSE order (after before before) swaps to older on left.
+    let cmpReply = null;
+    let cmpStatus = 200;
+    const mk = overrides => ({
+      schema: 'argos-run-comparison/1', path: 'assistant', test: 'long-jobs', version: '1.1.0',
+      before: {run_id: prevId, created: '2026-12-15T12:00:00Z', model: 'ollama/chat-model:30b', total: 6, correct: 3, seconds: 1200, no_reply: 0, setup: {}},
+      after: {run_id: lastId, created: '2026-12-26T12:00:00Z', model: 'ollama/chat-model:30b', total: 6, correct: 4, seconds: 1100, no_reply: 0, setup: {}},
+      changes: [{setting: 'answer_limit', from: 8192, to: 16384}, {setting: 'instructions', from: '11111111', to: '22222222'}],
+      same_model: true,
+      heldout: {total: 2, before: 1, after: 1, gained: 0, lost: 0},
+      categories: [
+        {category: 'plan', total: 2, before: 0, after: 2},
+        {category: 'repair', total: 2, before: 2, after: 1},
+      ],
+      questions: [
+        {item_id: 'lj-steady', category: 'plan', before: 0, after: 1, before_no_reply: false, after_no_reply: false, runs: {before: {right: 0, of: 2}, after: {right: 2, of: 2}}},
+        {item_id: 'lj-noisy', category: 'repair', before: 1, after: 0, before_no_reply: false, after_no_reply: false, runs: {before: {right: 1, of: 2}, after: {right: 1, of: 2}}},
+        {item_id: 'lj-gain2', category: 'plan', before: 0, after: 1, before_no_reply: false, after_no_reply: false, runs: {before: {right: 0, of: 2}, after: {right: 2, of: 2}}},
+      ],
+      limitations: 'Fixture limitation note.',
+      ...overrides,
+    });
+    const routeCmp = async p => p.route('**/api/score-history/compare**', route => {
+      const u = new URL(route.request().url());
+      if (cmpStatus !== 200) return route.fulfill({status: cmpStatus, json: {error: 'Both runs must be complete'}});
+      if (u.searchParams.get('before') === lastId && cmpReply && cmpReply.before.run_id === prevId) {
+        return route.fulfill({json: {...cmpReply, before: cmpReply.after, after: cmpReply.before}});
+      }
+      return route.fulfill({json: cmpReply});
+    });
+
+    // Gains, losses, held-out totals, steady before noisy, multi-run hides single-run warning.
+    cmpReply = mk({});
+    await routeCmp(page);
+    await page.goto(new URL(`/tests?token=${info.token}&test=long-jobs&before=${lastId}&after=${prevId}`, page.url()).href, {waitUntil: 'networkidle'});
+    await page.locator('#sh-compare-panel .sh-cmp-lead').getByText('1 more right: 2 questions gained, 1 lost.').waitFor();
+    const t1 = await page.locator('#sh-compare-panel').textContent();
+    check(t1.includes('Includes 2 held-out questions') && t1.includes('cannot be named'), 'Missing held-out total note');
+    check(!t1.includes('too few to tell whether a flip is steady'), 'Single-run caveat shown when both setups had 2 runs');
+    const qOrder = await page.locator('#sh-compare-panel .sh-cmp-q-id').allTextContents();
+    check(qOrder.at(-1).startsWith('lj-noisy') && t1.includes('Varies from run to run'), 'Noisy question not sorted after steady ones');
+    check((await page.evaluate(() => new URLSearchParams(location.search).get('before'))) === prevId, 'Reversed link was not normalized');
+
+    // One gained and one lost in a kind is a change, though its score is the same.
+    cmpReply = mk({categories: [{category: 'plan', total: 2, before: 1, after: 1}, {category: 'recover', total: 1, before: 1, after: 1}], questions: [
+      {item_id: 'lj-in', category: 'plan', before: 0, after: 1, runs: {before: {right: 0, of: 2}, after: {right: 2, of: 2}}},
+      {item_id: 'lj-out', category: 'plan', before: 1, after: 0, runs: {before: {right: 2, of: 2}, after: {right: 0, of: 2}}},
+      {item_id: 'lj-kept', category: 'recover', before: 1, after: 1, runs: {before: {right: 2, of: 2}, after: {right: 2, of: 2}}}]});
+    await page.reload({waitUntil: 'networkidle'});
+    const kind = page.locator('#sh-compare-panel .sh-cmp-block > .sh-cmp-cats li');
+    await kind.first().waitFor();
+    check(await kind.count() === 1 && /Plan.*1\/2 → 1\/2.*1 gained.*1 lost/.test(await kind.first().textContent()), 'A kind that swapped questions is shown as unchanged');
+    check((await page.locator('#sh-compare-panel .sh-cmp-fold summary').textContent()) === 'Unchanged kinds (1)', 'The unchanged kinds are miscounted');
+
+    // Another test: its page and address must not keep this comparison.
+    await page.locator('#sh-tests button[aria-pressed="false"]:visible').first().click();
+    check(await page.locator('#sh-compare-panel').isHidden() && !page.url().includes('before='), 'The comparison stayed after choosing another test');
+    await page.goto(new URL(`/tests?token=${info.token}&test=long-jobs&before=${prevId}&after=${lastId}`, page.url()).href, {waitUntil: 'networkidle'});
+
+    // No change case: must NOT say gained, lost, or multiple settings changed.
+    cmpReply = mk({
+      after: {run_id: lastId, created: '2026-12-26T12:00:00Z', model: 'ollama/chat-model:30b', total: 6, correct: 3, seconds: 1100, no_reply: 0, setup: {}},
+      changes: [], heldout: {total: 0, before: 0, after: 0, gained: 0, lost: 0},
+      categories: [{category: 'plan', total: 2, before: 1, after: 1}],
+      questions: [{item_id: 'lj-same', category: 'plan', before: 1, after: 1, before_no_reply: false, after_no_reply: false, runs: {before: {right: 2, of: 2}, after: {right: 2, of: 2}}}],
+    });
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#sh-compare-panel .sh-cmp-lead').getByText('No change: every question scored the same (3 of 6).').waitFor();
+    const tNo = await page.locator('#sh-compare-panel').textContent();
+    check(!tNo.includes('gained') && !tNo.includes('More than one setting') && !tNo.includes('held-out'), 'No-change comparison made false claims');
+    check(await page.locator('#sh-compare-panel .sh-cmp-fold').evaluate(el => !el.open), 'Unchanged kinds fold started open');
+
+    // Two different models + unanswered questions + single-run caveat.
+    cmpReply = mk({
+      same_model: false, changes: [],
+      before: {run_id: firstId, created: '2026-12-10T12:00:00Z', model: 'ollama/chat-model:30b', total: 6, correct: 2, seconds: 1300, no_reply: 2, setup: {}},
+      after: {run_id: lastId, created: '2026-12-26T12:00:00Z', model: 'ollama/qwen3.8:27b', total: 6, correct: 4, seconds: 1100, no_reply: 1, setup: {}},
+      questions: [{item_id: 'lj-nr', category: 'plan', before: 0, after: 1, before_no_reply: true, after_no_reply: false, runs: {before: {right: 0, of: 1}, after: {right: 1, of: 1}}}],
+    });
+    await page.reload({waitUntil: 'networkidle'});
+    const t2m = await page.locator('#sh-compare-panel').textContent();
+    check(t2m.includes('Two different models were compared'), 'Missing two-model note');
+    check(t2m.includes('2 unanswered before, 1 after'), 'Missing unanswered note');
+    check(t2m.includes('One run of a setup is too few to tell'), 'Missing single-run caveat');
+
+    // Server refusing pair (400): shows plain message, normal page stays, no Try again button.
+    cmpStatus = 400;
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#sh-compare-panel .sh-cmp-err').getByText('That pair of runs cannot be compared: Both runs must be complete.').waitFor();
+    check(await page.locator('#sh-compare-panel button', {hasText: 'Try again'}).count() === 0, '400 refusal offered Try again');
+    check(await page.locator('#sh-chart').isVisible(), '400 refusal hid the normal chart');
+
+    // Feed failing (503): shows retry button and keeps normal chart.
+    cmpStatus = 503;
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#sh-compare-panel button', {hasText: 'Try again'}).waitFor();
+    check(await page.locator('#sh-chart').isVisible(), '503 error hid the normal chart');
+    await page.unrouteAll({behavior: 'ignoreErrors'});
+
+    // Phone comparison view fits at 360px.
+    const phoneCmp = await open('phone', `/tests?test=long-jobs&before=${prevId}&after=${lastId}`);
+    cmpStatus = 200; cmpReply = mk({});
+    await routeCmp(phoneCmp);
+    await phoneCmp.reload({waitUntil: 'networkidle'});
+    await phoneCmp.locator('#sh-compare-panel .sh-cmp-lead').waitFor();
+    await fits(phoneCmp, 'phone /tests compare');
+    await phoneCmp.unrouteAll({behavior: 'ignoreErrors'});
+  };
+  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup(), advanced(), runAgain(), liveTests(), compareRuns()]);
   check(!errors.length, errors.join('\n'));
   console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off, tune-up kept and undone');
 } finally {

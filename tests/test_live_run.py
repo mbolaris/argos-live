@@ -52,7 +52,7 @@ class LiveRunTests(unittest.TestCase):
         self.assertNotIn('secret', json.dumps(run))
 
     def test_a_finished_silent_or_damaged_file_is_not_a_running_test(self):
-        for changes in ({'phase': 'completed'}, {'phase': 'interrupted'}, {'updated': ago(601)}, {'updated': ago(-3600)},
+        for changes in ({'phase': 'completed'}, {'phase': 'interrupted'}, {'updated': ago(901)}, {'updated': ago(-3600)},
                         {'started': None}, {'updated': 7}):
             self.save(**changes)
             self.assertIsNone(self.current(), changes)
