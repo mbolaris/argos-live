@@ -280,7 +280,7 @@ class MonitorProjectionTests(unittest.TestCase):
         self.assertEqual(denied.exception.code, 403)
         denied.exception.close()
         headers = {'Tailscale-User-Login': 'owner@example.test', 'X-Forwarded-Proto': 'https'}
-        for path in ('/', '/atlas', '/atlas.js', '/atlas.css', '/tests', '/tests.js', '/tests.css', '/navigation.css', '/navigation.js', '/api/tests'):
+        for path in ('/', '/atlas', '/atlas.js', '/atlas.css', '/tests', '/tests.js', '/tests.css', '/navigation.css', '/navigation.js', '/api/tests', '/api/score-history'):
             with self.assertRaises(HTTPError) as rejected:
                 urlopen(base + path, timeout=3)
             self.assertEqual(rejected.exception.code, 403)
@@ -290,6 +290,18 @@ class MonitorProjectionTests(unittest.TestCase):
                 if path in ('/', '/tests', '/atlas'):
                     self.assertIn(b'data-watch-only', body)
                     self.assertNotIn(b'__SESSION_TOKEN__', body)
+                if path == '/api/score-history':
+                    payload = json.loads(body)
+                    self.assertEqual(payload['schema'], 'argos-score-history/1')
+                    self.assertEqual(payload['lines'], [])
+        with self.assertRaises(HTTPError) as rejected:
+            urlopen(Request(base + '/api/score-history?model=x', headers=headers), timeout=3)
+        self.assertEqual(rejected.exception.code, 400)
+        rejected.exception.close()
+        with self.assertRaises(HTTPError) as rejected:
+            urlopen(Request(base + '/api/score-history', data=b'', headers=headers), timeout=3)
+        self.assertEqual(rejected.exception.code, 405)
+        rejected.exception.close()
         with patch('argoslive.web.atlas.inventory', return_value={'mounted': False}) as load:
             with self.assertRaises(HTTPError) as denied:
                 urlopen(base + '/api/atlas', timeout=3)

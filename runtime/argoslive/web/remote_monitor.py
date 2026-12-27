@@ -956,6 +956,18 @@ class RemoteMonitorHandler(BaseHTTPRequestHandler):
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 self.reply(503, {'error': 'Test reports unavailable'})
             return
+        if path == '/api/score-history':
+            # Read-only: built from saved runs on the configured store, runs no model and changes nothing.
+            store = getattr(self.server, 'store', None)
+            if store is None:
+                self.reply(503, {'error': 'Score history unavailable'})
+                return
+            try:
+                from argoslive import score_history
+                self.reply(200, score_history.report(store))
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                self.reply(503, {'error': 'Score history unavailable'})
+            return
         if path == '/api/telemetry':
             sample = telemetry.snapshot()
             try:
