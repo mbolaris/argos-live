@@ -11,6 +11,52 @@ const names = {
 };
 const kinds = { human: 'human', 'provisional-assistant': 'provisional', 'handoff-transcription': 'from handoff' };
 let data;
+let suitesUserOpen = null;
+let liveOlderOpen = false;
+let historyOlderOpen = false;
+const isNarrowPhone = () => window.matchMedia?.('(max-width: 780px)').matches;
+
+function modelParts(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return { name: 'Model pending', tag: '' };
+  if (!/[/:]/.test(text)) return { name: text, tag: '' };
+  const friendly = window.argosWorkspace?.friendlyModel?.(text);
+  if (!friendly || friendly === text) return { name: text, tag: '' };
+  return { name: friendly, tag: text };
+}
+
+function appendModelHeading(parent, raw, tagName = 'h3') {
+  const { name, tag } = modelParts(raw);
+  if (!tag) {
+    add(parent, tagName, name);
+    return;
+  }
+  const wrap = add(parent, 'div', '', 'adv-model-stack');
+  add(wrap, tagName, name);
+  add(wrap, 'span', tag, 'adv-model-tag');
+}
+
+function setFoldOpen(el, next) {
+  if (!el || el.open === next) return;
+  el.dataset.syncing = '1';
+  el.open = next;
+}
+
+function setBadges(container, items) {
+  if (!container) return;
+  container.replaceChildren();
+  for (const { text, tone } of items) {
+    const el = add(container, 'span', text, 'adv-badge');
+    if (tone) el.dataset.tone = tone;
+  }
+}
+
+function displaySuiteTitle(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return 'Recorded test';
+  if (!text.includes('/') && !/^[a-z0-9]+[-_][a-z0-9_-]+$/i.test(text)) return text;
+  return window.argosWorkspace?.formatSuiteTitle?.(text) || text;
+}
 
 function add(parent, tag, text = '', cls = '') {
   const el = document.createElement(tag);
@@ -65,17 +111,25 @@ function renderEmpty(target, title, detail) {
 }
 
 function renderSuites(suites) {
+  const panel = byId('suites-panel');
   const box = byId('suites');
   box.replaceChildren();
   const rows = (suites && suites.rows) || [];
-  byId('suites-panel').hidden = !rows.length;
+  panel.hidden = !rows.length;
   if (!rows.length) return;
+  setFoldOpen(panel, suitesUserOpen !== null ? suitesUserOpen : !isNarrowPhone());
+  const critSum = rows.reduce((n, r) => n + (Number(r.critical) || 0), 0);
+  const failSum = rows.reduce((n, r) => n + (Number(r.timeout_or_run_failure) || 0), 0);
+  const badges = [{ text: rows.length + (rows.length === 1 ? ' row' : ' rows'), tone: '' }];
+  if (critSum > 0) badges.push({ text: critSum + ' critical', tone: 'fail' });
+  if (failSum > 0) badges.push({ text: failSum + ' timeout/run', tone: 'warn' });
+  setBadges(byId('suites-badge'), badges);
   const head = add(box, 'div', '', 'srow head');
   for (const t of ['Setup · test', 'Model', 'Attempts', 'Result', 'Pass', 'Partial', 'Fail', 'Critical', 'Timeout / run', 'Mistake types']) add(head, 'span', t);
   for (const r of rows) {
     const row = add(box, 'div', '', 'srow');
-    add(row, 'span', r.harness + ' · ' + r.suite, 'name');
-    add(row, 'span', r.model);
+    add(row, 'span', r.harness + ' · ' + displaySuiteTitle(r.suite), 'name');
+    add(row, 'span', modelParts(r.model).name);
     add(row, 'span', String(r.attempts));
     stack(row, [[r.pass, 'p'], [r.partial, 'a'], [r.fail + r.timeout_or_run_failure, 'f']], r.model + ' ' + r.suite);
     add(row, 'span', String(r.pass));
@@ -116,13 +170,17 @@ function render() {
   }
   for (const m of models) {
     const card = add(box, 'div', '', 'model');
-    add(card, 'h3', m.model);
+    appendModelHeading(card, m.model, 'h3');
     add(card, 'b', (100 * m.pass / m.stages).toFixed(0) + '% pass');
     stack(card, [[m.pass, 'p'], [m.partial, 'a'], [m.fail, 'f']], m.pass + ' pass, ' + m.partial + ' partial, ' + m.fail + ' fail');
     add(card, 'p', m.pass + ' pass · ' + m.partial + ' partial · ' + m.fail + ' fail of ' + m.stages + ' steps in ' + m.runs.size + ' runs');
     add(card, 'p', m.critical_failures + ' critical failure' + (m.critical_failures === 1 ? '' : 's'), m.critical_failures ? 'crit' : '');
     add(card, 'p', m.human + ' of ' + m.stages + ' steps human-reviewed');
   }
+
+  const totalTags = models.reduce((n, m) => n + data.categories.reduce((s, c) => s + (m.categories[c] || 0), 0), 0);
+  const catNote = byId('categories-note');
+  if (catNote) catNote.textContent = models.length ? totalTags + ' tagged across ' + runs.length + (runs.length === 1 ? ' run' : ' runs') : 'All included runs';
 
   const cats = byId('categories');
   cats.replaceChildren();
@@ -168,26 +226,49 @@ function render() {
 
   const histPanel = byId('history-panel');
   const hist = byId('history');
+  const olderFold = byId('history-older-fold');
+  const olderHist = byId('history-older');
   hist.replaceChildren();
+  olderHist.replaceChildren();
   histPanel.hidden = !runs.length;
-  if (!runs.length) return;
-  const head = add(hist, 'div', '', 'row head');
-  for (const h of ['Date', 'Test', 'Run ID', 'Rubric', 'Model', 'Critical', 'Review']) add(head, 'span', h);
-  head.children[2].className = head.children[3].className = 'opt';
-  for (const r of [...runs].reverse()) {
-    const row = add(hist, 'div', '', 'row');
+  if (!runs.length) {
+    olderFold.hidden = true;
+    return;
+  }
+  const appendHistoryHead = target => {
+    const head = add(target, 'div', '', 'row head');
+    for (const h of ['Date', 'Test', 'Run ID', 'Rubric', 'Model', 'Critical', 'Review']) add(head, 'span', h);
+    head.children[2].className = head.children[3].className = 'opt';
+  };
+  const appendHistoryRow = (target, r) => {
+    const row = add(target, 'div', '', 'row');
     add(row, 'span', r.recorded.slice(0, 10));
-    add(row, 'span', r.suite);
+    add(row, 'span', displaySuiteTitle(r.suite));
     add(row, 'span', r.run_id.length > 22 ? r.run_id.slice(0, 20) + '…' : r.run_id, 'opt').title = r.run_id;
     add(row, 'span', 'v' + r.rubric_version, 'opt');
     const cell = add(row, 'span');
-    add(cell, 'span', r.model + ' · ' + r.pass + '/' + r.stages);
+    add(cell, 'span', modelParts(r.model).name + ' · ' + r.pass + '/' + r.stages);
     stack(cell, [[r.pass, 'p'], [r.partial, 'a'], [r.fail, 'f']], r.pass + ' pass, ' + r.partial + ' partial, ' + r.fail + ' fail');
     add(row, 'span', r.critical_failures ? '⚠ ' + r.critical_failures : 'None', r.critical_failures ? 'crit' : 'muted');
-    const tags = add(row, 'span');
+    const tags = add(row, 'span', '', 'tags');
     add(tags, 'span', kinds[r.review_kind] || r.review_kind, 'tag ' + (r.review_kind === 'human' ? 'human' : ''));
     tags.append(' ');
     add(tags, 'span', r.offline ? 'offline' : 'LAN', 'tag');
+  };
+  const sortedRuns = [...runs].sort((a, b) => String(b.recorded || '').localeCompare(String(a.recorded || '')));
+  const keepVisible = isNarrowPhone() ? 4 : 6;
+  const newest = sortedRuns.slice(0, keepVisible);
+  const older = sortedRuns.slice(keepVisible);
+  appendHistoryHead(hist);
+  for (const r of newest) appendHistoryRow(hist, r);
+  olderFold.hidden = !older.length;
+  if (older.length) {
+    setFoldOpen(olderFold, historyOlderOpen);
+    byId('history-older-title').textContent = older.length + ' older ' + (older.length === 1 ? 'run' : 'runs');
+    const critSum = older.reduce((n, r) => n + (Number(r.critical_failures) || 0), 0);
+    setBadges(byId('history-older-badge'), critSum > 0 ? [{ text: critSum + ' critical ' + (critSum === 1 ? 'failure' : 'failures'), tone: 'fail' }] : []);
+    appendHistoryHead(olderHist);
+    for (const r of older) appendHistoryRow(olderHist, r);
   }
 }
 
@@ -227,23 +308,52 @@ function liveStep(parent, step, current) {
 const openQueues = new Map();
 const age = s => s >= 172800 ? Math.round(s / 86400) + ' days' : dur(s);
 
+function buildLiveQueue(target, run) {
+  const card = add(target, 'details', '', 'live');
+  card.open = openQueues.has(run.run_id) ? openQueues.get(run.run_id) : run.state === 'running';
+  card.ontoggle = () => { if (card.isConnected) openQueues.set(run.run_id, card.open); };
+  const head = add(card, 'summary', '', 'lhead');
+  add(head, 'strong', run.run_id);
+  add(head, 'span', run.state, 'tag' + (run.state === 'running' ? ' human' : run.state === 'stale' ? ' bad' : ''));
+  add(head, 'span', (run.models || []).map(m => modelParts(m).name).join(' · '));
+  add(head, 'span', run.network_physically_disconnected ? 'offline' : 'LAN', 'tag');
+  add(head, 'span', 'updated ' + age(run.updated_age_s) + ' ago', 'muted');
+  if (run.current) liveStep(card, run.current, true);
+  for (const step of (run.steps || []).slice().reverse()) liveStep(card, step, false);
+}
+
 function renderLive(live) {
   const box = byId('live');
+  const olderFold = byId('live-older-fold');
+  const olderBox = byId('live-older');
   box.replaceChildren();
-  byId('live-panel').hidden = !live.runs.length;
-  byId('live-title').textContent = live.runs.some(run => run.state === 'running') ? 'Live runs' : 'Recent run queues';
-  for (const run of live.runs) {
-    const card = add(box, 'details', '', 'live');
-    card.open = openQueues.has(run.run_id) ? openQueues.get(run.run_id) : run.state === 'running';
-    card.ontoggle = () => { if (card.isConnected) openQueues.set(run.run_id, card.open); };
-    const head = add(card, 'summary', '', 'lhead');
-    add(head, 'strong', run.run_id);
-    add(head, 'span', run.state, 'tag' + (run.state === 'running' ? ' human' : run.state === 'stale' ? ' bad' : ''));
-    add(head, 'span', run.models.join(' · '));
-    add(head, 'span', run.network_physically_disconnected ? 'offline' : 'LAN', 'tag');
-    add(head, 'span', 'updated ' + age(run.updated_age_s) + ' ago', 'muted');
-    if (run.current) liveStep(card, run.current, true);
-    for (const step of run.steps.slice().reverse()) liveStep(card, step, false);
+  olderBox.replaceChildren();
+  const runs = Array.isArray(live.runs) ? live.runs : [];
+  byId('live-panel').hidden = !runs.length;
+  if (!runs.length) {
+    olderFold.hidden = true;
+    return;
+  }
+  const running = runs.filter(r => r.state === 'running').sort((a, b) => (a.updated_age_s ?? 0) - (b.updated_age_s ?? 0));
+  const rest = runs.filter(r => r.state !== 'running').sort((a, b) => (a.updated_age_s ?? 0) - (b.updated_age_s ?? 0));
+  byId('live-title').textContent = running.length ? 'Live runs' : 'Recent run queues';
+    const keepCount = isNarrowPhone() ? 1 : 2;
+    const visible = running.length ? running : rest.slice(0, keepCount);
+    const older = running.length ? rest : rest.slice(keepCount);
+  for (const run of visible) buildLiveQueue(box, run);
+  olderFold.hidden = !older.length;
+  if (older.length) {
+    setFoldOpen(olderFold, liveOlderOpen);
+    byId('live-older-title').textContent = older.length + ' older ' + (older.length === 1 ? 'queue' : 'queues');
+    const staleCount = older.filter(r => r.state === 'stale').length;
+    const violations = older.reduce((n, r) => n + (r.current?.routing_violations || 0) + (r.steps || []).reduce((s, st) => s + (st.routing_violations || 0), 0), 0);
+    const stepErrors = older.reduce((n, r) => n + (r.current?.error ? 1 : 0) + (r.steps || []).filter(st => st.error || (st.returncode != null && st.returncode !== 0)).length, 0);
+    const badges = [];
+    if (violations > 0) badges.push({ text: violations + ' routing ' + (violations === 1 ? 'violation' : 'violations'), tone: 'fail' });
+    if (stepErrors > 0) badges.push({ text: stepErrors + ' step ' + (stepErrors === 1 ? 'error' : 'errors'), tone: 'fail' });
+    if (staleCount > 0) badges.push({ text: staleCount + ' stale', tone: 'warn' });
+    setBadges(byId('live-older-badge'), badges);
+    for (const run of older) buildLiveQueue(olderBox, run);
   }
 }
 
@@ -254,6 +364,18 @@ async function loadLive() {
   } catch {}
 }
 
+byId('suites-panel').addEventListener('toggle', e => {
+  if (e.target.dataset.syncing) { delete e.target.dataset.syncing; return; }
+  if (!e.target.hidden) suitesUserOpen = e.target.open;
+});
+byId('live-older-fold').addEventListener('toggle', e => {
+  if (e.target.dataset.syncing) { delete e.target.dataset.syncing; return; }
+  if (!e.target.hidden) liveOlderOpen = e.target.open;
+});
+byId('history-older-fold').addEventListener('toggle', e => {
+  if (e.target.dataset.syncing) { delete e.target.dataset.syncing; return; }
+  if (!e.target.hidden) historyOlderOpen = e.target.open;
+});
 loadLive();
 setInterval(loadLive, 5000);
 byId('kind').onchange = () => { if (data) render(); };
