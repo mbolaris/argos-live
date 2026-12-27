@@ -1337,7 +1337,8 @@ function overview(row, live, profile) {
     summary.append(cell);
   }
 }
-byId('machine-link').addEventListener('click', () => { byId('machine').open = true; });
+const machineLink = byId('machine-link');
+if (machineLink) machineLink.addEventListener('click', () => { byId('machine').open = true; });
 if (location.hash === '#machine') byId('machine').open = true;
 
 function showDuel(row, live, profile) {
@@ -1447,9 +1448,40 @@ function showWatch(data, nowMs = Date.now()) {
   const isCancelling = Boolean(activity && /cancel/i.test(activityState));
   const isWaiting = Boolean(activity && /(?:^|[\s:_\-/])wait(?:ing)?(?:$|[\s:_\-/])/i.test(activityState));
   const isPaused = Boolean(activity && /(?:^|[\s:_\-/])(?:paused?|held)(?:$|[\s:_\-/])/i.test(activityState));
-  state.textContent = recovery ? 'Recovery' : conflicts.length ? 'Conflict'
-    : isCancelling ? 'Cancelling' : isWaiting ? 'Waiting' : isPaused ? 'Paused' : activity ? 'Running' : 'None monitored';
-  state.className = recovery || conflicts.length || isCancelling || isWaiting || isPaused ? 'pill warning' : activity ? 'pill active' : 'pill';
+  state.textContent = recovery ? 'Needs recovery' : conflicts.length ? 'Conflict'
+    : isCancelling ? 'Stopping' : isWaiting ? 'Waiting' : isPaused ? 'Paused' : activity ? 'Running' : 'Idle';
+  state.className = recovery || conflicts.length || isCancelling || isWaiting || isPaused ? 'adv-badge warning' : activity ? 'adv-badge active' : 'adv-badge';
+  state.dataset.tone = recovery || conflicts.length || isCancelling || isWaiting || isPaused ? 'warn' : activity ? 'pass' : 'neutral';
+
+  const answerEl = byId('monitor-answer');
+  const cta = byId('monitor-cta');
+  const ctaLink = byId('monitor-cta-link');
+  const canRunTest = Boolean(window.argosWorkspace?.route?.('evaluate'));
+  if (cta && ctaLink && canRunTest) {
+    ctaLink.href = window.argosWorkspace.href('evaluate');
+  }
+  if (answerEl) {
+    const latestSaved = Array.isArray(data?.recent_results) ? data.recent_results[0] : null;
+    if (recovery) {
+      answerEl.textContent = 'A previous test stopped early and needs recovery on the desktop before starting another.';
+    } else if (conflicts.length) {
+      answerEl.textContent = 'More than one test controller says it is active. Progress is hidden until that clears up.';
+    } else if (activity) {
+      const scores = formatScoreFields(activity);
+      const who = safe(activity.model, 120) || 'A model';
+      const what = safe(activity.label || activity.title, 120) || 'a test';
+      answerEl.textContent = `${who} is running ${what}${scores.completedText ? ` (${scores.completedText})` : ''}.`;
+    } else if (latestSaved) {
+      const who = window.argosWorkspace?.friendlyModel?.(latestSaved.model) || safe(latestSaved.model, 120) || 'a model';
+      const what = window.argosWorkspace?.formatSuiteTitle?.(latestSaved.suite_version || latestSaved.suite) || 'a saved test';
+      answerEl.textContent = `No test is running right now. Last saved test: ${what} with ${who}.`;
+    } else {
+      answerEl.textContent = canRunTest
+        ? 'No test is running right now. Start one on Run a test to follow it here.'
+        : 'No test is running right now.';
+    }
+  }
+  if (cta) cta.hidden = !canRunTest || Boolean(activity) || Boolean(conflicts.length);
 
   alert.hidden = !conflicts.length;
   alert.textContent = conflicts.length
@@ -1458,7 +1490,7 @@ function showWatch(data, nowMs = Date.now()) {
   showDuel(conflicts.length ? null : activity || data?.recent_results?.[0], !!activity, data?.profile);
   byId('running-details').hidden = !activity;
   byId('activity-title').classList.toggle('blocked', recovery);
-  put('watch-note', 'Private feed · Updates every 5 seconds. Only Campaign, Auto Climb, Shakedown lap, and Shakedown queue are monitored here; prompts and answers stay on the host.');
+  put('watch-note', 'Updates every 5 seconds. Only active tests, campaigns, Auto Climb, and queued tests show here. Prompts and answers stay on this computer.');
 
   const eta = updateEtaTracker(etaTracker, conflicts.length ? null : activity, nowMs, {
     hasConflict: Boolean(conflicts.length),
@@ -1466,10 +1498,10 @@ function showWatch(data, nowMs = Date.now()) {
   });
 
   if (!activity && !conflicts.length) {
-    put('activity-title', recovery ? 'Shakedown lap needs recovery' : 'No monitored workload active');
+    put('activity-title', recovery ? 'A test needs recovery' : 'No test running right now');
     put('activity-stage', recovery
-      ? 'Review the interrupted lap on the desktop before starting another.'
-      : 'Other host jobs (CLI runs, chat, downloads, or Lab trials) are not reported here.');
+      ? 'Review the stopped test on the desktop before starting another.'
+      : 'Command-line runs, chat, downloads, and separate lab trials are not tracked here.');
     put('run-progress-label', 'Completed');
     put('run-count', '—');
     put('live-graded', '—');
@@ -1479,7 +1511,7 @@ function showWatch(data, nowMs = Date.now()) {
     put('live-clock-scope', '');
     put('live-eta', '—');
     put('live-eta-note', '');
-    put('live-phase', recovery ? 'Blocked' : 'None monitored');
+    put('live-phase', recovery ? 'Blocked' : 'Idle');
     put('pass-streak', '—');
     put('miss-streak', '—');
     byId('trouble-spots').hidden = true;
@@ -1925,7 +1957,7 @@ function showInsights(rawComparison) {
     insightsState.signature = '';
     bodyEl.hidden = true;
     statusEl.hidden = false;
-    statusEl.textContent = 'No complete matched suites are available yet for model insights.';
+    statusEl.textContent = 'No complete matching tests are available yet for model insights.';
     return;
   }
   const sig = JSON.stringify(parsed);
@@ -2640,7 +2672,7 @@ function showRecent(rows) {
 function showBests(rows) {
   const list = byId('personal-bests'); list.replaceChildren();
   if (!Array.isArray(rows) || !rows.length) {
-    const item = document.createElement('li'); item.textContent = 'No complete-lap personal bests recorded.'; list.append(item); return;
+    const item = document.createElement('li'); item.textContent = 'No personal bests saved yet.'; list.append(item); return;
   }
   for (const row of rows.slice(0, 5)) {
     const item = document.createElement('li');
@@ -2705,7 +2737,8 @@ async function refresh() {
     byId('compare-status').hidden = false;
     put('compare-status', 'Model comparison unavailable — retrying automatically.');
     byId('watch-state').className = 'pill warning';
-    put('updated', 'Snapshot unavailable');
+    put('monitor-answer', 'Could not check live test status right now. Argos will retry automatically.');
+    put('updated', 'Update unavailable');
     put('watch-state', 'Unavailable');
     put('activity-title', 'Live feed unavailable');
     put('activity-stage', 'The last snapshot may be stale; retrying automatically.');

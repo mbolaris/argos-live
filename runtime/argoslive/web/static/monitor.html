@@ -3,27 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#09131e">
-  <title>Argos Live · Watch</title>
+  <meta name="argos-token" content="__SESSION_TOKEN__">
+  <meta name="theme-color" content="#070d15">
+  <title>Live tests · Argos Live</title>
   <link rel="icon" href="/favicon.svg?token=__SESSION_TOKEN__" type="image/svg+xml">
+  <link rel="stylesheet" href="/workspace.css?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/places.css?token=__SESSION_TOKEN__">
   <link rel="stylesheet" href="/monitor.css?token=__SESSION_TOKEN__">
-  <script src="/monitor.js?token=__SESSION_TOKEN__" defer></script>
-  <link rel="stylesheet" href="/navigation.css?token=__SESSION_TOKEN__">
-  <script defer src="/navigation.js?token=__SESSION_TOKEN__"></script>
+  <script defer src="/workspace.js?token=__SESSION_TOKEN__"></script>
+  <script defer src="/monitor.js?token=__SESSION_TOKEN__"></script>
 </head>
-<body>
+<body class="place adv-page monitor-page">
   <main>
-    <header>
-      <h1><svg class="signal" viewBox="0 0 40 40" aria-hidden="true">
-        <path d="M20 2 36 11V29L20 38 4 29V11Z" fill="#103445" stroke="currentColor" stroke-width="1.6"/>
-        <path d="M0 21H12L16 14 21 27 25 18 28 21H40" stroke="currentColor" stroke-width="2.5" fill="none"/>
-      </svg>Live feed</h1><span id="updated" class="muted" role="status">Connecting...</span></header>
-    <nav class="jump" aria-label="Feed sections">
-      <a href="#skills-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V13H7V20Z M10 20V8H14V20Z M17 20V3H21V20Z"/></svg>Skills</a><a href="#recent-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4V20H20V4H16 M9 3H15V7H9Z M8 13L11 16 16 11"/></svg>Results</a>
-      <a href="#bests-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4H18V9A6 6 0 0 1 6 9Z M6 6H2Q2 13 8 13 M18 6H22Q22 13 16 13 M12 15V20 M7 21H17"/></svg>Records</a><a href="#machine" id="machine-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5H19V19H5Z M9 9H15V15H9Z M9 2V5 M15 2V5 M9 19V22 M15 19V22 M2 9H5 M2 15H5 M19 9H22 M19 15H22"/></svg>Machine</a>
-    </nav>
-    <section aria-labelledby="activity-title-heading" class="watch-section">
-      <div class="section-heading"><h2 id="activity-title-heading">On the bench</h2><span id="watch-state" class="pill">Loading</span></div>
+    <div class="adv-head">
+      <div>
+        <h1>Live tests</h1>
+        <p id="monitor-answer" class="adv-answer" role="status">Checking if a test is running…</p>
+      </div>
+      <div class="adv-head-actions">
+        <span id="updated" class="adv-status" role="status">Connecting…</span>
+      </div>
+    </div>
+
+    <section aria-labelledby="activity-title-heading" class="watch-section adv-section">
+      <div class="section-heading">
+        <h2 id="activity-title-heading">Right now</h2>
+        <span id="watch-state" class="adv-badge">Checking</span>
+      </div>
       <article class="card hero" aria-live="polite">
         <div class="duel" id="duel" hidden>
           <div class="overview">
@@ -36,7 +42,9 @@
               <text x="60" y="59" id="ring-value"></text>
               <text x="60" y="77" id="ring-label"></text>
             </svg>
-            <div><small id="model-role"></small><strong id="tested-model"></strong>
+            <div>
+              <small id="model-role"></small>
+              <strong id="tested-model"></strong>
               <span id="form-label"></span>
             </div>
           </div>
@@ -48,8 +56,9 @@
             <p id="margin"></p>
           </div>
         </div>
-        <div id="activity-title" class="run-name">Checking for monitored work…</div>
-        <div id="activity-stage" class="muted">Waiting for the host snapshot.</div>
+        <div id="activity-title" class="run-name">Checking for active tests…</div>
+        <div id="activity-stage" class="muted">Waiting for the latest update from this computer.</div>
+        <p id="monitor-cta" class="monitor-cta" hidden><a id="monitor-cta-link" class="adv-btn adv-btn-primary">Go to Run a test</a></p>
         <div id="concurrent-alert" class="alert" role="alert" hidden></div>
         <div id="running-details" hidden>
           <div class="progress-block">
@@ -75,34 +84,60 @@
           <div class="facts">
             <div><span>Graded</span><strong id="live-graded">—</strong></div>
             <div><span>Correct</span><strong id="live-score">—</strong></div>
-            <div><span>Current item</span><strong id="live-item">—</strong></div>
-            <div><span>Phase</span><strong id="live-phase">—</strong></div>
-            <div><span id="live-clock-label">Workload clock</span><strong id="live-clock">—</strong><small id="live-clock-scope" class="fact-sub"></small></div>
-            <div><span id="live-eta-label">Est. remaining (this stage)</span><strong id="live-eta">—</strong><small id="live-eta-note" class="fact-sub"></small></div>
+            <div><span>Current question</span><strong id="live-item">—</strong></div>
+            <div><span>Stage</span><strong id="live-phase">—</strong></div>
+            <div><span id="live-clock-label">Test timer</span><strong id="live-clock">—</strong><small id="live-clock-scope" class="fact-sub"></small></div>
+            <div><span id="live-eta-label">Estimated time left</span><strong id="live-eta">—</strong><small id="live-eta-note" class="fact-sub"></small></div>
           </div>
         </div>
         <p id="unmatched" class="comparison-note"></p>
-        <p id="watch-note" class="note">Only monitored workloads appear here. Prompts and answers stay on the host.</p>
+        <p id="watch-note" class="note">Only active tests appear here. Prompts and answers stay on this computer.</p>
       </article>
     </section>
 
-    <section aria-labelledby="skills-title">
-      <div class="section-heading"><h2 id="skills-title">Skills in everyday terms</h2><span class="muted">Last saved lap or round</span></div>
+    <section aria-labelledby="skills-title" class="adv-section">
+      <div class="section-heading">
+        <h2 id="skills-title">Skills in everyday terms</h2>
+        <span class="muted">Last saved test</span>
+      </div>
       <article class="card skills">
-        <strong id="skill-model"></strong><p id="coverage-note"></p>
+        <strong id="skill-model"></strong>
+        <p id="coverage-note"></p>
         <div id="prior-rounds" hidden></div>
         <div id="skill-rows"></div>
         <p class="muted">Grades describe the topic of these examples. A few questions cannot establish a grade level for a model.</p>
-        <details><summary>Reasoning and SAT-style results</summary>
-          <div id="exam-counts"></div>
-          <p class="muted">Original Argos forms. No human IQ estimate, percentile or official SAT score is available. Exam records are separate from the model above.</p>
+        <details class="adv-details inner-details">
+          <summary>Reasoning and SAT-style results</summary>
+          <div class="adv-details-body">
+            <div id="exam-counts"></div>
+            <p class="muted">Original Argos forms. No human IQ estimate, percentile or official SAT score is available. Exam records are separate from the model above.</p>
+          </div>
         </details>
       </article>
     </section>
-    <section aria-labelledby="insights-title" id="insights-section">
-      <div class="section-heading"><h2 id="insights-title">Model insights</h2><span class="muted">Recent runs</span></div>
-      <article class="card insights-card">
-        <p id="insights-status" class="muted">Checking matched suite records…</p>
+
+    <section aria-labelledby="recent-title" class="adv-section">
+      <div class="section-heading">
+        <h2 id="recent-title">Last five results</h2>
+        <span class="muted">Select a result for details</span>
+      </div>
+      <ul id="recent-results" class="result-list card"><li>Loading saved results…</li></ul>
+    </section>
+
+    <section aria-labelledby="bests-title" class="adv-section">
+      <div class="section-heading">
+        <h2 id="bests-title">Personal bests</h2>
+        <span class="muted">Complete tests</span>
+      </div>
+      <ul id="personal-bests" class="result-list card"><li>Loading personal bests…</li></ul>
+      <p class="footnote">A best applies only to its recorded form and slice. Scores from different forms are not combined.</p>
+    </section>
+
+    <details class="adv-details" id="insights-section">
+      <summary><span>Model insights and trends</span><span class="adv-status">Recent complete tests</span></summary>
+      <div class="adv-details-body insights-card">
+        <h2 id="insights-title" class="sr-only">Model insights</h2>
+        <p id="insights-status" class="muted">Checking matching test records…</p>
         <div id="insights-body" hidden>
           <div class="insights-controls">
             <div class="compare-field">
@@ -110,24 +145,24 @@
               <select id="insights-model"></select>
             </div>
             <div class="compare-field">
-              <label for="insights-suite">Suite for trend &amp; misses</label>
+              <label for="insights-suite">Test for trend and misses</label>
               <select id="insights-suite"></select>
             </div>
           </div>
 
           <div class="insights-block">
-            <div class="insights-head"><strong>Selected suite report</strong><span id="insights-sample-note" class="muted"></span></div>
+            <div class="insights-head"><strong>Selected test report</strong><span id="insights-sample-note" class="muted"></span></div>
             <div id="insights-selected-card" class="report-suite-card selected-suite-card"></div>
             <p id="insights-compare-caveat" class="insights-caveat" role="status" hidden></p>
             <p id="insights-rec" class="insights-rec" role="status" hidden></p>
             <details id="insights-other-wrap" class="other-suites-wrap" hidden>
-              <summary id="insights-other-summary">Other suites</summary>
+              <summary id="insights-other-summary">Other tests</summary>
               <div id="insights-other-list" class="other-suites-list"></div>
             </details>
           </div>
 
           <div class="insights-block">
-            <div class="insights-head"><strong>Chronological trend</strong><span id="trend-summary" class="insights-mono"></span></div>
+            <div class="insights-head"><strong>Score over time</strong><span id="trend-summary" class="insights-stat"></span></div>
             <p id="trend-note" class="muted"></p>
             <p id="trend-cat-changes" class="trend-cat-changes" hidden></p>
             <div id="trend-chart-wrap" class="trend-chart-wrap"></div>
@@ -136,7 +171,7 @@
           </div>
 
           <div class="insights-block">
-            <div class="insights-head"><strong>Failure explorer</strong><span id="explorer-summary" class="insights-mono"></span></div>
+            <div class="insights-head"><strong>Where it missed</strong><span id="explorer-summary" class="insights-stat"></span></div>
             <p id="explorer-note" class="muted"></p>
             <div class="explorer-filters">
               <div class="compare-field">
@@ -155,16 +190,17 @@
             </div>
             <div id="explorer-results" class="explorer-results"></div>
           </div>
-          <p class="footnote">Based strictly on validated complete runs (up to 8 recent runs per suite). Verified practice item IDs only; heldout and unverified-partition IDs, prompts, and outputs stay hidden. No universal ranking or guessed causes.</p>
+          <p class="footnote">Based strictly on validated complete tests (up to 8 recent runs per test). Verified practice question IDs only; held-out and unverified IDs, prompts, and outputs stay hidden. No universal ranking or guessed causes.</p>
         </div>
-      </article>
-    </section>
+      </div>
+    </details>
 
-    <section aria-labelledby="compare-title" id="compare-section">
-      <div class="section-heading"><h2 id="compare-title">Model comparison</h2><span class="muted">Matching complete runs</span></div>
-      <article class="card compare-card">
-        <p id="compare-status" class="muted">Checking saved comparable runs…</p>
-        <button id="compare-load-legacy" type="button" class="compare-btn" hidden>Load from saved rounds</button>
+    <details class="adv-details" id="compare-section">
+      <summary><span>Compare two models</span><span class="adv-status">Matching complete tests</span></summary>
+      <div class="adv-details-body compare-card">
+        <h2 id="compare-title" class="sr-only">Model comparison</h2>
+        <p id="compare-status" class="muted">Checking saved matching tests…</p>
+        <button id="compare-load-legacy" type="button" class="adv-btn" hidden>Load from saved runs</button>
         <div id="compare-body" hidden>
           <div class="compare-controls">
             <div id="compare-suite-wrap" class="compare-field" hidden>
@@ -185,7 +221,7 @@
           </div>
           <p id="compare-settings-flag" class="compare-flag" role="status" hidden></p>
           <div id="compare-confidence" class="compare-confidence" hidden>
-            <div class="compare-conf-head"><strong>Comparison confidence</strong><span id="compare-conf-badge" class="compare-badge"></span></div>
+            <div class="compare-conf-head"><strong>How steady is this comparison?</strong><span id="compare-conf-badge" class="compare-badge"></span></div>
             <p id="compare-conf-text" class="muted"></p>
           </div>
           <p id="compare-pair-note" class="muted" hidden></p>
@@ -194,65 +230,61 @@
             <div id="compare-breakdown" class="compare-breakdown"></div>
             <div id="compare-miss-groups" class="compare-miss-groups"></div>
           </div>
-          <p class="footnote">Complete validated runs with identical suite version and item order only. Descriptive comparison — no winner or ranking claim.</p>
+          <p class="footnote">Complete validated runs with identical test version and question order only. Descriptive comparison — no winner or ranking claim.</p>
         </div>
-      </article>
-    </section>
-
-    <section aria-labelledby="recent-title">
-      <div class="section-heading"><h2 id="recent-title">Last five results</h2><span class="muted">Select a run to explore</span></div>
-      <ul id="recent-results" class="result-list card"><li>Loading saved results…</li></ul>
-    </section>
-
-    <section aria-labelledby="bests-title">
-      <div class="section-heading"><h2 id="bests-title">Personal bests</h2><span class="muted">Complete Shakedown laps</span></div>
-      <ul id="personal-bests" class="result-list card"><li>Loading personal bests…</li></ul>
-      <p class="footnote">A best applies only to its recorded form and slice. Scores from different forms are not combined.</p>
-    </section>
-
-    <details class="machine-details" id="machine">
-      <summary>Machine details</summary>
-      <section aria-labelledby="speed-title">
-        <div class="section-heading"><h2 id="speed-title">Model performance</h2><span class="muted">Last startup reply</span></div>
-        <div class="metric-grid system-grid">
-          <article class="card metric"><span>Output speed</span><strong id="token-rate">—</strong><small id="token-rate-unit">tokens/s</small></article>
-          <article class="card metric"><span>First token</span><strong id="first-token">—</strong><small id="first-token-unit">seconds</small></article>
-          <article class="card metric"><span>Assistant</span><strong id="assistant-state">—</strong><small id="assistant-model">Model unavailable</small></article>
-          <article class="card metric"><span>CPU load</span><strong id="cpu-load">—</strong><small>1 minute average · not percent</small></article>
-        </div>
-      </section>
-
-      <section aria-labelledby="gpu-title">
-        <div class="section-heading"><h2 id="gpu-title">GPU</h2><span id="gpu-name" class="muted">—</span></div>
-        <div class="metric-grid">
-          <article class="card metric"><span>Temperature</span><strong id="gpu-temp">—</strong><small>°C</small></article>
-          <article class="card metric"><span>Utilization</span><strong id="gpu-util">—</strong><small>%</small></article>
-          <article class="card metric"><span>VRAM</span><strong id="gpu-vram">—</strong><small id="gpu-vram-total">used / total</small></article>
-          <article class="card metric"><span>Board power</span><strong id="gpu-power">—</strong><small id="gpu-power-limit">watts</small></article>
-        </div>
-        <svg class="chart card" viewBox="0 0 600 120" role="img" aria-label="Recent GPU temperature and utilization trend">
-          <text x="12" y="21">GPU °C</text><path id="temp-line" d="" />
-          <text x="12" y="111">Utilization %</text><path id="util-line" d="" />
-        </svg>
-      </section>
-
-      <section aria-labelledby="system-title">
-        <h2 id="system-title">System health</h2>
-        <div class="metric-grid system-grid">
-          <article class="card metric"><span>RAM available</span><strong id="ram">—</strong><small id="ram-total">of —</small></article>
-          <article class="card metric"><span>Root disk free</span><strong id="disk">—</strong><small id="disk-total">of —</small></article>
-          <article class="card metric"><span>CPU temperature</span><strong id="cpu-temp">—</strong><small id="cpu-sensor">Unavailable until a CPU sensor is reported</small></article>
-          <article class="card metric"><span>Hottest NVMe</span><strong id="nvme-temp">—</strong><small>composite sensor · °C</small></article>
-          <article class="card metric"><span>System uptime</span><strong id="uptime">—</strong><small>since boot</small></article>
-        </div>
-        <p id="health-note" class="muted">Unavailable measurements are shown as —.</p>
-      </section>
+      </div>
     </details>
-    <footer><span>Argos Live · authenticated read-only mirror</span><span id="connection">Connecting</span></footer>
+
+    <details class="adv-details machine-details" id="machine">
+      <summary><span>Hardware and temperature</span><span class="adv-status">Graphics card, memory and disk</span></summary>
+      <div class="adv-details-body">
+        <section aria-labelledby="speed-title">
+          <div class="section-heading"><h2 id="speed-title">Model speed</h2><span class="muted">Last startup reply</span></div>
+          <div class="metric-grid system-grid">
+            <article class="card metric"><span>Output speed</span><strong id="token-rate">—</strong><small id="token-rate-unit">tokens/s</small></article>
+            <article class="card metric"><span>First token</span><strong id="first-token">—</strong><small id="first-token-unit">seconds</small></article>
+            <article class="card metric"><span>Assistant</span><strong id="assistant-state">—</strong><small id="assistant-model">Model unavailable</small></article>
+            <article class="card metric"><span>CPU load</span><strong id="cpu-load">—</strong><small>1 minute average · not percent</small></article>
+          </div>
+        </section>
+
+        <section aria-labelledby="gpu-title" class="adv-section">
+          <div class="section-heading"><h2 id="gpu-title">Graphics card</h2><span id="gpu-name" class="muted">—</span></div>
+          <div class="metric-grid">
+            <article class="card metric"><span>Temperature</span><strong id="gpu-temp">—</strong><small>°C</small></article>
+            <article class="card metric"><span>Use</span><strong id="gpu-util">—</strong><small>%</small></article>
+            <article class="card metric"><span>Video memory</span><strong id="gpu-vram">—</strong><small id="gpu-vram-total">used / total</small></article>
+            <article class="card metric"><span>Power draw</span><strong id="gpu-power">—</strong><small id="gpu-power-limit">watts</small></article>
+          </div>
+          <svg class="chart card" viewBox="0 0 600 120" role="img" aria-label="Recent graphics card temperature and usage trend">
+            <text x="12" y="21">Temperature °C</text><path id="temp-line" d="" />
+            <text x="12" y="111">Usage %</text><path id="util-line" d="" />
+          </svg>
+        </section>
+
+        <section aria-labelledby="system-title" class="adv-section">
+          <h2 id="system-title">System health</h2>
+          <div class="metric-grid system-grid">
+            <article class="card metric"><span>Memory free</span><strong id="ram">—</strong><small id="ram-total">of —</small></article>
+            <article class="card metric"><span>Disk free</span><strong id="disk">—</strong><small id="disk-total">of —</small></article>
+            <article class="card metric"><span>CPU temperature</span><strong id="cpu-temp">—</strong><small id="cpu-sensor">Unavailable until a CPU sensor is reported</small></article>
+            <article class="card metric"><span>Hottest SSD</span><strong id="nvme-temp">—</strong><small>composite sensor · °C</small></article>
+            <article class="card metric"><span>Uptime</span><strong id="uptime">—</strong><small>since boot</small></article>
+          </div>
+          <p id="health-note" class="muted">Unavailable measurements are shown as —.</p>
+        </section>
+      </div>
+    </details>
+
+    <footer class="adv-note monitor-footer">
+      <span>Authenticated read-only view · updates every 5 seconds</span>
+      <span id="connection">Connecting</span>
+    </footer>
+
     <dialog id="run-sheet" aria-labelledby="sheet-title">
       <div class="sheet-head">
         <small id="sheet-position"></small>
-        <form method="dialog"><button autofocus>Close</button></form>
+        <form method="dialog"><button class="adv-btn" autofocus>Close</button></form>
       </div>
       <h2 id="sheet-title"></h2>
       <strong id="sheet-model"></strong>
@@ -266,8 +298,8 @@
         <ul id="sheet-misses-list" class="miss-chips" hidden></ul>
       </div>
       <div class="sheet-actions">
-        <button id="sheet-newer">Newer</button>
-        <button id="sheet-older">Older</button>
+        <button id="sheet-newer" class="adv-btn">Newer</button>
+        <button id="sheet-older" class="adv-btn">Older</button>
       </div>
     </dialog>
   </main>

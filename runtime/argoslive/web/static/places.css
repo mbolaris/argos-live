@@ -155,7 +155,11 @@
 .place.adv-page :is(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 .place.adv-page :is(select, textarea, input) { font: inherit; color: #edf4fa; background: #0a1420; border: 1px solid #56708a; border-radius: 10px; }
 .place.adv-page :is(select, input:not([type="checkbox"]):not([type="radio"])) { min-height: 44px; padding: 8px 12px; }
+.place.adv-page .card { display: block; text-align: left; }
+.place.adv-page .card:hover { background: #101d2b; }
 .place.adv-page main :is(a.adv-btn, a.quiet, a.go) { text-decoration: none; }
+.place.adv-page main a.adv-btn { color: #edf4fa; }
+.place.adv-page main a.adv-btn-primary, .place.adv-page main a.go { color: #1c1406; }
 
 .adv-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
 .adv-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
