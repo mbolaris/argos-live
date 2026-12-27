@@ -1805,6 +1805,18 @@ async function handleStopRun(activity, path) {
   }
 }
 
+function syncFoldEmpty(detailsId, emptyRowId, statusId, isEmpty, activeText, emptyText) {
+  const details = byId(detailsId);
+  const emptyRow = byId(emptyRowId);
+  const statusEl = byId(statusId);
+  if (statusEl) statusEl.textContent = isEmpty ? emptyText : activeText;
+  if (details) {
+    if (isEmpty) details.open = false;
+    details.hidden = isEmpty;
+  }
+  if (emptyRow) emptyRow.hidden = !isEmpty;
+}
+
 function showWatch(data, nowMs = Date.now()) {
   lastWatchPayload = data;
   const activity = data?.activity || null;
@@ -2044,7 +2056,6 @@ function showWatch(data, nowMs = Date.now()) {
   showInsights(data?.comparison);
   showComparison(data?.comparison, data?.recent_results);
   showRecent(data?.recent_results);
-  showBests(data?.personal_bests);
 }
 
 let insightsState = {signature: '', model: '', suiteId: '', failCategory: 'all', failOutcome: 'all', data: null};
@@ -2328,27 +2339,30 @@ function renderInsightsSelection() {
   insightsState.model = card.selectedModel;
 
   const modelSel = byId('insights-model');
-  syncSelectOptions(modelSel, card.models.map(m => ({value: m, text: m})));
+  syncSelectOptions(modelSel, card.models.map(m => {
+    const f = friendlyModelText(m);
+    return { value: m, text: f && f !== m ? `${f} (${m})` : m };
+  }));
   modelSel.value = card.selectedModel;
 
   const suiteSel = byId('insights-suite');
   syncSelectOptions(suiteSel, card.suites.map(s => ({
     value: s.id,
-    text: `${s.suiteName} · ${s.suiteVersion.split('/').at(-1)} · ${s.runCount} run${s.runCount === 1 ? '' : 's'}`,
+    text: `${friendlySuiteText(s.suiteName)} · ${s.suiteVersion.split('/').at(-1)} · ${s.runCount} run${s.runCount === 1 ? '' : 's'}`,
   })));
   const suiteEntry = card.suites.find(s => s.id === insightsState.suiteId) || card.suites[0];
   if (!suiteEntry) return;
   insightsState.suiteId = suiteEntry.id;
   suiteSel.value = suiteEntry.id;
 
-  put('insights-sample-note', `${card.suites.length} matched suite${card.suites.length === 1 ? '' : 's'} in sample`);
+  put('insights-sample-note', `${card.suites.length} matched test${card.suites.length === 1 ? '' : 's'} in sample`);
 
   const selCard = byId('insights-selected-card');
   selCard.replaceChildren();
   const head = document.createElement('div');
   head.className = 'report-suite-head';
   const name = document.createElement('strong');
-  name.textContent = suiteEntry.suiteName;
+  name.textContent = friendlySuiteText(suiteEntry.suiteName);
   const score = document.createElement('span');
   score.className = 'report-suite-score';
   score.textContent = `${suiteEntry.latestRun.correct}/${suiteEntry.itemCount}`;
@@ -2384,14 +2398,14 @@ function renderInsightsSelection() {
   otherWrap.hidden = !others.length;
   otherList.replaceChildren();
   if (others.length) {
-    put('insights-other-summary', `Other suites (${others.length}) — tap to switch`);
+    put('insights-other-summary', `Other tests (${others.length}) — tap to switch`);
     for (const s of others) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'other-suite-row';
       btn.dataset.suiteId = s.id;
       const oName = document.createElement('strong');
-      oName.textContent = s.suiteName;
+      oName.textContent = friendlySuiteText(s.suiteName);
       const oScore = document.createElement('span');
       oScore.className = 'other-score';
       oScore.textContent = `${s.latestRun.correct}/${s.itemCount}`;
@@ -2411,10 +2425,11 @@ function renderInsightsSelection() {
   }
 
   const deltaEl = byId('trend-cat-changes');
+  const deltaEmpty = byId('trend-cat-empty');
   deltaEl.hidden = !suiteEntry.categoryDeltas;
   deltaEl.textContent = suiteEntry.categoryDeltas ? suiteEntry.categoryDeltas.text : '';
+  if (deltaEmpty) deltaEmpty.hidden = Boolean(suiteEntry.categoryDeltas);
 
-  renderTrendChart(byId('trend-chart-wrap'), byId('trend-legend'), byId('trend-list'), suiteEntry);
   const rawGroup = parsed.groups.find(g => g.id === suiteEntry.id);
   renderExplorer(rawGroup, card.selectedModel);
 }
@@ -2428,8 +2443,9 @@ function showInsights(rawComparison) {
     bodyEl.hidden = true;
     statusEl.hidden = false;
     statusEl.textContent = phone
-      ? 'Model insights require the updated monitor backend.'
-      : 'Model insights metadata is not included by this backend.';
+      ? 'Additional test details require the updated monitor backend.'
+      : 'Additional test metadata is not included by this backend.';
+    syncFoldEmpty('insights-section', 'insights-empty-row', 'insights-summary-status', true, '', 'Unavailable on this backend');
     return;
   }
   const parsed = sanitizeCompareData(rawComparison);
@@ -2438,9 +2454,11 @@ function showInsights(rawComparison) {
     insightsState.signature = '';
     bodyEl.hidden = true;
     statusEl.hidden = false;
-    statusEl.textContent = 'No complete matching tests are available yet for model insights.';
+    statusEl.textContent = 'No complete matching tests are available yet.';
+    syncFoldEmpty('insights-section', 'insights-empty-row', 'insights-summary-status', true, '', 'No matching complete tests yet');
     return;
   }
+  syncFoldEmpty('insights-section', 'insights-empty-row', 'insights-summary-status', false, `${parsed.groups.length} matching ${parsed.groups.length === 1 ? 'test' : 'tests'}`, 'No matching complete tests yet');
   const sig = JSON.stringify(parsed);
   if (sig === insightsState.signature && !bodyEl.hidden) return;
   insightsState.signature = sig;
@@ -2475,14 +2493,16 @@ let latestRecentRuns = [];
 
 function compareGroupLabel(group) {
   const verParts = group.suite_version.split('/').filter(Boolean);
-  const suiteLabel = group.suite ? group.suite.replace(/^openclaw-/, '') : (verParts.length >= 2 ? verParts.at(-2) : verParts[0] || 'Suite');
+  const rawLabel = group.suite ? group.suite.replace(/^openclaw-/, '') : (verParts.length >= 2 ? verParts.at(-2) : verParts[0] || 'Suite');
+  const suiteLabel = friendlySuiteText(rawLabel);
   const versionNum = verParts.length >= 2 ? verParts.at(-1) : '';
   return [suiteLabel, versionNum, `${group.item_count} matching items`].filter(Boolean).join(' · ');
 }
 
 function compareRunOptionLabel(run) {
-  const dateText = run.created ? new Date(run.created).toLocaleDateString() : '';
-  return [run.model, `${run.correct}/${run.scored_total}`, dateText].filter(Boolean).join(' · ');
+  const dateText = formatDateLocal(run.created);
+  const name = friendlyModelText(run.model) || run.model;
+  return [name, `${run.correct}/${run.scored_total}`, dateText].filter(Boolean).join(' · ');
 }
 
 function renderComparePair() {
@@ -2545,7 +2565,8 @@ function renderComparePair() {
     const num = document.createElement('strong');
     num.textContent = value;
     const detail = document.createElement('small');
-    detail.textContent = modelName;
+    const friendly = friendlyModelText(modelName);
+    detail.textContent = friendly && friendly !== modelName ? `${friendly} (${modelName})` : modelName;
     cell.append(title, num, detail);
     legend.append(cell);
   }
@@ -2761,9 +2782,11 @@ function showComparison(rawComparison, recentRows) {
     if (phone) {
       legacyBtn.hidden = true;
       statusEl.textContent = 'Model comparison requires the updated monitor backend.';
+      syncFoldEmpty('compare-section', 'compare-empty-row', 'compare-summary-status', true, '', 'Unavailable on this backend');
     } else {
       legacyBtn.hidden = false;
       statusEl.textContent = 'Comparison metadata is not sent by this older backend. Load complete saved rounds on demand (checks up to 6 recent rounds).';
+      syncFoldEmpty('compare-section', 'compare-empty-row', 'compare-summary-status', false, 'Load from saved runs', 'Need 2 matching complete runs');
     }
     return;
   }
@@ -2777,8 +2800,10 @@ function showComparison(rawComparison, recentRows) {
     bodyEl.hidden = true;
     statusEl.hidden = false;
     statusEl.textContent = 'Need at least two complete validated runs on the same suite version and item order to compare models.';
+    syncFoldEmpty('compare-section', 'compare-empty-row', 'compare-summary-status', true, '', 'Need 2 matching complete runs');
     return;
   }
+  syncFoldEmpty('compare-section', 'compare-empty-row', 'compare-summary-status', false, `${parsed.groups.length} matching ${parsed.groups.length === 1 ? 'test' : 'tests'}`, 'Need 2 matching complete runs');
 
   const sig = JSON.stringify(parsed);
   if (sig === compareState.signature && !bodyEl.hidden) return;
@@ -2883,43 +2908,23 @@ byId('compare-load-legacy').addEventListener('click', async () => {
   }
 });
 
-function showPriorRounds(profile) {
-  const panel = byId('prior-rounds');
-  panel.replaceChildren();
-  const scores = profile?.prior_scores || [];
-  panel.hidden = !scores.length;
-  if (panel.hidden) return;
-  const total = profile.total;
-  const heading = document.createElement('strong');
-  heading.textContent = `Previous complete run · ${scores.at(-1)} / ${total}`;
-  const bars = document.createElement('div');
-  bars.className = 'score-history';
-  scores.forEach((value, index) => {
-    const column = document.createElement('div');
-    const bar = document.createElement('progress');
-    bar.max = total;
-    bar.value = value;
-    bar.setAttribute('aria-label', `Prior run ${index + 1} of ${scores.length}, ${value} of ${total} correct`);
-    column.append(String(value), bar);
-    bars.append(column);
-  });
-  const note = document.createElement('small');
-  note.textContent = 'Same model build and form version · ' + (profile.complete ? 'matching question order' : 'matching attempted questions in order') +
-    (scores.length > 1 ? ` · ${scores.length} prior runs, oldest to newest` : '');
-  panel.append(heading, bars, note);
-}
-
 function showSkills(profile, exams) {
-  showPriorRounds(profile);
-  put('skill-model', safe(profile?.model, 256) || 'No model record available');
+  const rawModel = safe(profile?.model, 256);
+  const friendlyModel = friendlyModelText(rawModel);
+  put('skill-model', friendlyModel || 'No model record available');
+  const tagEl = byId('skill-model-tag');
+  if (tagEl) {
+    tagEl.hidden = !rawModel || rawModel === friendlyModel;
+    tagEl.textContent = rawModel;
+  }
   const rows = byId('skill-rows');
   rows.replaceChildren();
-  const name = safe(profile?.form, 160).split('/')[1] || 'Round';
-  const form = name[0].toUpperCase() + name.slice(1);
+  const form = profile?.form ? friendlySuiteText(profile.form) : 'Saved test';
   put('coverage-note', profile ? `${form} · ${profile.complete ? 'complete' : 'incomplete'}` +
-    (isCount(profile.total) && profile.total > 0 && isCount(profile.completed) ? ` · ${profile.completed}/${profile.total} attempted` : '') +
+    (isCount(profile.total) && profile.total > 0 && isCount(profile.completed) ? ` · ${profile.completed}/${profile.total} answered` : '') +
     (profile.failure ? ` · ${safe(profile.failure, 64).replaceAll('-', ' ')}` : '') : 'Waiting for a saved evaluation.');
-  for (const skill of profile?.skills || []) {
+  const skillList = Array.isArray(profile?.skills) ? profile.skills : [];
+  for (const skill of skillList) {
     const line = document.createElement('div');
     const label = document.createElement('span');
     label.textContent = skill.label;
@@ -2927,18 +2932,20 @@ function showSkills(profile, exams) {
     score.textContent = isCount(skill.correct) && isCount(skill.answered) ? `${skill.correct} / ${skill.answered}` : '—';
     const missed = isCount(skill.correct) && isCount(skill.answered) && skill.correct <= skill.answered ? skill.answered - skill.correct : null;
     const note = document.createElement('small');
-    note.textContent = skill.form + (skill.partial ? ' · interrupted form' : '') +
+    note.textContent = friendlySuiteText(skill.form) + (skill.partial ? ' · interrupted form' : '') +
       (missed > 0 ? ` · ${missed} missed` : '') +
       (isCount(skill.answered) && isCount(skill.total) && skill.answered < skill.total ? ` · ${skill.total - skill.answered} ungraded` : '');
     line.append(label, score, note);
     rows.append(line);
   }
-  if (!rows.children.length) rows.textContent = 'No mapped skill examples in this run.';
+  syncFoldEmpty('skills-section', 'skills-empty-row', 'skills-summary-status', !skillList.length, `${form} · ${skillList.length} ${skillList.length === 1 ? 'skill' : 'skills'}`, 'No saved skill examples yet');
+
   const target = byId('exam-counts');
   target.replaceChildren();
-  for (const exam of exams || []) {
+  const examList = Array.isArray(exams) ? exams : [];
+  for (const exam of examList) {
     const heading = document.createElement('strong');
-    heading.textContent = `${exam.form} · ${exam.partition}`;
+    heading.textContent = `${friendlySuiteText(exam.form)} · ${exam.partition}`;
     target.append(heading);
     for (const section of exam.sections) {
       const line = document.createElement('p');
@@ -2951,7 +2958,7 @@ function showSkills(profile, exams) {
     info.textContent = exam.disclaimer;
     target.append(info);
   }
-  if (!target.children.length) target.textContent = 'No completed exam sections available on this host.';
+  syncFoldEmpty('exams-section', 'exams-empty-row', 'exams-summary-status', !examList.length, `${examList.length} ${examList.length === 1 ? 'exam record' : 'exam records'}`, 'No exam records yet');
 }
 
 const sheet = byId('run-sheet');
@@ -3064,9 +3071,11 @@ function review(index) {
   const scored = isCount(total) && total > 0 && isCount(row.correct) && row.correct <= total;
   put('sheet-position', `SAVED RUN ${index + 1} OF ${openRuns.length}`);
   put('sheet-title', formName(row) || 'Ability run');
-  put('sheet-model', safe(row.model, 256) || 'Model unavailable');
+  const rawModel = safe(row.model, 256);
+  const fModel = friendlyModelText(rawModel);
+  put('sheet-model', fModel && fModel !== rawModel ? `${fModel} (${rawModel})` : (rawModel || 'Model unavailable'));
   put('sheet-meta', [row.complete ? 'Complete' : 'Partial', safe(row.suite_version, 160).split('/').at(-1),
-    row.created && new Date(row.created).toLocaleString()].filter(Boolean).join(' · '));
+    formatDateLocal(row.created)].filter(Boolean).join(' · '));
   byId('sheet-chart').replaceChildren();
   if (scored) comparisonBar(row.complete ? 'This run' : 'Scored so far', '', row.correct, total, 'own');
   let takeaway = row.complete ? 'No earlier matching run available.' :
@@ -3116,59 +3125,65 @@ function showRecent(rows) {
   const list = byId('recent-results');
   list.replaceChildren();
   if (!runs.length) {
-    const item = document.createElement('li'); item.textContent = 'No saved ability results yet.'; list.append(item); return;
+    const item = document.createElement('li');
+    item.className = 'recent-empty';
+    item.textContent = 'No saved results yet.';
+    list.append(item);
+    return;
   }
   for (const [index, row] of runs.entries()) {
     const item = document.createElement('li');
-    const button = document.createElement('button');
-    button.setAttribute('aria-haspopup', 'dialog');
+    const link = document.createElement('a');
+    link.className = 'recent-link';
+    const testKey = argos?.suiteKey?.(row.suite_version || row.suite) || '';
+    link.href = scoreHistoryHref(testKey);
     const title = document.createElement('strong');
-    title.textContent = formName(row) || 'Ability run';
+    title.textContent = formName(row) || 'Saved test';
     const score = document.createElement('span');
+    score.className = row.complete ? 'recent-score' : 'recent-score interrupted';
     score.textContent = isCount(row.correct) && isCount(row.scored_total) && row.scored_total > 0
-      ? `${row.complete ? '' : 'Partial '}${row.correct} / ${row.scored_total}` : safe(row.state || 'incomplete', 64);
-    if (!row.complete) score.className = 'interrupted';
-    const detail = document.createElement('small');
-    detail.textContent = [safe(row.model, 256) || 'Model unavailable', row.created && new Date(row.created).toLocaleString(),
-      row.personal_best && 'Personal best'].filter(Boolean).join(' · ');
-    button.append(title, score, detail);
+      ? `${row.complete ? '' : 'Partial '}${row.correct} of ${row.scored_total}` : safe(row.state || 'incomplete', 64);
+    const detailBits = [
+      friendlyModelText(row.model) || 'Model unavailable',
+      formatDateLocal(row.created),
+      row.personal_best && 'Best saved',
+    ];
     if (row.complete && row.prior_best) {
-      const line = document.createElement('small');
       const delta = row.correct - row.prior_best.correct;
-      line.className = delta < 0 ? 'delta behind' : 'delta';
-      line.textContent = `${delta === 0 ? 'Tied' : `${delta > 0 ? '+' : ''}${delta}`} vs previous best`;
-      button.append(line);
+      detailBits.push(`${delta === 0 ? 'Tied' : `${delta > 0 ? '+' : ''}${delta}`} vs best before`);
     }
-    button.onclick = () => {
-      lastSheetTrigger = button;
+    const detail = document.createElement('small');
+    detail.textContent = detailBits.filter(Boolean).join(' · ');
+    link.append(title, score, detail);
+    const detailsBtn = document.createElement('button');
+    detailsBtn.type = 'button';
+    detailsBtn.className = 'recent-detail-btn';
+    detailsBtn.setAttribute('aria-haspopup', 'dialog');
+    detailsBtn.setAttribute('aria-label', `Details for ${formName(row) || 'saved test'}`);
+    detailsBtn.textContent = 'Details';
+    detailsBtn.addEventListener('click', () => {
+      lastSheetTrigger = detailsBtn;
       openRuns = runs;
       review(index);
       sheet.showModal();
-    };
-    item.append(button);
+    });
+    item.append(link, detailsBtn);
     list.append(item);
   }
 }
 
-function showBests(rows) {
-  const list = byId('personal-bests'); list.replaceChildren();
-  if (!Array.isArray(rows) || !rows.length) {
-    const item = document.createElement('li'); item.textContent = 'No personal bests saved yet.'; list.append(item); return;
-  }
-  for (const row of rows.slice(0, 5)) {
-    const item = document.createElement('li');
-    const title = document.createElement('strong');
-    title.textContent = `${formName(row) || 'Form'}${row.slice_name ? ` · ${safe(row.slice_name, 48)}` : ''}`;
-    const score = document.createElement('span');
-    score.textContent = isCount(row.correct) && isCount(row.total) ? `${row.correct} / ${row.total}` : 'Score unavailable';
-    const model = document.createElement('small');
-    model.textContent = [safe(row.model || 'Model unavailable', 256), safe(row.suite_version, 160).split('/').at(-1),
-      row.created && new Date(row.created).toLocaleDateString()].filter(Boolean).join(' · ');
-    item.append(title, score, model); list.append(item);
-  }
-}
-
 function showTelemetry(t) {
+  const hasAny = Boolean(
+    (Array.isArray(t?.gpu) && t.gpu.length)
+    || (Array.isArray(t?.cpu_temperature_sensors) && t.cpu_temperature_sensors.length)
+    || (Array.isArray(t?.nvme_temperature_sensors) && t.nvme_temperature_sensors.length)
+    || Number.isFinite(t?.memory?.available_bytes)
+    || Number.isFinite(t?.root_disk?.free_bytes)
+    || Number.isFinite(t?.uptime_seconds)
+    || Number.isFinite(t?.assistant?.generation_tokens_per_second)
+    || Number.isFinite(t?.cpu_load_1m)
+  );
+  syncFoldEmpty('machine', 'machine-empty-row', 'machine-summary-status', !hasAny, 'Graphics card, memory and disk', 'No hardware sensors reported');
   const gpu = Array.isArray(t.gpu) ? t.gpu[0] : null;
   put('gpu-name', gpu?.name || 'GPU metrics unavailable');
   put('gpu-temp', Number.isFinite(gpu?.temperature_c) ? `${gpu.temperature_c}` : '—');
@@ -3189,9 +3204,10 @@ function showTelemetry(t) {
   const assistant = t.assistant || {};
   put('token-rate', Number.isFinite(assistant.generation_tokens_per_second) ? assistant.generation_tokens_per_second.toFixed(1) : '—');
   put('first-token', Number.isFinite(assistant.time_to_first_token_seconds) ? assistant.time_to_first_token_seconds.toFixed(1) : '—');
-  put('assistant-state', safe(assistant.phase || 'unknown', 64)); put('assistant-model', safe(assistant.chat_model || assistant.model || 'Model unavailable', 256));
-  // The speed comes from the start-up check, which runs the test model.
-  const measured = assistant.chat_model && assistant.model && assistant.chat_model !== assistant.model ? ` · ${safe(assistant.model, 256)}` : '';
+  put('assistant-state', safe(assistant.phase || 'unknown', 64));
+  const aModel = safe(assistant.chat_model || assistant.model || '', 256);
+  put('assistant-model', aModel ? (friendlyModelText(aModel) !== aModel ? `${friendlyModelText(aModel)} (${aModel})` : aModel) : 'Model unavailable');
+  const measured = assistant.chat_model && assistant.model && assistant.chat_model !== assistant.model ? ` · ${friendlyModelText(assistant.model)}` : '';
   put('token-rate-unit', 'tokens/s' + measured); put('first-token-unit', 'seconds' + measured);
   put('cpu-load', Number.isFinite(t.cpu_load_1m) ? t.cpu_load_1m.toFixed(2) : '—');
   history.push({temp: gpu?.temperature_c, util: gpu?.utilization_percent});
@@ -3218,11 +3234,13 @@ async function refresh() {
     renderStopBar(null);
     byId('insights-body').hidden = true;
     byId('insights-status').hidden = false;
-    put('insights-status', 'Watch insights unavailable — retrying automatically.');
+    put('insights-status', 'Additional test details unavailable — retrying automatically.');
+    syncFoldEmpty('insights-section', 'insights-empty-row', 'insights-summary-status', true, '', 'Unavailable right now — retrying');
     byId('compare-body').hidden = true;
     byId('compare-load-legacy').hidden = true;
     byId('compare-status').hidden = false;
     put('compare-status', 'Model comparison unavailable — retrying automatically.');
+    syncFoldEmpty('compare-section', 'compare-empty-row', 'compare-summary-status', true, '', 'Unavailable right now — retrying');
     byId('watch-state').className = 'adv-badge warning';
     byId('watch-state').dataset.tone = 'warn';
     put('monitor-answer', 'Could not check live test status right now. Argos will retry automatically.');

@@ -296,6 +296,32 @@ body:has(#run-sheet[open]) { overflow: hidden; }
 .watch-idle-text { margin: 0; font-size: 16px; line-height: 1.45; color: #edf4fa; flex: 1 1 260px; }
 .watch-idle-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .watch-idle-actions a { min-height: 44px; }
+.monitor-page .adv-section { margin-top: 16px; }
+.monitor-page .watch-section { margin-top: 12px; }
+.monitor-page .hero { padding: 16px 18px; }
+.monitor-page .section-heading { margin-bottom: 8px; }
+.monitor-page .note { margin-top: 10px; font-size: 13px; }
+.watch-compact-section h2 { font-size: 20px; }
+.recent-compact { padding: 0 14px; }
+.recent-compact li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 6px 0; }
+.recent-compact li.recent-empty { grid-template-columns: 1fr; padding: 12px 0; color: var(--muted); }
+.recent-compact li:has(a) { display: grid; padding: 4px 0; }
+.recent-compact .recent-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; padding: 6px 4px; border-radius: 8px; color: inherit; text-decoration: none; min-height: 44px; align-content: center; }
+.recent-compact .recent-link:hover { background: #17293b; }
+.recent-compact .recent-link strong { font-size: 15px; color: #edf4fa; overflow-wrap: anywhere; }
+.recent-compact .recent-link .recent-score { font-size: 15px; font-weight: 700; color: #9fe9de; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.recent-compact .recent-link .recent-score.interrupted { color: #ffd082; }
+.recent-compact .recent-link small { grid-column: 1 / -1; color: #a9bac9; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.recent-compact .recent-detail-btn { width: auto; min-height: 44px; padding: 6px 12px; display: inline-flex; align-items: center; border: 1px solid #355066; border-radius: 10px; background: #0a1420; color: #edf4fa; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.recent-compact .recent-detail-btn::after { content: none; }
+.recent-compact .recent-detail-btn:hover { background: #17293b; }
+.recent-compact li:has(button) { display: grid; padding: 4px 0; }
+.watch-folds { display: grid; gap: 8px; margin-top: 14px; }
+.watch-folds .adv-details { margin-top: 0; }
+.watch-folds .adv-details > summary { min-height: 44px; padding: 10px 14px; font-size: 15px; }
+.adv-fold-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: #0a1420; color: #a9bac9; font-size: 15px; }
+.adv-fold-empty strong { color: #dce7f0; font-weight: 600; }
+.monitor-footer { margin-top: 14px; font-size: 13px; }
 
 @media (min-width: 700px) {
   .metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
