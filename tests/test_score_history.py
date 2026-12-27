@@ -1,0 +1,112 @@
+import http.client
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'runtime'))
+sys.path.insert(0, str(ROOT / 'tests'))
+from argoslive import score_history
+from argoslive.results import Store
+from argoslive.web.benchmarks import View as BenchmarkView
+from argoslive.web.server import DashboardServer
+from test_headroom import saved_run
+
+
+def settings(limit=4096, think=True, extra=None):
+    return {'configured_generation': {'model_params': {'maxTokens': limit, 'temperature': 0, 'think': think},
+                                      'defaults': {'thinkingDefault': 'off'}},
+            'model': {'metadata': {'contextTokens': 65536, 'maxTokens': 4096}, 'primary': 'fixture:8b'},
+            **({'execution_path': extra} if extra else {})}
+
+
+class ScoreHistoryTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.store = Store(Path(folder.name) / 'results')
+
+    def save(self, *args, **kwargs):
+        self.store.save(saved_run('quick', *args, **kwargs))
+
+    def line(self):
+        lines = score_history.report(self.store)['lines']
+        self.assertEqual(len(lines), 1)
+        return lines[0]
+
+    def test_names_the_changed_setting_and_says_only_what_the_runs_show(self):
+        for day, (passed, limit) in enumerate([(5, 4096), (6, 4096), (8, 8192), (9, 8192)]):
+            self.save(passed, day=day, settings=settings(limit), instructions='a')
+        line = self.line()
+        self.assertEqual([point['correct'] for point in line['points']], [5, 6, 8, 9])
+        first, second = line['stretches']
+        self.assertEqual((first['runs'], first['verdict'], first['changes']), (2, 'first', []))
+        self.assertEqual(second['changes'], [{'setting': 'answer_limit', 'from': 4096, 'to': 8192}])
+        self.assertEqual((second['lowest'], second['highest'], second['verdict']), (8, 9, 'every-run-higher'))
+
+    def test_one_run_is_never_compared_and_overlap_is_not_a_gain(self):
+        for day, (passed, limit) in enumerate([(5, 1), (7, 1), (7, 2), (9, 2), (2, 3), (3, 4), (1, 4)]):
+            self.save(passed, day=day, settings=settings(limit))
+        self.assertEqual([stretch['verdict'] for stretch in self.line()['stretches']],
+                         ['first', 'overlaps', 'too-few-runs', 'too-few-runs'])
+
+    def test_lower_scores_are_reported_as_plainly_as_higher_ones(self):
+        for day, (passed, think) in enumerate([(9, True), (8, True), (4, False), (3, False)]):
+            self.save(passed, day=day, settings=settings(think=think))
+        second = self.line()['stretches'][1]
+        self.assertEqual(second['verdict'], 'every-run-lower')
+        self.assertEqual(second['changes'], [{'setting': 'thinking', 'from': True, 'to': False}])
+
+    def test_instructions_and_unnamed_settings_are_never_hidden_behind_a_known_one(self):
+        self.save(5, day=0, settings=settings(4096), instructions='a')
+        self.save(5, day=1, settings=settings(8192, extra='v2'), instructions='b')
+        self.assertEqual([change['setting'] for change in self.line()['stretches'][1]['changes']],
+                         ['answer_limit', 'instructions', 'other'])
+
+    def test_models_versions_and_partial_runs_stay_apart(self):
+        self.save(5, day=0)
+        self.save(5, day=1, model='other:4b')
+        self.save(5, day=2, version='0.0.1')
+        self.save(5, day=3, drop_items=3)
+        self.save(5, day=4, state='cancelled')
+        result = score_history.report(self.store)
+        self.assertEqual(len(result['lines']), 3)
+        self.assertEqual([line['runs'] for line in result['lines']], [1, 1, 1])
+        self.assertEqual((result['left_out']['incomplete'], result['left_out']['other_question_set']), (1, 1))
+
+    def test_no_questions_or_answers_leave_the_store(self):
+        self.save(5, day=0, instructions='a')
+        point = self.line()['points'][0]
+        self.assertEqual(set(point), {'run_id', 'created', 'correct', 'setup'})
+        self.assertEqual(point['setup']['instructions'], 'a' * 8)
+
+    def test_empty_store_is_an_empty_history(self):
+        self.assertEqual(score_history.report(self.store)['lines'], [])
+
+    def test_route_needs_the_token_and_takes_no_parameters(self):
+        self.save(5, day=0)
+        with DashboardServer(port=0, benchmarks=BenchmarkView(self.store)) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                def get(path, token=server.token):
+                    connection = http.client.HTTPConnection('127.0.0.1', server.server_address[1], timeout=10)
+                    try:
+                        connection.request('GET', path, headers={'X-Argos-Token': token})
+                        reply = connection.getresponse()
+                        return reply.status, reply.read()
+                    finally:
+                        connection.close()
+                status, body = get('/api/score-history')
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(body)['schema'], 'argos-score-history/1')
+                self.assertEqual(get('/api/score-history?model=x')[0], 400)
+                self.assertNotEqual(get('/api/score-history', token='wrong')[0], 200)
+            finally:
+                server.shutdown()
+
+
+if __name__ == '__main__':
+    unittest.main()
