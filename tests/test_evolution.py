@@ -36,6 +36,35 @@ class EvolutionEngineTests(unittest.TestCase):
         self.assertEqual(final['decision']['verdict'], 'awaiting_owner')
         self.assertTrue(final['decision']['promotion_requires_owner'])
 
+    def test_keep_check_shows_each_run_beside_the_bar_it_had_to_clear(self):
+        suite = 'argos-openclaw-ability/long-jobs/1.1.0'
+        rule = 'Host keep policy argos-practice-keep/7'
+
+        def cases(before, after, total=12):
+            return [{'arm': arm, 'case_id': f'r{n}:{part}:q-{i:02d}', 'outcome': 'pass' if i < right else 'fail', 'superseded': False}
+                    for arm, runs in (('baseline', before), ('challenger', after)) for n, parts in enumerate(runs, 1)
+                    for part, right in zip(('practice', 'heldout'), parts) for i in range(total)]
+
+        def check(before, after, *, verdict='restored', rule=rule, suite=suite, extra=()):
+            return evolution._keep_check({'rule': rule, 'verdict': verdict}, [*cases(before, after), *extra], suite)
+
+        # More right in total, and still short: the worse of the two runs decides.
+        short = check([(8, 5), (7, 6)], [(10, 7), (8, 8)])
+        self.assertEqual((short['practice_needed'], short['practice_met'], short['heldout_needed'], short['heldout_met']),
+                         (10, False, 6, True))
+        self.assertEqual([run['practice'] for run in short['before'] + short['after']], [8, 7, 10, 8])
+        self.assertTrue(check([(8, 5), (7, 6)], [(10, 6), (11, 6)])['practice_met'])
+        self.assertFalse(check([(8, 5), (7, 6)], [(10, 5), (11, 6)])['heldout_met'])
+        # A superseded answer does not count, and a record that cannot say says nothing.
+        ghost = {'arm': 'challenger', 'case_id': 'r3:practice:q-00', 'outcome': 'pass', 'superseded': True}
+        self.assertEqual(check([(8, 5), (7, 6)], [(10, 7), (8, 8)], extra=[ghost]), short)
+        for unknown in (check([(8, 5)], [(10, 7), (8, 8)]), check([(8, 5), (7, 6)], [(10, 7), (8, 8)], verdict=None),
+                        check([(8, 5), (7, 6)], [(10, 7), (8, 8)], rule='Host keep policy argos-practice-keep/99'),
+                        check([(8, 5), (7, 6)], [(10, 7), (8, 8)], suite='argos-openclaw-ability/quick/1.0.0'),
+                        check([(8, 5), (7, 6)], [(10, 7), (8, 8)], extra=[{**ghost, 'superseded': False}])):
+            self.assertIsNone(unknown)
+        self.assertIsNone(evolution.project(evolution_rehearsals.rehearsal_gain())['keep_check'])
+
     def test_rehearsal_reject_restore_hides_future_facts_in_replay(self):
         evs = evolution_rehearsals.rehearsal_reject_restore()
         early = evolution.project(evs, at_seq=6)

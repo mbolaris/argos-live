@@ -455,6 +455,39 @@ def _compare_arms(baseline, challenger, paired_cases):
     }
 
 
+def _keep_check(decision, cases, suite):
+    """Each run's score beside the bar it had to clear, or None when the record cannot say.
+
+    Only the score parts of the rule are here. Format errors count too, and are not in these records.
+    """
+    from .instruction_changes import KEEP_POLICIES
+    name = str(decision.get('rule') or '').removeprefix('Host keep policy ')
+    policy = KEEP_POLICIES.get(name)
+    rule = ((policy or {}).get('partition_keep_rules') or {}).get(suite)
+    if not rule or not decision.get('verdict'):
+        return None
+    runs = {'baseline': {}, 'challenger': {}}
+    for case in cases:
+        repeat, _, rest = str(case['case_id']).partition(':')
+        part = rest.partition(':')[0]
+        if case.get('superseded') or not re.fullmatch(r'r[1-9]\d?', repeat) or part not in ('practice', 'heldout'):
+            continue
+        run = runs[case['arm']].setdefault(repeat, {'practice': 0, 'heldout': 0, 'practice_total': 0, 'heldout_total': 0})
+        run[part] += case['outcome'] == 'pass'
+        run[part + '_total'] += 1
+    before, after = ([runs[arm][key] for key in sorted(runs[arm], key=lambda k: int(k[1:]))] for arm in CONTENDERS)
+    sizes = {(run['practice_total'], run['heldout_total']) for run in before + after}
+    if min(len(before), len(after)) < policy['repeats_each'] or len(sizes) != 1 or 0 in next(iter(sizes)):
+        return None
+    needed = max(run['practice'] for run in before) + rule['practice_minimum_delta']
+    guard = max(run['heldout'] for run in before)
+    return {
+        'policy': name, 'gain_needed': rule['practice_minimum_delta'], 'before': before, 'after': after,
+        'practice_needed': needed, 'practice_met': min(run['practice'] for run in after) >= needed,
+        'heldout_needed': guard, 'heldout_met': min(run['heldout'] for run in after) >= guard,
+    }
+
+
 def _commentary_for(event, comp, decision, recovery, state):
     """Generate crisp plain-language commentary strictly from recorded facts."""
     if not event:
@@ -835,6 +868,7 @@ def project(events, *, experiment_id=None, at_seq=None, now=None, stale_after_s=
         'superseded_cases': [c for c in cases_raw.values() if c.get('superseded')],
         'transfer': transfer,
         'decision': decision,
+        'keep_check': _keep_check(decision, cases_raw.values(), meta['suite']),
         'recovery': recovery,
         'memory': memory,
         'controls': controls,
@@ -883,6 +917,8 @@ def list_experiments(events, *, now=None):
             'synthetic_rehearsal': proj['meta']['synthetic_rehearsal'],
             'state': proj['state'],
             'verdict': proj['decision']['verdict'],
+            'suite': proj['meta']['suite'],
+            'keep_check': proj['keep_check'],
             'last_event_at': proj['last_event_at'],
             'age_seconds': proj['age_seconds'],
             'event_count': proj['total_events'],
