@@ -131,7 +131,7 @@ instead. Scores from the two versions are not comparable; 1.0.0 is kept in `arch
 
 On 2026-12-26 two identical runs on qwen3.8:27b scored 15 and 14 of 24 on `long-jobs` (1,475 and
 1,498 seconds, 7 answers changed) and 19 and 21 of 30 on `pc-admin` 1.1.0 (1,799 and 1,821 seconds,
-10 changed). A campaign stops a run at 1,800 seconds, so 1.2.0 drops the last held-out question of
+10 changed). A campaign stopped a run at 1,800 seconds then, so 1.2.0 drops the last held-out question of
 each type and changes nothing else. Counting only the questions that remain, those two runs scored
 16 and 18 of 25.
 
@@ -139,6 +139,13 @@ Keep policy 7 lets a campaign keep an instruction change on these two versions. 
 practice score must beat the best baseline by at least 2, with no held-out loss and no more unusable
 replies. In a simulation that treats every changeable question as a coin flip, a change with no real
 effect passes about 1% of the time. That rests on two runs of each suite, so it is an estimate. All computers, people and incidents in them are invented.
+
+On 2026-12-27 qwen3.8:27b answered 24 fresh `long-jobs` questions at two answer limits. With 8,192
+tokens it got 16 right and 5 replies were cut off or empty. With 16,384 it got 21 right and none
+were cut off, in 1,628 seconds against 1,539. Six questions were gained and one lost, which could
+still be partly luck, but eight right answers needed more than 8,192 tokens. The owner chose 16,384.
+A campaign now gives one run 2,700 seconds and the whole campaign 10,800. Scores at the two limits
+are not comparable, so each suite needs new baselines.
 
 `mission-budget` 1.0.0 is the owner-approved 24-item fixed-budget
 task-completion baseline. Version 1.0.1 adds six practice tasks, for 30 total

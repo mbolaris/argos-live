@@ -31,7 +31,9 @@ PROCTOR_TOOLS = {'proctor_start', 'proctor_status', 'proctor_item',
 HOST_EXAM_TIERS = {'practice', 'held_out'}
 EVALUATION_WAIT_SECONDS = 480
 TOOL_QUEUE_WAIT_SECONDS = 20
-DEFAULT_WORKER_TIMEOUT = 1800
+# With 16,384-token answers the 24 long-jobs questions took 1,628 s on 2026-12-27, and
+# with 8,192 a run once took 1,716 s, so 1,800 s left too little room.
+DEFAULT_WORKER_TIMEOUT = 2700
 # A delegated evaluation worker that outlives DEFAULT_WORKER_TIMEOUT is killed and
 # its reservation is quarantined until the next boot. Assistant-path items take
 # 16-21 s on the deployed 27B model, so a campaign suite must stay at or below

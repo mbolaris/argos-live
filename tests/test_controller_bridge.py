@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'runtime'))
-from argoslive import bench_openclaw, controller_bridge, workload, ssh_recovery
+from argoslive import bench_openclaw, controller_bridge, workload, ssh_recovery, proctor_service
 from argoslive.proctor import ProctorError
 from argoslive.results import Store
 from test_bench_openclaw import configure_fake
@@ -512,9 +512,13 @@ class ControllerBridgeTests(unittest.TestCase):
     def test_campaign_suites_fit_the_evaluation_worker_timeout(self):
         # A worker killed at the timeout quarantines the campaign reservation
         # until reboot, so every campaign suite must fit at about 20 s per item.
-        self.assertEqual(controller_bridge.DEFAULT_WORKER_TIMEOUT, 1800)
+        self.assertEqual(controller_bridge.DEFAULT_WORKER_TIMEOUT, 2700)
         self.assertLessEqual(controller_bridge.MAX_CAMPAIGN_SUITE_ITEMS * 20,
                              controller_bridge.DEFAULT_WORKER_TIMEOUT - 120)
+        # long-jobs answers are the longest: about 68 s each with 16,384 tokens allowed.
+        long_jobs = controller_bridge.CAMPAIGN_SUITE_TOTALS['long-jobs'] * 68
+        self.assertLessEqual(long_jobs * 1.5, controller_bridge.DEFAULT_WORKER_TIMEOUT)
+        self.assertLessEqual(long_jobs * 4 * 1.5, proctor_service.CAMPAIGN_TIMEOUT_SECONDS)
         for suite, total in controller_bridge.CAMPAIGN_SUITE_TOTALS.items():
             with self.subTest(suite=suite):
                 self.assertLessEqual(total, controller_bridge.MAX_CAMPAIGN_SUITE_ITEMS)
