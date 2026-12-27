@@ -62,6 +62,10 @@
           <div id="evo-why" class="evo-why"></div>
         </div>
       </div>
+      <section id="evo-bar-panel" class="evo-bar-panel" aria-label="Scores of each run" hidden>
+        <div id="evo-bar-body"></div>
+        <p id="settings-note" class="evo-settings-note"></p>
+      </section>
       <div id="connection-bar" class="connection-bar" aria-live="polite">
         <span id="connection-dot" aria-hidden="true"></span>
         <span id="connection-text">Checking local history…</span>
@@ -76,14 +80,16 @@
       </div>
     </div>
 
-    <section class="band" aria-labelledby="arms-title">
-      <div class="section-head">
-        <h2 id="arms-title">Before vs new version</h2>
+    <details class="adv-details" id="arms-drawer">
+      <summary>
+        <span id="arms-title">Detailed run counts</span>
         <span id="settings-badge" class="pill">Checking settings…</span>
+      </summary>
+      <div class="adv-details-body">
+        <div id="arms-grid" class="arms-grid"></div>
+        <div id="compare-banner" class="compare-banner" aria-live="polite"></div>
       </div>
-      <div id="arms-grid" class="arms-grid"></div>
-      <div id="compare-banner" class="compare-banner" aria-live="polite"></div>
-    </section>
+    </details>
 
     <details class="adv-details replay-panel" id="replay-drawer">
       <summary>

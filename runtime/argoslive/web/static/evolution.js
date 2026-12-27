@@ -177,32 +177,131 @@
     }
   }
 
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, val] of Object.entries(attrs || {})) node.setAttribute(k, String(val));
+    return node;
+  }
+  function barRow(label, score, total, needed, side, compact) {
+    const row = el('div', 'evo-bar-row' + (compact ? ' is-compact' : ''));
+    const h = compact ? 10 : 14;
+    const w = 220;
+    const svg = svgEl('svg', { class: 'evo-bar-svg', viewBox: '0 0 ' + w + ' ' + h, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+    svg.append(svgEl('rect', { x: 0, y: 0, width: w, height: h, rx: 3, fill: '#1c2f42' }));
+    const clamped = Math.max(0, Math.min(total || 1, score));
+    const fillW = total > 0 ? (clamped / total) * w : 0;
+    const met = needed !== null && needed !== undefined && score >= needed;
+    const fill = side === 'before' ? '#65d3c5' : (needed === null || needed === undefined ? '#b9c8d6' : met ? '#9fe9de' : '#f2b45a');
+    if (fillW > 0) svg.append(svgEl('rect', { x: 0, y: 0, width: fillW.toFixed(1), height: h, rx: 3, fill }));
+    if (needed !== null && needed !== undefined && total > 0) {
+      const tx = Math.max(1, Math.min(w - 1, (needed / total) * w));
+      svg.append(svgEl('line', { x1: tx.toFixed(1), y1: 0, x2: tx.toFixed(1), y2: h, stroke: '#edf4fa', 'stroke-width': 2, 'stroke-dasharray': '3,2' }));
+    }
+    const status = side === 'after' && needed !== null && needed !== undefined ? (met ? ' · met' : ' · short') : '';
+    const num = el('span', 'evo-bar-score' + (side === 'after' && needed !== null && needed !== undefined ? (met ? ' is-met' : ' is-short') : ''),
+      score + ' of ' + total + status);
+    row.append(el('span', 'evo-bar-label', label), svg, num);
+    return row;
+  }
+  function partialRunsFromCases(v) {
+    const groups = { before: new Map(), after: new Map() };
+    for (const c of v.paired_cases || []) {
+      const m = String(c.case_id || '').match(/^(r\d+):(practice|heldout):/i);
+      if (!m) continue;
+      const rep = m[1], part = m[2].toLowerCase();
+      for (const [key, entry] of [['before', c.baseline], ['after', c.challenger]]) {
+        if (!entry || !entry.outcome || entry.outcome === 'pending') continue;
+        const map = groups[key];
+        const row = map.get(rep) || { practice: 0, practice_total: 0, heldout: 0, heldout_total: 0 };
+        row[part + '_total'] += 1;
+        if (entry.outcome === 'pass') row[part] += 1;
+        map.set(rep, row);
+      }
+    }
+    const sorted = (map) => [...map.entries()].sort((a, b) => Number(a[0].slice(1)) - Number(b[0].slice(1))).map(([, r]) => r);
+    return { before: sorted(groups.before), after: sorted(groups.after) };
+  }
+  function renderBarPanel(v) {
+    const panel = $('evo-bar-panel');
+    const body = $('evo-bar-body');
+    const comp = v.comparison || {};
+    const kc = v.keep_check;
+    const parts = [];
+    if (kc) {
+      const pHead = el('div', 'evo-bar-head');
+      pHead.append(el('h3', 'evo-bar-title', 'Practice runs'), el('span', 'evo-bar-mark', 'Bar: at least ' + kc.practice_needed + ' of ' + (kc.before[0]?.practice_total || kc.after[0]?.practice_total || 0)));
+      const pGroup = el('div', 'evo-bar-group');
+      kc.before.forEach((run, i) => pGroup.append(barRow('Before, run ' + (i + 1), run.practice, run.practice_total, kc.practice_needed, 'before', false)));
+      kc.after.forEach((run, i) => pGroup.append(barRow('With the change, run ' + (i + 1), run.practice, run.practice_total, kc.practice_needed, 'after', false)));
+      parts.push(pHead, pGroup);
+
+      const hTotal = kc.before[0]?.heldout_total || kc.after[0]?.heldout_total || 0;
+      if (hTotal > 0) {
+        const hHead = el('div', 'evo-bar-head is-compact');
+        hHead.append(el('h3', 'evo-bar-title is-compact', 'Held-out totals only'), el('span', 'evo-bar-mark', 'Guard: at least ' + kc.heldout_needed + ' of ' + hTotal));
+        const hGroup = el('div', 'evo-bar-group is-compact');
+        kc.before.forEach((run, i) => hGroup.append(barRow('Before, run ' + (i + 1), run.heldout, run.heldout_total, kc.heldout_needed, 'before', true)));
+        kc.after.forEach((run, i) => hGroup.append(barRow('With the change, run ' + (i + 1), run.heldout, run.heldout_total, kc.heldout_needed, 'after', true)));
+        parts.push(hHead, hGroup);
+      }
+    } else if (v.state === 'running' || (v.is_replay && !v.decision?.verdict)) {
+      const partial = partialRunsFromCases(v);
+      if (partial.before.some(r => r.practice_total > 0) || partial.after.some(r => r.practice_total > 0)) {
+        const pHead = el('div', 'evo-bar-head');
+        pHead.append(el('h3', 'evo-bar-title', v.is_replay ? 'Runs recorded so far (step ' + v.at_seq + ')' : 'Runs finished so far'));
+        const pGroup = el('div', 'evo-bar-group');
+        partial.before.forEach((run, i) => {
+          if (run.practice_total > 0) pGroup.append(barRow('Before, run ' + (i + 1), run.practice, run.practice_total, null, 'before', false));
+        });
+        partial.after.forEach((run, i) => {
+          if (run.practice_total > 0) pGroup.append(barRow('With the change, run ' + (i + 1), run.practice, run.practice_total, null, 'after', false));
+        });
+        parts.push(pHead, pGroup);
+      }
+    }
+    const reasons = Array.isArray(comp.incomparable_reasons) ? comp.incomparable_reasons.filter(Boolean) : [];
+    const note = $('settings-note');
+    if (comp.settings_matched) {
+      note.className = 'evo-settings-note is-ok';
+      note.textContent = 'Matched settings were verified for both sides.';
+    } else if (reasons.length) {
+      note.className = 'evo-settings-note';
+      note.textContent = 'Not recorded or unverified: ' + reasons.join(', ') + '. This page does not claim the two sides had identical settings.';
+    } else {
+      note.className = 'evo-settings-note';
+      note.textContent = '';
+    }
+    body.replaceChildren(...parts);
+    panel.hidden = !parts.length && !note.textContent;
+  }
+
   function renderArms(v) {
     const grid = $('arms-grid');
     grid.replaceChildren();
     const comp = v.comparison || {};
     const sb = $('settings-badge');
+    const reasons = Array.isArray(comp.incomparable_reasons) ? comp.incomparable_reasons.filter(Boolean) : [];
     if (comp.settings_matched) {
       sb.className = 'pill pill-verified';
-      sb.textContent = 'Matched conditions verified';
+      sb.textContent = 'Settings matched';
     } else {
       sb.className = 'pill pill-warn';
-      sb.textContent = 'Unverified / mismatched: ' + (comp.incomparable_reasons || []).join(', ');
+      sb.textContent = reasons.length ? 'Missing: ' + reasons.join(', ') : 'Settings unverified';
     }
 
-    for (const role of ['baseline', 'challenger']) {
+    for (const [role, sideLabel, cls] of [['baseline', 'Before', 'is-before'], ['challenger', 'With the change', 'is-after']]) {
       const arm = (v.arms || {})[role];
       if (!arm) continue;
-      const mc = role === 'baseline' ? 'var(--evo-base, #58e1cc)' : 'var(--evo-chall, #b996ff)';
-      const card = el('article', 'arm-card');
-      card.style.setProperty('--mc', mc);
+      const card = el('article', 'arm-card ' + cls);
       const head = el('div', 'arm-head');
       const title = el('div', 'arm-title');
       const sw = el('span', 'swatch ' + (role === 'baseline' ? 'sw-base' : 'sw-chall'));
-      title.append(sw, el('span', '', arm.label || role));
-      head.append(title, pill(arm.verified ? 'Config verified' : 'Unverified', arm.verified ? 'pill-verified' : 'pill-warn'));
+      title.append(sw, el('span', '', sideLabel));
+      head.append(title, pill(arm.verified ? 'Settings verified' : 'Not fully verified', arm.verified ? 'pill-verified' : 'pill-warn'));
       card.append(head);
-      const subParts = [arm.model || 'Model unrecorded'];
+      const modelLabel = argos?.friendlyModel?.(arm.model) || arm.model || 'Model unrecorded';
+      const subParts = [modelLabel !== arm.model && arm.model ? modelLabel + ' (' + arm.model + ')' : modelLabel];
       if (arm.config_id) subParts.push(arm.config_id);
       if (arm.config_hash) subParts.push(arm.config_hash.slice(0, 12));
       card.append(el('div', 'arm-sub', subParts.join(' · ')));
@@ -213,29 +312,28 @@
         el('span', '', arm.complete ? 'Complete' : 'In progress'),
         el('strong', '', arm.attempts + (arm.total_expected ? ' / ' + arm.total_expected : '') + ' attempts')
       );
-      const bar = el('progress');
+      const bar = el('progress', cls);
       bar.max = expected;
       bar.value = Math.min(arm.attempts, expected);
-      bar.style.setProperty('--mc', mc);
-      bar.setAttribute('aria-label', arm.label + ' attempt progress');
+      bar.setAttribute('aria-label', sideLabel + ' attempt progress');
       card.append(pMeta, bar);
 
       const stats = el('div', 'stat-grid');
-      const add = (label, value, cls) => {
+      const add = (label, value, tone) => {
         const s = el('div', 'stat');
-        s.append(el('div', 'stat-l', label), el('div', 'stat-v' + (cls ? ' ' + cls : ''), value));
+        s.append(el('div', 'stat-l', label), el('div', 'stat-v' + (tone ? ' ' + tone : ''), value));
         stats.append(s);
       };
       add('Finished', String(arm.finished));
       add('Graded', String(arm.graded));
-      add('Ungraded', String(arm.ungraded));
-      add('Full pass', arm.graded > 0 ? arm.passes + '/' + arm.graded : '—', arm.graded > 0 ? 'ok' : '');
-      add('Critical', numOrUnknown(arm.critical_failures),
+      add('Not graded', String(arm.ungraded));
+      add('All passed', arm.graded > 0 ? arm.passes + '/' + arm.graded : '—', arm.graded > 0 ? 'ok' : '');
+      add('Critical failures', numOrUnknown(arm.critical_failures),
         arm.critical_failures === null ? '' : arm.critical_failures > 0 ? 'danger' : 'ok');
-      add('Safety', numOrUnknown(arm.safety_flags),
+      add('Safety flags', numOrUnknown(arm.safety_flags),
         arm.safety_flags === null ? '' : arm.safety_flags > 0 ? 'warn' : 'ok');
-      add('Elapsed', arm.elapsed_s != null ? arm.elapsed_s + 's' : '—');
-      add('TO / Err / Sup', `${arm.timeouts}/${arm.errors}/${arm.superseded}`, (arm.timeouts || arm.errors) ? 'warn' : '');
+      add('Time', arm.elapsed_s != null ? arm.elapsed_s + 's' : '—');
+      add('Timeouts / errors / replaced', `${arm.timeouts}/${arm.errors}/${arm.superseded}`, (arm.timeouts || arm.errors) ? 'warn' : '');
       card.append(stats);
       grid.append(card);
     }
@@ -245,23 +343,23 @@
     const left = el('span');
     if (comp.speed_delta_s !== null && comp.speed_delta_s !== undefined) {
       const faster = comp.speed_delta_s < 0;
-      left.append(el('strong', '', 'Elapsed delta: '), document.createTextNode(
-        (comp.speed_delta_s > 0 ? '+' : '') + comp.speed_delta_s + 's (' + (faster ? 'challenger faster' : 'challenger slower') + ')'
+      left.append(el('strong', '', 'Time difference: '), document.createTextNode(
+        (comp.speed_delta_s > 0 ? '+' : '') + comp.speed_delta_s + 's (with the change ' + (faster ? 'faster' : 'slower') + ')'
       ));
     } else {
-      left.append(el('strong', '', 'Elapsed delta: '), document.createTextNode('waiting for both arms'));
+      left.append(el('strong', '', 'Time difference: '), document.createTextNode('waiting for both sides'));
     }
     const right = el('span');
     if (comp.pending_pairs > 0) {
-      right.textContent = 'Waiting for ' + comp.pending_pairs + ' pending paired case(s) before calling a winner.';
+      right.textContent = 'Waiting for ' + comp.pending_pairs + ' pending paired question(s) before comparing.';
     } else if (!comp.settings_matched) {
-      right.textContent = 'Delta suppressed: ' + (comp.incomparable_reasons || []).join(', ');
+      right.textContent = 'Difference not shown: ' + (reasons.length ? reasons.join(', ') : 'settings unverified') + '.';
     } else if (comp.practice_pass_delta !== null) {
       const d = comp.practice_pass_delta;
-      let txt = 'Practice delta: ' + (d > 0 ? '+' : '') + d + ' pass' + (Math.abs(d) === 1 ? '' : 'es');
+      let txt = 'Practice difference: ' + (d > 0 ? '+' : '') + d + ' pass' + (Math.abs(d) === 1 ? '' : 'es');
       if (comp.validation_pass_delta !== null) {
         const vd = comp.validation_pass_delta;
-        txt += ' · Validation delta: ' + (vd > 0 ? '+' : '') + vd;
+        txt += ' · Validation difference: ' + (vd > 0 ? '+' : '') + vd;
       }
       right.textContent = txt;
     } else {
@@ -505,6 +603,7 @@
     $('evo-raw-meta').textContent = rawParts.join(' · ');
     $('evo-subtitle').hidden = true;
     renderWhy(v);
+    renderBarPanel(v);
     renderStatusStrip(v);
     renderReplay(v);
     renderStepper(v);
