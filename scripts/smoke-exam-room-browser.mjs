@@ -53,7 +53,7 @@ try {
   check('accepted answer is shown with its question', await page.locator('#exam-room-latest').isVisible() &&
     (await page.locator('#exam-room-latest-answer').textContent()).includes('Answer:'));
   check('timeout is shown as a section break', await page.locator('#exam-room-break').isVisible() &&
-    (await page.locator('#exam-room-break').textContent()).includes('SECTION TIME ENDED') &&
+    (await page.locator('#exam-room-break').textContent()).includes('Section time ended') &&
     (await page.locator('#exam-room-status').textContent()).includes('Another run is between sections'));
   check('practice and sealed results are separate',
     (await page.locator('#exam-room-practice .exam-result-card').count()) === 1 &&
