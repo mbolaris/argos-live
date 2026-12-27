@@ -335,6 +335,22 @@ function initHarderPractice() {
     state.selectedId = list.length ? list[0].task_id : '';
   }
 
+  // Populate the one-sentence answer at the top of Test results from saved practice scores.
+  const answerEl = byId('tests-answer');
+  if (answerEl && hp.models.length >= 2) {
+    const sorted = [...hp.models].sort((a, b) => b.overall.exact_passed - a.overall.exact_passed);
+    const first = sorted[0], second = sorted[1];
+    if (first.overall.exact_passed === second.overall.exact_passed) {
+      answerEl.textContent = 'On the harder practice set, ' + first.label + ' and ' + second.label +
+        ' tied with ' + first.overall.exact_passed + ' of ' + first.overall.total_tasks + ' right each (' +
+        outcomeCounts.shared + ' both missed, ' + outcomeCounts.split + ' split, ' + outcomeCounts.solved + ' both solved).';
+    } else {
+      answerEl.textContent = 'On the harder practice set, ' + first.label + ' got ' + first.overall.exact_passed +
+        ' of ' + first.overall.total_tasks + ' right and ' + second.label + ' got ' + second.overall.exact_passed +
+        ' of ' + second.overall.total_tasks + ' right.';
+    }
+  }
+
   // Static header, one-line caveat, outcome strip, category table, and collapsed Run details (immune to 5s polling).
   const head = add(root, 'div', '', 'hp-head');
   const titleWrap = add(head, 'div');
@@ -392,19 +408,19 @@ function initHarderPractice() {
   const issueParts = hp.models.map(m => {
     const o = m.overall;
     const bits = [];
-    if (o.token_limits) bits.push(o.token_limits + ' token limit');
-    if (o.multi_json_blocks) bits.push(o.multi_json_blocks + ' multiple JSON blocks');
+    if (o.token_limits) bits.push(o.token_limits + ' hit answer limit');
+    if (o.multi_json_blocks) bits.push(o.multi_json_blocks + ' returned multiple JSON blocks');
     const other = o.output_issues - o.token_limits - o.multi_json_blocks;
     if (other > 0) bits.push(other + ' other format error');
     return m.short_label + ': ' + (bits.length ? bits.join(', ') : 'none');
   });
   const runDetails = add(root, 'details', '', 'hp-run-details');
-  add(runDetails, 'summary', 'Run details');
+  add(runDetails, 'summary', 'Run details and settings');
   const dl = add(runDetails, 'dl', '', 'hp-run-dl');
   for (const [k, v] of [
-    ['Suite', hp.version + ' (' + hp.partition + ')'],
-    ['Settings', hp.settings.num_predict.toLocaleString() + '-token cap · ctx ' + hp.settings.num_ctx.toLocaleString() + ' · temp ' + hp.settings.temperature + ' · seed ' + hp.settings.seed + ' · no tools'],
-    ['Signature', hp.settings_signature + ' · tasks ' + hp.tasks_sha256.slice(0, 12)],
+    ['Test set', hp.version + ' (' + hp.partition + ')'],
+    ['Settings', hp.settings.num_predict.toLocaleString() + '-token answer limit · context ' + hp.settings.num_ctx.toLocaleString() + ' · temperature ' + hp.settings.temperature + ' · seed ' + hp.settings.seed + ' · no tools'],
+    ['Check ID', hp.settings_signature + ' · questions ' + hp.tasks_sha256.slice(0, 12)],
     ['Output issues', issueParts.join(' · ') + ' (0 field credit, no retries)'],
   ]) {
     const row = add(dl, 'div');
@@ -420,9 +436,9 @@ function initHarderPractice() {
   const pillButtons = {};
   for (const [id, text] of [
     ['all', 'All (' + outcomeCounts.total + ')'],
-    ['shared', 'Shared misses (' + outcomeCounts.shared + ')'],
+    ['shared', 'Both missed (' + outcomeCounts.shared + ')'],
     ['split', 'Split (' + outcomeCounts.split + ')'],
-    ['solved', 'Solved (' + outcomeCounts.solved + ')'],
+    ['solved', 'Both solved (' + outcomeCounts.solved + ')'],
   ]) {
     const btn = add(pillGroup, 'button', text, 'hp-pill');
     btn.type = 'button';
@@ -473,7 +489,7 @@ function initHarderPractice() {
     }
     const dhead = add(drillWrap, 'div', '', 'hp-drill-head');
     const titleBox = add(dhead, 'div');
-    add(titleBox, 'p', task.task_id.toUpperCase() + ' · TIER ' + task.tier, 'hp-kicker');
+    add(titleBox, 'p', 'Level ' + task.tier + ' · ' + task.task_id, 'hp-kicker');
     add(titleBox, 'h3', task.title);
 
     const badges = add(drillWrap, 'div', '', 'hp-drill-badges');
@@ -495,9 +511,9 @@ function initHarderPractice() {
             r.fields_passed + '/' + r.fields_total + ' (' + r.partial_pct.toFixed(1) + '%)',
         'hp-chip').dataset.kind = chip.kind;
       if (r.output_issue) {
-        add(mc, 'p', 'Output issue: ' + (HP_ISSUE_LABELS[r.output_issue] || r.output_issue) + '. Unscorable responses count as 0 field credit; missed field names are listed below for reference.', 'hp-model-detail');
+        add(mc, 'p', 'Output issue: ' + (HP_ISSUE_LABELS[r.output_issue] || r.output_issue) + '. Responses that cannot be scored get 0 credit; missed fields are listed below.', 'hp-model-detail');
       } else if (r.exact_pass) {
-        add(mc, 'p', 'All ' + r.fields_total + ' fields matched the deterministic key.', 'hp-model-detail');
+        add(mc, 'p', 'All ' + r.fields_total + ' fields matched the answer key.', 'hp-model-detail');
       } else {
         add(mc, 'p', 'Missed ' + r.missed_fields.length + ' of ' + r.fields_total + ' field' + (r.missed_fields.length === 1 ? '' : 's') + ':', 'hp-model-detail');
       }
@@ -616,7 +632,7 @@ function initHarderPractice() {
 
     const list = filteredTasks();
     ensureSelection(list);
-    listMeta.textContent = 'Showing ' + list.length + ' of ' + outcomeCounts.total + ' practice questions · select a row for field details or manual retry.';
+    listMeta.textContent = 'Showing ' + list.length + ' of ' + outcomeCounts.total + ' practice questions. Select a question to see field details or try it yourself.';
 
     const prevScroll = listWrap.scrollTop;
     listWrap.replaceChildren();
@@ -632,7 +648,7 @@ function initHarderPractice() {
       btn.setAttribute('aria-pressed', String(task.task_id === state.selectedId));
       const left = add(btn, 'span');
       add(left, 'span', task.title, 'hp-row-title');
-      add(left, 'span', task.task_id.toUpperCase() + ' · Tier ' + task.tier + ' · ' + (catLabel[task.category] || task.category), 'hp-row-sub');
+      add(left, 'span', 'Level ' + task.tier + ' · ' + (catLabel[task.category] || task.category) + ' · ' + task.task_id, 'hp-row-sub');
       const chips = add(btn, 'span', '', 'hp-row-chips');
       for (const m of hp.models) {
         const c = hpModelChip(task.results[m.id]);
@@ -842,7 +858,7 @@ if (byId('rings')) {
     if (!target) {panel.hidden=true;return;}
     panel.hidden=false;
     const {i,j}=target;
-    add(panel,'small',highlight>=0?'SELECTED MODEL':partial.length?'RECENT PROGRESS':'LATEST REPORT');
+    add(panel,'p',highlight>=0?'Selected model':partial.length?'Recent progress':'Latest report','hp-kicker');
     add(panel,'strong','Qwen4 35B-A3B · '+(data.tags?.[i] || data.names[i]));
     add(panel,'p',suites[j]+' · '+target.cells.length+'/'+data.sizes[j]+' recorded · '+new Date(target.updated*1000).toLocaleString());
     const general=data.rows[i][0], best=general?.prior_best;
@@ -851,14 +867,14 @@ if (byId('rings')) {
     const delta=best ? points-best.correct : 0;
     const gap=delta ? Math.abs(delta)+' '+(delta>0?'ahead of':'behind') : 'tied with';
     add(panel,'p','General ability · '+points+'/'+general.cells.length+' correct'+
-      (best?' · '+gap+' previous best '+best.correct+'/'+data.sizes[0]+' ('+best.models.join(', ')+')':' · No matched prior baseline'));
+      (best?' · '+gap+' previous best '+best.correct+'/'+data.sizes[0]+' ('+best.models.join(', ')+')':' · No earlier matching baseline'));
   }
   function orbit() {
     spotlight();
     cancelAnimationFrame(frame);
     frame=0;
     const svg=byId('rings'), tracks=byId('tracks'), replay=byId('replay');
-    replay.textContent='▶ Replay cases';
+    replay.textContent='Play back questions';
     svg.replaceChildren();
     tracks.replaceChildren();
     const {rows,names,sizes}=data;
@@ -871,15 +887,15 @@ if (byId('rings')) {
       const a=step*offset+.08*i;
       const [x,y]=point(202,a);
       const [u,v]=point(110,a);
-      svgEl(svg,'line',{x1:x,y1:y,x2:u,y2:v,stroke:'#3f586a'});
+      svgEl(svg,'line',{x1:x,y1:y,x2:u,y2:v,stroke:'#355066'});
       const right=i===0;
-      label(svg,right?502:8,[61,397,113,29][i],suites[i].toUpperCase(),13,'#afc7df',right?'end':'start');
+      label(svg,right?502:8,[61,397,113,29][i],suites[i],13,'#b9c8d6',right?'end':'start');
     }
-    svgEl(svg,'circle',{cx:255,cy:218,r:103,fill:'#0d1d2e',stroke:'#345567','stroke-dasharray':'2 5'});
-    const headline=label(svg,255,184,'',12,'#92b5ce');
-    const number=label(svg,255,236,'',48,'#f5ffff');
-    const subtitle=label(svg,255,263,'',14,'#a6c6d8');
-    const totalLabel=label(svg,255,286,'',12,'#67dec8');
+    svgEl(svg,'circle',{cx:255,cy:218,r:103,fill:'#101d2b',stroke:'#355066','stroke-dasharray':'2 5'});
+    const headline=label(svg,255,184,'',13,'#b9c8d6');
+    const number=label(svg,255,236,'',46,'#edf4fa');
+    const subtitle=label(svg,255,263,'',14,'#b9c8d6');
+    const totalLabel=label(svg,255,286,'',13,'#9fe9de');
 
     const choose=i=>{highlight=highlight===i?-1:i; selected=''; inspect(); orbit();};
     rows.forEach((row,i)=>{
@@ -917,16 +933,16 @@ if (byId('rings')) {
     const scope=ticks.filter(t=>highlight===-1 || t.i===highlight);
     function stats(limit){
       const done=scope.filter(t=>t.k<limit && t.cell).length;
-      headline.textContent=limit<n?'REPLAY  /  '+limit+' OF '+n:highlight<0?'ALL MODELS':names[highlight].toUpperCase();
+      headline.textContent=limit<n?'Replay '+limit+' of '+n:highlight<0?'All models':names[highlight];
       number.textContent=(100*done/scope.length).toFixed(1)+'%';
       subtitle.textContent=done+' / '+scope.length+' recorded';
-      totalLabel.textContent=limit<n?'Case order':'Coverage';
+      totalLabel.textContent=limit<n?'Question order':'Coverage';
     }
     stats(n);
-    byId('caption').textContent='Inner to outer · Select a model to isolate it or click a segment for cases.';
+    byId('caption').textContent='Inner to outer rings. Select a model to focus it, or choose a section for individual questions.';
     replay.onclick=()=>{
       if(frame){orbit();return;}
-      replay.textContent='■ End replay';
+      replay.textContent='Stop playback';
       const start=performance.now();
       let prev=-1;
       function draw(time){
@@ -940,7 +956,7 @@ if (byId('rings')) {
           prev=limit;
         }
         if(limit<n) frame=requestAnimationFrame(draw);
-        else {frame=0;replay.textContent='▶ Replay cases';}
+        else {frame=0;replay.textContent='Play back questions';}
       }
       frame=requestAnimationFrame(draw);
     };
@@ -954,13 +970,13 @@ if (byId('rings')) {
     ids.sort((a,b)=>members(b).length-members(a).length || a.localeCompare(b));
     const shared=ids.filter(id=>members(id).length===names.length);
     byId('insight').textContent=shared.length?'Every model missed '+shared.join(' and ')+'.':
-      ids.length?'No single case was missed by all models.':'No misses in the recorded results.';
+      ids.length?'No single question was missed by all models.':'No misses in the recorded results.';
     const height=Math.max(350,ids.length*38+35);
     svg.setAttribute('viewBox','0 0 490 '+height);
     const y=(i,n)=>48+(height-72)*i/Math.max(n-1,1);
     const edges=[];
-    label(svg,5,14,'MODEL',12,'#8fa8c0','start');
-    label(svg,485,14,'MISSED CASES',12,'#8fa8c0','end');
+    label(svg,5,16,'Model',13,'#a9bac9','start');
+    label(svg,485,16,'Missed questions',13,'#a9bac9','end');
     sets.forEach((set,i)=>set.forEach(id=>{
       const a=y(i,names.length), b=y(ids.indexOf(id),ids.length);
       const color=members(id).length===names.length?'#ff778a':members(id).length>1?'#ffbf65':'#9d9aff';
@@ -1048,6 +1064,34 @@ if (byId('rings')) {
     byId('cases').scrollTop = scroll;
     if (focus.startsWith('block-')) byId(focus)?.focus({preventScroll:true});
   }
+  function showOrbitState(kind, message) {
+    const empty = byId('orbit-empty');
+    const summaryState = byId('orbit-summary-state');
+    if (summaryState) {
+      summaryState.textContent = kind === 'unavailable' ? 'Reports drive unavailable' :
+        kind === 'error' ? 'Could not load' :
+        kind === 'empty' ? 'No reports yet' : message;
+    }
+    if (!empty) return;
+    if (kind === 'ready') { empty.hidden = true; empty.replaceChildren(); return; }
+    empty.hidden = false;
+    empty.replaceChildren();
+    add(empty, 'strong', kind === 'unavailable' ? 'The reports drive is not connected.' :
+      kind === 'error' ? 'Could not load comparison reports.' : 'No Qwen4 comparison reports yet.');
+    add(empty, 'p', kind === 'unavailable'
+      ? 'Connect the reports drive to see extra Qwen4 comparison reports here. Your harder practice results above are already saved.'
+      : kind === 'error'
+        ? 'Check that Argos is running and try again.'
+        : 'Start a test to record new comparison results.');
+    const actions = add(empty, 'div', '', 'adv-actions');
+    const retry = add(actions, 'button', 'Try again', 'adv-btn');
+    retry.type = 'button';
+    retry.onclick = () => { previous = null; update(); };
+    if (window.argosWorkspace?.route?.('evaluate')) {
+      const link = add(actions, 'a', 'Go to Run a test', 'adv-btn adv-btn-primary');
+      link.href = window.argosWorkspace.href('evaluate');
+    }
+  }
   async function update() {
     if (paused || loading || document.hidden) return;
     loading = true;
@@ -1058,22 +1102,36 @@ if (byId('rings')) {
       if (paused) return;
       data = next;
       const recent = [];
+      let recordedCount = 0;
       data.rows.forEach((row,i)=>row.forEach((r,j)=>{
+        if (r) recordedCount += r.cells.length;
         if (r && r.cells.length<data.sizes[j] && data.now-r.updated<300)
           recent.push(data.names[i]+' '+suites[j]+' '+r.cells.length+'/'+data.sizes[j]);
       }));
       const key = JSON.stringify([data.rows,recent]);
       if (key!==previous) {render(); previous = key;}
-      byId('status').textContent = !data.available?'Reports drive unavailable':
-        (recent.length?'Recent activity · '+recent.join(', '):'No recent partial runs')+' · Checked '+new Date().toLocaleTimeString();
+      if (!data.available) {
+        showOrbitState('unavailable');
+        byId('status').textContent = 'Reports drive unavailable';
+      } else if (!recordedCount) {
+        showOrbitState('empty');
+        byId('status').textContent = 'Checked ' + new Date().toLocaleTimeString();
+      } else {
+        showOrbitState('ready', recent.length ? recent.length + ' active' : recordedCount + ' recorded');
+        byId('status').textContent = (recent.length ? 'Recent activity · ' + recent.join(', ') : 'Checked') + ' · ' + new Date().toLocaleTimeString();
+      }
     } catch {
-      if (!paused) byId('status').textContent = 'Update failed · '+(data?'Showing last snapshot':'Retrying');
+      if (!paused) {
+        showOrbitState('error');
+        byId('status').textContent = 'Update failed · ' + (data ? 'Showing last results' : 'Retrying');
+      }
     } finally {loading = false;}
   }
   byId('filter').onchange = ()=>{selected=''; if(data) render();};
   byId('pause').onclick = ()=>{
     paused = !paused;
-    byId('pause').textContent = paused?'Resume updates':'Pause updates';
+    byId('pause').setAttribute('aria-pressed', String(paused));
+    byId('pause').textContent = paused ? 'Resume updates' : 'Pause updates';
     if (paused) {byId('status').textContent='Updates paused'; if(data) render();}
     else {previous=null; update();}
   };

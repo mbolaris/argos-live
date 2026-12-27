@@ -268,8 +268,8 @@
   refreshHealth();
   window.setInterval(() => { if (!document.hidden && latest !== false) refreshHealth(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshHealth(); });
-  // The older monitor and orbit report cover only their own suites.
-  if (['/watch', '/tests'].includes(location.pathname) || (desktopMode && location.pathname === '/')) {
+  // The older monitor covers only its own suites.
+  if (['/watch'].includes(location.pathname) || (desktopMode && location.pathname === '/')) {
     const main = document.querySelector('main');
     if (main && !main.querySelector('.workspace-activity')) {
       const banner = document.createElement('section');

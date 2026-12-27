@@ -1,32 +1,81 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Test lab · Argos Live</title><link rel="stylesheet" href="/tests.css?token=__SESSION_TOKEN__"><script defer src="/tests.js?token=__SESSION_TOKEN__"></script><link rel="stylesheet" href="/navigation.css?token=__SESSION_TOKEN__">
-  <script defer src="/navigation.js?token=__SESSION_TOKEN__"></script>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="argos-token" content="__SESSION_TOKEN__">
+  <meta name="theme-color" content="#070d15">
+  <title>Test results · Argos Live</title>
+  <link rel="icon" href="/favicon.svg?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/workspace.css?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/places.css?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/tests.css?token=__SESSION_TOKEN__">
+  <script defer src="/workspace.js?token=__SESSION_TOKEN__"></script>
+  <script defer src="/tests.js?token=__SESSION_TOKEN__"></script>
 </head>
-<body class="hp-tests-page"><main><header><a href="/?token=__SESSION_TOKEN__">◈ &nbsp; Argos Live</a><span id="status" role="status">Connecting…</span></header>
-<div class="top"><h1>Test lab</h1><button id="pause" type="button">Pause updates</button></div>
-<section id="harder-practice" class="hp-root" aria-labelledby="hp-title"></section>
-<div class="hp-orbit-divider"><div><small>QWEN4 &nbsp; / &nbsp; 35B–A3B</small><h2>Qwen4 comparison orbit</h2></div><p>Separate comparison reports. For benchmark laps and campaigns, use Live feed.</p></div>
-<section id="spotlight"></section>
-<p id="legend"><span class="legend-item"><i class="pass"></i>Correct</span><span class="legend-item"><i class="miss"></i>Missed</span><span class="legend-item"><i class="review"></i>Needs review</span><span class="legend-item"><i class="error"></i>Run issue</span><span class="legend-item"><i></i>No result</span></p>
-<section id="visuals">
-<div class="panel orbit">
-<div class="top"><h2>Run orbit</h2><button id="replay" type="button">▶ Replay cases</button></div>
-<svg id="rings" viewBox="0 0 510 436" role="img" aria-label="Coverage by suite, one ring per model"></svg>
-<div id="tracks" aria-label="Highlight a model from inner to outer ring"></div>
-<p id="caption"></p>
-</div>
-<div class="panel flow">
-<small>GENERAL ABILITY</small><h2>Where models stumble</h2>
-<p id="insight"></p>
-<svg id="links" viewBox="0 0 490 350" aria-label="Lines connect models to missed cases"></svg>
-<p id="readout"></p>
-</div>
-</section>
-<section id="summary"></section>
-<article><div class="top"><h2>Test map</h2><select id="filter" aria-label="Choose a test suite"><option value="-1">All suites</option><option value="0">General ability</option><option value="1">Archive</option><option value="2">Hard cases</option><option value="3">Refusals</option></select></div>
+<body class="place adv-page adv-wide hp-tests-page">
+<main>
+  <div class="adv-head">
+    <div>
+      <h1>Test results</h1>
+      <p id="tests-answer" class="adv-answer">Every saved score, question by question.</p>
+    </div>
+    <div class="adv-head-actions">
+      <span id="status" class="adv-status" role="status">Checking for extra reports…</span>
+      <button id="pause" class="adv-btn" type="button">Pause updates</button>
+    </div>
+  </div>
 
-<div id="map"></div><p id="detail">Select a block to inspect individual cases.</p><div id="cases"></div></article>
-<h2>General accuracy · all models</h2><div id="comparison"></div>
-<footer>Latest reports per model and suite · Refreshes every 5 seconds. Only general ability has automatic accuracy scores. Each square is one case in report order. A source receipt records a tool call. It cannot confirm that the source supports the answer.</footer>
-</main></body></html>
+  <section id="harder-practice" class="hp-root" aria-labelledby="hp-title"></section>
+
+  <details id="orbit-disclosure" class="adv-details hp-orbit-disclosure">
+    <summary><span>More comparison reports (Qwen4)</span><span id="orbit-summary-state" class="adv-status">Checking…</span></summary>
+    <div class="adv-details-body">
+      <div class="hp-orbit-divider">
+        <div>
+          <h2>Qwen4 comparison reports</h2>
+          <p>Separate comparison reports. For running tests and campaigns, use Live tests.</p>
+        </div>
+      </div>
+      <div id="orbit-empty" class="adv-empty" hidden></div>
+      <section id="spotlight"></section>
+      <p id="legend"><span class="legend-item"><i class="pass"></i>Correct</span><span class="legend-item"><i class="miss"></i>Missed</span><span class="legend-item"><i class="review"></i>Needs review</span><span class="legend-item"><i class="error"></i>Run issue</span><span class="legend-item"><i></i>No result</span></p>
+      <section id="visuals">
+        <div class="panel orbit">
+          <div class="top"><h2>Tests covered by model</h2><button id="replay" type="button">Play back questions</button></div>
+          <svg id="rings" viewBox="0 0 510 436" role="img" aria-label="Coverage by test set, one ring per model"></svg>
+          <div id="tracks" aria-label="Highlight a model from inner to outer ring"></div>
+          <p id="caption"></p>
+        </div>
+        <div class="panel flow">
+          <h2>Where models stumbled</h2>
+          <p id="insight"></p>
+          <svg id="links" viewBox="0 0 490 350" aria-label="Lines connect models to missed questions"></svg>
+          <p id="readout"></p>
+        </div>
+      </section>
+      <section id="summary"></section>
+      <article>
+        <div class="top">
+          <h2>Question-by-question map</h2>
+          <select id="filter" aria-label="Choose a test set">
+            <option value="-1">All test sets</option>
+            <option value="0">General ability</option>
+            <option value="1">Archive</option>
+            <option value="2">Hard cases</option>
+            <option value="3">Refusals</option>
+          </select>
+        </div>
+        <div id="map"></div>
+        <p id="detail">Select a block to inspect individual questions.</p>
+        <div id="cases"></div>
+      </article>
+      <h2>General accuracy across all models</h2>
+      <div id="comparison"></div>
+    </div>
+  </details>
+
+  <footer class="adv-note">Latest reports per model and test set. Checks for updates every 5 seconds. Only general ability has automatic accuracy scores. Each square is one question in report order. A source receipt records that a tool was called; it cannot confirm that the source supports the answer.</footer>
+</main>
+</body>
+</html>
