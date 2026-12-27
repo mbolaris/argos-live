@@ -177,9 +177,17 @@ try {
     await fits(mission, 'desktop /#mission');
     const results = await open('desktop', '/tests');
     await results.locator('#tests-last').getByText('Last test: Quick check with').waitFor();
+    // Default on desktop opens the first row of Room to improve (lowest score first: Quick check) without changing the URL.
+    await results.locator('#sh-headline').getByText('Quick check: 13 of 20 on the latest run. The best run before it was 20.', {exact: true}).waitFor();
+    check(!results.url().includes('test='), 'Desktop default selection changed the URL');
+    const quickStretches = await results.locator('#sh-stretches').textContent();
+    for (const phrase of ['First runs saved', 'Scores overlap', 'Every run after scored lower', 'Thinking off']) {
+      check(quickStretches.includes(phrase), `Score history missing "${phrase}" on Quick check`);
+    }
+    await results.locator('.sh-pick', {hasText: 'Long jobs'}).click();
     await results.locator('#sh-headline').getByText('Long jobs: 20 of 24 on the latest run. The best run before it was 17.', {exact: true}).waitFor();
     const ljStretches = await results.locator('#sh-stretches').textContent();
-    for (const phrase of ['First runs saved', 'Every run after scored higher', 'Too few runs to tell', 'More than one thing changed', 'Answer limit 8,192 → 16,384 tokens', 'New instructions',
+    for (const phrase of ['Too few runs to tell', 'More than one thing changed', 'Answer limit 8,192 → 16,384 tokens', 'New instructions',
       'Closest comparison: setup 1, where only this differs: Answer limit 8,192 → 16,384 tokens. It scored ']) {
       check(ljStretches.includes(phrase), `Score history missing "${phrase}" on Long jobs`);
     }
@@ -187,14 +195,20 @@ try {
     await dot.focus();
     await dot.press('ArrowLeft');
     await results.locator('#sh-point-detail').getByText('Run 6 of 7').waitFor();
-    await results.locator('.sh-pick', {hasText: 'Quick check'}).click();
+    // Back returns to the default choice before clicking Long jobs.
+    await results.goBack();
     await results.locator('#sh-headline').getByText('Quick check: 13 of 20 on the latest run. The best run before it was 20.', {exact: true}).waitFor();
-    const quickStretches = await results.locator('#sh-stretches').textContent();
-    for (const phrase of ['First runs saved', 'Scores overlap', 'Every run after scored lower', 'Thinking off']) {
-      check(quickStretches.includes(phrase), `Score history missing "${phrase}" on Quick check`);
-    }
+    // On phone with no ?test=, no test starts open; tapping a row opens it directly underneath that row.
     const phoneResults = await open('phone', '/tests');
+    await phoneResults.locator('#sh-overview-count').waitFor();
+    check(await phoneResults.locator('#sh-detail-panel').isHidden(), 'Phone /tests opened a test with no ?test=');
+    await fits(phoneResults, 'phone /tests overview');
+    await phoneResults.locator('.sh-pick', {hasText: 'Long jobs'}).click();
     await phoneResults.locator('#sh-headline').getByText('Long jobs: 20 of 24 on the latest run. The best run before it was 17.', {exact: true}).waitFor();
+    check(await phoneResults.evaluate(() => {
+      const wrap = document.querySelector('.sh-row-wrap[data-line-key*="|long-jobs|"]');
+      return Boolean(wrap && wrap.contains(document.getElementById('sh-detail-panel')));
+    }), 'Phone did not open the test directly under its row');
     await fits(phoneResults, 'phone /tests score history');
     const modelsPage = await open('desktop', '/models');
     check(await modelsPage.locator('#to-score-history a').textContent() === 'See score history', 'Models missing See score history link');
@@ -257,7 +271,7 @@ try {
     check(!await page.locator('.mission-heading').isVisible(), 'Settings still shows the long page');
   };
   const runAgain = async () => {
-    const page = await open('desktop', '/tests');
+    const page = await open('desktop', '/tests?test=long-jobs');
     let startCalls = [];
     let cancelCalls = 0;
     let lapState = {state: 'idle'};
@@ -352,15 +366,16 @@ try {
     await asked.waitForLoadState('networkidle');
     check(started === 0 && !asked.url().includes('again='), 'The link started a test, or would ask again on reload');
     // Phone has no start button and no dead end.
-    const phoneTests = await open('phone', '/tests');
+    const phoneTests = await open('phone', '/tests?test=long-jobs');
     await phoneTests.locator('#sh-headline').getByText('Long jobs:').waitFor();
     check(await phoneTests.locator('#sh-run-bar').isHidden() &&
       await phoneTests.getByRole('button', {name: 'Run this test again'}).count() === 0, 'Phone showed Run button');
-    // ?test= parameter opens requested test and ignores unknown names.
+    // ?test= parameter opens requested test and reports unknown names honestly without opening another test.
     const quickPage = await open('desktop', '/tests?test=quick');
     await quickPage.locator('#sh-headline').getByText('Quick check: 13 of 20 on the latest run.').waitFor();
     const unknownPage = await open('desktop', '/tests?test=no-such-test');
-    await unknownPage.locator('#sh-headline').getByText('Long jobs: 20 of 24 on the latest run.').waitFor();
+    await unknownPage.locator('#sh-missing-note').getByText('no-such-test').waitFor();
+    check(await unknownPage.locator('#sh-detail-panel').isHidden(), 'Unknown ?test= opened another test');
     // /shakedown longer-test picker hides size box and links to Score history when finished.
     const shake = await open('desktop', '/shakedown');
     await shake.route('**/api/shakedown/lap**', r => r.fulfill({json: {state: 'completed', outcome: 'completed', complete: true, stage: 'finished', steps: [{kind: 'speed', suite: 'speed'}, {kind: 'ability', suite: 'long-jobs'}]}}));
@@ -541,7 +556,7 @@ try {
     }
   };
   const compareRuns = async () => {
-    const page = await open('desktop', '/tests');
+    const page = await open('desktop', '/tests?test=long-jobs');
     await page.locator('#sh-headline').getByText('Long jobs: 20 of 24 on the latest run.').waitFor();
     const lj = await page.evaluate(async () => {
       const h = await (await fetch('/api/score-history', {headers: {'X-Argos-Token': new URLSearchParams(location.search).get('token')}})).json();
@@ -555,6 +570,7 @@ try {
     check(setupButtons === lj.stretches.length - 1, `Expected ${lj.stretches.length - 1} setup compare buttons, got ${setupButtons}`);
 
     // Real backend comparison: gains, multiple settings changed, unanswered not present.
+    await page.locator('#sh-run-detail-fold > summary').click();
     await page.locator('#sh-point-detail button', {hasText: 'Compare'}).click();
     await page.locator('#sh-compare-panel .sh-cmp-lead').waitFor();
     check(await page.evaluate(() => location.search.includes('before=') && location.search.includes('after=')), 'URL did not store compare pair');
@@ -1189,6 +1205,110 @@ try {
   await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup(), advanced(), runAgain(), liveTests(), compareRuns()]);
   await modelsLoop();
   await experimentsPage();
+  const testResultsPage = async () => {
+    const mkPt = (id, day, correct, setup = {}) => ({
+      run_id: id, created: `2026-12-${String(day).padStart(2, '0')}T12:00:00Z`, correct, seconds: 60,
+      setup: {answer_limit: 8192, context: 65536, thinking: true, temperature: 0, instructions: 'aaaa1111', model_build: 'bbbb2222', other: 'cccc3333', ...setup}
+    });
+    const mkLine = (test, version, path, total, pts, stretches, model = 'ollama/chat-model:30b', canStart = true) => ({
+      model, path, test, version, total, runs: pts.length, can_start: canStart, points: pts, stretches
+    });
+    const qPts = [];
+    const qStr = [];
+    for (let s = 0; s < 23; s++) {
+      const f = s * 2;
+      qPts.push(mkPt(`q-${f}`, 1 + (s % 27), 10 + (s % 5), {answer_limit: s === 22 ? null : 4096 + s * 100}));
+      qPts.push(mkPt(`q-${f + 1}`, 1 + (s % 27), 11 + (s % 5), {answer_limit: s === 22 ? null : 4096 + s * 100}));
+      qStr.push({first: f, last: f + 1, runs: 2, lowest: 10 + (s % 5), highest: 11 + (s % 5),
+        verdict: s === 0 ? 'first' : s % 3 === 0 ? 'every-run-higher' : 'overlaps',
+        changes: s === 0 ? [] : s === 22 ? [{setting: 'answer_limit', from: 6296, to: null}, {setting: 'instructions', from: '11', to: '22'}]
+          : [{setting: 'answer_limit', from: 4096 + (s - 1) * 100, to: 4096 + s * 100}],
+        closest: null});
+    }
+    const fixtureHist = {
+      schema: 'argos-score-history/1', runs_for_comparison: 2,
+      left_out: {incomplete: 2, other_question_set: 1, unreadable: 1},
+      limitations: 'Read from saved runs only; nothing was run.',
+      lines: [
+        mkLine('quick', '1.0.0', 'assistant', 20, qPts, qStr),
+        mkLine('long-jobs', '1.1.0', 'assistant', 24, [mkPt('lj-1', 26, 23)], [{first: 0, last: 0, runs: 1, lowest: 23, highest: 23, verdict: 'first', changes: [], closest: null}]),
+        mkLine('long-jobs', '1.0.0', 'assistant', 24, [mkPt('lj-old', 10, 12)], [{first: 0, last: 0, runs: 1, lowest: 12, highest: 12, verdict: 'first', changes: [], closest: null}], 'ollama/chat-model:30b', false),
+        mkLine('quick', '1.0.0', 'model-only', 20, [mkPt('q-mo', 12, 15)], [{first: 0, last: 0, runs: 1, lowest: 15, highest: 15, verdict: 'first', changes: [], closest: null}], 'ollama/chat-model:30b', false),
+        mkLine('single-test', '1.0.0', 'assistant', 10, [mkPt('st-1', 20, 8)], [{first: 0, last: 0, runs: 1, lowest: 8, highest: 8, verdict: 'first', changes: [], closest: null}], 'ollama/solo:7b', false),
+      ]
+    };
+    let histBody = fixtureHist;
+    let histStatus = 200;
+    let delayHistMs = 0;
+    let orbitCalls = 0;
+    const page = await open('desktop', '/tests');
+    await page.route('**/api/tests**', r => { orbitCalls += 1; return r.fulfill({json: {available: false, rows: [], names: [], sizes: [], now: 0}}); });
+    await page.route('**/api/score-history', async r => {
+      if (delayHistMs) await new Promise(res => setTimeout(res, delayHistMs));
+      return histStatus === 200 ? r.fulfill({json: histBody}) : r.fulfill({status: histStatus, json: {}});
+    });
+    await page.reload({waitUntil: 'networkidle'});
+    check(orbitCalls === 0, 'Polled /api/tests while disclosure was closed');
+    check(await page.locator('#hp-disclosure').evaluate(el => !el.open) && await page.locator('#orbit-disclosure').evaluate(el => !el.open), 'Bottom disclosures started open');
+    check(await page.locator('#sh-overview-count').textContent() === '2 tests saved. 1 newest run under 90%, 1 at 90% or higher.', 'Unexpected count sentence');
+    check(await page.locator('#sh-older-lines-fold').evaluate(el => !el.open), 'Older versions/model-only fold started open');
+    check(await page.locator('#sh-list-improve .sh-pick, #sh-list-top .sh-pick').count() === 2, 'Older version or model-only leaked into main table');
+    check(await page.locator('#sh-stretches > li').count() === 3, 'Expected 3 newest setups visible');
+    check((await page.locator('#sh-older-stretches-title').textContent()) === '20 older setups', 'Expected 20 older setups in closed fold');
+    check(await page.locator('#sh-run-detail-fold').evaluate(el => !el.open), 'Run details fold started open');
+    await page.locator('#sh-run-detail-fold > summary').click();
+    check((await page.locator('#sh-run-detail-fold').textContent()).includes('not recorded'), 'Null setting did not say not recorded');
+    await Promise.all([
+      page.waitForResponse(r => r.url().includes('/api/tests')),
+      page.locator('#orbit-disclosure > summary').click(),
+    ]);
+    await page.locator('#pause').waitFor({state: 'visible'});
+    check(orbitCalls >= 1, 'Opening More comparison reports did not fetch /api/tests');
+    check(await page.locator('#sh-stretches > li').first().locator('button.sh-stretch-cmp').count() === 1, 'See what changed missing inside setup row');
+    check(!/\b(helped|hurt|caused)\b/i.test(await page.locator('#score-history').innerText()), 'Forbidden causal claim on /tests');
+    check((await page.locator('#sh-notes').textContent()).includes('2 incomplete') && (await page.locator('#sh-notes').textContent()).includes('nothing was run'), 'Missing notes/limitations');
+    await page.locator('.sh-pick:not(.is-older)', {hasText: 'Long jobs'}).click();
+    check((await page.locator('#sh-stretches').textContent()).includes('First runs saved') && await page.locator('#sh-stretches .sh-stretch-cmp').count() === 0, 'One-run test offered a comparison');
+    await page.locator('#sh-model').selectOption('ollama/solo:7b');
+    check((await page.locator('#sh-overview-count').textContent()) === '1 test saved. 1 newest run under 90%, 0 at 90% or higher.', 'Single-test model count wrong');
+    await page.setViewportSize({width: 1280, height: 500});
+    await page.locator('#sh-model').selectOption('ollama/chat-model:30b');
+    await page.locator('.sh-pick:not(.is-older)', {hasText: 'Quick check'}).focus();
+    delayHistMs = 300;
+    await page.evaluate(() => { document.getElementById('sh-refresh').click(); window.scrollTo(0, 120); });
+    await page.waitForTimeout(450);
+    check(await page.evaluate(() => window.scrollY >= 100), 'Refresh undid scrolling that happened during fetch');
+    check(await page.evaluate(() => (document.activeElement?.textContent || '').includes('Quick check')), 'Refresh moved keyboard focus off selected row');
+    delayHistMs = 0;
+    // Switching tests while a comparison is loading must discard the stale comparison.
+    await page.route('**/api/score-history/compare**', async r => {
+      await new Promise(res => setTimeout(res, 300));
+      return r.fulfill({json: {schema: 'argos-run-comparison/1', path: 'assistant', test: 'quick', version: '1.0.0',
+        before: {run_id: 'q-42', created: '2026-12-20T12:00:00Z', model: 'ollama/chat-model:30b', total: 20, correct: 10, seconds: 60, no_reply: 0, setup: {}},
+        after: {run_id: 'q-45', created: '2026-12-23T12:00:00Z', model: 'ollama/chat-model:30b', total: 20, correct: 12, seconds: 60, no_reply: 0, setup: {}},
+        changes: [], same_model: true, heldout: {total: 0, before: 0, after: 0, gained: 0, lost: 0}, categories: [], questions: [], limitations: ''}});
+    });
+    await page.locator('#sh-stretches > li').first().locator('button.sh-stretch-cmp').click();
+    await page.locator('#sh-compare-panel').waitFor({state: 'visible'});
+    await page.locator('.sh-pick:not(.is-older)', {hasText: 'Long jobs'}).click();
+    await page.waitForTimeout(420);
+    check(await page.locator('#sh-compare-panel').isHidden() && !page.url().includes('before='), 'Stale comparison appeared after switching tests');
+    await page.goto(new URL(`/tests?token=${info.token}&test=no-such-test`, page.url()).href, {waitUntil: 'networkidle'});
+    check(await page.locator('#sh-missing-note').isVisible() && (await page.locator('#sh-missing-note').textContent()).includes('no-such-test'), 'Dead ?test= link was silent');
+    check(await page.locator('#sh-detail-panel').isHidden(), 'Dead ?test= link opened another test');
+    await page.goto(new URL(`/tests?token=${info.token}&test=quick&again=1`, page.url()).href, {waitUntil: 'networkidle'});
+    await page.getByText('Run Quick check again?').waitFor();
+    check(!page.url().includes('again='), 'again=1 stayed in the URL');
+    histBody = {schema: 'argos-score-history/1', runs_for_comparison: 2, left_out: {}, limitations: '', lines: []};
+    await page.goto(new URL(`/tests?token=${info.token}`, page.url()).href, {waitUntil: 'networkidle'});
+    await page.locator('#sh-state').getByText('No score history yet.').waitFor();
+    histStatus = 503;
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#sh-state').getByText('Could not load score history.').waitFor();
+    check((await page.locator('#sh-overview-count').textContent()) === 'Score history could not be loaded.', 'Failing feed left stale count');
+    await page.unrouteAll({behavior: 'ignoreErrors'});
+  };
+  await testResultsPage();
   check(!errors.length, errors.join('\n'));
   console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off, tune-up kept and undone');
 } finally {

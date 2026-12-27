@@ -2430,28 +2430,28 @@ if (byId('score-history')) {
     btn.setAttribute('aria-pressed', String(lineKey(line) === selectedKey));
     const nameCell = add(btn, 'span', '', 'sh-cell-test');
     add(nameCell, 'span', friendlyTest(line.test), 'sh-pick-name');
+    const vKey = stretch ? stretch.verdict : '';
+    const vWord = VERDICT_TEXT[vKey] || vKey || '—';
     const subBits = ['v' + line.version];
     if (showTagMeta && line.path === 'model-only') subBits.push('model-only');
     if (!ordered) subBits.push('last listed');
     subBits.push(line.runs === 1 ? '1 run' : line.runs + ' runs');
-    add(nameCell, 'span', subBits.join(' · '), 'sh-pick-sub');
+    const subLine = add(nameCell, 'span', '', 'sh-pick-sub');
+    add(subLine, 'span', subBits.join(' · '), 'sh-pick-ver');
+    const vBadge = add(subLine, 'span', vWord, 'sh-verdict-chip');
+    if (VERDICT_TONE[vKey]) vBadge.dataset.tone = VERDICT_TONE[vKey];
     const scoreText = (last ? last.correct : 0) + '/' + line.total;
     add(btn, 'span', scoreText, 'sh-cell-score');
     const rangeText = !stretch ? '—'
-      : stretch.runs === 1 ? scoreText + ' (1 run)'
+      : stretch.runs === 1 ? scoreText + ' (1)'
         : (stretch.lowest === stretch.highest ? String(stretch.lowest) : stretch.lowest + '–' + stretch.highest) + '/' + line.total;
     add(btn, 'span', rangeText, 'sh-cell-range');
-    const vWrap = add(btn, 'span', '', 'sh-cell-verdict');
-    const vKey = stretch ? stretch.verdict : '';
-    const vWord = VERDICT_TEXT[vKey] || vKey || '—';
-    const vBadge = add(vWrap, 'span', vWord, 'sh-verdict-chip');
-    if (VERDICT_TONE[vKey]) vBadge.dataset.tone = VERDICT_TONE[vKey];
     const sparkCell = add(btn, 'span', '', 'sh-cell-spark');
     sparkCell.append(buildSparkline(line));
     const dateText = formatDateShort(last?.created);
     add(btn, 'span', dateText, 'sh-cell-date');
     const mobileSub = [
-      'Range ' + rangeText,
+      rangeText,
       vWord,
       dateText !== '—' ? dateText : ''
     ].filter(Boolean).join(' · ');

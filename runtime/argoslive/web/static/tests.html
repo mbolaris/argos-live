@@ -40,23 +40,20 @@
     <div id="sh-layout" class="sh-layout" hidden>
       <aside id="sh-tests" class="sh-picker-col" aria-label="Tests with saved score history">
         <div id="sh-table-wrap" class="sh-table-wrap">
+          <div class="sh-col-head" aria-hidden="true">
+            <span>Test</span><span>Score</span><span>Range</span><span>Trend</span><span>Last</span>
+          </div>
           <div id="sh-picker-improve" class="sh-picker-group" hidden>
             <div class="sh-group-head">
               <h3>Room to improve</h3>
-              <p class="sh-group-note">Newest run under 90% · sorted lowest score first</p>
-            </div>
-            <div class="sh-col-head" aria-hidden="true">
-              <span>Test</span><span>Score</span><span>Range</span><span>Vs before</span><span>Trend</span><span>Last</span>
+              <p class="sh-group-note">Newest run under 90% · lowest score first</p>
             </div>
             <div id="sh-list-improve" class="sh-picker-list"></div>
           </div>
           <div id="sh-picker-top" class="sh-picker-group" hidden>
             <div class="sh-group-head">
               <h3>Near the top</h3>
-              <p class="sh-group-note">Newest run 90% or higher · sorted most recently run first</p>
-            </div>
-            <div class="sh-col-head" aria-hidden="true">
-              <span>Test</span><span>Score</span><span>Range</span><span>Vs before</span><span>Trend</span><span>Last</span>
+              <p class="sh-group-note">Newest run 90% or higher · most recently run first</p>
             </div>
             <div id="sh-list-top" class="sh-picker-list"></div>
           </div>
