@@ -35,48 +35,60 @@
       <span id="halt-copy">The starting version hash did not match. Further experiments are blocked until you resolve this.</span>
     </div>
 
-    <section class="adv-panel evo-summary-card" aria-labelledby="evo-title">
-      <div class="evo-pick-row">
-        <div class="evo-title-block">
-          <h2 id="evo-title">Loading experiment…</h2>
-          <p id="evo-raw-meta" class="evo-raw-meta"></p>
-          <p id="evo-subtitle" class="adv-muted" hidden></p>
-        </div>
-        <label class="picker">
-          <span class="picker-label">Experiment</span>
-          <select id="exp-picker" aria-label="Choose experiment"></select>
-        </label>
-      </div>
-      <div id="status-strip" class="status-strip" aria-label="Experiment state and details"></div>
-      <div class="evo-story">
-        <div class="evo-story-part">
-          <h3 class="evo-kicker">The idea <span class="evo-kicker-note">(the experiment’s own words)</span></h3>
-          <p id="hypothesis-text" class="hypothesis-lead">—</p>
-        </div>
-        <div class="evo-story-part">
-          <h3 class="evo-kicker">Result</h3>
-          <p id="evo-answer" class="evo-result" role="status">Checking saved experiments…</p>
-        </div>
-        <div class="evo-story-part">
-          <h3 class="evo-kicker">Why it was or was not kept</h3>
-          <div id="evo-why" class="evo-why"></div>
-        </div>
-      </div>
-      <section id="evo-bar-panel" class="evo-bar-panel" aria-label="Scores of each run" hidden>
-        <div id="evo-bar-body"></div>
-        <p id="settings-note" class="evo-settings-note"></p>
-      </section>
-      <div id="connection-bar" class="connection-bar" aria-live="polite">
-        <span id="connection-dot" aria-hidden="true"></span>
-        <span id="connection-text">Checking local history…</span>
-      </div>
-    </section>
+    <div class="evo-layout">
+      <aside class="adv-panel evo-list-panel" aria-labelledby="evo-list-title">
+        <h2 id="evo-list-title" class="evo-list-heading">All experiments</h2>
+        <p id="evo-count" class="evo-count">Checking saved experiments…</p>
+        <p id="evo-list-empty" class="evo-list-empty" hidden>No real experiments recorded yet. Argos creates an experiment when it tries a change to its own instructions during a self-improvement run.</p>
+        <div id="evo-real-list" class="evo-list" role="list"></div>
+        <details id="evo-rehearsal-drawer" class="adv-details adv-fold evo-rehearsals">
+          <summary><span id="evo-rehearsal-summary">Invented examples (rehearsals)</span></summary>
+          <div class="adv-details-body">
+            <p class="evo-rehearsal-note">Invented examples that test these screens offline. Never mixed with real results.</p>
+            <div id="evo-rehearsal-list" class="evo-list" role="list"></div>
+          </div>
+        </details>
+      </aside>
 
-    <div id="evo-empty" class="adv-empty evo-empty" hidden>
-      <strong>No experiments recorded yet.</strong>
-      <p>Argos creates an experiment when it tries a change to its own instructions during a self-improvement run.</p>
-      <div class="adv-actions">
-        <button id="evo-empty-refresh" class="adv-btn" type="button">Check again</button>
+      <div class="evo-detail-col">
+        <section id="evo-open-card" class="adv-panel evo-summary-card" aria-labelledby="evo-title">
+          <div class="evo-title-block">
+            <h2 id="evo-title">Loading experiment…</h2>
+            <p id="evo-raw-meta" class="evo-raw-meta"></p>
+            <p id="evo-subtitle" class="adv-muted" hidden></p>
+          </div>
+          <div id="status-strip" class="status-strip" aria-label="Experiment state and details"></div>
+          <div class="evo-story">
+            <div class="evo-story-part">
+              <h3 class="evo-kicker">The idea <span class="evo-kicker-note">(the experiment’s own words)</span></h3>
+              <p id="hypothesis-text" class="hypothesis-lead">—</p>
+            </div>
+            <div class="evo-story-part">
+              <h3 class="evo-kicker">Result</h3>
+              <p id="evo-answer" class="evo-result" role="status">Checking saved experiments…</p>
+            </div>
+            <div class="evo-story-part">
+              <h3 class="evo-kicker">Why it was or was not kept</h3>
+              <div id="evo-why" class="evo-why"></div>
+            </div>
+          </div>
+          <section id="evo-bar-panel" class="evo-bar-panel" aria-label="Scores of each run" hidden>
+            <div id="evo-bar-body"></div>
+            <p id="settings-note" class="evo-settings-note"></p>
+          </section>
+          <div id="connection-bar" class="connection-bar" aria-live="polite">
+            <span id="connection-dot" aria-hidden="true"></span>
+            <span id="connection-text">Checking local history…</span>
+          </div>
+        </section>
+
+        <div id="evo-empty" class="adv-empty evo-empty" hidden>
+          <strong>No real experiments recorded yet.</strong>
+          <p>Argos creates an experiment when it tries a change to its own instructions during a self-improvement run. Invented examples stay in the closed section beside or above this card.</p>
+          <div class="adv-actions">
+            <button id="evo-empty-refresh" class="adv-btn" type="button">Check again</button>
+          </div>
+        </div>
       </div>
     </div>
 

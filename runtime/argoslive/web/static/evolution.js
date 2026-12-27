@@ -24,6 +24,140 @@
   let playTimer = null;
   let playSpeed = 1;
   let pending = false;
+  let fetchGen = 0;
+  let lastCountText = '';
+  let lastConnectionText = '';
+
+  const VERDICT_WORDS = {
+    kept: 'kept',
+    rejected: 'rejected',
+    restored: 'put back',
+    restore_failed: 'restore failed',
+    inconclusive: 'inconclusive',
+    awaiting_owner: 'waiting for you',
+    interrupted: 'stopped early',
+  };
+  function verdictKeyOf(item) {
+    if (item.verdict) return String(item.verdict);
+    if (item.state === 'running') return 'running';
+    return item.state ? String(item.state) : 'no verdict';
+  }
+  function verdictLabelOf(item) {
+    const k = verdictKeyOf(item);
+    const word = VERDICT_WORDS[k] || k.replaceAll('_', ' ');
+    return word.charAt(0).toUpperCase() + word.slice(1);
+  }
+  function verdictPillCls(item) {
+    const k = verdictKeyOf(item);
+    if (k === 'kept') return 'pill-kept';
+    if (k === 'rejected' || k === 'restore_failed' || k === 'interrupted') return 'pill-rejected';
+    if (k === 'running') return 'pill-running';
+    if (k === 'inconclusive' || k === 'awaiting_owner' || k === 'restored') return 'pill-warn';
+    return '';
+  }
+  function countSummaryText(reals) {
+    if (!reals.length) return '0 real experiments recorded.';
+    const counts = new Map();
+    for (const item of reals) {
+      const k = verdictKeyOf(item);
+      const word = VERDICT_WORDS[k] || k.replaceAll('_', ' ');
+      counts.set(word, (counts.get(word) || 0) + 1);
+    }
+    const parts = [...counts.entries()].map(([word, n]) => n + ' ' + word);
+    return reals.length + (reals.length === 1 ? ' experiment: ' : ' experiments: ') + parts.join(', ') + '.';
+  }
+  function shortBarScores(item) {
+    const kc = item.keep_check;
+    if (!kc || !Array.isArray(kc.after) || !kc.after.length) return '';
+    const p = kc.after.map(r => r.practice).join(', ');
+    const h = kc.after.map(r => r.heldout).join(', ');
+    return 'Practice ' + p + ' (need ' + kc.practice_needed + ') · Held-out ' + h + ' (need ' + kc.heldout_needed + ')';
+  }
+  function listDateText(item) {
+    const d = item.last_event_at ? new Date(item.last_event_at) : null;
+    return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+  }
+  function shortIdea(text) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return 'No idea recorded.';
+    return clean.length > 96 ? clean.slice(0, 96).replace(/\s+\S*$/, '').trim() + '…' : clean;
+  }
+  function makeListRow(item, reals) {
+    const btn = el('button', 'evo-item');
+    btn.type = 'button';
+    btn.dataset.expId = item.experiment_id;
+    btn.setAttribute('role', 'listitem');
+    btn.addEventListener('click', () => selectExperiment(item.experiment_id));
+    const head = el('div', 'evo-item-head');
+    const title = el('strong', 'evo-item-title', '');
+    const badge = pill('', '');
+    head.append(title, badge);
+    const idea = el('span', 'evo-item-idea', '');
+    const scores = el('span', 'evo-item-scores', '');
+    btn.append(head, idea, scores);
+    updateListRow(btn, item, reals);
+    return btn;
+  }
+  function updateListRow(btn, item, reals) {
+    const active = item.experiment_id === selectedId;
+    btn.classList.toggle('is-active', active);
+    if (active) btn.setAttribute('aria-current', 'true');
+    else btn.removeAttribute('aria-current');
+    const titleText = argos?.formatExperimentTitle
+      ? argos.formatExperimentTitle(item, item.synthetic_rehearsal ? [] : reals)
+      : (item.title || item.experiment_id);
+    const titleEl = btn.querySelector('.evo-item-title');
+    if (titleEl.textContent !== titleText) titleEl.textContent = titleText;
+    const badgeEl = btn.querySelector('.pill');
+    const vText = verdictLabelOf(item);
+    const vCls = 'pill ' + verdictPillCls(item);
+    if (badgeEl.textContent !== vText) badgeEl.textContent = vText;
+    if (badgeEl.className !== vCls) badgeEl.className = vCls;
+    const ideaText = shortIdea(item.hypothesis);
+    const ideaEl = btn.querySelector('.evo-item-idea');
+    if (ideaEl.textContent !== ideaText) ideaEl.textContent = ideaText;
+    const scoresEl = btn.querySelector('.evo-item-scores');
+    const scText = shortBarScores(item) || (item.synthetic_rehearsal ? 'Invented example' : item.state === 'running' ? 'In progress' : 'No per-run scores');
+    if (scoresEl.textContent !== scText) scoresEl.textContent = scText;
+    scoresEl.hidden = !scText;
+  }
+  function syncList(host, items, allReals) {
+    const existing = new Map([...host.children].map(node => [node.dataset.expId, node]));
+    const focusedId = document.activeElement?.dataset?.expId || '';
+    const sameOrder = items.length === host.children.length &&
+      items.every((item, i) => host.children[i]?.dataset?.expId === item.experiment_id);
+    if (sameOrder) {
+      items.forEach((item, i) => updateListRow(host.children[i], item, allReals));
+      return;
+    }
+    const nextNodes = items.map(item => {
+      const node = existing.get(item.experiment_id);
+      if (node) { updateListRow(node, item, allReals); return node; }
+      return makeListRow(item, allReals);
+    });
+    host.replaceChildren(...nextNodes);
+    if (focusedId && host.contains(document.activeElement) === false) {
+      const match = [...host.children].find(n => n.dataset.expId === focusedId);
+      if (match) match.focus();
+    }
+  }
+  function selectExperiment(id) {
+    if (!id) return;
+    stopPlay();
+    selectedId = id;
+    replaySeq = null;
+    selectedCaseKey = null;
+    lastAnswer = '';
+    $('case-detail').hidden = true;
+    $('evo-bar-body').replaceChildren();
+    $('evo-bar-panel').hidden = true;
+    renderUrlState();
+    const reals = listData.filter(i => !i.synthetic_rehearsal);
+    const rehs = listData.filter(i => i.synthetic_rehearsal);
+    syncList($('evo-real-list'), reals, reals);
+    syncList($('evo-rehearsal-list'), rehs, reals);
+    loadExperimentOnly();
+  }
 
   function el(tag, cls, text) {
     const n = document.createElement(tag);
@@ -68,23 +202,29 @@
   }
 
   function renderPicker() {
-    const picker = $('exp-picker');
+    const reals = listData.filter(i => !i.synthetic_rehearsal);
+    const rehs = listData.filter(i => i.synthetic_rehearsal);
     const prev = selectedId;
-    picker.replaceChildren();
-    for (const item of listData) {
-      const opt = el('option', '', item.title + (item.synthetic_rehearsal ? ' [Rehearsal]' : ''));
-      opt.value = item.experiment_id;
-      picker.append(opt);
+    if (selectedId && !listData.some(i => i.experiment_id === selectedId)) {
+      selectedId = reals[0]?.experiment_id || '';
+    } else if (!selectedId && reals.length) {
+      selectedId = reals[0].experiment_id;
     }
-    if (!selectedId || !listData.some(i => i.experiment_id === selectedId)) {
-      selectedId = listData[0]?.experiment_id || '';
-    }
-    picker.value = selectedId;
-    picker.disabled = !listData.length;
     if (selectedId && selectedId !== prev) {
       selectedCaseKey = null;
+      replaySeq = null;
       renderUrlState();
     }
+    const countText = countSummaryText(reals);
+    if (countText !== lastCountText) {
+      lastCountText = countText;
+      $('evo-count').textContent = countText;
+    }
+    $('evo-list-empty').hidden = reals.length > 0;
+    syncList($('evo-real-list'), reals, reals);
+    $('evo-rehearsal-drawer').hidden = !rehs.length;
+    $('evo-rehearsal-summary').textContent = 'Invented examples (rehearsals, ' + rehs.length + ')';
+    syncList($('evo-rehearsal-list'), rehs, reals);
   }
 
   function renderStatusStrip(v) {
@@ -587,6 +727,8 @@
   let lastAnswer = '';
   function renderView(v) {
     view = v;
+    $('evo-open-card').hidden = false;
+    $('arms-drawer').hidden = false;
     $('evo-empty').hidden = true;
     $('rehearsal-banner').hidden = !v.meta?.synthetic_rehearsal;
     $('halt-banner').hidden = !v.recovery?.halted;
@@ -616,13 +758,25 @@
 
   async function fetchExperiment(seqOverride) {
     if (!selectedId) return;
+    const myId = selectedId;
+    const myGen = ++fetchGen;
     const savedY = window.scrollY;
     const qs = seqOverride !== null && seqOverride !== undefined ? '?at_seq=' + encodeURIComponent(seqOverride) : '';
-    const resp = await fetch('/api/evolution/' + encodeURIComponent(selectedId) + qs, {headers, cache: 'no-store'});
+    const resp = await fetch('/api/evolution/' + encodeURIComponent(myId) + qs, {headers, cache: 'no-store'});
     if (!resp.ok) throw Error('Experiment unavailable (' + resp.status + ')');
     const next = await resp.json();
+    if (myGen !== fetchGen || myId !== selectedId) return;
     renderView(next);
     window.scrollTo({top: savedY, behavior: 'instant'});
+  }
+  async function loadExperimentOnly() {
+    try {
+      await fetchExperiment(replaySeq);
+    } catch (err) {
+      $('connection-dot').className = 'err';
+      const msg = (err.message || 'Disconnected') + ' · could not load that experiment.';
+      if (msg !== lastConnectionText) { lastConnectionText = msg; $('connection-text').textContent = msg; }
+    }
   }
 
   async function loadAll() {
@@ -637,20 +791,37 @@
       if (selectedId) {
         await fetchExperiment(replaySeq);
       } else {
+        view = null;
+        $('evo-open-card').hidden = true;
+        $('arms-drawer').hidden = true;
         $('evo-empty').hidden = false;
+        $('rehearsal-banner').hidden = true;
+        $('halt-banner').hidden = true;
         lastAnswer = answerSentence(null);
         $('evo-answer').textContent = lastAnswer;
-        $('evo-title').textContent = 'No experiments recorded yet';
+        $('evo-title').textContent = 'No real experiments recorded yet';
         $('evo-raw-meta').textContent = '';
         $('evo-why').replaceChildren();
+        $('evo-bar-body').replaceChildren();
+        $('evo-bar-panel').hidden = true;
         $('evo-subtitle').hidden = true;
       }
+      if (selectedId) $('arms-drawer').hidden = false;
       $('connection-dot').className = view?.is_stale ? 'warn' : 'ok';
-      $('connection-text').textContent = 'Checked ' + new Date().toLocaleTimeString() + (snap.corrupt_lines ? ' · ' + snap.corrupt_lines + ' corrupt line(s) skipped' : '');
+      const conn = 'Checked ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) +
+        (snap.corrupt_lines ? ' · ' + snap.corrupt_lines + ' corrupt line(s) skipped' : '');
+      if (conn !== lastConnectionText) { lastConnectionText = conn; $('connection-text').textContent = conn; }
     } catch (err) {
       $('connection-dot').className = 'err';
-      $('connection-text').textContent = (err.message || 'Disconnected') + ' · showing last known view, retrying…';
-      if (!view) $('evo-answer').textContent = 'Could not load experiments right now. Argos will retry automatically.';
+      const msg = (err.message || 'Disconnected') + ' · showing last known view, retrying…';
+      if (msg !== lastConnectionText) { lastConnectionText = msg; $('connection-text').textContent = msg; }
+      if (!view) {
+        $('evo-open-card').hidden = false;
+        $('evo-empty').hidden = true;
+        $('evo-title').textContent = 'Could not load experiments';
+        $('evo-answer').textContent = 'Argos could not load saved experiments right now. It will retry automatically.';
+        $('evo-why').replaceChildren();
+      }
     } finally {
       pending = false;
     }
@@ -692,14 +863,6 @@
     }, playSpeed === 2 ? 900 : 1800);
   }
 
-  $('exp-picker').addEventListener('change', e => {
-    stopPlay();
-    selectedId = e.target.value;
-    replaySeq = null;
-    selectedCaseKey = null;
-    renderUrlState();
-    loadAll();
-  });
   $('refresh').addEventListener('click', loadAll);
   $('copy-link').addEventListener('click', async () => {
     const share = window.location.origin + '/evolution' + (selectedId ? '?id=' + encodeURIComponent(selectedId) : '') + (replaySeq ? '&seq=' + replaySeq : '');
