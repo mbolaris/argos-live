@@ -2754,3 +2754,249 @@ header + #command-center { margin-top: 16px; }
   header + #command-center { margin-top: 12px; }
   #cc-next #cc-next-reason { font-size: 15px; }
 }
+
+/* Calm look matching places.css for Guided missions (/). Looks and words only; Settings stays scoped separately. */
+body:not([data-view="settings"]) {
+  --canvas: #070d15;
+  --surface: #101d2b;
+  --raised: #0d1824;
+  --line: #22364a;
+  --text: #edf4fa;
+  --muted: #b9c8d6;
+  --accent: #65d3c5;
+  --blue: #f2b45a;
+  --amber: #f2b45a;
+  --places-serif: Charter, "Bitstream Charter", Georgia, serif;
+  background: #070d15;
+  color: #edf4fa;
+  font-size: 16px;
+  line-height: 1.5;
+}
+body:not([data-view="settings"]) main {
+  max-width: 1080px;
+  padding: 44px 32px 72px;
+}
+body:not([data-view="settings"]) :is(h1, h2, h3, #cc-next-title, #cc-receipt-title) {
+  font-family: var(--places-serif);
+  font-weight: 600;
+  letter-spacing: -.015em;
+  color: #edf4fa;
+}
+body:not([data-view="settings"]) .mission-heading {
+  margin: 0;
+  font-size: clamp(34px, 5vw, 50px);
+  line-height: 1.15;
+}
+body:not([data-view="settings"]) main a { color: #f2b45a; }
+body:not([data-view="settings"]) .setup-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #56708a;
+  border-radius: 10px;
+  color: #edf4fa;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+body:not([data-view="settings"]) .setup-link:hover { background: #16283a; }
+body:not([data-view="settings"]) :is(button, a, summary, input, textarea, select):focus-visible {
+  outline: 3px solid #f2b45a;
+  outline-offset: 3px;
+}
+body:not([data-view="settings"]) #command-center {
+  margin-top: 24px;
+  padding: 24px;
+  background: #101d2b;
+  border: 1px solid #22364a;
+  border-radius: 18px;
+  box-shadow: none;
+}
+body:not([data-view="settings"]) #cc-next {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 4px 0 18px;
+}
+body:not([data-view="settings"]) .assistant-brief {
+  background: #0a1420;
+  border: 1px solid #22364a;
+  border-radius: 14px;
+  font-size: 15px;
+}
+body:not([data-view="settings"]) .assistant-brief dt,
+body:not([data-view="settings"]) .model-source-note,
+body:not([data-view="settings"]) .cc-chat-guidance,
+body:not([data-view="settings"]) .cc-pause-notice,
+body:not([data-view="settings"]) .lab-footnote,
+body:not([data-view="settings"]) .ssh-recovery-measure-note,
+body:not([data-view="settings"]) #cc-scope,
+body:not([data-view="settings"]) #cc-build-summary,
+body:not([data-view="settings"]) #cc-build-scope,
+body:not([data-view="settings"]) #cc-receipt-note,
+body:not([data-view="settings"]) #cc-debrief-note {
+  font-size: 13px;
+}
+body:not([data-view="settings"]) #cc-next-reason { font-size: 16px; color: #b9c8d6; }
+body:not([data-view="settings"]) button {
+  border: 1px solid #56708a;
+  background: none;
+  color: #edf4fa;
+  font-size: 15px;
+  font-weight: 600;
+}
+body:not([data-view="settings"]) button:hover:not(:disabled) { background: #16283a; filter: none; }
+body:not([data-view="settings"]) :is(.mission-primary, .cc-go-button, #lab-start) {
+  border: 0;
+  background: #f2b45a;
+  color: #1c1406;
+  font-weight: 700;
+  box-shadow: none;
+  letter-spacing: 0;
+}
+body:not([data-view="settings"]) :is(.mission-primary, .cc-go-button, #lab-start):hover:not(:disabled) {
+  background: #ffc978;
+}
+body:not([data-view="settings"]) :is(#chat, .mission-secondary) {
+  border: 1px solid #56708a;
+  background: none;
+  color: #edf4fa;
+}
+body:not([data-view="settings"]) .session-path a {
+  border-color: #22364a;
+  background: #0a1420;
+  color: #dce7f0;
+  font-size: 14px;
+  min-height: 44px;
+}
+body:not([data-view="settings"]) .session-path a[aria-current] {
+  border-color: #f2b45a;
+  background: #221708;
+  color: #ffe9c4;
+}
+body:not([data-view="settings"]) .lab-nav {
+  background: #070d15;
+  border-bottom: 1px solid #22364a;
+}
+body:not([data-view="settings"]) .lab-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  background: #101d2b;
+  border-color: #22364a;
+  color: #dce7f0;
+  font-size: 14px;
+}
+body:not([data-view="settings"]) .lab-nav a:hover { background: #16283a; }
+body:not([data-view="settings"]) .card,
+body:not([data-view="settings"]) .notice,
+body:not([data-view="settings"]) .arena-deck,
+body:not([data-view="settings"]) .suite-score-section,
+body:not([data-view="settings"]) .suite-score-group,
+body:not([data-view="settings"]) .skill-map-compact {
+  background: #101d2b;
+  border-color: #22364a;
+  box-shadow: none;
+}
+body:not([data-view="settings"]) #cc-next-trial-offer,
+body:not([data-view="settings"]) .improve-stat,
+body:not([data-view="settings"]) .improve-items li,
+body:not([data-view="settings"]) .assistant-evidence-grid,
+body:not([data-view="settings"]) .switch-col,
+body:not([data-view="settings"]) .switch-facts,
+body:not([data-view="settings"]) .arena-card,
+body:not([data-view="settings"]) .arena-prompt-box,
+body:not([data-view="settings"]) .arena-stream-box,
+body:not([data-view="settings"]) .compact-domain-pill {
+  background: #0a1420;
+  border-color: #22364a;
+  box-shadow: none;
+}
+body:not([data-view="settings"]) .ssh-recovery-card[data-state="checking"],
+body:not([data-view="settings"]) .ssh-recovery-card[data-state="routine"] {
+  background: #0a1420;
+  border-color: #22364a;
+}
+body:not([data-view="settings"]) .ssh-recovery-card[data-state="checking"] > strong,
+body:not([data-view="settings"]) .ssh-recovery-card[data-state="routine"] > strong,
+body:not([data-view="settings"]) .ssh-recovery-card[data-state="checking"] #ssh-recovery-status,
+body:not([data-view="settings"]) .ssh-recovery-card[data-state="routine"] #ssh-recovery-status,
+body:not([data-view="settings"]) .ssh-recovery-card[data-state="checking"] .ssh-recovery-details > summary,
+body:not([data-view="settings"]) .ssh-recovery-card[data-state="routine"] .ssh-recovery-details > summary {
+  font-size: 13px;
+  color: #b9c8d6;
+}
+body:not([data-view="settings"]) .ssh-recovery-card button { min-height: 44px; }
+body:not([data-view="settings"]) .ssh-recovery-card[data-state="alert"] {
+  border-color: #6f5527;
+  border-left: 3px solid #f2b45a;
+  background: #2b2112;
+}
+body:not([data-view="settings"]) .ssh-recovery-card[data-state="approval"],
+body:not([data-view="settings"]) .ssh-recovery-card[data-state="active"] {
+  border-color: #2c6f67;
+  border-left: 3px solid #65d3c5;
+  background: #0f2f2c;
+}
+/* Remove small-caps / uppercase micro-kickers across the whole page. */
+body:not([data-view="settings"]) :is(
+  .badge,
+  .mission-label,
+  #cc-next #cc-next-label,
+  .cc-next-trial-kicker,
+  .arena-hud-label,
+  .arena-badge,
+  .arena-card-title,
+  .arena-cat-tag,
+  .arena-sublabel,
+  .arena-indicator,
+  .arena-badge-outcome,
+  .opinion-tag,
+  .improve-plan dt,
+  .improve-stat span,
+  .replay-passage-box > summary,
+  .assistant-trial-verdict-kicker,
+  .auto-climb-badge,
+  .countdown-label,
+  .prop-badge,
+  .watch-kind-badge,
+  .auto-climb-passage summary,
+  .watch-question-box .sublabel,
+  .watch-reply-box .sublabel,
+  .auto-climb-receipts-strip .sublabel,
+  .level-box .sublabel,
+  .history-verdict,
+  .hp-turn-diag-metrics dt,
+  .hp-turn-diag-table thead th,
+  .hp-diag-outcome,
+  .proctor-campaign-header .mission-label,
+  .proctor-live-header .mission-label,
+  .proctor-live-meta,
+  .assistant-evidence-grid dt,
+  .switch-col-label,
+  .switch-facts dt
+) {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+}
+body:not([data-view="settings"]) #cc-next #cc-next-label,
+body:not([data-view="settings"]) .cc-next-trial-kicker {
+  color: #f2b45a;
+  font-weight: 600;
+}
+body:not([data-view="settings"]) .arena-badge.running { box-shadow: none; }
+body:not([data-view="settings"]) .models-jump-link { min-height: 44px; font-size: 15px; }
+body:not([data-view="settings"]) .compact-domain-pill,
+body:not([data-view="settings"]) .compact-domain-pill .pill-count,
+body:not([data-view="settings"]) .compact-map-tally,
+body:not([data-view="settings"]) .btn-jump-map,
+body:not([data-view="settings"]) .state {
+  font-size: 13px;
+}
+@media (max-width: 700px) {
+  body:not([data-view="settings"]) main { padding: 26px 18px 40px; }
+  body:not([data-view="settings"]) #command-center { padding: 16px; }
+  body:not([data-view="settings"]) .mission-heading { font-size: 32px; }
+}
