@@ -5,11 +5,26 @@
 .shakedown-page .empty { margin-top: 26px; }
 .shakedown-page .empty-actions { margin-top: 18px; }
 .shakedown-page #lap-launch { margin-top: 16px; }
-.shakedown-page .lap-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
-.shakedown-page .lap-controls:not(:has(select:not([hidden]))) { padding: 8px 4px 0; border: 0; background: none; gap: 6px 18px; }
-.shakedown-page .lap-controls:not(:has(select:not([hidden]))) #lap-state { flex-basis: auto; margin-top: 0; }
-.shakedown-page .lap-controls label { font-weight: 600; color: #edf4fa; }
-.shakedown-page .lap-controls #lap-state { flex-basis: 100%; margin-top: 2px; }
+.shakedown-page .lap-controls { display: grid; gap: 14px; }
+.shakedown-page .lap-choice-group { margin: 0; padding: 0; border: 0; min-width: 0; }
+.shakedown-page .lap-choice-group legend { padding: 0; margin-bottom: 10px; font-weight: 600; font-size: 16px; color: #edf4fa; }
+.shakedown-page .lap-choice-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+.shakedown-page .lap-choice-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: start;
+  padding: 12px 14px; border: 1px solid var(--rule); border-radius: 12px; background: #0a1420;
+  color: #edf4fa; cursor: pointer; min-height: 44px;
+}
+.shakedown-page .lap-choice-card:hover { background: #132436; }
+.shakedown-page .lap-choice-card:has(input:checked) { border-color: var(--amber); background: #1a2430; box-shadow: inset 3px 0 0 var(--amber); }
+.shakedown-page .lap-choice-card input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--amber); }
+.shakedown-page .lap-choice-card strong { display: block; font-size: 15px; color: #edf4fa; line-height: 1.3; }
+.shakedown-page .lap-choice-card .lap-choice-desc { display: block; font-size: 13px; color: var(--soft); margin-top: 2px; line-height: 1.4; }
+.shakedown-page .lap-choice-card .lap-choice-meta { display: block; font-size: 13px; color: #ffd082; margin-top: 4px; font-weight: 600; }
+.shakedown-page .lap-choice-card .lap-choice-meta.is-empty { color: #a9bac9; font-weight: 400; }
+.shakedown-page .lap-action-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+.shakedown-page .lap-controls label#lap-size-label { font-weight: 600; color: #edf4fa; }
+.shakedown-page .lap-controls #lap-state,
+.shakedown-page .lap-controls #lap-estimate { margin-top: 0; }
 
 .shakedown-page .exam-room,
 .shakedown-page .packs,
