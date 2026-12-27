@@ -288,9 +288,10 @@
       trail.append(back, document.createElement('span'));
       main.prepend(trail);
     }
-    trail.lastElementChild.textContent = routes[active].label;
+    const pageLabel = window.location.pathname === '/atlas' ? 'Archive map' : routes[active].label;
+    trail.lastElementChild.textContent = pageLabel;
     // The image's start-up check recognizes the main page by its title.
-    if (window.location.pathname !== '/') document.title = routes[active].label + ' · Argos Live';
+    if (window.location.pathname !== '/') document.title = pageLabel + ' · Argos Live';
   }
 
   function followSectionHash() {
