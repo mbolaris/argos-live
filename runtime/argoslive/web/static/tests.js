@@ -2422,6 +2422,13 @@ if (byId('score-history')) {
       if (foundHere) {
         selectedKey = lineKey(foundHere);
         selectedPoint = Math.max(0, (foundHere.points || []).length - 1);
+        // "Run it again" on Models opens the question here. Only the owner's answer starts a test.
+        if (initialQuery.get('again') === '1') {
+          confirmingRun = true;
+          const address = new URL(location.href);
+          address.searchParams.delete('again');
+          history.replaceState(history.state, '', address);
+        }
       } else {
         const foundAny = (historyData.lines || []).find(line => line.test.toLowerCase() === target);
         if (foundAny && !userPickedModel) {

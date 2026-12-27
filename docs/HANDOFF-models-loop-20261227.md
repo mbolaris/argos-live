@@ -107,3 +107,17 @@ Refreshed desktop `/models` captures confirmed dark `#1c1406` text on amber `#f2
 ## Next ready item
 
 Claude review of `a3b7851..HEAD` on `ui/models-loop` before merging or pushing. Optional follow-ups: clear `self.job` on `web/tuneup.py` `undo()` so reloading `/tuneup` after undo returns straight to setup, include `no_reply` directly in `score_history.report()`, and spot-check `/models` and `/tuneup` in Firefox and on iPhone Safari.
+
+## Review by Claude (December 27, 2026)
+
+Checked against today's real saved scores and experiment records, which stay out of the repo. Fixed in the review commit:
+
+- **"Present setup" was not the present setup.** The page used those words for the setup of a test's newest run. Most tests were last run at 8,192 tokens and the model now has 16,384. It now says "its newest setup", and on desktop a weak test lists what changed since that run.
+- **New rule, after "no saved scores":** when a weak test that can be started was last run with other settings, suggest running it again. The "more room" rule no longer uses a score made with a different room to answer. The rules after it move down by one.
+- **Who made a change.** The check looked for an event by Argos that names the run. Real records never have one, and a baseline run could have matched it wrongly. The page now links an experiment only through its challenger run, and names a proposer only when the experiment's own hypothesis does. Real records leave the proposer out, and the page says so.
+- **What changed last** was ordered by the newest run, so running an old setup again made it look new. It is now ordered by the first run of each setup. The heading was "What was tried last", but going back to old settings is also a change.
+- **Refreshing.** The links were rebuilt every 30 seconds, which took keyboard focus away. Scores were never read again after a test ended, and a finished Tune-up test stayed "running". All three are fixed.
+- **"Run it again"** went to the same address as "See score history". It now opens the question on that page (`/tests?test=…&again=1`). Only the owner's answer starts a test, and a reload does not ask again.
+- The menu check in `smoke-places-browser.mjs` read the menu before it was drawn, which caused the failure that passed on a second run. It now waits, and still requires exactly one marked place.
+
+Not checked: Firefox, a real phone, or a real test started from the new link.

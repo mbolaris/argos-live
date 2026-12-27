@@ -113,9 +113,9 @@
   let compareState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
   let compareNoReply = null;
   let lastNextStepText = '';
-  let evoRunId = '';
+  let evoKey = '';
   let evoState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
-  let evoMatch = null; // { experiment_id, title } | null
+  let evoMatch = null; // { experiment_id, title, by } | null
 
   function formatVal(value) {
     if (value === null || value === undefined) return 'not recorded';
@@ -216,9 +216,11 @@
       const prev = st[st.length - 2], cur = st[st.length - 1];
       const prevPt = line.points[prev.last], curPt = line.points[cur.last];
       if (!prevPt || !curPt) continue;
-      const ms = timeValue(curPt.created);
+      // A setup is as new as its first run: running an old one again does not make it the last change.
+      const firstPt = line.points[cur.first] || curPt;
+      const ms = timeValue(firstPt.created);
       if (!best || ms > best.ms || (ms === best.ms && line.test.localeCompare(best.line.test) < 0)) {
-        best = { line, prev, cur, prevPt, curPt, ms };
+        best = { line, prev, cur, prevPt, curPt, firstPt, ms };
       }
     }
     return best;
@@ -228,6 +230,10 @@
       '&before=' + encodeURIComponent(change.prevPt.run_id) +
       '&after=' + encodeURIComponent(change.curPt.run_id));
   }
+  // Opens the test with its "Run it again?" question showing. Nothing starts until that is answered.
+  function againHref(line) {
+    return pageHref('/tests?test=' + encodeURIComponent(line.test) + '&again=1');
+  }
   function tuneupInfoFor(chatTag) {
     if (!argos.desktop || tuneupState !== 'ready' || !tuneupData || tuneupData.offline) return null;
     const model = (tuneupData.models || []).find((m) => norm(m.tag) === norm(chatTag));
@@ -235,6 +241,34 @@
     const offered = ((tuneupData.dials && tuneupData.dials.room) || []).filter((v) => v <= model.context);
     const maxRoom = offered.length ? Math.max(...offered) : model.now.room;
     return { model, maxRoom };
+  }
+  // Settings that are different now from the ones a test's newest run used. Desktop only: phones have no settings feed.
+  function movedSince(line, chatTag) {
+    const info = tuneupInfoFor(chatTag);
+    const setup = (newestStretch(line) || {}).setup;
+    if (!info || !setup || line.path !== 'assistant') return [];
+    const now = info.model.now;
+    const pairs = [
+      ['room', 'room to answer', setup.answer_limit, now.room, (v) => fmtInt(v) + ' tokens'],
+      ['thinking', 'thinking', setup.thinking, now.thinking, (v) => v ? 'on' : 'off'],
+      ['context', 'context', setup.context, info.model.context, (v) => fmtInt(v) + ' tokens'],
+      ['variety', 'variety', setup.temperature, now.variety, String]
+    ];
+    // A value that was not recorded, or that the model decides for itself, cannot be compared.
+    return pairs.filter(([, , was, is]) => was != null && is != null && was !== is)
+      .map(([key, name, was, is, say]) => ({ key, name, was: say(was), is: say(is) }));
+  }
+  // Rebuild links only when what they say changed, so the 30-second refresh cannot take away keyboard focus.
+  const drawn = new Map();
+  function fill(host, key, build) {
+    if (drawn.get(host) === key) return;
+    drawn.set(host, key);
+    const held = host.contains(document.activeElement) ? document.activeElement.textContent : null;
+    host.replaceChildren(...build());
+    if (held === null) return;
+    const controls = [...host.querySelectorAll('a, button')];
+    const next = controls.find((el) => el.textContent === held) || controls[0];
+    if (next) next.focus();
   }
   function runningInfo() {
     const run = activity && Array.isArray(activity.runs) ? activity.runs.find((r) => r && r.status === 'running') : null;
@@ -319,7 +353,7 @@
         rule: 'feed-error',
         title: 'Saved scores could not be loaded',
         why: 'Score history is not answering right now, so a next step cannot be picked from past runs.',
-        action: makeActionBtn('Try again', () => loadHistory(), true)
+        action: makeActionBtn('Try again', () => { historyState = 'loading'; paint(); loadHistory(); }, true)
       };
     }
     // Rule 3: Argos offline or no chat model selected.
@@ -356,9 +390,21 @@
         action: argos.desktop && argos.route('evaluate') ? makeLinkBtn('Run a test', argos.href('evaluate'), true) : null
       };
     }
+    // Rule 5: a weak test was last run with other settings than the model has now, and can be run here.
+    const stale = weak.find((line) => line.can_start && movedSince(line, chatTag).length);
+    if (stale && argos.route('lab')) {
+      const moved = movedSince(stale, chatTag);
+      return {
+        rule: 'settings-changed',
+        title: 'Run ' + friendlyTest(stale.test) + ' again',
+        why: 'Its newest run was made with other settings. Since then: ' +
+          moved.map((m) => m.name + ' ' + m.was + ' → ' + m.is).join(', ') + '.',
+        action: makeLinkBtn('Run it again', againHref(stale), true)
+      };
+    }
     const weakest = weak[0] || null;
     const stretch = weakest ? newestStretch(weakest) : null;
-    // Rule 5: weakest test has only 1 run on its newest setup — too few to tell.
+    // Rule 6: weakest test has only 1 run on its newest setup — too few to tell.
     if (weakest && stretch && stretch.runs === 1) {
       const testName = friendlyTest(weakest.test);
       const canRun = argos.desktop && Boolean(weakest.can_start) && Boolean(argos.route('lab'));
@@ -366,18 +412,19 @@
         rule: 'one-run',
         title: canRun ? 'Run ' + testName + ' again' : 'See score history for ' + testName,
         why: canRun
-          ? 'Only 1 run with its present setup is saved, which is too few to tell what it usually scores.'
-          : 'Only 1 run with its present setup is saved, which is too few to tell what it usually scores.' +
+          ? 'Only 1 run with its newest setup is saved, which is too few to tell what it usually scores.'
+          : 'Only 1 run with its newest setup is saved, which is too few to tell what it usually scores.' +
             (argos.desktop ? ' This test cannot be started from the app.' : ' Run it again from the desktop app.'),
         action: argos.route('lab')
-          ? makeLinkBtn(canRun ? 'Run it again' : 'See score history', pageHref('/tests?test=' + encodeURIComponent(weakest.test)), true)
+          ? makeLinkBtn(canRun ? 'Run it again' : 'See score history', canRun ? againHref(weakest) : pageHref('/tests?test=' + encodeURIComponent(weakest.test)), true)
           : null
       };
     }
     const tuneupInfo = tuneupInfoFor(chatTag);
-    // Rule 6: weakest test left 2+ questions unanswered and room to answer is below the max offered in Tune-up.
+    // Rule 7: weakest test left 2+ questions unanswered and room to answer is below the max offered in Tune-up.
     if (weakest && tuneupInfo && 'room' in tuneupInfo.model.now &&
         compareNoReply !== null && compareNoReply >= 2 &&
+        !movedSince(weakest, chatTag).some((m) => m.key === 'room') &&
         tuneupInfo.model.now.room < tuneupInfo.maxRoom) {
       const testName = friendlyTest(weakest.test);
       return {
@@ -388,11 +435,11 @@
         action: makeLinkBtn('Open Tune-up', pageHref('/tuneup?model=' + encodeURIComponent(chatTag) + '&dial=room'), true)
       };
     }
-    // Wait briefly if the single compare fetch is still running on desktop before falling through from Rule 6 to Rule 7.
+    // Wait briefly if the single compare fetch is still running on desktop before falling through from Rule 7 to Rule 8.
     if (weakest && tuneupInfo && compareState === 'loading') {
       return { rule: 'checking-compare', title: 'Checking the weakest test…', why: '', action: null };
     }
-    // Rule 7: another weak test on desktop when Tune-up is available.
+    // Rule 8: another weak test on desktop when Tune-up is available.
     if (weakest && tuneupInfo) {
       const last = weakest.points[weakest.points.length - 1];
       const testName = friendlyTest(weakest.test);
@@ -400,11 +447,11 @@
         rule: 'tuneup',
         title: 'Try one change in Tune-up',
         why: testName + ' scored ' + last.correct + ' of ' + weakest.total + ' on its ' +
-          (pointsOrdered(weakest) ? 'newest' : 'last listed') + ' run, leaving room to test one setting change.',
+          (pointsOrdered(weakest) ? 'newest' : 'last listed') + ' run. Tune-up tries one setting on its own questions and shows whether the score moves.',
         action: makeLinkBtn('Open Tune-up', pageHref('/tuneup?model=' + encodeURIComponent(chatTag)), true)
       };
     }
-    // Rule 8: weak test when Tune-up is unavailable/offline or on phone.
+    // Rule 9: weak test when Tune-up is unavailable/offline or on phone.
     if (weakest && lastChange) {
       const verdict = (VERDICT_TEXT[lastChange.cur.verdict] || lastChange.cur.verdict || '').toLowerCase();
       const offlineNote = argos.desktop && tuneupState !== 'loading' ? 'Tune-up is unavailable right now. ' : '';
@@ -426,7 +473,7 @@
         action: argos.route('lab') ? makeLinkBtn('See score history', pageHref('/tests?test=' + encodeURIComponent(weakest.test)), true) : null
       };
     }
-    // Rule 9: all current tests are near the top (90% or higher).
+    // Rule 10: all current tests are near the top (90% or higher).
     if (lastChange) {
       return {
         rule: 'top-see-change',
@@ -471,7 +518,8 @@
     }
     $('next-step-why').textContent = step.why;
     $('next-step-why').hidden = !step.why;
-    $('next-step-action').replaceChildren(...(step.action ? [step.action] : []));
+    fill($('next-step-action'), step.action ? [step.rule, step.action.textContent, step.action.href].join('|') : '',
+      () => step.action ? [step.action] : []);
     $('next-step-action').hidden = !step.action;
 
     const summary = $('weak-summary');
@@ -482,14 +530,14 @@
       summary.textContent = '';
       stateEl.textContent = '';
       stateEl.hidden = true;
-      list.replaceChildren();
+      fill(list, '', () => []);
       return;
     }
     if (historyState === 'error') {
       summary.textContent = '';
       stateEl.textContent = 'Score history could not be loaded right now.';
       stateEl.hidden = false;
-      list.replaceChildren();
+      fill(list, '', () => []);
       return;
     }
     if (!chatTag || !current.length) {
@@ -498,7 +546,7 @@
         ? 'Choose a chat model to see its weakest tests.'
         : 'No saved tests yet for ' + (argos.friendlyModel(chatTag) || chatTag) + '.';
       stateEl.hidden = false;
-      list.replaceChildren();
+      fill(list, '', () => []);
       return;
     }
 
@@ -508,7 +556,7 @@
         : 'All ' + current.length + ' current tests are near the top (90% or higher).';
       stateEl.textContent = 'No current tests are below 90%.';
       stateEl.hidden = false;
-      list.replaceChildren();
+      fill(list, '', () => []);
       return;
     }
 
@@ -518,7 +566,8 @@
     stateEl.hidden = true;
     stateEl.textContent = '';
 
-    list.replaceChildren(...weak.map((line) => {
+    fill(list, JSON.stringify(weak.map((line) => [line.test, line.version, line.can_start, line.points[line.points.length - 1],
+      newestStretch(line), movedSince(line, chatTag)])), () => weak.map((line) => {
       const card = document.createElement('article');
       card.className = 'm-weak-card';
       const head = document.createElement('div');
@@ -537,13 +586,18 @@
         textContent: last.correct + ' of ' + line.total + ' ' + (pointsOrdered(line) ? 'newest' : 'last listed')
       });
       const rangeText = !stretch ? ''
-        : stretch.runs === 1 ? '1 run on present setup'
+        : stretch.runs === 1 ? '1 run with its newest setup'
           : (stretch.lowest === stretch.highest ? String(stretch.lowest) : stretch.lowest + '–' + stretch.highest) +
-            ' of ' + line.total + ' over ' + stretch.runs + ' runs (present setup)';
+            ' of ' + line.total + ' over ' + stretch.runs + ' runs with its newest setup';
       const meta = Object.assign(document.createElement('p'), {
         className: 'm-weak-meta',
         textContent: rangeText + (line.version ? ' · v' + line.version : '')
       });
+      const moved = movedSince(line, chatTag);
+      const since = moved.length ? Object.assign(document.createElement('p'), {
+        className: 'm-weak-meta m-weak-since',
+        textContent: 'Changed since: ' + moved.map((m) => m.name + ' ' + m.was + ' → ' + m.is).join(', ')
+      }) : null;
       const links = document.createElement('div');
       links.className = 'm-weak-links';
       if (argos.route('lab')) {
@@ -553,32 +607,34 @@
         links.append(hist);
         if (argos.desktop && line.can_start) {
           const again = document.createElement('a');
-          again.href = pageHref('/tests?test=' + encodeURIComponent(line.test));
+          again.href = againHref(line);
           again.textContent = 'Run it again';
           links.append(again);
         }
       }
-      card.append(head, score, meta, links);
+      card.append(...[head, score, meta, since, links].filter(Boolean));
       return card;
     }));
-    return { current, lastChange };
   }
-  function maybeCheckEvolution(afterRunId) {
-    if (!afterRunId || !argos.route('evolution')) {
-      evoRunId = '';
+  // An experiment records its baseline runs too, and those say nothing about where a change came from. Only a
+  // challenger run links one to this setup, and only its own hypothesis can say who proposed it.
+  function maybeCheckEvolution(runIds) {
+    const key = runIds.join('|');
+    if (!key || !argos.route('evolution')) {
+      evoKey = '';
       evoState = 'idle';
       evoMatch = null;
       return;
     }
-    if (afterRunId === evoRunId) return;
-    evoRunId = afterRunId;
+    if (key === evoKey) return;
+    evoKey = key;
     evoState = 'loading';
     evoMatch = null;
     (async () => {
       try {
         const res = await fetch('/api/evolution', { cache: 'no-store', headers: authHeaders() });
         const snap = await res.json().catch(() => null);
-        if (evoRunId !== afterRunId) return;
+        if (evoKey !== key) return;
         if (!res.ok || !snap || !Array.isArray(snap.experiments)) throw Error('Unavailable');
         const candidates = snap.has_live_experiments
           ? snap.experiments.filter((exp) => exp && !exp.synthetic_rehearsal && exp.experiment_id).slice(0, 5)
@@ -587,14 +643,15 @@
         for (const exp of candidates) {
           const vRes = await fetch('/api/evolution/' + encodeURIComponent(exp.experiment_id), { cache: 'no-store', headers: authHeaders() });
           const view = await vRes.json().catch(() => null);
-          if (evoRunId !== afterRunId) return;
+          if (evoKey !== key) return;
           if (!vRes.ok || !view || !view.meta || view.meta.synthetic_rehearsal) continue;
           const events = Array.isArray(view.events) ? view.events : [];
-          const hit = events.some((ev) => ev && ev.actor && ev.actor.role === 'argos' &&
-            Array.isArray(ev.evidence_refs) &&
-            ev.evidence_refs.some((ref) => ref && (ref.kind === 'run' || ref.kind === 'change') && ref.id === afterRunId));
-          if (hit) {
-            found = { experiment_id: exp.experiment_id, title: view.meta.title || exp.title || 'Experiment' };
+          const tested = events.some((ev) => ev && Array.isArray(ev.evidence_refs) && ev.evidence_refs.some((ref) => ref &&
+            ref.kind === 'run' && runIds.includes(ref.id) && String(ref.label || '').startsWith('challenger')));
+          if (tested) {
+            const idea = events.find((ev) => ev && ev.kind === 'hypothesis' && ev.actor);
+            found = { experiment_id: exp.experiment_id, title: view.meta.title || exp.title || 'Experiment',
+              by: idea ? idea.actor.role : null };
             break;
           }
         }
@@ -602,7 +659,7 @@
         evoState = 'ready';
         paint();
       } catch {
-        if (evoRunId !== afterRunId) return;
+        if (evoKey !== key) return;
         evoMatch = null;
         evoState = 'error';
         paint();
@@ -622,21 +679,21 @@
       keptEl.hidden = true;
     }
     if (historyState === 'loading') {
-      maybeCheckEvolution('');
+      maybeCheckEvolution([]);
       emptyEl.textContent = 'Checking saved setup changes…';
       emptyEl.hidden = false;
       bodyEl.hidden = true;
       return;
     }
     if (historyState === 'error') {
-      maybeCheckEvolution('');
+      maybeCheckEvolution([]);
       emptyEl.textContent = 'Score history could not be loaded, so the last setup change could not be checked.';
       emptyEl.hidden = false;
       bodyEl.hidden = true;
       return;
     }
     if (!chatTag || !current.length || !lastChange) {
-      maybeCheckEvolution('');
+      maybeCheckEvolution([]);
       emptyEl.textContent = !chatTag
         ? 'Choose a chat model to see its last setup change.'
         : 'No setup changes recorded yet for this model’s current tests.';
@@ -646,9 +703,9 @@
     }
     emptyEl.hidden = true;
     bodyEl.hidden = false;
-    maybeCheckEvolution(lastChange.curPt.run_id);
+    maybeCheckEvolution(lastChange.line.points.slice(lastChange.cur.first, lastChange.cur.last + 1).map((pt) => pt.run_id));
 
-    const when = formatDateShort(lastChange.curPt.created);
+    const when = formatDateShort(lastChange.firstPt.created);
     $('last-change-heading').textContent = friendlyTest(lastChange.line.test) + (when ? ' · ' + when : '');
     const changes = Array.isArray(lastChange.cur.changes) ? lastChange.cur.changes : [];
     $('last-change-changes').textContent = changes.length ? changes.map(formatChange).join(' · ') : 'Settings differed from the run before.';
@@ -667,19 +724,21 @@
       links.push(cmp);
     }
     if (evoState === 'ready' && evoMatch) {
-      whoEl.textContent = 'Argos made this in an experiment: ' + evoMatch.title + '.';
+      const by = { argos: 'Argos', owner: 'the owner' }[evoMatch.by];
+      whoEl.textContent = 'Tested in an experiment' + (by ? ' that ' + by + ' proposed: ' + evoMatch.title + '.'
+        : ': ' + evoMatch.title + '. It does not record who proposed the change.');
       const evoLink = document.createElement('a');
       evoLink.href = pageHref('/evolution?id=' + encodeURIComponent(evoMatch.experiment_id));
-      evoLink.textContent = 'Open Argos experiments';
+      evoLink.textContent = 'Open the experiment';
       links.push(evoLink);
     } else if (evoState === 'error') {
-      whoEl.textContent = 'Could not check Argos experiments right now.';
+      whoEl.textContent = 'Saved experiments could not be checked right now.';
     } else if (evoState === 'loading') {
-      whoEl.textContent = 'Checking whether Argos made this…';
+      whoEl.textContent = 'Checking saved experiments…';
     } else {
       whoEl.textContent = 'Not recorded who made this change.';
     }
-    linksEl.replaceChildren(...links);
+    fill(linksEl, links.map((link) => link.href).join('|'), () => links);
   }
 
   function formatDateShort(iso) {
@@ -873,7 +932,6 @@
     paint();
   }
   async function loadHistory() {
-    historyState = 'loading';
     try {
       const res = await fetch('/api/score-history', { cache: 'no-store', headers: authHeaders() });
       const body = await res.json().catch(() => null);
@@ -888,7 +946,18 @@
   }
 
   if (argos.activity !== undefined) paint();
-  addEventListener('argos-activity', (event) => { activity = event.detail; paint(); });
+  // A run that started or ended since the last look means the saved scores may have moved.
+  const runsKey = () => JSON.stringify(((activity && activity.runs) || []).map((run) => [run.run_id, run.title, run.status]));
+  let seenRuns = argos.activity === undefined ? null : runsKey();
+  addEventListener('argos-activity', (event) => {
+    activity = event.detail;
+    const now = runsKey();
+    if (activity && (historyState === 'error' || (seenRuns !== null && now !== seenRuns))) loadHistory();
+    if (activity) seenRuns = now;
+    // Tune-up settings can be changed from another page, so they are read again each time.
+    loadTuneup();
+    paint();
+  });
   const follow = () => { if (location.hash === '#health') $('health').focus(); };
   addEventListener('hashchange', follow);
   follow();
