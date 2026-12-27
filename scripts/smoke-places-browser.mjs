@@ -253,7 +253,8 @@ try {
     check(await page.locator('.dials [aria-pressed="true"]').count() === 1, 'Tune-up allowed two changes at once');
     await go.click();
     await page.locator('#says').getByText('Worse.', {exact: true}).waitFor();
-    check((await page.locator('#why').textContent()).includes('It got 12 of 20 right with your change and 20 without it.'), 'The verdict does not explain itself');
+    const facts = await page.locator('#verdict-facts').innerText();
+    check(/As it is[^]*20 of 20[^]*With your change[^]*12 of 20[^]*0 fixed[^]*8 broke/i.test(facts), 'The verdict does not explain itself: ' + facts);
     await page.setViewportSize({width: 360, height: 740});
     await fits(page, 'Tune-up verdict');
     await page.getByRole('button', {name: 'Keep this change'}).click();
@@ -262,7 +263,7 @@ try {
     await page.locator('#setup').waitFor();
     await page.locator('#kept').waitFor({state: 'hidden'});
     await page.locator('#model').selectOption('qwen3.8:27b');
-    await page.getByRole('button', {name: 'On (now)'}).waitFor();
+    await page.getByRole('button', {name: /^On In use now/}).waitFor();
     await fits(page, 'Tune-up');
   };
   const settings = async () => {
@@ -1409,7 +1410,9 @@ try {
     check(h12 < 1376, `Tune-up 12 past too tall: ${h12}px (limit 1376px)`);
     await fits(page, 'desktop /tuneup 12 past');
     check((await page.locator('#present').textContent()).includes('15 of 20'), 'Present setup score missing');
-    check((await page.locator('fieldset[data-dial="room"] button', {hasText: '8,192 tokens'}).textContent()).includes('18 of 20, 3 more than now. Better.'), 'Tried choice missing verdict copy');
+    check(/8,192 tokens Better 18 of 20, 3 more than now\. Dec 27/.test(await page.locator('fieldset[data-dial="room"] button', {hasText: '8,192 tokens'}).textContent()), 'Tried choice missing verdict copy');
+    check((await page.locator('#past-list').innerText()).includes('Room to answer 8,192 tokens (now 4,096 tokens)'), 'What you tried does not say what the setting was');
+    check((await page.locator('#cost').textContent()).includes('only your change is asked'), 'The page does not say how much will be asked');
     // Multi-diff entry (16,384 tokens + thinking off + variety 0) MUST NOT show on 16,384 choice button.
     check((await page.locator('fieldset[data-dial="room"] button', {hasText: '16,384 tokens'}).textContent()).includes('Not tried'), 'Multi-diff leaked onto choice button');
     check((await page.locator('#past-list').textContent()).includes('More than one difference — not a comparison of one change.'), 'Missing multi-diff note in What you tried');
@@ -1434,6 +1437,7 @@ try {
       mkRow({thinking: true, room: 8192, variety: null}, {right: 17, when: '2026-12-25T12:00:00+00:00', verdict: null})
     ]}]};
     await page.reload({waitUntil: 'networkidle'});
+    check((await page.locator('#cost').textContent()).includes('asked twice'), 'An untested present setup is not counted in the work');
     const rText = await page.locator('fieldset[data-dial="room"] button', {hasText: '8,192 tokens'}).textContent();
     check(rText.includes('Present setup needs a test first.') && !/(Better|Worse|Too close to call)/.test(rText), 'Untested present showed a verdict');
 
@@ -1448,14 +1452,20 @@ try {
     // Running test WITH model.seconds + reused side + announcements + failed refresh + leave & return + reload.
     const b20 = Array.from({length: 20}, (_, i) => i % 4 !== 0);
     feed = {...feed, models: baseModels, job: {id: 'j1', model: 'qwen3.8:27b', dial: 'room', was: 4096, now: 8192,
-      phase: 'testing', side: 'before', reused: false, total: 20, before: b20.slice(0, 3), after: [], verdict: null, kept: false, problem: null}};
+      phase: 'testing', side: 'before', reused: false, total: 20, before: b20.slice(0, 2), after: [],
+      elapsed: 125, spent: {before: 120, after: 0}, verdict: null, kept: false, problem: null}};
     await page.reload({waitUntil: 'networkidle'});
     const hRun = await page.evaluate(() => document.documentElement.scrollHeight);
     check(hRun < 1032, `Tune-up running too tall: ${hRun}px (limit 1032px)`);
     const ann1 = await page.locator('#announce').textContent();
     check(ann1.includes('Test started'), 'Start was not announced');
-    feed = {...feed, job: {...feed.job, before: b20.slice(0, 4)}};
+    check(/Running 2:0[5-9]/.test(await page.locator('#live-time').textContent()), 'The running time does not come from Argos');
+    check(/earlier test[^]*faster or slower/.test(await page.locator('#live-note').textContent()) === false && (await page.locator('#live-note').textContent()).includes('an earlier test of this model'), 'The first guess does not name its source');
+    // Four questions took four minutes, so 36 more at that pace is 36 minutes, whatever an earlier test took.
+    feed = {...feed, job: {...feed.job, now: 16384, before: b20.slice(0, 4), elapsed: 245, spent: {before: 240, after: 0}}};
     await page.waitForTimeout(1700);
+    check((await page.locator('#live-time').textContent()).includes('about 36 minutes left'), 'The time left ignores the pace of this test: ' + await page.locator('#live-time').textContent());
+    check(/this test so far\. Your change may be faster or slower/.test(await page.locator('#live-note').textContent()), 'The guess is not explained');
     check((await page.locator('#announce').textContent()) === ann1, 'Question poll re-announced to screen reader');
     // Failed refresh must keep the running test visible.
     status = 503;
@@ -1463,10 +1473,10 @@ try {
     check(await page.locator('#trouble').isVisible() && await page.locator('#sides').isVisible(), 'Failed refresh cleared running test');
     status = 200;
     // Switch side -> announces side change.
-    feed = {...feed, job: {...feed.job, side: 'after', reused: true, before: b20, after: b20.slice(0, 2)}};
+    feed = {...feed, job: {...feed.job, side: 'after', reused: true, before: b20, after: b20.slice(0, 2), spent: {before: 0, after: 30}}};
     await page.waitForTimeout(4300);
     check((await page.locator('#announce').textContent()).includes('Now asking with your change'), 'Side switch was not announced');
-    check((await page.locator('#live-note').textContent()).includes('taken from an earlier test'), 'Missing reused note');
+    check((await page.locator('#live-note').textContent()).includes('comes from an earlier test'), 'Missing reused note');
     check((await page.locator('#live-time').textContent()).includes('left'), 'Missing time left estimate');
     // Leave to /models and come back, then reload: same running test persists.
     await page.goto(new URL(`/models?token=${info.token}`, page.url()).href, {waitUntil: 'networkidle'});
@@ -1474,8 +1484,11 @@ try {
     await page.locator('#job-live').waitFor({state: 'visible'});
     check((await page.locator('#live-q').textContent()).includes('Question 3 of 20'), 'Returning did not preserve running state');
 
-    // No model.seconds -> says time left is not known yet.
-    feed = {...feed, models: [{...baseModels[0], seconds: null}, baseModels[1]]};
+    // Nothing to base a time on, and then a model server too busy to list its models: say it is not known, and claim nothing else.
+    feed = {...feed, offline: true, models: []};
+    await page.reload({waitUntil: 'networkidle'});
+    check((await page.locator('#live-time').textContent()).includes('not known yet') && !(await page.locator('#live-note').textContent()).includes('no earlier'), 'A busy model server broke the running test');
+    feed = {...feed, offline: undefined, models: [{...baseModels[0], seconds: null, past: []}, baseModels[1]]};
     await page.reload({waitUntil: 'networkidle'});
     check((await page.locator('#live-time').textContent()).includes('time left is not known yet'), 'Missing unknown-time message');
 
@@ -1485,15 +1498,17 @@ try {
     check(await page.getByRole('button', {name: 'Try another room to answer'}).isVisible(), 'Missing same-setting retry after stop');
 
     // Two tests one after the other: verdict 1 (better + cut off + keep -> longer test link -> undo), then verdict 2 (close + full + non-chat has no longer test link).
-    const a20 = Array.from({length: 20}, (_, i) => i !== 5);
+    const a20 = Array(20).fill(true);
     feed = {...feed, models: baseModels, job: {id: 'j2', model: 'qwen3.8:27b', dial: 'room', was: 4096, now: 8192,
       phase: 'done', side: 'after', reused: true, total: 20, before: b20, after: a20,
-      verdict: {call: 'better', gained: 5, lost: 1, before: 15, after: 19, total: 20, full: false, seconds: [320, 360], speed: 0.89},
+      verdict: {call: 'better', gained: 5, lost: 0, before: 15, after: 20, total: 20, full: false, seconds: [320, 360], speed: 0.89, cut: [1, 0]},
       kept: false, problem: null}};
     await page.reload({waitUntil: 'networkidle'});
-    check((await page.locator('#verdict-facts').textContent()).includes('1 before → 0 after'), 'Missing cut-off count from past');
+    check((await page.locator('#verdict-facts').textContent()).includes('1 before → 0 after'), 'Missing the answers that ran out of room');
     await page.getByRole('button', {name: 'Keep this change'}).click();
-    await page.getByRole('link', {name: 'Check it on a longer test'}).waitFor();
+    const longer = page.getByRole('link', {name: 'Check it on a longer test'});
+    await longer.waitFor();
+    check(new URL(await longer.getAttribute('href'), page.url()).pathname === '/tests', 'The longer test link does not open Test results');
     check((await page.locator('#verdict-caveat').textContent()).includes('Argos’s own tests use this setting too'), 'Missing Argos own tests caveat after keep');
     await page.locator('#kept').getByRole('button', {name: 'Undo it'}).click();
     await page.locator('#setup').waitFor({state: 'visible'});
@@ -1501,7 +1516,7 @@ try {
     // Second test immediately after: non-chat model, close + full warning, NO Check it on a longer test link.
     feed = {...feed, job: {id: 'j3', model: 'chat-model:30b', dial: 'variety', was: null, now: 0,
       phase: 'done', side: 'after', reused: false, total: 20, before: Array(20).fill(true), after: Array(20).fill(true),
-      verdict: {call: 'close', gained: 0, lost: 0, before: 20, after: 20, total: 20, full: true, seconds: [200, 195], speed: 1.03},
+      verdict: {call: 'close', gained: 0, lost: 0, before: 20, after: 20, total: 20, full: true, seconds: [200, 195], speed: 1.03, cut: [0, 0]},
       kept: false, problem: null}};
     await page.reload({waitUntil: 'networkidle'});
     await page.locator('#says').getByText('Too close to call.').waitFor();
@@ -1512,6 +1527,41 @@ try {
     await page.getByRole('button', {name: 'Try another variety'}).click();
     await page.locator('fieldset[data-dial="variety"].is-linked').waitFor();
     check(await page.locator('#model').inputValue() === 'chat-model:30b', 'Try another variety did not select model');
+    check(await page.evaluate(() => Boolean(document.activeElement.closest('fieldset[data-dial="variety"]'))), 'The keyboard lost its place after Try another variety');
+    // A small gap: no colour that takes a side, no advice to repeat the same questions, and the way back keeps the model, also after a reload.
+    const close = {id: 'j4', model: 'chat-model:30b', dial: 'variety', was: null, now: 0.7, phase: 'done', side: 'after', reused: false, total: 20,
+      before: b20, after: b20.map((right, i) => right || i === 0), kept: false, problem: null,
+      verdict: {call: 'close', gained: 1, lost: 0, before: 15, after: 16, total: 20, full: false, seconds: [200, 100], speed: 2, cut: [0, 0]}};
+    feed = {...feed, job: close};
+    await page.goto(new URL(`/tuneup?token=${info.token}`, page.url()).href, {waitUntil: 'networkidle'});
+    check((await page.locator('#why').textContent()).includes('Asking these 20 questions again would not settle it'), 'Too close to call does not say what would settle it');
+    check(!(await page.locator('#why').textContent()).includes('keep the change'), 'Longer tests were offered for a model they do not use');
+    check(await page.locator('#verdict-facts [data-tone]').count() === 0, 'Too close to call was coloured as a win or a loss');
+    check((await page.locator('#verdict-facts').textContent()).includes('2.0 times as fast'), 'The speed is wrong');
+    await page.getByRole('button', {name: 'Leave it as it was'}).click();
+    await page.locator('#setup').waitFor({state: 'visible'});
+    check(await page.locator('#model').inputValue() === 'chat-model:30b', 'Leaving a change jumped to another model');
+    // A refused start names the problem, and the message goes when the choice it was about does.
+    await page.route('**/api/tuneup/start', r => r.fulfill({status: 409, json: {error: 'A test is running'}}));
+    await page.locator('fieldset[data-dial="variety"] button', {hasText: '0.3'}).click();
+    await page.locator('#setup .go').click();
+    await page.locator('#trouble').getByText('A test is running').waitFor();
+    check(await page.locator('.dials [aria-pressed="true"]').count() === 1, 'A refused start lost the picked choice');
+    await page.locator('#model').selectOption('qwen3.8:27b');
+    check(await page.locator('#trouble').isHidden(), 'A message about another model stayed');
+    // Started from the keyboard: the title takes the focus, and it returns there when Stop goes away.
+    await page.unroute('**/api/tuneup/start');
+    await page.route('**/api/tuneup/start', r => {
+      feed = {...feed, job: {...close, id: 'j5', phase: 'testing', side: 'before', before: [], after: [], verdict: null, elapsed: 0, spent: {before: 0, after: 0}}};
+      return r.fulfill({json: feed});
+    });
+    await page.locator('fieldset[data-dial="room"] button', {hasText: '2,048'}).click();
+    await page.locator('#setup .go').click();
+    await page.waitForFunction(() => document.activeElement.id === 'what');
+    await page.getByRole('button', {name: 'Stop'}).focus();
+    feed = {...feed, job: {...close, id: 'j5'}};
+    await page.locator('#says').getByText('Too close to call.').waitFor();
+    check(await page.evaluate(() => document.activeElement.id === 'what'), 'The keyboard lost its place when the test ended');
 
     // Initial 503 error shows clear trouble box.
     status = 503;

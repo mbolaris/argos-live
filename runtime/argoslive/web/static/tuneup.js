@@ -12,9 +12,9 @@
   };
   let data = null, chosen = null, shown = '', timer = 0, tickTimer = 0;
   let lastAnnounced = { id: '', phase: '', side: '' };
-  let returnFocus = null; // { model, dial } when coming back from a verdict via "Try another <setting>"
+  let returnFocus = null; // { model, dial } when going back from a finished test to the choices
+  let heardAt = 0; // when the last answer from Argos arrived, so the clock can run between answers
   let olderPastOpen = false;
-  const START_KEY = 'argos-tuneup-start';
   const initParams = new URLSearchParams(location.search);
   const linkModel = (initParams.get('model') || '').trim();
   const linkDial = (initParams.get('dial') || '').trim();
@@ -40,7 +40,6 @@
   };
   const change = (row) => DIALS[row.dial].title.toLowerCase() + ' ' + DIALS[row.dial].say(row.was).toLowerCase() + ' → ' + DIALS[row.dial].say(row.now).toLowerCase();
   const minutes = (seconds) => { const m = Math.max(1, Math.round(seconds / 60)); return m + (m === 1 ? ' minute' : ' minutes'); };
-  const minuteAdj = (seconds) => Math.max(1, Math.round(seconds / 60)) + '-minute';
   function fmtElapsed(sec) {
     const s = Math.max(0, Math.floor(sec));
     const m = Math.floor(s / 60), r = s % 60;
@@ -49,24 +48,6 @@
   function fmtEta(sec) {
     if (sec < 60) return 'under a minute';
     return minutes(sec);
-  }
-  function readStartRecord(jobId) {
-    try {
-      const raw = window.sessionStorage.getItem(START_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      return parsed && parsed.id === jobId ? parsed : null;
-    } catch { return null; }
-  }
-  function ensureStartRecord(job) {
-    const existing = readStartRecord(job.id);
-    if (existing) return existing;
-    const rec = { id: job.id, at: Date.now(), full: job.before.length === 0 && job.after.length === 0 };
-    try { window.sessionStorage.setItem(START_KEY, JSON.stringify(rec)); } catch {}
-    return rec;
-  }
-  function clearStartRecord() {
-    try { window.sessionStorage.removeItem(START_KEY); } catch {}
   }
   function announce(text) {
     const el = $('announce');
@@ -95,6 +76,27 @@
   function stopTick() {
     if (tickTimer) { clearInterval(tickTimer); tickTimer = 0; }
   }
+  // Seconds still to go, from the pace of this test, or from an earlier test until there is one.
+  function timeLeft(job) {
+    const model = data.models.find((row) => row.tag === job.model);
+    const own = (side) => job[side].length >= 3 && job.spent && job.spent[side] ? job.spent[side] / job[side].length : null;
+    const known = (side) => {
+      const past = !model ? null : side === 'before' ? presentPastFor(model) : choicePastFor(model, job.dial, job.now);
+      return past && past.seconds ? past.seconds / past.total : null;
+    };
+    const any = own('before') ?? (model && model.seconds ? model.seconds / job.total : null);
+    const result = { seconds: 0, own: true, guess: false };
+    for (const side of job.reused ? ['after'] : ['before', 'after']) {
+      const togo = job.total - job[side].length;
+      if (!togo) continue;
+      const pace = own(side) ?? known(side) ?? any;
+      if (pace === null) return { seconds: null };
+      if (own(side) === null && !(pace === any && own('before') !== null)) result.own = false;
+      if (side === 'after' && own(side) === null && known(side) === null) result.guess = true;
+      result.seconds += togo * pace;
+    }
+    return result;
+  }
   function paintLiveMeta(job) {
     const live = $('job-live');
     if (!live || job.phase !== 'testing') { if (live) live.hidden = true; stopTick(); return; }
@@ -109,23 +111,15 @@
     const prog = $('job-progress');
     prog.max = Math.max(1, totalSteps);
     prog.value = Math.min(totalSteps, doneSteps);
-    const rec = ensureStartRecord(job);
-    const elapsedSec = (Date.now() - rec.at) / 1000;
-    const model = data && data.models ? data.models.find((row) => row.tag === job.model) : null;
-    const remaining = Math.max(0, totalSteps - doneSteps);
-    const timeLabel = rec.full ? 'Elapsed ' + fmtElapsed(elapsedSec) : 'On this page ' + fmtElapsed(elapsedSec);
-    let leftText;
-    if (model && model.seconds && model.seconds > 0 && job.total > 0) {
-      const leftSec = Math.max(0, Math.round(remaining * (model.seconds / job.total)));
-      leftText = remaining === 0 ? 'finishing up' : 'about ' + fmtEta(leftSec) + ' left';
-    } else {
-      leftText = 'time left is not known yet';
-    }
-    $('live-time').textContent = timeLabel + ' · ' + leftText;
+    const elapsed = (job.elapsed || 0) + (Date.now() - heardAt) / 1000;
+    const left = timeLeft(job);
+    $('live-time').textContent = 'Running ' + fmtElapsed(elapsed) + ' · ' +
+      (left.seconds === null ? 'time left is not known yet' : !left.seconds ? 'finishing up' : 'about ' + fmtEta(left.seconds) + ' left');
     const notes = [];
-    if (job.reused) notes.push('As it is was taken from an earlier test, so only your change is running.');
-    if (model && model.seconds && model.seconds > 0) notes.push('Time estimate uses an earlier ' + minuteAdj(model.seconds) + ' run of this model.');
-    else notes.push('There is no earlier run of this model to base a time estimate on.');
+    if (job.reused) notes.push('“As it is” comes from an earlier test, so only your change is asked.');
+    notes.push(left.seconds === null ? 'The time left shows after the first few questions.'
+      : 'The time left is a rough guess from ' + (left.own ? 'this test so far' : 'an earlier test of this model') + '.' +
+        (left.guess ? ' Your change may be faster or slower.' : ''));
     $('live-note').textContent = notes.join(' ');
     if (!tickTimer) {
       tickTimer = setInterval(() => {
@@ -176,6 +170,7 @@
       body: action ? JSON.stringify(body) : undefined });
     const value = await response.json().catch(() => ({}));
     if (!response.ok) throw Error(value.error || 'Argos is not answering. Try again in a moment.');
+    heardAt = Date.now();
     return value;
   }
   async function act(action, body, after) {
@@ -204,11 +199,11 @@
       node.setAttribute('aria-pressed', String(picked));
       node.replaceChildren();
       const head = make('span', 'tu-choice-head');
-      head.append(make('span', 'tu-choice-val', DIALS[dial].say(value) + (now ? ' (now)' : '')));
+      head.append(make('span', 'tu-choice-val', DIALS[dial].say(value)), ' ');
       if (now) {
         const badge = make('span', 'adv-badge tu-choice-badge', 'In use now');
-        badge.dataset.tone = 'pass';
-        head.append(badge);
+        badge.dataset.tone = 'info';
+        head.append(badge, ' ');
         const when = presentEntry ? formatDate(presentEntry.when) : '';
         const meta = presentEntry
           ? presentEntry.right + ' of ' + presentEntry.total + (when ? ' · ' + when : '')
@@ -220,14 +215,14 @@
           const vWord = verdictWord(past.verdict.call);
           const badge = make('span', 'adv-badge tu-choice-badge', vWord);
           badge.dataset.tone = VERDICT_TONES[past.verdict.call] || 'info';
-          head.append(badge);
+          head.append(badge, ' ');
           const diff = past.right - past.verdict.before;
           const delta = diff === 0 ? 'same score as now' : Math.abs(diff) + (diff > 0 ? ' more than now' : ' fewer than now');
           node.append(head, make('span', 'tu-choice-meta',
-            past.right + ' of ' + past.total + ', ' + delta + '. ' + vWord + '.' + (when ? ' ' + when + '.' : '')));
+            past.right + ' of ' + past.total + ', ' + delta + '.' + (when ? ' ' + when + '.' : '')));
         } else {
           const badge = make('span', 'adv-badge tu-choice-badge', 'Tried');
-          head.append(badge);
+          head.append(badge, ' ');
           node.append(head, make('span', 'tu-choice-meta',
             past.right + ' of ' + past.total + (when ? ' · ' + when : '') + '. Present setup needs a test first.'));
         }
@@ -241,9 +236,9 @@
     goBtn.disabled = !chosen;
     goBtn.textContent = chosenPast ? 'Test this change again' : 'Test this change';
     $('cost').textContent = (chosen ? 'One change picked: ' + change({ dial: chosen.dial, was: model.now[chosen.dial], now: chosen.value }) + '. ' : 'Pick one change. ') +
-      (model.seconds ? 'The last run of these ' + data.questions + ' questions took this model about ' + minutes(model.seconds) + '.'
+      (model.seconds ? 'The last run of these ' + data.questions + ' questions took this model about ' + minutes(model.seconds) + '.' +
+          (presentEntry ? ' The present setup is already tested, so only your change is asked.' : ' The present setup is not tested yet, so they are asked twice.')
         : 'The first test of a model asks ' + data.questions + ' questions twice, so give it 10 to 30 minutes.') +
-      (presentEntry && !chosenPast ? ' The present setup is already tested, so only the new choice runs.' : '') +
       (model.full ? ' It already gets ' + model.right + ' of ' + data.questions + ' right, so this test can show worse, faster or slower, but not better.' : '') +
       ' Chat will be slower while it runs.';
   }
@@ -251,12 +246,12 @@
     const parts = [];
     for (const d of entry.differs || []) {
       if (!DIALS[d]) continue;
-      parts.push(DIALS[d].title.toLowerCase() + ' ' + saySetting(d, model.now) + ' → ' + saySetting(d, entry.settings));
+      parts.push(DIALS[d].title + ' ' + saySetting(d, entry.settings) + ' (now ' + saySetting(d, model.now) + ')');
     }
     if (entry.context !== model.context) {
-      const wasCtx = typeof model.context === 'number' ? model.context.toLocaleString() : 'unknown';
+      const nowCtx = typeof model.context === 'number' ? model.context.toLocaleString() : 'unknown';
       const gotCtx = typeof entry.context === 'number' ? entry.context.toLocaleString() : 'unknown';
-      parts.push('context ' + wasCtx + ' → ' + gotCtx + ' tokens');
+      parts.push('Context ' + gotCtx + ' tokens (now ' + nowCtx + ')');
     }
     return parts;
   }
@@ -284,7 +279,7 @@
     const vCell = make('span', 'tu-past-verdict');
     if (entry.present) {
       const b = make('span', 'adv-badge', 'In use now');
-      b.dataset.tone = 'pass';
+      b.dataset.tone = 'info';
       vCell.append(b);
     } else if (entry.verdict && verdictWord(entry.verdict.call)) {
       const b = make('span', 'adv-badge', verdictWord(entry.verdict.call));
@@ -303,41 +298,32 @@
   function paintPast(model) {
     const sec = $('past-section');
     if (!sec || !model) return;
-    const raw = Array.isArray(model.past) ? model.past : [];
-    // Sort newest first when dates are present while keeping server order on ties or missing dates.
-    const sorted = raw.map((entry, idx) => ({ entry, idx, ms: Date.parse(entry.when || '') })).sort((a, b) => {
-      const aOk = Number.isFinite(a.ms), bOk = Number.isFinite(b.ms);
-      if (aOk && bOk && a.ms !== b.ms) return b.ms - a.ms;
-      return a.idx - b.idx;
-    }).map((item) => item.entry);
+    const rows = Array.isArray(model.past) ? model.past : []; // Argos sends the newest first.
     sec.hidden = false;
-    $('past-count').textContent = sorted.length === 0 ? '0 saved setups'
-      : sorted.length === 1 ? '1 saved setup' : sorted.length + ' saved setups';
+    $('past-count').textContent = rows.length === 0 ? '0 saved setups'
+      : rows.length === 1 ? '1 saved setup' : rows.length + ' saved setups';
     const emptyEl = $('past-empty');
     const listEl = $('past-list');
     const fold = $('past-older-fold');
     const olderEl = $('past-older-list');
-    emptyEl.hidden = sorted.length > 0;
-    listEl.hidden = sorted.length === 0;
+    emptyEl.hidden = rows.length > 0;
+    listEl.hidden = rows.length === 0;
     listEl.replaceChildren();
     olderEl.replaceChildren();
-    if (!sorted.length) { fold.hidden = true; return; }
+    if (!rows.length) { fold.hidden = true; return; }
     const headRow = () => {
       const h = make('div', 'tu-past-row tu-past-cols');
-      h.append(make('span', '', 'Difference from now'), make('span', '', 'Score'),
+      h.append(make('span', '', 'What was different'), make('span', '', 'Score'),
         make('span', '', 'Verdict'), make('span', '', 'Time'), make('span', '', 'Date'));
       return h;
     };
     listEl.append(headRow());
-    for (const entry of sorted.slice(0, 5)) listEl.append(buildPastRow(model, entry));
-    const tail = sorted.slice(5);
+    for (const entry of rows.slice(0, 5)) listEl.append(buildPastRow(model, entry));
+    const tail = rows.slice(5);
     fold.hidden = !tail.length;
     if (tail.length) {
       $('past-older-title').textContent = tail.length + ' older ' + (tail.length === 1 ? 'setup' : 'setups');
-      if (fold.open !== olderPastOpen) {
-        fold.dataset.syncing = '1';
-        fold.open = olderPastOpen;
-      }
+      fold.open = olderPastOpen;
       for (const entry of tail) olderEl.append(buildPastRow(model, entry));
     }
   }
@@ -355,6 +341,7 @@
       for (const value of data.dials[dial].filter((one) => dial !== 'room' || one <= model.context || one === model.now.room)) {
         const node = button('', '', () => {
           chosen = { dial, value };
+          trouble('');
           for (const fs of $('dials').querySelectorAll('.is-linked')) { fs.classList.remove('is-linked'); delete fs.dataset.linked; }
           paintChoice();
         });
@@ -390,6 +377,7 @@
     $('setup').hidden = false;
     paintDials();
     if (!appliedLink || returnFocus) {
+      const back = Boolean(returnFocus);
       appliedLink = true;
       returnFocus = null;
       if (requestedDial && Object.prototype.hasOwnProperty.call(DIALS, requestedDial)) {
@@ -398,8 +386,10 @@
           target.classList.add('is-linked');
           target.dataset.linked = 'true';
           target.scrollIntoView({ block: 'nearest' });
+          const first = back && target.querySelector('button:not(:disabled)');
+          if (first) first.focus({ preventScroll: true });
         }
-      }
+      } else if (back) $('model').focus();
     }
   }
 
@@ -429,19 +419,6 @@
     row.append(grid);
     return row;
   }
-  function sameSettings(a, b) {
-    if (!a || !b) return false;
-    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-    for (const k of keys) {
-      if ((k in a) !== (k in b)) return false;
-      if (a[k] !== b[k]) return false;
-    }
-    return true;
-  }
-  function findSetupPast(model, settings) {
-    if (!model || !settings) return null;
-    return (model.past || []).find((row) => row.context === model.context && sameSettings(row.settings, settings)) || null;
-  }
   function diffRow(before, after, total) {
     const row = make('div', 'side tu-side tu-diff-row');
     const head = make('div', 'tu-side-head');
@@ -454,7 +431,7 @@
       if (!b && a) { cls = 'fixed'; sym = '▲'; word = 'Fixed'; tip = 'fixed'; }
       else if (b && !a) { cls = 'broke'; sym = '▼'; word = 'Broke'; tip = 'broke'; }
       else if (b && a) { cls = 'same-hit'; sym = '✓'; word = 'Same'; tip = 'both right'; }
-      else { cls = 'same-miss'; sym = '·'; word = 'Miss'; tip = 'both missed'; }
+      else { cls = 'same-miss'; sym = '–'; word = 'Miss'; tip = 'both missed'; }
       const cell = make('i', cls);
       cell.append(make('span', 'tu-cell-sym', sym), make('span', 'tu-cell-word', word));
       cell.title = 'Question ' + (i + 1) + ': ' + tip;
@@ -468,19 +445,6 @@
     if (sec < 60) return Math.round(sec) + ' s';
     const m = Math.floor(sec / 60), s = Math.round(sec % 60);
     return s ? m + 'm ' + s + 's' : m + 'm';
-  }
-  function cutInfoForJob(job) {
-    const model = data && data.models ? data.models.find((row) => row.tag === job.model) : null;
-    if (!model) return null;
-    const base = { ...model.now };
-    if (job.kept) base[job.dial] = job.was;
-    const target = { ...base, [job.dial]: job.now };
-    const beforeEntry = findSetupPast(model, base);
-    const afterEntry = findSetupPast(model, target);
-    const bCut = beforeEntry && typeof beforeEntry.cut === 'number' ? beforeEntry.cut : null;
-    const aCut = afterEntry && typeof afterEntry.cut === 'number' ? afterEntry.cut : null;
-    if (bCut === null && aCut === null) return null;
-    return { before: bCut, after: aCut };
   }
   function paintVerdictFacts(job) {
     const dl = $('verdict-facts');
@@ -500,33 +464,21 @@
     addFact('Fixed / broke', v.gained || v.lost
       ? '▲ ' + v.gained + ' fixed · ▼ ' + v.lost + ' broke'
       : 'None changed',
-      v.gained > v.lost ? 'pass' : v.lost > v.gained ? 'fail' : '');
-    const speedVal = v.speed && v.speed >= 1.25 ? v.speed.toFixed(1) + '× faster'
-      : v.speed && v.speed <= 0.8 ? (1 / v.speed).toFixed(1) + '× slower'
-        : v.speed ? 'About the same speed' : 'Speed not recorded';
+      { better: 'pass', worse: 'fail' }[v.call] || '');
+    const speedVal = v.speed && v.speed >= 1.25 ? v.speed.toFixed(1) + ' times as fast'
+      : v.speed && v.speed <= 0.8 ? 'Took ' + (1 / v.speed).toFixed(1) + ' times as long'
+        : v.speed ? 'About the same' : 'Speed not recorded';
     addFact('Speed', speedVal);
-    const cuts = cutInfoForJob(job);
-    if (cuts) {
-      const bStr = cuts.before === null ? 'unknown' : String(cuts.before);
-      const aStr = cuts.after === null ? 'unknown' : String(cuts.after);
-      addFact('Cut off (out of room)', bStr + ' before → ' + aStr + ' after',
-        (cuts.after || 0) > (cuts.before || 0) ? 'warn' : '');
-    }
+    if (v.cut) addFact('Ran out of room', v.cut[0] + ' before → ' + v.cut[1] + ' after');
     dl.hidden = false;
   }
   function reasons(job) {
-    const v = job.verdict, parts = [];
-    parts.push('It got ' + v.after + ' of ' + v.total + ' right with your change and ' + v.before + ' without it.');
-    if (v.gained || v.lost) parts.push('Your change fixed ' + v.gained + ' and broke ' + v.lost + '.');
-    else parts.push('Every question came out the same.');
-    if (v.call === 'close') {
-      parts.push(v.full
-        ? 'It misses so few of these questions that this test can’t show an improvement, only that it got worse or changed speed.'
-        : 'A gap that small can happen by chance on a single 20-question run. To settle it, check it on a longer test in Test results or run another comparison.');
-    }
-    if (v.speed && v.speed >= 1.25) parts.push('It was ' + v.speed.toFixed(1) + ' times as fast.');
-    else if (v.speed && v.speed <= 0.8) parts.push('It took ' + (1 / v.speed).toFixed(1) + ' times as long.');
-    return parts.join(' ');
+    const v = job.verdict;
+    if (v.call !== 'close') return 'A gap this lopsided turns up by luck less than one time in ten.';
+    if (v.full) return 'It misses so few of these questions that this test can’t show an improvement, only that it got worse or changed speed.';
+    return (v.gained || v.lost ? 'A gap this small can be luck.' : 'Every question came out the same.') +
+      ' Asking these ' + v.total + ' questions again would not settle it. A longer test could' +
+      (norm(job.model) === norm(data.tested) && !job.kept ? ': keep the change, run one, and undo it if the scores drop.' : '.');
   }
   function diffLegendText(before, after, total) {
     const fixed = [], broke = [];
@@ -536,11 +488,11 @@
     }
     const bits = ['▲ Fixed (' + fixed.length + ')' + (fixed.length ? ': Q' + fixed.join(', Q') : ''),
       '▼ Broke (' + broke.length + ')' + (broke.length ? ': Q' + broke.join(', Q') : ''),
-      '✓ Both right', '· Both missed'];
+      '✓ Both right', '– Both missed'];
     return bits.join(' · ');
   }
   function returnToSetup(targetModel, targetDial) {
-    returnFocus = targetModel ? { model: targetModel, dial: targetDial || '' } : null;
+    returnFocus = { model: targetModel, dial: targetDial };
     load(true);
   }
   function paintJob(job) {
@@ -567,13 +519,15 @@
     const key = [job.id, job.phase, job.kept].join();
     if (key === shown) return;
     shown = key;
-    const again = (text, className) => button(className, text, () => returnToSetup('', ''));
+    const again = (text, className) => button(className, text, () => returnToSetup(job.model, ''));
     const sameDial = (className) => button(className, 'Try another ' + DIALS[job.dial].title.toLowerCase(),
       () => returnToSetup(job.model, job.dial));
     $('why').textContent = '';
     $('verdict-facts').hidden = true;
     $('verdict-caveat').hidden = true;
+    const onStop = $('job-top-act').contains(document.activeElement);
     $('job-top-act').replaceChildren();
+    if (onStop) $('what').focus({ preventScroll: true });
     $('job').dataset.call = job.verdict ? job.verdict.call : '';
     if (testing) {
       $('says').textContent = 'Testing. You can leave this page and come back.';
@@ -581,7 +535,6 @@
       $('act').replaceChildren();
       return;
     }
-    clearStartRecord();
     stopTick();
     if (job.phase === 'failed') {
       $('says').textContent = job.problem;
@@ -639,19 +592,16 @@
       trouble(running
         ? 'Could not refresh right now. Showing the last update from Tune-up. Trying again…'
         : error.message);
-      timer = setTimeout(load, 4000);
+      timer = setTimeout(() => load(choosing), 4000);
     }
   }
 
-  $('model').addEventListener('change', () => { olderPastOpen = false; paintDials(); });
-  $('past-older-fold').addEventListener('toggle', (event) => {
-    if (event.target.dataset.syncing) { delete event.target.dataset.syncing; return; }
-    olderPastOpen = event.target.open;
-  });
+  $('model').addEventListener('change', () => { olderPastOpen = false; trouble(''); paintDials(); });
+  $('past-older-fold').addEventListener('toggle', (event) => { olderPastOpen = event.target.open; });
   $('kept').querySelector('button').addEventListener('click', () => act('undo', {}, () => load(true)));
   $('setup').addEventListener('submit', (event) => {
     event.preventDefault();
-    if (chosen) act('start', { model: $('model').value, dial: chosen.dial, choice: chosen.value }, () => { load(); $('what').focus(); });
+    if (chosen) act('start', { model: $('model').value, dial: chosen.dial, choice: chosen.value }, () => { paint(); $('what').focus(); load(); });
   });
   load();
 })();

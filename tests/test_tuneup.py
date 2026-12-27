@@ -190,6 +190,30 @@ class TuneUpTests(unittest.TestCase):
         self.models.list = lambda: {'models': [dict(name=TAG, size=9, digest='a newer build')]}
         self.assertEqual(tune.snapshot()['models'][0]['past'], [])
 
+    def test_a_running_test_reports_its_own_time_and_a_finished_one_its_cut_answers(self):
+        tune, now = self.tune(), [100.0]
+        tune.clock = lambda: now[0]
+        ask = self.models.chat
+
+        def chat(*args, **kwargs):
+            now[0] += 2
+            reply = ask(*args, **kwargs)
+            if not kwargs['think']:
+                reply['final']['done_reason'] = 'length'
+            return reply
+        self.models.chat = chat
+        self.models.gate.clear()
+        started = tune.start(TAG, 'thinking', False)
+        self.assertEqual((started['elapsed'], started['spent']), (0, dict(before=0, after=0)))
+        now[0] += 30
+        self.assertGreaterEqual(tune.snapshot()['job']['elapsed'], 30)
+        self.models.gate.set()
+        tune.worker.join(10)
+        job = tune.snapshot()['job']
+        self.assertNotIn('elapsed', job)
+        self.assertEqual(job['spent']['after'], 40)
+        self.assertEqual(job['verdict']['cut'], [0, 20])
+
     def test_undo_takes_the_finished_test_off_the_page(self):
         tune = self.tune()
         tune.keep(self.finish(tune)['id'])

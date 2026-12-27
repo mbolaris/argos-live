@@ -89,3 +89,20 @@ Visual review caught `"5 minutes run"` (fixed to `"5-minute run"`), snug padding
 ## Next ready item
 
 Claude review of `0c70f56..HEAD` on `ui/tune-up` before merging or pushing; optional future server addition of `started_at` and per-side `cut` counts directly on `job`.
+
+## Review by Claude (2026-12-27)
+
+The layout, the choice cards, the aligned question grid and the list of past setups stayed as built. Changed in review:
+
+- **Too close to call** advised running the comparison again. The same questions with the same settings and seed mostly give the same answers, so the page now says that only a longer test could settle it, and how to run one when Argos's own tests use the model.
+- **Time.** The clock came from the browser and restarted in a new tab. The estimate used an earlier run even when this one was much slower. Argos now sends `elapsed` and the time spent on each side (`spent`), and the page uses the pace of this test after three questions. While the model server is too busy to list its models, the page no longer claims that there is no earlier run.
+- **Answers that ran out of room** were looked up from past setups by matching settings. The verdict now carries them (`verdict.cut`).
+- **Leave it as it was** and **Try another change** went to the chat model after a reload. They now stay with the model that was tested.
+- "Fixed / broke" was green or red even when the verdict was too close to call. The colour now follows the verdict.
+- Before a test, the page says whether the present setup must be asked as well.
+- What you tried says what the setting was and what it is now, in place of an arrow that pointed back in time. The list keeps the order Argos sends, because a live system's clock can be wrong.
+- The verdict no longer repeats every number in a paragraph above the boxes. Choice cards no longer say the verdict twice.
+- The keyboard keeps its place when a test starts, when it ends, and when going back to the choices. The present setup is no longer read aloud after every click. A message about one model goes away when another is chosen.
+- A test case used 5 fixed and 1 broken as "Better". The real rule calls that too close, so the case now uses numbers the rule allows.
+
+Not tried: Firefox, a real test on a real model.
