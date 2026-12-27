@@ -96,7 +96,7 @@ def seed_score_history(home):
         save('long-jobs', '1.1.0', 24, passed, day, limit=8192, think=True, instructions='a')
     for day, passed in [(14, 16), (15, 17)]:
         save('long-jobs', '1.1.0', 24, passed, day, limit=8192, think=True, instructions='b')
-    save('long-jobs', '1.1.0', 24, 20, 26, limit=16384, think=True, instructions='c')
+    save('long-jobs', '1.1.0', 24, 20, 26, limit=16384, think=True, instructions='a')
 
     for day, passed in [(16, 18), (17, 19)]:
         save('quick', '1.0.0', 20, passed, day, limit=4096, think=True, instructions='a')

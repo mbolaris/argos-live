@@ -98,3 +98,14 @@ Reviewer: Claude (pending review before anything is pushed).
 ## Next ready item
 
 Claude review of `ui/score-history` (`7dbf9f9..HEAD`) before merging or pushing, then a live spot-check of `/tests` (Score history) on desktop Firefox and iPhone Safari.
+
+## Review by Claude (2026-12-27)
+
+Accepted, with these corrections:
+- When a setup changed in more than one way, the page now also names the newest earlier setup that differs in exactly one thing, with all of its runs. `score_history.py` works it out and the tests cover it. It still never names a cause.
+- `tests.js` contained the session token placeholder, which `tests/test_dashboard.py` forbids in a served script. That test was not in the list of checks above; run every test that requests a file you changed.
+- "Stretch" became "setup" in everything the owner reads.
+- The harder-practice sentence moved into its own fold, so one sentence leads the page.
+- On a phone the run details use two columns, and "Choose another test" jumps to the list.
+
+Checked: all 186 Python test files (one failure, the placeholder above, fixed and rerun), all Node tests, and the eight browser checks that open these pages. Viewed on desktop and phone sizes with real saved scores. Not checked: Firefox and a real iPhone.

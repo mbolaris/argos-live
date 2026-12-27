@@ -45,7 +45,10 @@ body.hp-tests-page .sh-point-summary span{display:block;margin-top:2px;font-size
 body.hp-tests-page .sh-point-nav{display:flex;gap:8px;align-items:center}
 body.hp-tests-page .sh-point-nav button{min-height:44px;padding:0 14px;font-size:14px;background:none}
 body.hp-tests-page .sh-point-nav button:disabled{opacity:.45;cursor:default}
-body.hp-tests-page .sh-stretches-panel h3{font-size:21px;margin:0 0 12px}
+body.hp-tests-page .sh-stretches-panel h3{font-size:21px;margin:0}
+body.hp-tests-page .sh-stretches-panel .sh-stretches{margin-top:14px}
+body.hp-tests-page .sh-stretch-near{font-size:14px;line-height:1.5;color:#dce7f0;max-width:70ch}
+body.hp-tests-page .sh-jump{display:none}
 body.hp-tests-page .sh-stretches{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 body.hp-tests-page .sh-stretch{width:100%;text-align:left;display:grid;gap:8px;padding:14px 16px;border:1px solid #22364a;border-radius:12px;background:#0a1420;color:#edf4fa;cursor:pointer}
 body.hp-tests-page .sh-stretch:hover{background:#132436}
@@ -270,6 +273,9 @@ body.hp-tests-page #comparison progress::-webkit-progress-value{background:#65d3
 @media(max-width:960px){
   body.hp-tests-page .sh-layout{grid-template-columns:minmax(0,1fr)}
   body.hp-tests-page .sh-main{order:-1}
+  body.hp-tests-page .sh-jump{display:inline-flex}
+  body.hp-tests-page #sh-tests{scroll-margin-top:16px}
+  body.hp-tests-page .sh-point-detail .adv-dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
   body.hp-tests-page .sh-chart-panel{padding:14px}
   body.hp-tests-page .sh-stretches-panel{padding:14px}
   .hp-grid{grid-template-columns:1fr}

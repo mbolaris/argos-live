@@ -8,6 +8,8 @@ Rules it keeps:
   questions. Anything that does not belong is counted under ``left_out``.
 * A stretch is a row of consecutive runs with the same setup. Two stretches are
   compared only when each has at least two runs.
+* When several things changed at once, the newest earlier setup that differs in
+  exactly one of them is offered as the closest comparison, using all its runs.
 * A change is reported as what differed between two runs. It is never reported
   as the cause of a score.
 """
@@ -87,8 +89,25 @@ def _stretches(points):
         stretch.update(runs=len(scores), lowest=min(scores), highest=max(scores),
                        changes=_changes(previous['setup'], stretch['setup']) if previous else [],
                        verdict=_verdict(previous, scores) if previous else 'first')
+        stretch['closest'] = _closest(points, stretches, stretch, scores) if len(stretch['changes']) > 1 else None
         previous = stretch
     return stretches
+
+
+def _closest(points, stretches, stretch, scores):
+    """The newest earlier setup that differs in exactly one thing, with every earlier run of that setup."""
+    for index in range(len(stretches) - 1, -1, -1):
+        setup = stretches[index]['setup']
+        if stretches[index]['first'] >= stretch['first']:
+            continue
+        changes = _changes(setup, stretch['setup'])
+        if len(changes) != 1:
+            continue
+        earlier = [point['correct'] for point in points[:stretch['first']] if point['setup'] == setup]
+        found = {'stretch': index, 'change': changes[0], 'runs': len(earlier),
+                 'lowest': min(earlier), 'highest': max(earlier)}
+        return {**found, 'verdict': _verdict(found, scores)}
+    return None
 
 
 def _verdict(previous, scores):

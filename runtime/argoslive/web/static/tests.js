@@ -1338,7 +1338,7 @@ if (byId('score-history')) {
   function tokenHeaders() {
     const t = new URLSearchParams(location.search).get('token') ||
       document.querySelector('meta[name="argos-token"]')?.content || '';
-    return t && t !== '__SESSION_TOKEN__' ? { 'X-Argos-Token': t } : {};
+    return t ? { 'X-Argos-Token': t } : {};
   }
   function showState(title, detail, showActions) {
     const box = byId('sh-state');
@@ -1411,7 +1411,7 @@ if (byId('score-history')) {
     const top = add(host, 'div', '', 'sh-point-top');
     const sum = add(top, 'div', '', 'sh-point-summary');
     add(sum, 'strong', 'Run ' + (idx + 1) + ' of ' + pts.length + ' · ' + p.correct + ' of ' + line.total + ' (' + pct + '%)');
-    add(sum, 'span', formatDateLocal(p.created) + (stretch ? ' · Stretch ' + (stretchIdx + 1) + ' (' + (VERDICT_TEXT[stretch.verdict] || stretch.verdict) + ')' : ''));
+    add(sum, 'span', formatDateLocal(p.created) + (stretch ? ' · Setup ' + (stretchIdx + 1) + ' (' + (VERDICT_TEXT[stretch.verdict] || stretch.verdict) + ')' : ''));
     const nav = add(top, 'div', '', 'sh-point-nav');
     const prevBtn = add(nav, 'button', '← Older', 'adv-btn');
     prevBtn.type = 'button';
@@ -1486,8 +1486,8 @@ if (byId('score-history')) {
     svg.setAttribute('height', String(height));
     svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
     const labelSummary = friendlyTest(line.test) + ' score history: ' + n + ' runs, ' +
-      stretches.length + ' ' + (stretches.length === 1 ? 'stretch' : 'stretches') +
-      '. Latest run ' + (pts[n - 1]?.correct ?? 0) + ' of ' + line.total + '. See the stretch list below for every value.';
+      stretches.length + ' ' + (stretches.length === 1 ? 'setup' : 'setups') +
+      '. Latest run ' + (pts[n - 1]?.correct ?? 0) + ' of ' + line.total + '. The list below gives every setup and its scores.';
     svg.setAttribute('aria-label', labelSummary);
     svgNode(svg, 'desc', {}, labelSummary);
 
@@ -1561,7 +1561,7 @@ if (byId('score-history')) {
       const bx = (xAt(s.first - 1) + xAt(s.first)) / 2;
       svgNode(svg, 'line', { x1: bx.toFixed(1), y1: padT - 12, x2: bx.toFixed(1), y2: padT + plotH, stroke: '#f2b45a', 'stroke-width': 1.2, 'stroke-dasharray': '4 3', opacity: 0.78 });
       const changeTexts = (s.changes || []).map(formatChange);
-      const fullText = 'Stretch ' + (si + 1) + ': ' + changeTexts.join(' · ') + (changeTexts.length >= 2 ? ' (more than one)' : '');
+      const fullText = 'Setup ' + (si + 1) + ': ' + changeTexts.join(' · ') + (changeTexts.length >= 2 ? ' (more than one)' : '');
       const shortText = changeTexts.length === 1 ? changeTexts[0] : changeTexts.length + ' changes';
       const fallback = 'S' + (si + 1);
       if (stretches.length <= 4 && availW >= 460) {
@@ -1630,7 +1630,7 @@ if (byId('score-history')) {
     const top = add(btn, 'div', '', 'sh-stretch-top');
     const range = s.first === s.last ? 'Run ' + (s.first + 1) : 'Runs ' + (s.first + 1) + '–' + (s.last + 1);
     const runWord = s.runs === 1 ? '1 run' : s.runs + ' runs';
-    add(top, 'span', 'S' + (index + 1) + ' · ' + range + ' (' + runWord + ')', 'sh-stretch-title');
+    add(top, 'span', 'Setup ' + (index + 1) + ' · ' + range + ' (' + runWord + ')', 'sh-stretch-title');
     const badge = add(top, 'span', VERDICT_TEXT[s.verdict] || s.verdict, 'adv-badge');
     const tone = VERDICT_TONE[s.verdict];
     if (tone) badge.dataset.tone = tone;
@@ -1643,6 +1643,13 @@ if (byId('score-history')) {
       const list = add(btn, 'ul', '', 'sh-stretch-changes');
       for (const c of changes) add(list, 'li', formatChange(c));
       if (changes.length >= 2) add(btn, 'span', 'More than one thing changed', 'sh-multi-note');
+      const near = s.closest;
+      if (near) {
+        const scores = near.lowest === near.highest ? String(near.lowest) : near.lowest + '–' + near.highest;
+        add(btn, 'div', 'Closest comparison: setup ' + (near.stretch + 1) + ', where only this differs: ' + formatChange(near.change) +
+          '. It scored ' + scores + ' of ' + line.total + ' over ' + (near.runs === 1 ? '1 run' : near.runs + ' runs') +
+          '. ' + (VERDICT_TEXT[near.verdict] || near.verdict) + '.', 'sh-stretch-near');
+      }
     }
     btn.onclick = () => {
       selectPoint(line, s.last, false);
@@ -1663,7 +1670,7 @@ if (byId('score-history')) {
     fold.hidden = !tail.length;
     if (tail.length) {
       setFold(fold, olderStretchesOpen);
-      byId('sh-older-stretches-title').textContent = tail.length + ' older ' + (tail.length === 1 ? 'stretch' : 'stretches');
+      byId('sh-older-stretches-title').textContent = tail.length + ' older ' + (tail.length === 1 ? 'setup' : 'setups');
       const badgeWrap = byId('sh-older-stretches-badge');
       badgeWrap.replaceChildren();
       const higher = tail.filter(t => t.s.verdict === 'every-run-higher').length;

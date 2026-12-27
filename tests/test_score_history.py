@@ -66,6 +66,23 @@ class ScoreHistoryTests(unittest.TestCase):
         self.assertEqual([change['setting'] for change in self.line()['stretches'][1]['changes']],
                          ['answer_limit', 'instructions', 'other'])
 
+    def test_two_changes_point_to_the_earlier_setup_that_differs_in_one(self):
+        runs = [(5, 4096, 'a'), (6, 4096, 'a'), (7, 4096, 'b'), (7, 4096, 'b'), (4, 4096, 'a'), (3, 4096, 'c'),
+                (9, 8192, 'a'), (8, 8192, 'a')]
+        for day, (passed, limit, agents) in enumerate(runs):
+            self.save(passed, day=day, settings=settings(limit), instructions=agents)
+        stretches = self.line()['stretches']
+        self.assertEqual([stretch['closest'] for stretch in stretches[:-1]], [None] * (len(stretches) - 1))
+        self.assertEqual(stretches[-1]['verdict'], 'too-few-runs')
+        self.assertEqual(stretches[-1]['closest'], {
+            'stretch': 2, 'change': {'setting': 'answer_limit', 'from': 4096, 'to': 8192},
+            'runs': 3, 'lowest': 4, 'highest': 6, 'verdict': 'every-run-higher'})
+
+    def test_no_earlier_setup_differs_in_one_thing(self):
+        self.save(5, day=0, settings=settings(4096), instructions='a')
+        self.save(5, day=1, settings=settings(8192), instructions='b')
+        self.assertIsNone(self.line()['stretches'][1]['closest'])
+
     def test_models_versions_and_partial_runs_stay_apart(self):
         self.save(5, day=0)
         self.save(5, day=1, model='other:4b')

@@ -177,7 +177,8 @@ try {
     await results.locator('#tests-last').getByText('Last test: Quick check with').waitFor();
     await results.locator('#sh-headline').getByText('Long jobs: 20 of 24 on the latest run. The best run before it was 17.', {exact: true}).waitFor();
     const ljStretches = await results.locator('#sh-stretches').textContent();
-    for (const phrase of ['First runs saved', 'Every run after scored higher', 'Too few runs to tell', 'More than one thing changed', 'Answer limit 8,192 → 16,384 tokens', 'New instructions']) {
+    for (const phrase of ['First runs saved', 'Every run after scored higher', 'Too few runs to tell', 'More than one thing changed', 'Answer limit 8,192 → 16,384 tokens', 'New instructions',
+      'Closest comparison: setup 1, where only this differs: Answer limit 8,192 → 16,384 tokens. It scored ']) {
       check(ljStretches.includes(phrase), `Score history missing "${phrase}" on Long jobs`);
     }
     const dot = results.locator('#sh-chart .sh-point-btn[tabindex="0"]');

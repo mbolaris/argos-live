@@ -19,7 +19,6 @@
     <div>
       <h1>Test results</h1>
       <p id="tests-last" class="adv-answer" role="status" hidden></p>
-      <p id="tests-answer" class="adv-answer">Every saved score, question by question.</p>
     </div>
     <div class="adv-head-actions">
       <span id="status" class="adv-status" role="status">Checking for extra reports…</span>
@@ -38,12 +37,13 @@
         <label id="sh-model-wrap" class="sh-model-wrap" for="sh-model" hidden>Model
           <select id="sh-model" aria-label="Choose a model"></select>
         </label>
+        <a class="adv-btn sh-jump" href="#sh-tests">Choose another test</a>
         <button id="sh-refresh" class="adv-btn" type="button">Refresh</button>
       </div>
     </div>
     <div id="sh-state" class="adv-empty" hidden></div>
     <div id="sh-layout" class="sh-layout" hidden>
-      <aside class="sh-picker-col" aria-label="Tests with saved score history">
+      <aside id="sh-tests" class="sh-picker-col" aria-label="Tests with saved score history">
         <div id="sh-picker-improve" class="sh-picker-group" hidden>
           <h3>Room to improve</h3>
           <p class="sh-group-note">Newest run under 90%</p>
@@ -69,8 +69,8 @@
               <p id="sh-chart-meta" class="adv-small"></p>
             </div>
             <div class="sh-legend" aria-hidden="true">
-              <span><i class="sh-leg-band"></i>Stretch range</span>
-              <span><i class="sh-leg-cut"></i>Setup changed</span>
+              <span><i class="sh-leg-band"></i>Score range</span>
+              <span><i class="sh-leg-cut"></i>Setup changed (S2 = setup 2)</span>
               <span><i class="sh-leg-dot"></i>Run</span>
             </div>
           </div>
@@ -80,10 +80,10 @@
           <div id="sh-point-detail" class="sh-point-detail" aria-live="polite"></div>
         </div>
         <div class="adv-panel sh-stretches-panel">
-          <h3 id="sh-stretches-title">Stretches, newest first</h3>
+          <h3 id="sh-stretches-title">What changed, newest first</h3>
           <ol id="sh-stretches" class="sh-stretches"></ol>
           <details id="sh-older-stretches-fold" class="adv-details adv-fold" hidden>
-            <summary><span id="sh-older-stretches-title" class="adv-summary-label">Older stretches</span><span id="sh-older-stretches-badge" class="adv-summary-meta"></span></summary>
+            <summary><span id="sh-older-stretches-title" class="adv-summary-label">Older setups</span><span id="sh-older-stretches-badge" class="adv-summary-meta"></span></summary>
             <div class="adv-details-body">
               <ol id="sh-older-stretches" class="sh-stretches"></ol>
             </div>
@@ -98,6 +98,7 @@
   <details id="hp-disclosure" class="adv-details hp-disclosure">
     <summary><span>Harder practice set (30 questions)</span><span class="adv-status">Qwen3.8 and Qwen4</span></summary>
     <div class="adv-details-body">
+      <p id="tests-answer" class="adv-answer">Every saved score, question by question.</p>
       <section id="harder-practice" class="hp-root" aria-labelledby="hp-title"></section>
     </div>
   </details>
