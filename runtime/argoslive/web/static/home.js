@@ -62,7 +62,7 @@
       if (testId) dest.searchParams.set('test', testId);
       $('to-test').href = dest.href;
     }
-    const model = last && String(last.model || '').split(',').map((tag) => argos.friendlyModel(tag)).filter(Boolean).join(' and ');
+    const model = last && String(last.model || '').split(',').map((tag) => tag.trim()).filter((tag) => tag && tag.toLowerCase() !== 'see watch').map((tag) => argos.friendlyModel(tag)).filter(Boolean).join(' and ');
     const count = last && argos.formatRunProgress(last);
     if (running) {
       $('to-test').textContent = 'Watch live';
