@@ -5,6 +5,20 @@
   const norm = (raw) => argos.normModel ? argos.normModel(raw) : String(raw || '').replace(/^ollama\//i, '').trim();
   const fmtInt = (n) => Number(n).toLocaleString();
   const authHeaders = () => (argos.desktop && argos.token ? { 'X-Argos-Token': argos.token } : {});
+  const pageHref = (path) => {
+    if (!argos.desktop || !argos.token) return path;
+    const [base, hash] = path.split('#');
+    const sep = base.includes('?') ? '&' : '?';
+    return base + sep + 'token=' + encodeURIComponent(argos.token) + (hash ? '#' + hash : '');
+  };
+  const VERDICT_TEXT = {
+    'every-run-higher': 'Every run after scored higher',
+    'every-run-lower': 'Every run after scored lower',
+    overlaps: 'Scores overlap',
+    'too-few-runs': 'Too few runs to tell',
+    first: 'First runs saved'
+  };
+  const NEAR_TOP = 0.9;
 
   const settings = $('to-settings');
   settings.href = argos.href('settings');
@@ -47,6 +61,420 @@
   let tuneupData = null;
   let historyState = 'loading'; // 'loading' | 'ready' | 'error'
   let historyData = null;
+  let compareKey = '';
+  let compareState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
+  let compareNoReply = null;
+  let lastNextStepText = '';
+
+  function versionParts(v) {
+    return String(v || '').split('.').map((part) => (/^\d+$/.test(part) ? Number(part) : part));
+  }
+  function compareVersions(a, b) {
+    const pa = versionParts(a), pb = versionParts(b);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const av = pa[i] ?? 0, bv = pb[i] ?? 0;
+      if (typeof av === 'number' && typeof bv === 'number') {
+        if (av !== bv) return av - bv;
+      } else {
+        const cmp = String(av).localeCompare(String(bv));
+        if (cmp) return cmp;
+      }
+    }
+    return 0;
+  }
+  function friendlyTest(name) {
+    const formatted = argos.formatSuiteTitle ? argos.formatSuiteTitle(name) : '';
+    if (formatted && formatted !== 'Recorded run') return formatted;
+    return String(name || 'Test').replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  }
+  function pointsOrdered(line) {
+    const pts = line && Array.isArray(line.points) ? line.points : [];
+    if (pts.length <= 1) return true;
+    const lastMs = timeValue(pts[pts.length - 1].created);
+    return pts.slice(0, -1).every((pt) => timeValue(pt.created) <= lastMs);
+  }
+  function newestStretch(line) {
+    const st = line && Array.isArray(line.stretches) ? line.stretches : [];
+    return st.length ? st[st.length - 1] : null;
+  }
+  function currentLinesFor(chatTag) {
+    if (!chatTag || !historyData || !Array.isArray(historyData.lines)) return [];
+    const want = norm(chatTag);
+    const modelLines = historyData.lines.filter((line) => norm(line.model) === want && Array.isArray(line.points) && line.points.length);
+    if (!modelLines.length) return [];
+    const latest = new Map();
+    for (const line of modelLines) {
+      if (line.path !== 'assistant') continue;
+      const cur = latest.get(line.test);
+      if (!cur || compareVersions(line.version, cur.version) > 0) latest.set(line.test, line);
+    }
+    if (!latest.size) {
+      for (const line of modelLines) {
+        const cur = latest.get(line.test);
+        if (!cur || compareVersions(line.version, cur.version) > 0) latest.set(line.test, line);
+      }
+    }
+    return [...latest.values()].sort((a, b) => {
+      const am = timeValue(a.points[a.points.length - 1].created);
+      const bm = timeValue(b.points[b.points.length - 1].created);
+      return bm - am || a.test.localeCompare(b.test);
+    });
+  }
+  function latestSetupChange(lines) {
+    let best = null;
+    for (const line of lines) {
+      const st = line.stretches || [];
+      if (st.length < 2) continue;
+      const prev = st[st.length - 2], cur = st[st.length - 1];
+      const prevPt = line.points[prev.last], curPt = line.points[cur.last];
+      if (!prevPt || !curPt) continue;
+      const ms = timeValue(curPt.created);
+      if (!best || ms > best.ms || (ms === best.ms && line.test.localeCompare(best.line.test) < 0)) {
+        best = { line, prev, cur, prevPt, curPt, ms };
+      }
+    }
+    return best;
+  }
+  function compareHref(change) {
+    return pageHref('/tests?test=' + encodeURIComponent(change.line.test) +
+      '&before=' + encodeURIComponent(change.prevPt.run_id) +
+      '&after=' + encodeURIComponent(change.curPt.run_id));
+  }
+  function tuneupInfoFor(chatTag) {
+    if (!argos.desktop || tuneupState !== 'ready' || !tuneupData || tuneupData.offline) return null;
+    const model = (tuneupData.models || []).find((m) => norm(m.tag) === norm(chatTag));
+    if (!model || !model.now) return null;
+    const offered = ((tuneupData.dials && tuneupData.dials.room) || []).filter((v) => v <= model.context);
+    const maxRoom = offered.length ? Math.max(...offered) : model.now.room;
+    return { model, maxRoom };
+  }
+  function runningInfo() {
+    const run = activity && Array.isArray(activity.runs) ? activity.runs.find((r) => r && r.status === 'running') : null;
+    if (run) return { kind: 'run', run };
+    if (argos.desktop && tuneupData && tuneupData.job && tuneupData.job.phase === 'testing') return { kind: 'tuneup', job: tuneupData.job };
+    return null;
+  }
+  function maybeLoadCompare(chatTag, weak) {
+    const first = weak[0];
+    const stretch = first ? newestStretch(first) : null;
+    const pts = first ? first.points : [];
+    const wantKey = first && stretch && stretch.runs >= 2 && pts.length >= 2 && argos.desktop && !runningInfo()
+      ? [norm(chatTag), pts[pts.length - 2].run_id, pts[pts.length - 1].run_id].join('|')
+      : '';
+    if (!wantKey) {
+      compareKey = '';
+      compareState = 'idle';
+      compareNoReply = null;
+      return;
+    }
+    if (wantKey === compareKey) return;
+    compareKey = wantKey;
+    compareState = 'loading';
+    compareNoReply = null;
+    const beforeId = pts[pts.length - 2].run_id;
+    const afterId = pts[pts.length - 1].run_id;
+    const url = '/api/score-history/compare?before=' + encodeURIComponent(beforeId) + '&after=' + encodeURIComponent(afterId);
+    fetch(url, { cache: 'no-store', headers: authHeaders() })
+      .then((res) => res.ok ? res.json() : Promise.reject(Error('Unavailable')))
+      .then((body) => {
+        if (compareKey !== wantKey) return;
+        const val = body && body.after ? body.after.no_reply : null;
+        compareNoReply = typeof val === 'number' && Number.isFinite(val) ? val : null;
+        compareState = 'ready';
+        paint();
+      })
+      .catch(() => {
+        if (compareKey !== wantKey) return;
+        compareNoReply = null;
+        compareState = 'error';
+        paint();
+      });
+  }
+  function makeLinkBtn(text, href, primary) {
+    const a = document.createElement('a');
+    a.className = 'adv-btn' + (primary ? ' adv-btn-primary' : '');
+    a.href = href;
+    a.textContent = text;
+    return a;
+  }
+  function makeActionBtn(text, onClick, primary) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'adv-btn' + (primary ? ' adv-btn-primary' : '');
+    b.textContent = text;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function chooseNextStep(chatTag, current, weak, lastChange) {
+    // Rule 1: while a test is running, the next step is always to watch it.
+    const live = runningInfo();
+    if (live) {
+      if (live.kind === 'run') {
+        const name = live.run.title ? friendlyTest(live.run.title) : 'A test';
+        return {
+          rule: 'running',
+          title: 'Watch the running test',
+          why: name + ' is running right now.' + (historyState === 'error' ? ' Saved scores could not be loaded.' : ''),
+          action: argos.route('watch') ? makeLinkBtn('Watch live', argos.href('watch'), true) : null
+        };
+      }
+      return {
+        rule: 'running-tuneup',
+        title: 'Watch Tune-up',
+        why: 'A Tune-up comparison is running right now.',
+        action: argos.route('tuneup') ? makeLinkBtn('Open Tune-up', argos.href('tuneup'), true) : null
+      };
+    }
+    // Rule 2: score history failed to load.
+    if (historyState === 'error') {
+      return {
+        rule: 'feed-error',
+        title: 'Saved scores could not be loaded',
+        why: 'Score history is not answering right now, so a next step cannot be picked from past runs.',
+        action: makeActionBtn('Try again', () => loadHistory(), true)
+      };
+    }
+    // Rule 3: Argos offline or no chat model selected.
+    if (!chatTag) {
+      if (activity === false) {
+        return {
+          rule: 'offline',
+          title: 'Argos is not answering',
+          why: 'Reload once Argos is back to check saved scores and pick a next step.',
+          action: null
+        };
+      }
+      return {
+        rule: 'no-model',
+        title: 'Choose a chat model',
+        why: 'No model is selected to answer chat yet.',
+        action: argos.route('settings')
+          ? makeLinkBtn(argos.desktop ? 'Open Settings' : 'Open Phone controls', argos.href('settings'), true)
+          : null
+      };
+    }
+    if (historyState === 'loading') {
+      return { rule: 'loading', title: 'Checking saved scores…', why: '', action: null };
+    }
+    // Rule 4: chat model has no saved tests yet.
+    const modelName = argos.friendlyModel(chatTag) || chatTag;
+    if (!current.length) {
+      return {
+        rule: 'no-scores',
+        title: argos.desktop && argos.route('evaluate') ? 'Run a test on ' + modelName : 'No saved tests yet',
+        why: argos.desktop && argos.route('evaluate')
+          ? 'No completed tests are saved for this model yet, so there is nothing to compare.'
+          : 'No completed tests are saved for this model yet. Start one from the desktop app to see where it is weak.',
+        action: argos.desktop && argos.route('evaluate') ? makeLinkBtn('Run a test', argos.href('evaluate'), true) : null
+      };
+    }
+    const weakest = weak[0] || null;
+    const stretch = weakest ? newestStretch(weakest) : null;
+    // Rule 5: weakest test has only 1 run on its newest setup — too few to tell.
+    if (weakest && stretch && stretch.runs === 1) {
+      const testName = friendlyTest(weakest.test);
+      const canRun = argos.desktop && Boolean(weakest.can_start) && Boolean(argos.route('lab'));
+      return {
+        rule: 'one-run',
+        title: canRun ? 'Run ' + testName + ' again' : 'See score history for ' + testName,
+        why: canRun
+          ? 'Only 1 run with its present setup is saved, which is too few to tell what it usually scores.'
+          : 'Only 1 run with its present setup is saved, which is too few to tell what it usually scores.' +
+            (argos.desktop ? ' This test cannot be started from the app.' : ' Run it again from the desktop app.'),
+        action: argos.route('lab')
+          ? makeLinkBtn(canRun ? 'Run it again' : 'See score history', pageHref('/tests?test=' + encodeURIComponent(weakest.test)), true)
+          : null
+      };
+    }
+    const tuneupInfo = tuneupInfoFor(chatTag);
+    // Rule 6: weakest test left 2+ questions unanswered and room to answer is below the max offered in Tune-up.
+    if (weakest && tuneupInfo && 'room' in tuneupInfo.model.now &&
+        compareNoReply !== null && compareNoReply >= 2 &&
+        tuneupInfo.model.now.room < tuneupInfo.maxRoom) {
+      const testName = friendlyTest(weakest.test);
+      return {
+        rule: 'unanswered-room',
+        title: 'Try more room to answer in Tune-up',
+        why: 'The newest ' + testName + ' run left ' + compareNoReply + ' questions unanswered, and room to answer is ' +
+          fmtInt(tuneupInfo.model.now.room) + ' tokens (up to ' + fmtInt(tuneupInfo.maxRoom) + ' offered).',
+        action: makeLinkBtn('Open Tune-up', pageHref('/tuneup?model=' + encodeURIComponent(chatTag) + '&dial=room'), true)
+      };
+    }
+    // Wait briefly if the single compare fetch is still running on desktop before falling through from Rule 6 to Rule 7.
+    if (weakest && tuneupInfo && compareState === 'loading') {
+      return { rule: 'checking-compare', title: 'Checking the weakest test…', why: '', action: null };
+    }
+    // Rule 7: another weak test on desktop when Tune-up is available.
+    if (weakest && tuneupInfo) {
+      const last = weakest.points[weakest.points.length - 1];
+      const testName = friendlyTest(weakest.test);
+      return {
+        rule: 'tuneup',
+        title: 'Try one change in Tune-up',
+        why: testName + ' scored ' + last.correct + ' of ' + weakest.total + ' on its ' +
+          (pointsOrdered(weakest) ? 'newest' : 'last listed') + ' run, leaving room to test one setting change.',
+        action: makeLinkBtn('Open Tune-up', pageHref('/tuneup?model=' + encodeURIComponent(chatTag)), true)
+      };
+    }
+    // Rule 8: weak test when Tune-up is unavailable/offline or on phone.
+    if (weakest && lastChange) {
+      const verdict = (VERDICT_TEXT[lastChange.cur.verdict] || lastChange.cur.verdict || '').toLowerCase();
+      const offlineNote = argos.desktop && tuneupState !== 'loading' ? 'Tune-up is unavailable right now. ' : '';
+      return {
+        rule: 'see-change',
+        title: 'See what changed last',
+        why: offlineNote + 'The newest setup change on ' + friendlyTest(lastChange.line.test) + ' reads: ' + verdict + '.',
+        action: argos.route('lab') ? makeLinkBtn('See what changed', compareHref(lastChange), true) : null
+      };
+    }
+    if (weakest) {
+      const last = weakest.points[weakest.points.length - 1];
+      const offlineNote = argos.desktop && tuneupState !== 'loading' ? 'Tune-up is unavailable right now. ' : '';
+      return {
+        rule: 'weak-history',
+        title: 'See score history',
+        why: offlineNote + friendlyTest(weakest.test) + ' scored ' + last.correct + ' of ' + weakest.total +
+          ' on its ' + (pointsOrdered(weakest) ? 'newest' : 'last listed') + ' run.',
+        action: argos.route('lab') ? makeLinkBtn('See score history', pageHref('/tests?test=' + encodeURIComponent(weakest.test)), true) : null
+      };
+    }
+    // Rule 9: all current tests are near the top (90% or higher).
+    if (lastChange) {
+      return {
+        rule: 'top-see-change',
+        title: 'See what changed last',
+        why: (current.length === 1 ? 'The current test is' : 'All ' + current.length + ' current tests are') +
+          ' at 90% or higher. Review the newest setup change on ' + friendlyTest(lastChange.line.test) + '.',
+        action: argos.route('lab') ? makeLinkBtn('See what changed', compareHref(lastChange), true) : null
+      };
+    }
+    return {
+      rule: 'top-history',
+      title: 'See score history',
+      why: (current.length === 1 ? 'The current test is' : 'All ' + current.length + ' current tests are') +
+        ' at 90% or higher on their newest run.',
+      action: argos.route('lab') ? makeLinkBtn('See score history', pageHref('/tests?test=' + encodeURIComponent(current[0].test)), true) : null
+    };
+  }
+  function paintWeakSection(chatTag) {
+    const current = currentLinesFor(chatTag);
+    const allWeak = current
+      .filter((line) => {
+        const last = line.points[line.points.length - 1];
+        return (last.correct / Math.max(1, line.total)) < NEAR_TOP;
+      })
+      .sort((a, b) => {
+        const al = a.points[a.points.length - 1], bl = b.points[b.points.length - 1];
+        const ap = al.correct / Math.max(1, a.total), bp = bl.correct / Math.max(1, b.total);
+        return ap - bp || al.correct - bl.correct || timeValue(bl.created) - timeValue(al.created) || a.test.localeCompare(b.test);
+      });
+    const weak = allWeak.slice(0, 3);
+    const nearTop = current.length - allWeak.length;
+    const lastChange = latestSetupChange(current);
+
+    maybeLoadCompare(chatTag, weak);
+
+    const step = chooseNextStep(chatTag, current, weak, lastChange);
+    $('next-step').dataset.rule = step.rule;
+    const titleText = step.title;
+    if (titleText !== lastNextStepText) {
+      lastNextStepText = titleText;
+      $('next-step-title').textContent = titleText;
+    }
+    $('next-step-why').textContent = step.why;
+    $('next-step-why').hidden = !step.why;
+    $('next-step-action').replaceChildren(...(step.action ? [step.action] : []));
+    $('next-step-action').hidden = !step.action;
+
+    const summary = $('weak-summary');
+    const stateEl = $('weak-state');
+    const list = $('weak-list');
+
+    if (historyState === 'loading') {
+      summary.textContent = '';
+      stateEl.textContent = '';
+      stateEl.hidden = true;
+      list.replaceChildren();
+      return;
+    }
+    if (historyState === 'error') {
+      summary.textContent = '';
+      stateEl.textContent = 'Score history could not be loaded right now.';
+      stateEl.hidden = false;
+      list.replaceChildren();
+      return;
+    }
+    if (!chatTag || !current.length) {
+      summary.textContent = '';
+      stateEl.textContent = !chatTag
+        ? 'Choose a chat model to see its weakest tests.'
+        : 'No saved tests yet for ' + (argos.friendlyModel(chatTag) || chatTag) + '.';
+      stateEl.hidden = false;
+      list.replaceChildren();
+      return;
+    }
+
+    if (!allWeak.length) {
+      summary.textContent = current.length === 1
+        ? 'The 1 current test is near the top (90% or higher).'
+        : 'All ' + current.length + ' current tests are near the top (90% or higher).';
+      stateEl.textContent = 'No current tests are below 90%.';
+      stateEl.hidden = false;
+      list.replaceChildren();
+      return;
+    }
+
+    const extra = allWeak.length - weak.length;
+    summary.textContent = nearTop + ' of ' + current.length + ' current ' + (current.length === 1 ? 'test is' : 'tests are') +
+      ' near the top (90% or higher).' + (extra > 0 ? ' ' + extra + ' more below 90% in Test results.' : '');
+    stateEl.hidden = true;
+    stateEl.textContent = '';
+
+    list.replaceChildren(...weak.map((line) => {
+      const card = document.createElement('article');
+      card.className = 'm-weak-card';
+      const head = document.createElement('div');
+      head.className = 'm-weak-head';
+      const title = document.createElement('h3');
+      title.textContent = friendlyTest(line.test);
+      head.append(title);
+      if (line.path !== 'assistant') {
+        const badge = Object.assign(document.createElement('span'), { className: 'adv-badge', textContent: 'Model-only' });
+        head.append(badge);
+      }
+      const last = line.points[line.points.length - 1];
+      const stretch = newestStretch(line);
+      const score = Object.assign(document.createElement('p'), {
+        className: 'm-weak-score',
+        textContent: last.correct + ' of ' + line.total + ' ' + (pointsOrdered(line) ? 'newest' : 'last listed')
+      });
+      const rangeText = !stretch ? ''
+        : stretch.runs === 1 ? '1 run on present setup'
+          : (stretch.lowest === stretch.highest ? String(stretch.lowest) : stretch.lowest + '–' + stretch.highest) +
+            ' of ' + line.total + ' over ' + stretch.runs + ' runs (present setup)';
+      const meta = Object.assign(document.createElement('p'), {
+        className: 'm-weak-meta',
+        textContent: rangeText + (line.version ? ' · v' + line.version : '')
+      });
+      const links = document.createElement('div');
+      links.className = 'm-weak-links';
+      if (argos.route('lab')) {
+        const hist = document.createElement('a');
+        hist.href = pageHref('/tests?test=' + encodeURIComponent(line.test));
+        hist.textContent = 'See score history';
+        links.append(hist);
+        if (argos.desktop && line.can_start) {
+          const again = document.createElement('a');
+          again.href = pageHref('/tests?test=' + encodeURIComponent(line.test));
+          again.textContent = 'Run it again';
+          links.append(again);
+        }
+      }
+      card.append(head, score, meta, links);
+      return card;
+    }));
+  }
 
   function formatDateShort(iso) {
     if (!iso) return '';
@@ -219,6 +647,7 @@
       row.append(Object.assign(document.createElement('strong'), { textContent: item.title }), line, link);
       return row;
     }));
+    paintWeakSection(chatTag);
   }
 
   async function loadTuneup() {
