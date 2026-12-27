@@ -550,9 +550,10 @@ function modelCard(parent, rawTag, prefix, detail) {
   article.append(title, tagLine, value);
   parent.append(article);
 }
-function syncEmptyHeading(listEl, emptyId) {
+// Say a list is empty only when it is known to be: an unread list is not an empty one.
+function syncEmptyHeading(listEl, emptyId, known) {
   const emptyEl = document.getElementById(emptyId);
-  if (emptyEl) emptyEl.hidden = Boolean(listEl && listEl.children.length > 0);
+  if (emptyEl) emptyEl.hidden = !known || Boolean(listEl && listEl.children.length > 0);
 }
 const gib = bytes => typeof bytes === 'number' ? `${(bytes / 2 ** 30).toFixed(1)} GiB` : 'Unknown';
 const byteSize = bytes => !Number.isFinite(bytes) ? 'Unknown' : bytes >= 2 ** 30 ? `${(bytes / 2 ** 30).toFixed(2)} GiB` :
@@ -665,7 +666,7 @@ async function refreshModels() {
       if (model.files_present && model.catalog_manifest_match) selectionButton(installed.lastElementChild, model.tag, result.selected_model, 'managed');
     }
     syncAssistantPanel();
-    syncEmptyHeading(installed, 'installed-models-empty');
+    syncEmptyHeading(installed, 'installed-models-empty', result.installed !== null);
     for (const job of result.jobs || []) {
       const progress = job.progress;
       const speed = progress.recent_mib_per_second === null ? 'Speed unknown' : `${progress.recent_mib_per_second.toFixed(1)} MiB/s`;
@@ -679,7 +680,7 @@ async function refreshModels() {
         jobs.lastElementChild.append(button);
       }
     }
-    syncEmptyHeading(jobs, 'model-jobs-empty');
+    syncEmptyHeading(jobs, 'model-jobs-empty', result.jobs !== null);
     for (const model of result.catalog) {
       const isCurated = model.curated === true;
       if (catalog) {
@@ -712,8 +713,8 @@ async function refreshModels() {
   } catch (_) {
     if (generation !== modelsRefreshGeneration) return;
     clear();
-    syncEmptyHeading(installed, 'installed-models-empty');
-    syncEmptyHeading(jobs, 'model-jobs-empty');
+    syncEmptyHeading(installed, 'installed-models-empty', false);
+    syncEmptyHeading(jobs, 'model-jobs-empty', false);
     lastModelsView = null;
     lastModelsError = true;
     selectionSourceMap = new Map();

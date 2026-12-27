@@ -18,15 +18,11 @@ function inventoryHarness() {
       return elements.get(id);
     }},
     card: (parent, title, text) => parent.children.push({title, text}),
-    modelCard: (parent, rawTag, prefix, detail) =>
-      parent.children.push({title: prefix ? `${prefix} · ${rawTag}` : rawTag, text: detail}),
-    syncEmptyHeading: (listEl, emptyId) => {
-      const emptyEl = elements.get(emptyId);
-      if (emptyEl) emptyEl.hidden = Boolean(listEl && listEl.children.length > 0);
-    },
+    modelCard: (parent, tag, prefix, text) => parent.children.push({title: prefix ? `${prefix} · ${tag}` : tag, text}),
     selectionButton: () => {},
     syncAssistantPanel: () => {},
   });
+  vm.runInContext(source.slice(source.indexOf('function syncEmptyHeading('), source.indexOf('const gib =')), context);
   vm.runInContext(source.slice(source.indexOf('async function refreshModels()'),
                               source.indexOf('async function refresh()')), context);
   const inventory = tag => ({catalog: [], installed: [], jobs: [],
@@ -73,6 +69,19 @@ test('a latest inventory failure clears stale cards and ignores late old success
   await old;
   assert.equal(elements.get('bundled-models').children.length, 0);
   assert.match(elements.get('models-status').textContent, /inventory unavailable/);
+});
+
+test('a list is called empty only when it was read and holds nothing', async () => {
+  const {context, elements, pending, inventory} = inventoryHarness();
+  const empties = () => ['installed-models-empty', 'model-jobs-empty'].map(id => elements.get(id).hidden);
+  const steps = [[inventory('a:model'), [false, false]], [{...inventory('a:model'), installed: null, jobs: null}, [true, true]],
+    [new Error('request failed'), [true, true]]];
+  for (const [index, [answer, hidden]] of steps.entries()) {
+    const run = context.refreshModels();
+    if (answer instanceof Error) pending[index].reject(answer); else pending[index].resolve(answer);
+    await run;
+    assert.deepEqual(empties(), hidden);
+  }
 });
 
 for (const [phase, active] of [['completed', false], ['interrupted', false], ['downloading', true]]) {
