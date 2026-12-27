@@ -175,6 +175,27 @@ try {
     await fits(mission, 'desktop /#mission');
     const results = await open('desktop', '/tests');
     await results.locator('#tests-last').getByText('Last test: Quick check with').waitFor();
+    await results.locator('#sh-headline').getByText('Long jobs: 20 of 24 on the latest run. The best run before it was 17.', {exact: true}).waitFor();
+    const ljStretches = await results.locator('#sh-stretches').textContent();
+    for (const phrase of ['First runs saved', 'Every run after scored higher', 'Too few runs to tell', 'More than one thing changed', 'Answer limit 8,192 → 16,384 tokens', 'New instructions',
+      'Closest comparison: setup 1, where only this differs: Answer limit 8,192 → 16,384 tokens. It scored ']) {
+      check(ljStretches.includes(phrase), `Score history missing "${phrase}" on Long jobs`);
+    }
+    const dot = results.locator('#sh-chart .sh-point-btn[tabindex="0"]');
+    await dot.focus();
+    await dot.press('ArrowLeft');
+    await results.locator('#sh-point-detail').getByText('Run 6 of 7').waitFor();
+    await results.locator('.sh-pick', {hasText: 'Quick check'}).click();
+    await results.locator('#sh-headline').getByText('Quick check: 13 of 20 on the latest run. The best run before it was 20.', {exact: true}).waitFor();
+    const quickStretches = await results.locator('#sh-stretches').textContent();
+    for (const phrase of ['First runs saved', 'Scores overlap', 'Every run after scored lower', 'Thinking off']) {
+      check(quickStretches.includes(phrase), `Score history missing "${phrase}" on Quick check`);
+    }
+    const phoneResults = await open('phone', '/tests');
+    await phoneResults.locator('#sh-headline').getByText('Long jobs: 20 of 24 on the latest run. The best run before it was 17.', {exact: true}).waitFor();
+    await fits(phoneResults, 'phone /tests score history');
+    const modelsPage = await open('desktop', '/models');
+    check(await modelsPage.locator('#to-score-history a').textContent() === 'See score history', 'Models missing See score history link');
     const live = await open('phone', '/watch');
     check(await live.evaluate(() => ['quick', 'openclaw-quick', 'ability/quick/1.0.0'].every(name => argosWorkspace.formatSuiteTitle(name) === 'Quick check')), 'The quick test has two names');
     // A refused change may still have scored higher, so the page must not call it unhelpful.

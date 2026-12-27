@@ -389,6 +389,17 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, TypeError, KeyError, AttributeError):
                 self.reply(503, {'error': 'Headroom report unavailable'}, head=head)
             return
+        if path == '/api/score-history':
+            # Read-only: built from saved runs, runs no model and changes nothing.
+            try:
+                if set(parse_qs(urlsplit(self.path).query, max_num_fields=2)) - {'token'}:
+                    self.reply(400, {'error': 'Unknown score history parameter'}, head=head)
+                    return
+                from argoslive import score_history
+                self.reply(200, score_history.report(self.server.benchmarks.store), head=head)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                self.reply(503, {'error': 'Score history unavailable'}, head=head)
+            return
         if path == '/api/shakedown/scorecard':
             try:
                 query = parse_qs(urlsplit(self.path).query, max_num_fields=5)

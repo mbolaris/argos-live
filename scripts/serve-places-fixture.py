@@ -14,7 +14,9 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'runtime'), str(ROOT / 'scripts')]
-from argoslive.web import faceoff, phone_workspace, tuneup, remote_monitor, server, workspace  # noqa: E402
+from argoslive import results  # noqa: E402
+from argoslive.bench_ability import summaries  # noqa: E402
+from argoslive.web import benchmarks, faceoff, phone_workspace, tuneup, remote_monitor, server, workspace  # noqa: E402
 from argoslive.ollama import Cancelled  # noqa: E402
 from harder_pilot import extension_tasks, extension_verify  # noqa: E402
 
@@ -65,6 +67,46 @@ def answers():
     return result
 
 
+def seed_score_history(home):
+    """Save synthetic completed ability runs so Score history renders all five verdicts offline."""
+    store = results.Store(home / 'results')
+    counter = 0
+
+    def save(form, version, total, passed, day, *, limit=4096, think=True, instructions='a'):
+        nonlocal counter
+        counter += 1
+        items = [dict(item_id=f'{form}-{i:02d}', score=int(i < passed),
+                      outcome='pass' if i < passed else 'wrong_answer', category='fixture')
+                 for i in range(total)]
+        day_str = f'2026-12-{day:02d}T12:00:00+00:00'
+        store.save({
+            'schema': 'argos-bench/1', 'id': f'{counter:032x}', 'created': day_str,
+            'kind': 'ability', 'suite': 'openclaw-' + form,
+            'suite_version': f'argos-openclaw-ability/{form}/{version}',
+            'model': 'ollama/chat-model:30b', 'manifest_digest': 'sha256:' + 'a' * 64,
+            'settings': {'configured_generation': {'model_params': {'maxTokens': limit, 'temperature': 0, 'think': think}},
+                         'model': {'metadata': {'contextTokens': 65536, 'maxTokens': limit}}},
+            'prompt_fingerprint': {'workspace_agents_sha256': instructions * 64},
+            'hardware': {}, 'state': 'completed', 'items': items,
+            'coverage': {'completed': total, 'total': total, 'complete': True},
+            'summary': summaries(items), 'restoration': {'succeeded': True}, 'omitted_categories': []
+        })
+
+    for day, passed in [(10, 13), (11, 14), (12, 15), (13, 14)]:
+        save('long-jobs', '1.1.0', 24, passed, day, limit=8192, think=True, instructions='a')
+    for day, passed in [(14, 16), (15, 17)]:
+        save('long-jobs', '1.1.0', 24, passed, day, limit=8192, think=True, instructions='b')
+    save('long-jobs', '1.1.0', 24, 20, 26, limit=16384, think=True, instructions='a')
+
+    for day, passed in [(16, 18), (17, 19)]:
+        save('quick', '1.0.0', 20, passed, day, limit=4096, think=True, instructions='a')
+    for day, passed in [(18, 18), (19, 20)]:
+        save('quick', '1.0.0', 20, passed, day, limit=8192, think=True, instructions='a')
+    for day, passed in [(20, 12), (21, 13)]:
+        save('quick', '1.0.0', 20, passed, day, limit=8192, think=False, instructions='a')
+    return store
+
+
 def main():
     with tempfile.TemporaryDirectory() as temp:
         home = Path(temp)
@@ -78,14 +120,15 @@ def main():
         run = dict(id='fixture', title='argos-openclaw-ability/quick/1.0.0', model='ollama/qwen3.8:27b',
                    status='complete', completed=20, total=20, updated='2026-12-25T12:00:00Z', issues=0)
         workspace.activity.snapshot = lambda *args, **kwargs: {'runs': [run]}
-        desktop = server.DashboardServer(port=0, startup=startup,
+        store = seed_score_history(home)
+        desktop = server.DashboardServer(port=0, startup=startup, benchmarks=benchmarks.View(store),
                                          chat_provider=lambda: 'http://127.0.0.1:18789/chat#token=fixture')
         desktop.owner_home = home
         desktop.face_off = faceoff.FaceOff(home, client=Models())
         desktop.tune_up = tuneup.TuneUp(home, client=TunedModels())
         tuneup.questions = lambda: [dict(id=str(n), prompt=str(n), right=lambda text: text == 'right') for n in range(20)]
         phone = remote_monitor.RemoteMonitorServer(proctor_campaign=None, port=0, startup=startup,
-                                                   store=SimpleNamespace(list=lambda: {'runs': []}),
+                                                   store=store,
                                                    allowed_login='owner@example.test')
         phone.owner_home = home / 'phone'
         phone_workspace.install(phone)
