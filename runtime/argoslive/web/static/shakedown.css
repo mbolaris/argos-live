@@ -1,17 +1,28 @@
 /* Run a test page styles. Uses the shared tokens and components from places.css. */
 .shakedown-page { overflow-wrap: break-word; font-variant-numeric: tabular-nums; }
+.shakedown-page small,
+.shakedown-page button,
+.shakedown-page select,
+.shakedown-page summary,
+.shakedown-page .adv-small,
+.shakedown-page .adv-status,
+.shakedown-page .adv-note { font-size: max(13px, 1em); }
+.shakedown-page .adv-small,
+.shakedown-page .adv-status,
+.shakedown-page .adv-note,
+.shakedown-page small { font-size: 13px; }
 .shakedown-page .muted { color: var(--soft); }
 .shakedown-page p { margin: 6px 0 0; }
-.shakedown-page .empty { margin-top: 26px; }
-.shakedown-page .empty-actions { margin-top: 18px; }
-.shakedown-page #lap-launch { margin-top: 16px; }
-.shakedown-page .lap-controls { display: grid; gap: 14px; }
+.shakedown-page .empty { margin-top: 18px; }
+.shakedown-page .empty-actions { margin-top: 14px; }
+.shakedown-page #lap-launch { margin-top: 12px; }
+.shakedown-page .lap-controls { display: grid; gap: 12px; padding: 16px 18px; }
 .shakedown-page .lap-choice-group { margin: 0; padding: 0; border: 0; min-width: 0; }
-.shakedown-page .lap-choice-group legend { padding: 0; margin-bottom: 10px; font-weight: 600; font-size: 16px; color: #edf4fa; }
-.shakedown-page .lap-choice-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+.shakedown-page .lap-choice-group legend { padding: 0; margin-bottom: 8px; font-weight: 600; font-size: 16px; color: #edf4fa; }
+.shakedown-page .lap-choice-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px; }
 .shakedown-page .lap-choice-card {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: start;
-  padding: 12px 14px; border: 1px solid var(--rule); border-radius: 12px; background: #0a1420;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; align-items: start;
+  padding: 10px 12px; border: 1px solid var(--rule); border-radius: 12px; background: #0a1420;
   color: #edf4fa; cursor: pointer; min-height: 44px;
 }
 .shakedown-page .lap-choice-card:hover { background: #132436; }
@@ -26,18 +37,28 @@
 .shakedown-page .lap-controls #lap-state,
 .shakedown-page .lap-controls #lap-estimate { margin-top: 0; }
 
+.shakedown-page .shakedown-secondary { display: grid; gap: 10px; margin-top: 14px; }
+.shakedown-page .shakedown-secondary > .adv-details { margin-top: 0; }
+.shakedown-page .shakedown-secondary > .adv-details > summary { min-height: 44px; padding: 10px 14px; font-size: 15px; }
+.shakedown-page .exam-room { margin-top: 0; padding: 12px 16px; }
+.shakedown-page .exam-room-title-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.shakedown-page .exam-room-title-row h2 { font-size: 20px; }
+.shakedown-page .exam-room-title-row #exam-room-status { margin: 0; }
 .shakedown-page .exam-room,
 .shakedown-page .packs,
 .shakedown-page .controls,
-.shakedown-page .result { margin-top: 24px; }
+.shakedown-page .result { margin-top: 0; }
+.shakedown-page .controls,
+.shakedown-page .result { margin-top: 12px; }
 .shakedown-page .exam-room-heading,
 .shakedown-page .exam-live-heading,
 .shakedown-page .controls,
-.shakedown-page .result-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px 20px; flex-wrap: wrap; }
+.shakedown-page .result-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
 .shakedown-page .exam-kicker { margin: 0 0 4px; color: #a9bac9; font-size: 14px; font-weight: 600; }
-.shakedown-page .exam-disclaimer { margin: 14px 0 6px; padding: 10px 14px; border-left: 3px solid var(--amber); border-radius: 6px; background: #221a0d; color: #ffd9a8; font-size: 14px; }
-.shakedown-page #exam-room-status { margin: 8px 0 0; }
-.shakedown-page .exam-room-details { margin-top: 14px; background: #0a1420; }
+.shakedown-page .exam-disclaimer { margin: 8px 0 0; padding: 6px 12px; border-left: 3px solid var(--amber); border-radius: 6px; background: #221a0d; color: #ffd9a8; font-size: 13px; }
+.shakedown-page #exam-room-status { margin: 0; }
+.shakedown-page .exam-room-details { margin-top: 8px; background: #0a1420; }
+.shakedown-page .exam-room-details > summary { min-height: 44px; padding: 8px 12px; font-size: 14px; }
 .shakedown-page .exam-active { padding-top: 4px; }
 .shakedown-page .exam-clock { margin: 0; min-width: 96px; border: 1px solid var(--rule); border-radius: 12px; padding: 10px 14px; text-align: center; background: #101d2b; color: #edf4fa; font: 600 28px/1 var(--serif); font-variant-numeric: tabular-nums; }
 .shakedown-page .exam-live-grid { display: grid; grid-template-columns: minmax(220px, .72fr) minmax(0, 1.28fr); gap: 16px; margin-top: 14px; }
