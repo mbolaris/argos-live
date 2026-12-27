@@ -249,7 +249,7 @@ try {
     await page.getByText('This model decides that for itself.').waitFor();
     await page.locator('#model').selectOption('qwen3.8:27b');
     await page.getByRole('button', {name: '16,384 tokens'}).click();
-    await page.getByRole('button', {name: 'Off', exact: true}).click();
+    await page.locator('fieldset[data-dial="thinking"] button', {hasText: 'Off'}).click();
     check(await page.locator('.dials [aria-pressed="true"]').count() === 1, 'Tune-up allowed two changes at once');
     await go.click();
     await page.locator('#says').getByText('Worse.', {exact: true}).waitFor();
@@ -1354,6 +1354,176 @@ try {
     await page.unrouteAll({behavior: 'ignoreErrors'});
   };
   await testResultsPage();
+  const tuneUpPage = async () => {
+    const baseNow = {thinking: true, room: 4096, variety: null};
+    const mkRow = (settings, patch = {}) => {
+      const differs = ['thinking', 'room', 'variety'].filter(k => settings[k] !== baseNow[k]);
+      const sameCtx = (patch.context ?? 32768) === 32768;
+      return {
+        settings, context: 32768, when: '2026-12-20T12:00:00+00:00', right: 14, total: 20, cut: 0, seconds: 300,
+        present: differs.length === 0 && sameCtx, differs,
+        dial: differs.length === 1 && sameCtx ? differs[0] : null, verdict: null, ...patch
+      };
+    };
+    const past12 = [
+      mkRow({...baseNow}, {when: '2026-12-27T16:00:00+00:00', right: 15, cut: 1, seconds: 320}),
+      mkRow({thinking: true, room: 8192, variety: null}, {when: '2026-12-27T12:00:00+00:00', right: 18, cut: 0, seconds: 360,
+        verdict: {call: 'better', gained: 4, lost: 1, before: 15, after: 18, total: 20, full: false, seconds: [320, 360], speed: 0.89}}),
+      mkRow({thinking: false, room: 4096, variety: null}, {when: '2026-12-26T12:00:00+00:00', right: 9, cut: 4, seconds: 110,
+        verdict: {call: 'worse', gained: 0, lost: 6, before: 15, after: 9, total: 20, full: false, seconds: [320, 110], speed: 2.91}}),
+      mkRow({thinking: true, room: 4096, variety: 0.7}, {when: '2026-12-26T08:00:00+00:00', right: 14, seconds: 315,
+        verdict: {call: 'close', gained: 1, lost: 2, before: 15, after: 14, total: 20, full: false, seconds: [320, 315], speed: 1.02}}),
+      mkRow({thinking: false, room: 16384, variety: 0}, {when: '2026-12-25T12:00:00+00:00', right: 16, seconds: 290}),
+      mkRow({...baseNow}, {context: 16384, when: '2026-12-24T12:00:00+00:00', right: 13}),
+      ...Array.from({length: 6}, (_, i) => mkRow({thinking: false, room: [1024, 2048, 8192][i % 3], variety: [0, 0.3][i % 2]},
+        {when: `2026-12-${String(23 - i).padStart(2, '0')}T12:00:00+00:00`, right: 10 + i}))
+    ];
+    const baseModels = [
+      {tag: 'qwen3.8:27b', now: baseNow, context: 32768, size: 17e9, seconds: 320, right: 15, full: false, past: past12},
+      {tag: 'chat-model:30b', now: {room: 4096, variety: null}, context: 16384, size: 18e9, seconds: null, right: null, full: false, past: []},
+    ];
+    let feed = {questions: 20, dials: {thinking: [true, false], room: [1024, 2048, 4096, 8192, 16384], variety: [0, 0.3, 0.7, 1]},
+      kept: null, chat: 'qwen3.8:27b', tested: 'qwen3.8:27b', job: null, models: baseModels};
+    let status = 200;
+    const page = await open('desktop', '/tuneup?model=qwen3.8%3A27b');
+    await page.route('**/api/tuneup', r => status === 200 ? r.fulfill({json: feed}) : r.fulfill({status, json: {}}));
+    await page.route('**/api/tuneup/stop', r => {
+      feed = {...feed, job: {...feed.job, phase: 'failed', problem: 'You stopped this tune-up. Nothing was changed.'}};
+      return r.fulfill({json: feed});
+    });
+    await page.route('**/api/tuneup/keep', r => {
+      feed = {...feed, kept: {model: feed.job.model, dial: feed.job.dial, was: feed.job.was, now: feed.job.now},
+        models: feed.models.map(m => m.tag === feed.job.model ? {...m, now: {...m.now, [feed.job.dial]: feed.job.now}} : m),
+        job: {...feed.job, kept: true}};
+      return r.fulfill({json: feed});
+    });
+    await page.route('**/api/tuneup/undo', r => {
+      const k = feed.kept;
+      feed = {...feed, kept: null, job: feed.job && feed.job.phase === 'done' ? null : feed.job,
+        models: feed.models.map(m => m.tag === k.model ? {...m, now: {...m.now, [k.dial]: k.was}} : m)};
+      return r.fulfill({json: feed});
+    });
+    await page.reload({waitUntil: 'networkidle'});
+    // 12 past tests: desktop height < 1.6 screens (1376px), no overflow at 1280 or 360.
+    const h12 = await page.evaluate(() => document.documentElement.scrollHeight);
+    check(h12 < 1376, `Tune-up 12 past too tall: ${h12}px (limit 1376px)`);
+    await fits(page, 'desktop /tuneup 12 past');
+    check((await page.locator('#present').textContent()).includes('15 of 20'), 'Present setup score missing');
+    check((await page.locator('fieldset[data-dial="room"] button', {hasText: '8,192 tokens'}).textContent()).includes('18 of 20, 3 more than now. Better.'), 'Tried choice missing verdict copy');
+    // Multi-diff entry (16,384 tokens + thinking off + variety 0) MUST NOT show on 16,384 choice button.
+    check((await page.locator('fieldset[data-dial="room"] button', {hasText: '16,384 tokens'}).textContent()).includes('Not tried'), 'Multi-diff leaked onto choice button');
+    check((await page.locator('#past-list').textContent()).includes('More than one difference — not a comparison of one change.'), 'Missing multi-diff note in What you tried');
+    check((await page.locator('#past-older-title').textContent()) === '7 older setups', 'Expected 7 older setups folded');
+    check(!/\b(dial|job|unchanged)\b/i.test(await page.locator('main').innerText()), 'Forbidden internal/unchanged word on /tuneup');
+    // Tried choice changes submit button label; untried keeps original.
+    await page.locator('fieldset[data-dial="room"] button', {hasText: '8,192 tokens'}).click();
+    check((await page.locator('#setup .go').textContent()) === 'Test this change again', 'Tried choice did not say Test this change again');
+    await page.locator('fieldset[data-dial="room"] button', {hasText: '16,384 tokens'}).click();
+    check((await page.locator('#setup .go').textContent()) === 'Test this change', 'Untried choice said Test this change again');
+    // Switching models clears picked change and updates list/choices (model with no past tests + missing thinking).
+    await page.locator('#model').selectOption('chat-model:30b');
+    check(await page.locator('#setup .go').isDisabled() && await page.locator('.dials [aria-pressed="true"]').count() === 0, 'Model switch kept picked choice');
+    check((await page.locator('#present').textContent()).includes('model decides for itself') && (await page.locator('#present').textContent()).includes('Not tested yet'), 'Untested model-decides wording wrong');
+    check(await page.locator('#past-empty').isVisible(), 'Empty model did not show empty past state');
+    await page.setViewportSize({width: 360, height: 740});
+    await fits(page, 'narrow /tuneup 360');
+    await page.setViewportSize({width: 1280, height: 860});
+
+    // Present setup NOT tested yet + tried choice with verdict: null (must NOT show any verdict word).
+    feed = {...feed, models: [{...baseModels[0], right: null, past: [
+      mkRow({thinking: true, room: 8192, variety: null}, {right: 17, when: '2026-12-25T12:00:00+00:00', verdict: null})
+    ]}]};
+    await page.reload({waitUntil: 'networkidle'});
+    const rText = await page.locator('fieldset[data-dial="room"] button', {hasText: '8,192 tokens'}).textContent();
+    check(rText.includes('Present setup needs a test first.') && !/(Better|Worse|Too close to call)/.test(rText), 'Untested present showed a verdict');
+
+    // 40 past tests: newest 5 visible, 35 older folded.
+    const past40 = Array.from({length: 40}, (_, i) => mkRow({thinking: i % 2 === 0, room: [4096, 8192, 16384, 2048, 1024][i % 5], variety: [null, 0, 0.3, 0.7, 1][i % 5]},
+      {when: `2026-12-${String(Math.max(1, 27 - Math.floor(i / 2))).padStart(2, '0')}T${String(18 - (i % 2) * 6).padStart(2, '0')}:00:00+00:00`, right: 12 + (i % 7)}));
+    feed = {...feed, models: [{...baseModels[0], past: past40}]};
+    await page.reload({waitUntil: 'networkidle'});
+    check(await page.locator('#past-list .tu-past-row:not(.tu-past-cols)').count() === 5, 'Expected 5 newest rows visible');
+    check((await page.locator('#past-older-title').textContent()) === '35 older setups', 'Expected 35 older setups folded');
+
+    // Running test WITH model.seconds + reused side + announcements + failed refresh + leave & return + reload.
+    const b20 = Array.from({length: 20}, (_, i) => i % 4 !== 0);
+    feed = {...feed, models: baseModels, job: {id: 'j1', model: 'qwen3.8:27b', dial: 'room', was: 4096, now: 8192,
+      phase: 'testing', side: 'before', reused: false, total: 20, before: b20.slice(0, 3), after: [], verdict: null, kept: false, problem: null}};
+    await page.reload({waitUntil: 'networkidle'});
+    const hRun = await page.evaluate(() => document.documentElement.scrollHeight);
+    check(hRun < 1032, `Tune-up running too tall: ${hRun}px (limit 1032px)`);
+    const ann1 = await page.locator('#announce').textContent();
+    check(ann1.includes('Test started'), 'Start was not announced');
+    feed = {...feed, job: {...feed.job, before: b20.slice(0, 4)}};
+    await page.waitForTimeout(1700);
+    check((await page.locator('#announce').textContent()) === ann1, 'Question poll re-announced to screen reader');
+    // Failed refresh must keep the running test visible.
+    status = 503;
+    await page.waitForTimeout(1700);
+    check(await page.locator('#trouble').isVisible() && await page.locator('#sides').isVisible(), 'Failed refresh cleared running test');
+    status = 200;
+    // Switch side -> announces side change.
+    feed = {...feed, job: {...feed.job, side: 'after', reused: true, before: b20, after: b20.slice(0, 2)}};
+    await page.waitForTimeout(4300);
+    check((await page.locator('#announce').textContent()).includes('Now asking with your change'), 'Side switch was not announced');
+    check((await page.locator('#live-note').textContent()).includes('taken from an earlier test'), 'Missing reused note');
+    check((await page.locator('#live-time').textContent()).includes('left'), 'Missing time left estimate');
+    // Leave to /models and come back, then reload: same running test persists.
+    await page.goto(new URL(`/models?token=${info.token}`, page.url()).href, {waitUntil: 'networkidle'});
+    await page.goto(new URL(`/tuneup?token=${info.token}`, page.url()).href, {waitUntil: 'networkidle'});
+    await page.locator('#job-live').waitFor({state: 'visible'});
+    check((await page.locator('#live-q').textContent()).includes('Question 3 of 20'), 'Returning did not preserve running state');
+
+    // No model.seconds -> says time left is not known yet.
+    feed = {...feed, models: [{...baseModels[0], seconds: null}, baseModels[1]]};
+    await page.reload({waitUntil: 'networkidle'});
+    check((await page.locator('#live-time').textContent()).includes('time left is not known yet'), 'Missing unknown-time message');
+
+    // Stop test -> honest stopped message, no verdict, Try another room to answer.
+    await page.getByRole('button', {name: 'Stop'}).click();
+    await page.locator('#says').getByText('You stopped this tune-up. Nothing was changed.').waitFor();
+    check(await page.getByRole('button', {name: 'Try another room to answer'}).isVisible(), 'Missing same-setting retry after stop');
+
+    // Two tests one after the other: verdict 1 (better + cut off + keep -> longer test link -> undo), then verdict 2 (close + full + non-chat has no longer test link).
+    const a20 = Array.from({length: 20}, (_, i) => i !== 5);
+    feed = {...feed, models: baseModels, job: {id: 'j2', model: 'qwen3.8:27b', dial: 'room', was: 4096, now: 8192,
+      phase: 'done', side: 'after', reused: true, total: 20, before: b20, after: a20,
+      verdict: {call: 'better', gained: 5, lost: 1, before: 15, after: 19, total: 20, full: false, seconds: [320, 360], speed: 0.89},
+      kept: false, problem: null}};
+    await page.reload({waitUntil: 'networkidle'});
+    check((await page.locator('#verdict-facts').textContent()).includes('1 before → 0 after'), 'Missing cut-off count from past');
+    await page.getByRole('button', {name: 'Keep this change'}).click();
+    await page.getByRole('link', {name: 'Check it on a longer test'}).waitFor();
+    check((await page.locator('#verdict-caveat').textContent()).includes('Argos’s own tests use this setting too'), 'Missing Argos own tests caveat after keep');
+    await page.locator('#kept').getByRole('button', {name: 'Undo it'}).click();
+    await page.locator('#setup').waitFor({state: 'visible'});
+    check(await page.locator('#kept').isHidden(), 'Kept banner stayed after undo');
+    // Second test immediately after: non-chat model, close + full warning, NO Check it on a longer test link.
+    feed = {...feed, job: {id: 'j3', model: 'chat-model:30b', dial: 'variety', was: null, now: 0,
+      phase: 'done', side: 'after', reused: false, total: 20, before: Array(20).fill(true), after: Array(20).fill(true),
+      verdict: {call: 'close', gained: 0, lost: 0, before: 20, after: 20, total: 20, full: true, seconds: [200, 195], speed: 1.03},
+      kept: false, problem: null}};
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#says').getByText('Too close to call.').waitFor();
+    check((await page.locator('#why').textContent()).includes('can’t show an improvement'), 'Missing full warning');
+    await page.getByRole('button', {name: 'Keep this change'}).click();
+    await page.locator('#why').getByText('You kept this change.').waitFor();
+    check(await page.getByRole('link', {name: 'Check it on a longer test'}).count() === 0, 'Offered longer test link for non-chat model');
+    await page.getByRole('button', {name: 'Try another variety'}).click();
+    await page.locator('fieldset[data-dial="variety"].is-linked').waitFor();
+    check(await page.locator('#model').inputValue() === 'chat-model:30b', 'Try another variety did not select model');
+
+    // Initial 503 error shows clear trouble box.
+    status = 503;
+    feed = {...feed, job: null};
+    const errPage = await open('desktop', '/tuneup');
+    await errPage.route('**/api/tuneup', r => r.fulfill({status: 503, json: {}}));
+    await errPage.reload({waitUntil: 'networkidle'});
+    await errPage.locator('#trouble').waitFor({state: 'visible'});
+    await page.unrouteAll({behavior: 'ignoreErrors'});
+    await errPage.unrouteAll({behavior: 'ignoreErrors'});
+  };
+  await tuneUpPage();
   check(!errors.length, errors.join('\n'));
   console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off, tune-up kept and undone');
 } finally {

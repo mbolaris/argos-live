@@ -294,19 +294,22 @@
 .tu-verdict-caveat { max-width: 82ch; margin: 10px 0 0; color: var(--soft); font-size: 14px; line-height: 1.45; }
 .sides { margin: 16px 0 0; }
 .tu-matrix { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 14px; background: #101d2b; }
-.tu-qnums, .tu-side { display: grid; grid-template-columns: minmax(170px, 210px) minmax(0, 1fr); gap: 8px 14px; align-items: center; }
+.tu-trouble { margin-top: 16px; max-width: 78ch; font-size: 15px; }
+.place main a.tu-action-link { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; color: #edf4fa; text-decoration: none; }
+#act .go, #act .quiet { min-height: 48px; }
+.tu-qnums, .tu-side { display: grid; grid-template-columns: minmax(144px, 168px) minmax(0, 1fr); gap: 8px 12px; align-items: center; }
 .tu-qnums-pad { color: #a9bac9; font-size: 13px; font-weight: 600; }
-.tu-qnums-grid { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 4px; text-align: center; color: #a9bac9; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tu-qnums-grid { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; text-align: center; color: #a9bac9; font-size: 13px; font-variant-numeric: tabular-nums; }
 .tu-side-head { min-width: 0; }
-.side h3 { display: block; font-size: 16px; line-height: 1.25; }
+.side h3 { display: block; font-size: 15px; line-height: 1.25; }
 .side .count { display: block; margin: 2px 0 0; color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
-.marks.tu-marks { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 4px; margin-top: 0; }
+.marks.tu-marks { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; margin-top: 0; }
 .marks.tu-marks i { display: grid; place-items: center; width: 100%; min-width: 0; height: 32px; border: 1px solid var(--rule); border-radius: 7px; font-style: normal; font-size: 14px; font-weight: 700; }
 .marks .hit { border-color: var(--teal); background: #0f2f2c; color: #9fe9de; }
 .marks .miss { border-color: #355066; background: #0a1420; color: var(--soft); }
 .marks .asking { border: 2px solid var(--amber); background: #2b2112; color: #ffd082; }
 .tu-diff-row { padding-top: 8px; border-top: 1px solid var(--rule); }
-.marks.tu-diff-marks i { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; height: 42px; line-height: 1.1; }
+.marks.tu-diff-marks i { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; height: 42px; padding: 0 2px; line-height: 1.1; }
 .tu-cell-sym { font-size: 13px; font-weight: 700; }
 .tu-cell-word { font-size: 13px; font-weight: 600; }
 .marks .fixed { border-color: #2c6f67; background: #0f2f2c; color: #9fe9de; }

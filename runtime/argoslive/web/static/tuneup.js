@@ -40,6 +40,7 @@
   };
   const change = (row) => DIALS[row.dial].title.toLowerCase() + ' ' + DIALS[row.dial].say(row.was).toLowerCase() + ' → ' + DIALS[row.dial].say(row.now).toLowerCase();
   const minutes = (seconds) => { const m = Math.max(1, Math.round(seconds / 60)); return m + (m === 1 ? ' minute' : ' minutes'); };
+  const minuteAdj = (seconds) => Math.max(1, Math.round(seconds / 60)) + '-minute';
   function fmtElapsed(sec) {
     const s = Math.max(0, Math.floor(sec));
     const m = Math.floor(s / 60), r = s % 60;
@@ -123,7 +124,7 @@
     $('live-time').textContent = timeLabel + ' · ' + leftText;
     const notes = [];
     if (job.reused) notes.push('As it is was taken from an earlier test, so only your change is running.');
-    if (model && model.seconds && model.seconds > 0) notes.push('Time estimate uses an earlier ' + minutes(model.seconds) + ' run of this model.');
+    if (model && model.seconds && model.seconds > 0) notes.push('Time estimate uses an earlier ' + minuteAdj(model.seconds) + ' run of this model.');
     else notes.push('There is no earlier run of this model to base a time estimate on.');
     $('live-note').textContent = notes.join(' ');
     if (!tickTimer) {
@@ -590,7 +591,7 @@
     $('says').textContent = (verdictWord(job.verdict.call) || 'Finished') + '.';
     $('why').textContent = reasons(job);
     paintVerdictFacts(job);
-    const caveats = ['These are ' + job.verdict.total + ' questions with one try each, so treat this as one comparison rather than final proof.'];
+    const caveats = ['These are ' + job.verdict.total + ' questions with one try each, so treat this as one comparison, not a final answer.'];
     if (norm(job.model) === norm(data.tested)) {
       caveats.push(job.kept
         ? 'Argos’s own tests use this setting too, so new scores won’t match old ones.'
@@ -603,7 +604,7 @@
       $('why').textContent += ' You kept this change.';
       const actions = [sameDial('go'), again('Try another change', 'quiet')];
       if (norm(job.model) === norm(data.chat) && argos.route && argos.route('lab')) {
-        const link = make('a', 'adv-btn', 'Check it on a longer test');
+        const link = make('a', 'quiet tu-action-link', 'Check it on a longer test');
         link.href = argos.href('lab');
         actions.push(link);
       }
