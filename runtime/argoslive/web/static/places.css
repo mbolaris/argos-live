@@ -233,12 +233,35 @@
 .tu-go-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 12px 16px; border: 1px solid var(--rule); border-radius: 14px; background: #0d1824; }
 .tu-cost { flex: 1 1 360px; margin: 0; color: var(--soft); font-size: 15px; line-height: 1.45; }
 .tu-go-bar .go { flex: none; min-height: 48px; }
+.tu-past { margin-top: 8px; }
+.tu-past-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; margin-bottom: 8px; }
+.tu-past-head h2 { font-size: 21px; }
+.tu-past-empty { margin: 0; padding: 12px 16px; border: 1px dashed #456078; border-radius: 12px; background: #0d1824; color: var(--soft); font-size: 15px; }
+.tu-past-list { border: 1px solid var(--rule); border-radius: 14px; background: #0d1824; overflow: hidden; }
+.tu-past-fold { margin-top: 10px; }
+.tu-past-fold .tu-past-list { border: 0; border-radius: 0; background: none; padding: 0; }
+.tu-past-row { display: grid; grid-template-columns: minmax(0, 1fr) 128px 142px 72px 86px; gap: 4px 12px; align-items: center; padding: 9px 14px; border-top: 1px solid var(--rule); font-size: 14px; font-variant-numeric: tabular-nums; }
+.tu-past-row:first-child { border-top: 0; }
+.tu-past-row.is-present { background: #0f2422; }
+.tu-past-cols { color: #a9bac9; font-size: 13px; font-weight: 600; background: #0a1420; padding-block: 7px; }
+.tu-past-what { display: grid; gap: 1px; min-width: 0; }
+.tu-past-title { color: #edf4fa; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.tu-past-note { color: #a9bac9; font-size: 13px; line-height: 1.3; }
+.tu-past-note.is-multi { color: #ffd082; }
+.tu-past-score { color: #edf4fa; font-weight: 600; white-space: nowrap; }
+.tu-past-verdict { display: flex; align-items: center; }
+.tu-past-none { color: #8da2b5; }
+.tu-past-time, .tu-past-date { color: var(--soft); font-size: 13px; white-space: nowrap; }
 @media (max-width: 1040px) {
   .setup-tuneup .dials { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 780px) {
   .tu-model-row { grid-template-columns: minmax(0, 1fr); }
   .tu-present-score { margin-left: 0; }
+  .tu-past-cols { display: none; }
+  .tu-past-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  .tu-past-what { grid-column: 1 / -1; }
+  .tu-past-score, .tu-past-verdict, .tu-past-time, .tu-past-date { white-space: normal; }
 }
 @media (max-width: 700px) {
   .place:has(.setup-tuneup) main { padding: 20px 16px 36px; }

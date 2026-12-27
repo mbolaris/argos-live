@@ -27,6 +27,18 @@
       <p id="cost" class="tu-cost"></p>
       <button class="go" disabled>Test this change</button>
     </div>
+    <section id="past-section" class="tu-past" aria-labelledby="past-heading" hidden>
+      <div class="tu-past-head">
+        <h2 id="past-heading">What you tried</h2>
+        <span id="past-count" class="adv-status"></span>
+      </div>
+      <p id="past-empty" class="tu-past-empty" hidden>No saved Tune-up tests for this model yet. Pick one change above to run the first comparison.</p>
+      <div id="past-list" class="tu-past-list" hidden></div>
+      <details id="past-older-fold" class="adv-details adv-fold tu-past-fold" hidden>
+        <summary><span id="past-older-title"></span></summary>
+        <div id="past-older-list" class="tu-past-list adv-details-body"></div>
+      </details>
+    </section>
   </form>
   <p id="announce" class="tu-sr" role="status" aria-live="polite" aria-atomic="true"></p>
   <section id="job" hidden>

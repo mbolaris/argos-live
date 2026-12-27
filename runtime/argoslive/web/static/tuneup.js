@@ -13,6 +13,7 @@
   let data = null, chosen = null, shown = '', timer = 0, tickTimer = 0;
   let lastAnnounced = { id: '', phase: '', side: '' };
   let returnFocus = null; // { model, dial } when coming back from a verdict via "Try another <setting>"
+  let olderPastOpen = false;
   const START_KEY = 'argos-tuneup-start';
   const initParams = new URLSearchParams(location.search);
   const linkModel = (initParams.get('model') || '').trim();
@@ -245,6 +246,100 @@
       (model.full ? ' It already gets ' + model.right + ' of ' + data.questions + ' right, so this test can show worse, faster or slower, but not better.' : '') +
       ' Chat will be slower while it runs.';
   }
+  function pastDiffParts(model, entry) {
+    const parts = [];
+    for (const d of entry.differs || []) {
+      if (!DIALS[d]) continue;
+      parts.push(DIALS[d].title.toLowerCase() + ' ' + saySetting(d, model.now) + ' → ' + saySetting(d, entry.settings));
+    }
+    if (entry.context !== model.context) {
+      const wasCtx = typeof model.context === 'number' ? model.context.toLocaleString() : 'unknown';
+      const gotCtx = typeof entry.context === 'number' ? entry.context.toLocaleString() : 'unknown';
+      parts.push('context ' + wasCtx + ' → ' + gotCtx + ' tokens');
+    }
+    return parts;
+  }
+  function buildPastRow(model, entry) {
+    const row = make('div', 'tu-past-row' + (entry.present ? ' is-present' : ''));
+    const whatCell = make('div', 'tu-past-what');
+    const parts = pastDiffParts(model, entry);
+    if (entry.present) {
+      whatCell.append(make('span', 'tu-past-title', 'Present setup'));
+      whatCell.append(make('span', 'tu-past-note', presentSummary(model)));
+    } else if (parts.length === 1) {
+      whatCell.append(make('span', 'tu-past-title', parts[0]));
+      if (!entry.verdict) {
+        whatCell.append(make('span', 'tu-past-note',
+          entry.dial ? 'Present setup needs a test first.' : 'Different context — not a comparison of one change.'));
+      }
+    } else if (parts.length >= 2) {
+      whatCell.append(make('span', 'tu-past-title', parts.join(' · ')));
+      whatCell.append(make('span', 'tu-past-note is-multi', 'More than one difference — not a comparison of one change.'));
+    } else {
+      whatCell.append(make('span', 'tu-past-title', 'Earlier setup'));
+    }
+    const scoreText = entry.right + ' of ' + entry.total + (entry.cut > 0 ? ' · ' + entry.cut + ' cut off' : '');
+    const scoreCell = make('span', 'tu-past-score', scoreText);
+    const vCell = make('span', 'tu-past-verdict');
+    if (entry.present) {
+      const b = make('span', 'adv-badge', 'In use now');
+      b.dataset.tone = 'pass';
+      vCell.append(b);
+    } else if (entry.verdict && verdictWord(entry.verdict.call)) {
+      const b = make('span', 'adv-badge', verdictWord(entry.verdict.call));
+      b.dataset.tone = VERDICT_TONES[entry.verdict.call] || 'info';
+      vCell.append(b);
+    } else {
+      const dash = make('span', 'tu-past-none', '—');
+      dash.title = 'No single-change verdict';
+      vCell.append(dash);
+    }
+    const timeCell = make('span', 'tu-past-time', fmtSeconds(entry.seconds) || '—');
+    const dateCell = make('span', 'tu-past-date', formatDate(entry.when) || '—');
+    row.append(whatCell, scoreCell, vCell, timeCell, dateCell);
+    return row;
+  }
+  function paintPast(model) {
+    const sec = $('past-section');
+    if (!sec || !model) return;
+    const raw = Array.isArray(model.past) ? model.past : [];
+    // Sort newest first when dates are present while keeping server order on ties or missing dates.
+    const sorted = raw.map((entry, idx) => ({ entry, idx, ms: Date.parse(entry.when || '') })).sort((a, b) => {
+      const aOk = Number.isFinite(a.ms), bOk = Number.isFinite(b.ms);
+      if (aOk && bOk && a.ms !== b.ms) return b.ms - a.ms;
+      return a.idx - b.idx;
+    }).map((item) => item.entry);
+    sec.hidden = false;
+    $('past-count').textContent = sorted.length === 0 ? '0 saved setups'
+      : sorted.length === 1 ? '1 saved setup' : sorted.length + ' saved setups';
+    const emptyEl = $('past-empty');
+    const listEl = $('past-list');
+    const fold = $('past-older-fold');
+    const olderEl = $('past-older-list');
+    emptyEl.hidden = sorted.length > 0;
+    listEl.hidden = sorted.length === 0;
+    listEl.replaceChildren();
+    olderEl.replaceChildren();
+    if (!sorted.length) { fold.hidden = true; return; }
+    const headRow = () => {
+      const h = make('div', 'tu-past-row tu-past-cols');
+      h.append(make('span', '', 'Difference from now'), make('span', '', 'Score'),
+        make('span', '', 'Verdict'), make('span', '', 'Time'), make('span', '', 'Date'));
+      return h;
+    };
+    listEl.append(headRow());
+    for (const entry of sorted.slice(0, 5)) listEl.append(buildPastRow(model, entry));
+    const tail = sorted.slice(5);
+    fold.hidden = !tail.length;
+    if (tail.length) {
+      $('past-older-title').textContent = tail.length + ' older ' + (tail.length === 1 ? 'setup' : 'setups');
+      if (fold.open !== olderPastOpen) {
+        fold.dataset.syncing = '1';
+        fold.open = olderPastOpen;
+      }
+      for (const entry of tail) olderEl.append(buildPastRow(model, entry));
+    }
+  }
   function paintDials() {
     chosen = null;
     const model = data.models.find((row) => row.tag === $('model').value);
@@ -269,6 +364,7 @@
       return box;
     }));
     paintChoice();
+    paintPast(model);
   }
   function paintSetup() {
     $('job').hidden = true;
@@ -546,7 +642,11 @@
     }
   }
 
-  $('model').addEventListener('change', paintDials);
+  $('model').addEventListener('change', () => { olderPastOpen = false; paintDials(); });
+  $('past-older-fold').addEventListener('toggle', (event) => {
+    if (event.target.dataset.syncing) { delete event.target.dataset.syncing; return; }
+    olderPastOpen = event.target.open;
+  });
   $('kept').querySelector('button').addEventListener('click', () => act('undo', {}, () => load(true)));
   $('setup').addEventListener('submit', (event) => {
     event.preventDefault();
