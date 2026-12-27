@@ -365,6 +365,10 @@ body.hp-tests-page .sh-cmp-q-badges{display:flex;flex-wrap:wrap;gap:6px;align-it
 body.hp-tests-page .sh-cmp-q-meta{font-size:13px;color:#b9c8d6;line-height:1.4}
 body.hp-tests-page .sh-cmp-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 body.hp-tests-page .sh-cmp-btn-quiet{min-height:44px}
+body.hp-tests-page .sh-run-notice-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
+body.hp-tests-page .sh-run-notice-row p{margin:0;flex:1 1 240px}
+body.hp-tests-page .sh-stretch-actions{margin-top:6px;display:flex;justify-content:flex-end}
+body.hp-tests-page .sh-stretch-cmp{min-height:44px}
 @media(prefers-reduced-motion:reduce){
   body.hp-tests-page .active i.next,body.hp-tests-page #rings .fresh{animation:none}
   body.hp-tests-page #links path,body.hp-tests-page #rings g{transition:none}

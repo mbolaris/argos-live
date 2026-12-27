@@ -1453,7 +1453,15 @@ if (byId('score-history')) {
     }
     if (lapNotice) {
       const cls = lapNotice.tone === 'done' ? 'sh-run-done' : lapNotice.tone === 'fail' ? 'sh-run-error' : 'sh-run-note';
-      add(body, 'p', lapNotice.text, cls);
+      const noticeRow = add(body, 'div', '', 'sh-run-notice-row');
+      add(noticeRow, 'p', lapNotice.text, cls);
+      if (lapNotice.compareBefore && lapNotice.compareAfter) {
+        const cmpBtn = add(noticeRow, 'button', 'See what changed', 'adv-btn');
+        cmpBtn.type = 'button';
+        cmpBtn.onclick = () => openComparison(lapNotice.compareBefore, lapNotice.compareAfter, {
+          updateUrl: true, scroll: true, test: lapNotice.compareTest || line.test
+        });
+      }
     }
     if (lapError) {
       add(body, 'p', lapError, 'sh-run-error');
@@ -1617,7 +1625,15 @@ if (byId('score-history')) {
             const bestBefore = Math.max(...before.map(p => Number(p.correct) || 0));
             summary = friendlyTest(refreshed.test) + ', ' + last.correct + ' of ' + refreshed.total + '. The best run before it was ' + bestBefore + '.';
           }
-          lapNotice = { tone: 'done', text: 'Finished: ' + summary };
+          const stepIds = new Set((record?.steps || []).filter(step => step.kind === 'ability' && step.run_id).map(step => step.run_id));
+          const finIdx = Math.max(0, pts.findIndex(p => stepIds.has(p.run_id)));
+          lapNotice = {
+            tone: 'done',
+            text: 'Finished: ' + summary,
+            compareBefore: finIdx > 0 ? pts[finIdx - 1].run_id : '',
+            compareAfter: finIdx > 0 ? pts[finIdx].run_id : '',
+            compareTest: refreshed.test
+          };
           announcePolitely('Test finished. ' + summary);
         } else {
           lapNotice = { tone: 'done', text: 'Test finished. It ran part of a test, or its result could not be read, so it is not in Score history. See Run a test for its result.' };
@@ -2263,6 +2279,18 @@ if (byId('score-history')) {
       selectPoint(line, s.last, false);
       byId('sh-chart-scroll').scrollIntoView({ block: 'nearest' });
     };
+    if (index > 0 && (line.stretches || [])[index - 1]) {
+      const prevPt = (line.points || [])[line.stretches[index - 1].last];
+      const curPt = (line.points || [])[s.last];
+      if (prevPt?.run_id && curPt?.run_id && prevPt.run_id !== curPt.run_id) {
+        const act = add(li, 'div', '', 'sh-stretch-actions');
+        const cmpBtn = add(act, 'button', 'See what changed', 'adv-btn sh-stretch-cmp');
+        cmpBtn.type = 'button';
+        cmpBtn.onclick = () => openComparison(prevPt.run_id, curPt.run_id, {
+          updateUrl: true, scroll: true, test: line.test
+        });
+      }
+    }
     return li;
   }
   function renderStretches(line) {
