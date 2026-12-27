@@ -34,13 +34,24 @@ def selected_config(config, tag):
     return candidate
 
 
+def when_unread(action, attempts=50, delay=.02):
+    """Windows refuses to replace or delete a file another thread is reading; wait for the reader."""
+    for remaining in range(attempts - 1, -1, -1):
+        try:
+            return action()
+        except PermissionError:
+            if os.name != 'nt' or not remaining:
+                raise
+            time.sleep(delay)
+
+
 def replace_raw(path, raw):
     path = storage.safe_local(path)
     temporary = path.parent / ('.selection-' + secrets.token_hex(16))
     try:
         with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as stream:
             stream.write(raw); stream.flush(); os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        when_unread(lambda: os.replace(temporary, path))
         if os.name != 'nt':
             descriptor = os.open(path.parent, os.O_RDONLY)
             try:
@@ -52,7 +63,7 @@ def replace_raw(path, raw):
 
 
 def finish_journal(path):
-    path.unlink()
+    when_unread(path.unlink)
     if os.name != 'nt':
         descriptor = os.open(path.parent, os.O_RDONLY)
         try:

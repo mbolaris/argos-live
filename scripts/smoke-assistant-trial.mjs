@@ -72,6 +72,17 @@ try {
     await page.locator('.fixture-modal-label').evaluateAll(nodes => nodes.forEach(node => node.remove()));
   };
   const status = () => page.evaluate(() => api('/api/assistant-trial'));
+  // waitForFunction treats an async predicate's promise as true at once, so poll the server from here.
+  const untilTrial = async (ready, what, timeout = 20000) => {
+    const deadline = Date.now() + timeout;
+    let value = await status();
+    while (!ready(value)) {
+      assert.ok(Date.now() < deadline, `Timed out waiting for ${what}: ${JSON.stringify(value)}`);
+      assert.notEqual(value.phase, 'rolled-back', `The trial stopped while waiting for ${what}: ${value.failure_code}`);
+      await page.waitForTimeout(200);
+      value = await status();
+    }
+  };
   await page.goto(url);
   await page.locator('#cc-next-go').waitFor({state: 'visible'});
   assert.equal(await page.locator('#cc-next-go').getAttribute('data-action'), 'documents',
@@ -228,7 +239,7 @@ try {
   assert.equal(keptAction.action, 'review', 'Keeping a practice change does not auto-schedule another practice round');
   await page.locator('#assistant-trial-practice-launch > summary').click();
   await page.locator('#assistant-trial-next-round').click();
-  await page.waitForFunction(async () => (await api('/api/assistant-trial')).active, null, {timeout: 10000, polling: 100});
+  await untilTrial(v => v.active, 'the trial to start', 10000);
   assert.equal(await page.locator('#assistant-trial-modal').count(), 0, 'The one GO action starts the exact disclosed trial; no second approval dialog');
   await shot('2-one-go-running');
 
@@ -267,10 +278,7 @@ try {
   assert.ok(desktopStopBox.width <= 140, 'On desktop, Stop is a compact control instead of a full-width bar');
   await shot('3-running');
   try {
-    await page.waitForFunction(async () => {
-      const value = await api('/api/assistant-trial');
-      return !value.active && value.status === 'on-trial';
-    }, null, {timeout: 60000, polling: 500});
+    await untilTrial(v => !v.active && v.status === 'on-trial', 'the first trial to finish', 60000);
   } catch (error) {
     console.error('The first assistant trial did not reach its decision:', JSON.stringify({trial: await status(), errors}));
     await page.screenshot({path: 'output/playwright/assistant-trial/first-trial-timeout.png', fullPage: true});
@@ -375,7 +383,7 @@ try {
   // ---- Keep, verified; then Restore, verified byte-exact by the controller.
   await page.locator('#assistant-trial-alternatives > summary').click();
   await page.locator('#assistant-trial-keep').click();
-  await page.waitForFunction(async () => (await api('/api/assistant-trial')).status === 'kept', null, {polling: 300});
+  await untilTrial(v => v.status === 'kept', 'the change to be kept');
   assert.match(await page.locator('#assistant-trial-note').textContent(), /Kept and verified/);
   assert.equal(await page.locator('#assistant-trial-result .assistant-trial-verdict h5').textContent(), 'Change kept');
   assert.equal(await page.locator('#assistant-trial-next-round').isVisible(), false, 'The one GO campaign tested every starter idea');
@@ -393,8 +401,7 @@ try {
   await page.locator('#assistant-trial-alternatives > summary').click();
   const startsBeforeRestore = practiceStarts;
   await page.locator('#assistant-trial-restore').click();
-  await page.waitForFunction(async () => { const v = await api('/api/assistant-trial'); return v.status === 'none' && v.phase === 'restored'; },
-    null, {timeout: 20000, polling: 300});
+  await untilTrial(v => v.status === 'none' && v.phase === 'restored', 'the restore to finish');
   await page.waitForFunction(() => /Restored and verified: AGENTS.md is byte-for-byte the original/.test(document.getElementById('assistant-trial-note').textContent));
   assert.equal(await page.locator('#cc-next').isHidden(), false,
     'The main mission card returns after Restore');
@@ -446,8 +453,7 @@ try {
   await page.locator('#assistant-trial-next-round').click();
   await page.locator('#assistant-trial-cancel').waitFor({state: 'visible'});
   await page.locator('#assistant-trial-cancel').click();
-  await page.waitForFunction(async () => { const v = await api('/api/assistant-trial'); return !v.active && v.status === 'none' && v.phase === 'cancelled'; },
-    null, {timeout: 20000, polling: 300});
+  await untilTrial(v => !v.active && v.status === 'none' && v.phase === 'cancelled', 'the cancel to finish');
 
   // ---- Diagnostic-only misses recommend reviewing them, not a larger model.
   const proposal = await page.evaluate(() => nextExperiment({suite: 'documents-short', recipe: {preset: 'standard'}, total: 32, correct: 28,
