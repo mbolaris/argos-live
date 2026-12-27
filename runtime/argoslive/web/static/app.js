@@ -150,8 +150,8 @@ function deriveAssistantState({
     runningText = 'Unavailable (status check failed)';
   } else if (managed && startup?.phase === 'ready' && startup?.model_reply_verified && startup?.model) {
     runningText = chatDiffers
-      ? `${startup.chat_model} answers chat · tests use ${startup.model}, warm-up reply verified`
-      : `${startup.model} · warm-up reply verified`;
+      ? `${startup.chat_model} answers chat · tests use ${startup.model}, first reply checked`
+      : `${startup.model} · first reply checked`;
   } else if (loaded && loaded.length) {
     runningText = startupError
       ? `${loaded.map(m => m.name).join(', ')} · loaded (startup status unavailable; reply not verified)`
@@ -199,14 +199,14 @@ function deriveAssistantState({
     chatReady = true;
     if (managed && startup?.phase === 'ready' && startup?.model_reply_verified && chatDiffers) {
       assistantTitle = `Argos online · ${startup.chat_model} answers your chat`;
-      guidance = `Tests use a different model, ${startup.model}, which passed its warm-up reply.`;
+      guidance = `Tests use a different model, ${startup.model}, which answered its first reply check.`;
     } else if (managed && startup?.phase === 'ready' && startup?.model_reply_verified) {
-      assistantTitle = `Argos online · ${startup.model || 'local model'} passed its warm-up reply`;
-      guidance = 'Warm-up confirms one local reply. Run a systems trial below to measure speed and tested ability.';
+      assistantTitle = `Argos online · ${startup.model || 'local model'} answered its first reply check`;
+      guidance = 'That confirms one local reply. Run a systems trial below to measure speed and tested ability.';
     } else {
       assistantTitle = 'Assistant gateway ready';
       guidance = startupError
-        ? 'Open your existing conversation. Startup status check failed — warm-up reply is not currently verified.'
+        ? 'Open your existing conversation. Startup status check failed — first reply is not currently verified.'
         : 'Open your existing conversation. A ready gateway does not yet verify a model reply.';
     }
   } else if (live?.assistant === 'not-configured') {

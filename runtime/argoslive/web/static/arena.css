@@ -161,6 +161,8 @@
 .arena-page .empty { color: var(--soft); grid-column: 1 / -1; margin: 0; }
 
 @media (max-width: 700px) {
+  .arena-page .panel-band { margin-top: 24px; }
+  .arena-page .card { padding: 14px 16px; gap: 8px; }
   .arena-page .picker { width: 100%; }
   .arena-page .picker select { flex: 1; min-width: 0; }
   .arena-page .matrix-table :is(th, td):first-child, .arena-page .suite-summary-table :is(th, td):first-child { min-width: 132px; padding: 10px; }

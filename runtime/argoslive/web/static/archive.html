@@ -2,47 +2,41 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="argos-token" content="__SESSION_TOKEN__">
   <meta name="referrer" content="no-referrer">
-  <title>Offline Knowledge Archive · Argos Live</title>
+  <meta name="theme-color" content="#070d15">
+  <title>Archive search · Argos Live</title>
   <link rel="icon" href="/favicon.svg?token=__SESSION_TOKEN__" type="image/svg+xml">
+  <link rel="stylesheet" href="/workspace.css?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/places.css?token=__SESSION_TOKEN__">
   <link rel="stylesheet" href="/archive.css?token=__SESSION_TOKEN__">
-  <script src="/archive.js?token=__SESSION_TOKEN__" defer></script>
-  <link rel="stylesheet" href="/navigation.css?token=__SESSION_TOKEN__">
-  <script defer src="/navigation.js?token=__SESSION_TOKEN__"></script>
+  <script defer src="/workspace.js?token=__SESSION_TOKEN__"></script>
+  <script defer src="/archive.js?token=__SESSION_TOKEN__"></script>
 </head>
-<body>
+<body class="place adv-page adv-wide archive-page">
   <main class="archive-shell">
-    <header class="archive-header">
-      <a class="brand" href="/?token=__SESSION_TOKEN__">Argos Live</a>
-      <div class="archive-header-right">
-        <span class="offline-mark"><span aria-hidden="true"></span> Local reference</span>
-        <a id="atlas-header-link" class="back-link" href="/atlas?token=__SESSION_TOKEN__">Browse topics &amp; map</a>
-        <a id="home-header-link" class="back-link" href="/?token=__SESSION_TOKEN__">Mission control</a>
+    <div class="adv-head">
+      <div>
+        <h1 id="page-title">Archive search</h1>
+        <p id="archive-answer" class="adv-answer" role="status">Checking whether the archive drive is connected…</p>
       </div>
-    </header>
+      <div class="adv-head-actions">
+        <a id="atlas-route-link" class="adv-btn" href="/atlas?token=__SESSION_TOKEN__">Archive map</a>
+        <button id="archive-refresh" type="button" class="adv-btn">Refresh status</button>
+      </div>
+    </div>
 
-    <section class="hero" aria-labelledby="page-title">
-      <div class="hero-copy-block">
-        <p class="eyebrow">TORONADO · OFFLINE KNOWLEDGE ARCHIVE</p>
-        <h1 id="page-title">Search local references. <em>Keep the source in view.</em></h1>
-        <p class="hero-copy">Search curated source guides first, open Kiwix for full-text archives, or browse books and topic guides in the archive map.</p>
-      </div>
-    </section>
-
-    <section class="search-panel" aria-labelledby="search-title">
-      <div class="search-heading">
-        <div><h2 id="search-title">Find a guide or article</h2></div>
-        <span class="local-only">Stays on Toronado · no cloud search</span>
-      </div>
+    <section class="adv-panel search-panel" aria-labelledby="search-title">
+      <h2 id="search-title" class="sr-only">Search local guides and articles</h2>
       <form id="archive-search-form" role="search">
-        <label class="sr-only" for="archive-query">Search curated guides or Kiwix</label>
+        <label class="sr-only" for="archive-query">Search saved guides or Kiwix</label>
         <div class="search-input-row">
           <input id="archive-query" name="q" type="search" maxlength="180" placeholder="Search water, solar, first aid…" autocomplete="off">
-          <button type="submit" class="primary-search-btn">Search guides <span aria-hidden="true">→</span></button>
+          <button type="submit" class="adv-btn adv-btn-primary">Search guides</button>
         </div>
         <div class="search-actions">
-          <button id="archive-clear" type="button" class="clear-btn" hidden>Clear search</button>
+          <button id="archive-clear" type="button" class="adv-btn" hidden>Clear search</button>
           <div class="kiwix-search-group">
             <label class="language-choice" for="zim-language">Kiwix language
               <select id="zim-language">
@@ -50,32 +44,30 @@
                 <option value="zho">Chinese</option><option value="hin">Hindi</option><option value="ara">Arabic</option>
               </select>
             </label>
-            <a id="zim-search-link" class="secondary-action" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-disabled="true" tabindex="-1">Search Kiwix full text ↗</a>
+            <a id="zim-search-link" class="adv-btn" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-disabled="true" tabindex="-1">Search Kiwix full text ↗</a>
           </div>
-          <a id="atlas-route-link" class="secondary-action route-atlas" href="/atlas?token=__SESSION_TOKEN__">Browse topics &amp; map →</a>
         </div>
       </form>
-      <p id="search-route-hint" class="search-hint">Curated guides list their source, license, and file path. Kiwix opens separately in a new tab.</p>
+      <p id="search-route-hint" class="adv-small">Saved guides list their source, license, and file path. Kiwix opens in a new tab. Searches stay on this computer.</p>
     </section>
 
-    <section class="archive-state" aria-label="Archive service status">
+    <section class="adv-panel archive-state" aria-label="Archive status">
       <div class="state-top">
         <div class="state-title"><span class="state-pulse" aria-hidden="true"></span><strong id="archive-state-title">Checking local archive…</strong></div>
-        <button id="archive-refresh" type="button" class="refresh-status-btn">Refresh status</button>
       </div>
       <div class="state-facts">
-        <span id="core-state">Curated guides: checking</span>
-        <span id="zim-state">Kiwix reader: checking</span>
-        <span id="vector-state">Agent vector index: checking</span>
+        <span id="core-state" class="adv-badge">Curated guides: checking</span>
+        <span id="zim-state" class="adv-badge">Kiwix reader: checking</span>
+        <span id="vector-state" class="adv-badge">Agent vector index: checking</span>
       </div>
-      <p id="archive-state-note" role="status">Checking local archive availability on Toronado.</p>
+      <p id="archive-state-note" class="adv-muted" role="status">Checking whether the archive drive is connected.</p>
     </section>
 
     <div class="library-layout">
       <section class="core-section" aria-labelledby="core-title">
         <div class="section-heading">
-          <div><p class="eyebrow">CURATED GUIDES</p><h2 id="core-title">Source-attributed guides</h2></div>
-          <span id="result-count" class="result-count">Checking…</span>
+          <h2 id="core-title">Guides with sources</h2>
+          <span id="result-count" class="adv-status">Checking…</span>
         </div>
         <div class="topic-row" aria-label="Quick topic searches">
           <button type="button" class="topic-chip" data-query="water purification" aria-pressed="false">Water</button>
@@ -86,49 +78,53 @@
           <button type="button" class="topic-chip" data-query="shelter repair" aria-pressed="false">Shelter &amp; repair</button>
           <button type="button" class="topic-chip" data-query="radio electronics" aria-pressed="false">Radio</button>
         </div>
-        <p id="search-status" class="search-status" role="status">Choose a topic or search curated guides above.</p>
+        <p id="search-status" class="adv-small" role="status">Choose a topic or search saved guides above.</p>
         <div id="core-results" class="core-results" aria-live="polite"></div>
       </section>
 
       <aside class="library-aside" aria-label="Other ways to browse">
-        <article id="kiwix-card" class="kiwix-card">
-          <p class="eyebrow">FULL TEXT &amp; MEDIA</p>
+        <article id="kiwix-card" class="adv-panel kiwix-card">
           <h2>Kiwix library</h2>
-          <p id="kiwix-card-copy">Wikipedia, WikiMed, practical references, Stack Exchange collections, books, and maps served locally from the archive SSD.</p>
-          <a id="kiwix-browse-link" class="browse-link" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-disabled="true" tabindex="-1">Open Kiwix library ↗</a>
+          <p id="kiwix-card-copy" class="adv-muted">Wikipedia, WikiMed, practical references, Stack Exchange collections, books, and maps served locally from the archive drive.</p>
+          <div class="adv-actions">
+            <a id="kiwix-browse-link" class="adv-btn" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-disabled="true" tabindex="-1">Open Kiwix library ↗</a>
+          </div>
         </article>
-        <article class="use-card">
-          <p class="eyebrow">THREE ROUTES</p>
-          <ol>
-            <li><strong>Curated guides</strong> — search concise Markdown notes with source, license, and file path.</li>
-            <li><strong>Kiwix full text</strong> — search archived encyclopedias and books when the reader is online.</li>
-            <li><strong>Archive map</strong> — browse topics, storage, and titles in <a id="atlas-aside-link" href="/atlas?token=__SESSION_TOKEN__">Atlas</a>.</li>
-          </ol>
-        </article>
-        <p class="boundary-note">Read-only view. Check each guide’s source, license, and date before relying on it. Agent model settings are separate.</p>
+        <details class="adv-details">
+          <summary>Ways to browse this archive</summary>
+          <div class="adv-details-body">
+            <ol class="ways-list">
+              <li><strong>Guides with sources</strong> — concise Markdown notes with source, license, and file path.</li>
+              <li><strong>Kiwix full text</strong> — encyclopedias and books when the local reader is running.</li>
+              <li><strong>Archive map</strong> — topics, storage, and titles in <a id="atlas-aside-link" href="/atlas?token=__SESSION_TOKEN__">Archive map</a>.</li>
+            </ol>
+          </div>
+        </details>
       </aside>
     </div>
 
-    <section id="article-panel" class="article-panel" hidden aria-labelledby="article-title">
+    <section id="article-panel" class="adv-panel article-panel" hidden aria-labelledby="article-title">
       <div class="article-topline">
-        <span class="eyebrow">CURATED GUIDE</span>
-        <button id="close-article" class="close-article" type="button" aria-label="Close article and return to results">← Return to results</button>
+        <span class="adv-status">Saved guide</span>
+        <button id="close-article" class="adv-btn" type="button" aria-label="Close article and return to results">← Back to results</button>
       </div>
       <h2 id="article-title" tabindex="-1"></h2>
-      <p id="article-summary" class="article-summary"></p>
-      <div class="citation-row" aria-label="Attribution and file location">
+      <p id="article-summary" class="adv-muted"></p>
+      <div class="citation-row" aria-label="Source and file location">
         <p><strong>Source</strong><span id="article-source"></span></p>
         <p><strong>License</strong><span id="article-license"></span></p>
-        <p><strong>Guide path</strong><code id="article-path"></code></p>
+        <p><strong>File</strong><code id="article-path"></code></p>
       </div>
-      <p id="article-truncated" class="article-truncated" hidden>Partial preview: showing the first 160 KB of this file. Open the full file on Toronado to read the rest.</p>
+      <p id="article-truncated" class="article-truncated" hidden>Partial preview: showing the first 160 KB of this file. Open the full file on this computer to read the rest.</p>
       <div id="article-content" class="article-content"></div>
       <div class="article-footer-actions">
-        <button id="close-article-bottom" class="close-article" type="button">← Return to results</button>
+        <button id="close-article-bottom" class="adv-btn" type="button">← Back to results</button>
       </div>
     </section>
 
-    <footer><span>Argos Live · Offline Knowledge Archive</span><span>Local-only · Read-only · Check each source directly</span></footer>
+    <footer class="adv-note">
+      Offline Knowledge Archive · Read-only view. Check each guide’s source, license, and date before relying on it. Searches stay on this computer.
+    </footer>
   </main>
 </body>
 </html>

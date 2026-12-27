@@ -38,6 +38,50 @@
   let replayIdx = 0;
   let replayTimer = null;
   let replaySpeed = 1;
+  let liveOlderOpen = false;
+  let comparisonsUserOpen = null;
+  let matrixMoreOpen = false;
+  let scoreCardsUserOpen = null;
+  const isNarrowPhone = () => window.matchMedia?.('(max-width: 780px)').matches;
+  const byNewest = list => [...list].sort((a, b) => (Number(b?.updated) || 0) - (Number(a?.updated) || 0));
+  function modelParts(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return {name: 'Model pending', tag: ''};
+    if (!/[/:]/.test(text)) return {name: text, tag: ''};
+    const friendly = window.argosWorkspace?.friendlyModel?.(text);
+    if (!friendly || friendly === text) return {name: text, tag: ''};
+    return {name: friendly, tag: text};
+  }
+  function appendModelName(parent, raw, tagName) {
+    const {name, tag} = modelParts(raw);
+    if (!tag) {
+      parent.append(node(tagName, '', name));
+      return;
+    }
+    const stack = node('div', 'adv-model-stack');
+    stack.append(node(tagName, '', name), node('span', 'adv-model-tag', tag));
+    parent.append(stack);
+  }
+  function displaySuiteTitle(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return 'Recorded test';
+    if (!text.includes('/') && !/^[a-z0-9]+[-_][a-z0-9_-]+$/i.test(text)) return text;
+    return window.argosWorkspace?.formatSuiteTitle?.(text) || text;
+  }
+  function setFoldOpen(el, next) {
+    if (!el || el.open === next) return;
+    el.dataset.syncing = '1';
+    el.open = next;
+  }
+  function setSummaryBadges(container, items) {
+    if (!container) return;
+    container.replaceChildren();
+    for (const {text, tone} of items) {
+      const badge = node('span', 'adv-badge', text);
+      if (tone) badge.dataset.tone = tone;
+      container.append(badge);
+    }
+  }
 
   // Pure comparison, settings, and failure-pattern helpers (unit-tested in Node).
   function isKnownNum(val) {
@@ -554,8 +598,10 @@
       item.style.setProperty('--mc', colorFor(key));
       item.setAttribute('aria-pressed', String(spotlightModel === key));
       const sw = node('span', 'swatch');
+      const {name: displayName, tag} = modelParts(name);
       sw.style.setProperty('--mc', colorFor(key));
-      item.append(sw, document.createTextNode(name));
+      item.append(sw, document.createTextNode(displayName));
+      if (tag) item.title = tag;
       item.addEventListener('click', () => {
         spotlightModel = spotlightModel === key ? '' : key;
         applySpotlight();
@@ -564,21 +610,77 @@
     }
   }
 
+  function buildActivityCard(r) {
+    const card = node('article', 'card');
+    card.dataset.model = r.model;
+    card.style.setProperty('--mc', colorFor(r.model));
+    const head = node('div', 'card-head');
+    const mh = node('div', 'model-heading');
+    const sw = node('span', 'swatch');
+    sw.style.setProperty('--mc', colorFor(r.model));
+    mh.append(sw);
+    appendModelName(mh, r.model_name, 'h3');
+    const pCls = r.status === 'recent' ? 'pill-recent' : r.status === 'quiet' ? 'pill-quiet'
+      : r.status === 'ungraded' ? 'pill-ungraded' : 'pill-reviewed';
+    head.append(mh, pill(STATUS_TEXT[r.status] || r.status, pCls));
+    const compText = (isKnownNum(r.completed) ? r.completed : '?') + ' / ' + (isKnownNum(r.total) ? r.total : '?');
+    const metric = node('div', 'metric-row');
+    metric.append(node('span', '', 'Recorded items'), node('strong', '', compText));
+    const foot = node('div', 'pill-row');
+    if (r.review?.kind) foot.append(pill(provenanceText(r.review), REVIEW_PILL[r.review.kind]));
+    if (isKnownNum(r.completed) && isKnownNum(r.total) && r.completed < r.total && r.status !== 'recent') {
+      foot.append(pill('Incomplete', 'pill-quiet'));
+    }
+    if (r.active_retry) foot.append(pill('Active retry · prior kept until done', 'pill-retry'));
+    else if (r.has_active_retry) foot.append(pill('Retry in progress', 'pill-retry'));
+    else if (r.retry_of) foot.append(pill('Retry', 'pill-retry'));
+    if (isKnownNum(r.run_issues) && r.run_issues > 0) foot.append(pill(r.run_issues + ' run issue' + (r.run_issues > 1 ? 's' : ''), 'pill-danger'));
+    card.append(
+      head,
+      node('p', 'sub', displaySuiteTitle(r.title)),
+      metric,
+      bar(isKnownNum(r.completed) ? Number(r.completed) : 0, isKnownNum(r.total) ? Number(r.total) : 1, colorFor(r.model), 'Progress for ' + r.model_name),
+      foot,
+      node('p', 'detail', age(r.updated) + (isKnownNum(r.median_s) ? ' · median ' + r.median_s + 's' : '')),
+      node('p', 'detail', r.run_id)
+    );
+    return card;
+  }
+
   function renderLive(rows) {
     const host = $('live');
+    const olderFold = $('live-older-fold');
+    const olderHost = $('live-older');
     host.replaceChildren();
+    olderHost.replaceChildren();
     const active = rows.filter(r => !r.superseded);
-    const liveNow = active.filter(r => r.status === 'recent');
-    const stale = active.filter(r => r.status === 'quiet');
-    const visible = liveNow.length ? liveNow : stale.length ? stale.slice(0, 6) : active.slice(0, 3);
+    const liveNow = byNewest(active.filter(r => r.status === 'recent'));
+    const stale = byNewest(active.filter(r => r.status === 'quiet'));
+    const others = byNewest(active.filter(r => r.status !== 'recent' && r.status !== 'quiet'));
+    const limit = isNarrowPhone() ? 2 : 3;
+    let visible;
+    let older;
+    if (liveNow.length) {
+      visible = liveNow;
+      older = [...stale, ...others];
+    } else if (stale.length) {
+      const cap = isNarrowPhone() ? 2 : 6;
+      visible = stale.slice(0, cap);
+      older = [...stale.slice(cap), ...others];
+    } else {
+      visible = others.slice(0, limit);
+      older = others.slice(limit);
+    }
+    const hasTimes = active.some(r => Number(r.updated) > 0);
     $('live-summary').textContent = liveNow.length
       ? liveNow.length + ' run' + (liveNow.length > 1 ? 's' : '') + ' updated within the last 15 minutes.'
       : stale.length
-        ? stale.length + ' incomplete run' + (stale.length > 1 ? 's' : '') + ' have had no log update in 15+ minutes.'
+        ? stale.length + ' incomplete ' + (stale.length === 1 ? 'run has' : 'runs have') + ' had no log update in 15+ minutes.'
         : active.length
-          ? 'No evaluation is currently running. Showing the latest recorded activity.'
+          ? (hasTimes ? 'No evaluation is currently running. Showing the most recently updated runs.' : 'No evaluation is currently running. Update times were not recorded.')
           : 'No saved test records found.';
     if (!visible.length) {
+      olderFold.hidden = true;
       const box = node('div', 'adv-empty');
       box.append(node('strong', '', 'No saved model comparisons yet.'));
       box.append(node('p', '', next_empty_hint()));
@@ -596,53 +698,48 @@
       host.append(box);
       return;
     }
-    for (const r of visible) {
-      const card = node('article', 'card');
-      card.dataset.model = r.model;
-      card.style.setProperty('--mc', colorFor(r.model));
-      const head = node('div', 'card-head');
-      const mh = node('div', 'model-heading');
-      const sw = node('span', 'swatch');
-      sw.style.setProperty('--mc', colorFor(r.model));
-      mh.append(sw, node('h3', '', r.model_name));
-      const pCls = r.status === 'recent' ? 'pill-recent' : r.status === 'quiet' ? 'pill-quiet'
-        : r.status === 'ungraded' ? 'pill-ungraded' : 'pill-reviewed';
-      head.append(mh, pill(STATUS_TEXT[r.status] || r.status, pCls));
-      const compText = (isKnownNum(r.completed) ? r.completed : '?') + ' / ' + (isKnownNum(r.total) ? r.total : '?');
-      const metric = node('div', 'metric-row');
-      metric.append(node('span', '', 'Recorded items'), node('strong', '', compText));
-      const foot = node('div', 'pill-row');
-      if (r.review?.kind) foot.append(pill(provenanceText(r.review), REVIEW_PILL[r.review.kind]));
-      if (isKnownNum(r.completed) && isKnownNum(r.total) && r.completed < r.total && r.status !== 'recent') {
-        foot.append(pill('Incomplete', 'pill-quiet'));
-      }
-      if (r.active_retry) foot.append(pill('Active retry · prior kept until done', 'pill-retry'));
-      else if (r.has_active_retry) foot.append(pill('Retry in progress', 'pill-retry'));
-      else if (r.retry_of) foot.append(pill('Retry', 'pill-retry'));
-      if (isKnownNum(r.run_issues) && r.run_issues > 0) foot.append(pill(r.run_issues + ' run issue' + (r.run_issues > 1 ? 's' : ''), 'pill-danger'));
-      card.append(
-        head,
-        node('p', 'sub', r.title),
-        metric,
-        bar(isKnownNum(r.completed) ? Number(r.completed) : 0, isKnownNum(r.total) ? Number(r.total) : 1, colorFor(r.model), 'Progress for ' + r.model_name),
-        foot,
-        node('p', 'detail', age(r.updated) + (isKnownNum(r.median_s) ? ' · median ' + r.median_s + 's' : '')),
-        node('p', 'detail', r.run_id)
-      );
-      host.append(card);
+    for (const r of visible) host.append(buildActivityCard(r));
+    olderFold.hidden = !older.length;
+    if (older.length) {
+      setFoldOpen(olderFold, liveOlderOpen);
+      $('live-older-title').textContent = older.length + ' older ' + (older.length === 1 ? 'run' : 'runs');
+      const badges = [];
+      const incompleteCount = older.filter(r => r.status === 'quiet' || (isKnownNum(r.completed) && isKnownNum(r.total) && r.completed < r.total)).length;
+      const issueSum = older.reduce((n, r) => n + (isKnownNum(r.run_issues) ? Number(r.run_issues) : 0), 0);
+      const critSum = older.reduce((n, r) => n + (isKnownNum(r.review?.critical) ? Number(r.review.critical) : 0), 0);
+      if (critSum > 0) badges.push({text: critSum + ' critical', tone: 'fail'});
+      if (issueSum > 0) badges.push({text: issueSum + ' run ' + (issueSum === 1 ? 'issue' : 'issues'), tone: 'fail'});
+      if (incompleteCount > 0) badges.push({text: incompleteCount + ' incomplete', tone: 'warn'});
+      setSummaryBadges($('live-older-badge'), badges);
+      for (const r of older) olderHost.append(buildActivityCard(r));
     }
   }
 
   function renderComparisons(list) {
     const section = $('comparisons-section');
+    const fold = $('comparisons-fold');
     const host = $('comparisons');
     host.replaceChildren();
     section.hidden = !Array.isArray(list) || !list.length;
     if (section.hidden) return;
+    setFoldOpen(fold, comparisonsUserOpen !== null ? comparisonsUserOpen : !isNarrowPhone());
+    let incompCount = 0;
+    let critCount = 0;
+    for (const pair of list) {
+      for (const m of pair.models || []) {
+        const rep = summarizeRepeatModel(m);
+        if (!rep.comparable) incompCount += 1;
+        if (isKnownNum(m?.after_critical) && Number(m.after_critical) > 0) critCount += Number(m.after_critical);
+      }
+    }
+    const compBadges = [{text: list.length + (list.length === 1 ? ' pair' : ' pairs'), tone: ''}];
+    if (critCount > 0) compBadges.push({text: critCount + ' critical', tone: 'fail'});
+    if (incompCount > 0) compBadges.push({text: incompCount + ' not comparable', tone: 'warn'});
+    setSummaryBadges($('comparisons-badge'), compBadges);
     for (const pair of list) {
       const card = node('article', 'card compare-card');
       const head = node('div', 'card-head');
-      head.append(node('h3', '', pair.title), pill(pair.subtitle, 'pill-retry'));
+      head.append(node('h3', '', displaySuiteTitle(pair.title)), pill(pair.subtitle, 'pill-retry'));
       card.append(head);
       for (const m of pair.models || []) {
         const rep = summarizeRepeatModel(m);
@@ -652,7 +749,8 @@
         const mh = node('div', 'model-heading');
         const sw = node('span', 'swatch');
         sw.style.setProperty('--mc', colorFor(m.model));
-        mh.append(sw, node('strong', '', m.model_name));
+        mh.append(sw);
+        appendModelName(mh, m.model_name, 'strong');
         const nums = node('div', 'compare-nums');
         if (rep.bp !== null && rep.ap !== null) {
           const bStr = rep.bp + '/' + (rep.bTot ?? '?');
@@ -697,7 +795,7 @@
         if (m.after_note) row.append(node('div', 'detail', m.after_note));
         card.append(row);
       }
-      const openBtn = node('button', 'btn', 'Inspect follow-up suite ↓');
+      const openBtn = node('button', 'adv-btn', 'Inspect follow-up suite ↓');
       openBtn.type = 'button';
       openBtn.addEventListener('click', () => {
         selectedSuite = pair.after_suite;
@@ -761,11 +859,62 @@
     return td;
   }
 
+  function buildMatrixHeader(models) {
+    const htr = node('tr');
+    htr.append(node('th', '', 'Test'));
+    for (const mk of models) {
+      const th = node('th');
+      th.dataset.model = mk;
+      const sw = node('span', 'swatch');
+      sw.style.setProperty('--mc', colorFor(mk));
+      const {name} = modelParts(data?.models?.[mk] || mk);
+      th.append(sw, document.createTextNode(name));
+      htr.append(th);
+    }
+    return htr;
+  }
+
+  function buildMatrixRow(s, models) {
+    const tr = node('tr', 'matrix-row' + (s.suite === selectedSuite ? ' is-selected' : ''));
+    const first = node('td');
+    const btn = node('button', 'matrix-suite-btn');
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', String(s.suite === selectedSuite));
+    btn.append(node('span', '', displaySuiteTitle(s.title)));
+    const rowMeta = formatMatrixRowMeta(s);
+    btn.append(node('span', 'matrix-suite-meta' + (rowMeta.hasCaveat ? ' cell-warn' : ''), rowMeta.text));
+    first.append(btn);
+    tr.append(first);
+    for (const mk of models) {
+      const cell = formatMatrixCell(s.byModel[mk]);
+      cell.dataset.model = mk;
+      tr.append(cell);
+    }
+    tr.addEventListener('click', () => {
+      selectedSuite = s.suite;
+      $('suite').value = selectedSuite;
+      renderMatrix();
+      renderScores();
+      applySpotlight();
+      const tlIdx = (replayEvents().findIndex(e => e.suite === s.suite));
+      if (tlIdx >= 0) {
+        replayIdx = tlIdx;
+        updateReplayUI(false);
+      }
+    });
+    return tr;
+  }
+
   function renderMatrix() {
     const thead = $('matrix-head');
     const tbody = $('matrix-body');
+    const moreFold = $('matrix-more-fold');
+    const moreHead = $('matrix-more-head');
+    const moreBody = $('matrix-more-body');
     thead.replaceChildren();
     tbody.replaceChildren();
+    moreHead.replaceChildren();
+    moreBody.replaceChildren();
     const models = modelOrder();
     const active = activeRuns();
     const suiteMap = new Map();
@@ -775,20 +924,11 @@
       }
       suiteMap.get(r.suite).byModel[r.model] = r;
     }
-    const htr = node('tr');
-    htr.append(node('th', '', 'Test'));
-    for (const mk of models) {
-      const th = node('th');
-      th.dataset.model = mk;
-      const sw = node('span', 'swatch');
-      sw.style.setProperty('--mc', colorFor(mk));
-      th.append(sw, document.createTextNode(data?.models?.[mk] || mk));
-      htr.append(th);
-    }
-    thead.append(htr);
+    thead.append(buildMatrixHeader(models));
 
     const rows = sortSuites([...suiteMap.values()]);
     if (!rows.length) {
+      moreFold.hidden = true;
       const tr = node('tr');
       const td = node('td', 'detail', 'No test records loaded yet.');
       td.colSpan = models.length + 1;
@@ -796,35 +936,32 @@
       tbody.append(tr);
       return;
     }
-    for (const s of rows) {
-      const tr = node('tr', 'matrix-row' + (s.suite === selectedSuite ? ' is-selected' : ''));
-      const first = node('td');
-      const btn = node('button', 'matrix-suite-btn');
-      btn.type = 'button';
-      btn.setAttribute('aria-pressed', String(s.suite === selectedSuite));
-      btn.append(node('span', '', s.title));
-      const rowMeta = formatMatrixRowMeta(s);
-      btn.append(node('span', 'matrix-suite-meta' + (rowMeta.hasCaveat ? ' cell-warn' : ''), rowMeta.text));
-      first.append(btn);
-      tr.append(first);
-      for (const mk of models) {
-        const cell = formatMatrixCell(s.byModel[mk]);
-        cell.dataset.model = mk;
-        tr.append(cell);
-      }
-      tr.addEventListener('click', () => {
-        selectedSuite = s.suite;
-        $('suite').value = selectedSuite;
-        renderMatrix();
-        renderScores();
-        applySpotlight();
-        const tlIdx = (replayEvents().findIndex(e => e.suite === s.suite));
-        if (tlIdx >= 0) {
-          replayIdx = tlIdx;
-          updateReplayUI(false);
+    const maxVisible = isNarrowPhone() ? 4 : rows.length;
+    const shownRows = rows.slice(0, maxVisible);
+    const extraRows = rows.slice(maxVisible);
+    for (const s of shownRows) tbody.append(buildMatrixRow(s, models));
+    moreFold.hidden = !extraRows.length;
+    if (extraRows.length) {
+      moreHead.append(buildMatrixHeader(models));
+      for (const s of extraRows) moreBody.append(buildMatrixRow(s, models));
+      const hasSelected = extraRows.some(s => s.suite === selectedSuite);
+      setFoldOpen(moreFold, matrixMoreOpen || hasSelected);
+      $('matrix-more-title').textContent = extraRows.length + ' more ' + (extraRows.length === 1 ? 'test' : 'tests');
+      let crit = 0;
+      let issues = 0;
+      let caveats = 0;
+      for (const s of extraRows) {
+        if (formatMatrixRowMeta(s).hasCaveat) caveats += 1;
+        for (const r of Object.values(s.byModel)) {
+          if (isKnownNum(r?.review?.critical) && Number(r.review.critical) > 0) crit += Number(r.review.critical);
+          if (isKnownNum(r?.run_issues) && Number(r.run_issues) > 0) issues += Number(r.run_issues);
         }
-      });
-      tbody.append(tr);
+      }
+      const badges = [];
+      if (crit > 0) badges.push({text: crit + ' critical', tone: 'fail'});
+      if (issues > 0) badges.push({text: issues + ' ' + (issues === 1 ? 'issue' : 'issues'), tone: 'warn'});
+      if (caveats > 0) badges.push({text: caveats + ' mixed', tone: 'warn'});
+      setSummaryBadges($('matrix-more-badge'), badges);
     }
   }
 
@@ -851,7 +988,8 @@
       const mh = node('div', 'model-heading');
       const sw = node('span', 'swatch');
       sw.style.setProperty('--mc', colorFor(r.model));
-      mh.append(sw, node('strong', '', r.model_name));
+      mh.append(sw);
+      appendModelName(mh, r.model_name, 'strong');
       mtd.append(mh);
       if (r.has_active_retry) mtd.append(node('div', 'cell-sub', 'retry in progress'));
       else if (info.isIncomplete) mtd.append(node('div', 'cell-sub cell-warn', 'incomplete'));
@@ -943,6 +1081,26 @@
 
     renderSuiteSummaryTable(ordered);
 
+    const cardsFold = $('scores-cards-fold');
+    if (cardsFold) {
+      setFoldOpen(cardsFold, ordered.length < 2 ? true
+        : scoreCardsUserOpen !== null ? scoreCardsUserOpen : !isNarrowPhone());
+      $('scores-cards-title').textContent = 'Detailed model cards (' + ordered.length + ')';
+      let crit = 0;
+      let issues = 0;
+      let safety = 0;
+      for (const r of ordered) {
+        if (isKnownNum(r?.review?.critical) && Number(r.review.critical) > 0) crit += Number(r.review.critical);
+        if (isKnownNum(r?.review?.safety_flags) && Number(r.review.safety_flags) > 0) safety += Number(r.review.safety_flags);
+        if (isKnownNum(r?.run_issues) && Number(r.run_issues) > 0) issues += Number(r.run_issues);
+      }
+      const sBadges = [];
+      if (crit > 0) sBadges.push({text: crit + ' critical', tone: 'fail'});
+      if (safety > 0) sBadges.push({text: safety + ' safety', tone: 'warn'});
+      if (issues > 0) sBadges.push({text: issues + ' ' + (issues === 1 ? 'issue' : 'issues'), tone: 'warn'});
+      setSummaryBadges($('scores-cards-badge'), sBadges);
+    }
+
     for (const r of ordered) {
       const info = runPassInfo(r);
       const fp = summarizeFailurePatterns(r);
@@ -953,7 +1111,8 @@
       const mh = node('div', 'model-heading');
       const sw = node('span', 'swatch');
       sw.style.setProperty('--mc', colorFor(r.model));
-      mh.append(sw, node('h3', '', r.model_name));
+      mh.append(sw);
+      appendModelName(mh, r.model_name, 'h3');
       const rev = r.review;
       const pills = node('div', 'pill-row');
       if (rev?.kind) pills.append(pill(provenanceText(rev), REVIEW_PILL[rev.kind]));
@@ -1212,7 +1371,7 @@
     const prev = selectedSuite || picker.value;
     picker.replaceChildren();
     for (const s of suites) {
-      const opt = node('option', '', s.title);
+      const opt = node('option', '', displaySuiteTitle(s.title));
       opt.value = s.suite;
       picker.append(opt);
     }
@@ -1265,6 +1424,22 @@
     applySpotlight();
   });
   $('refresh').addEventListener('click', refresh);
+  $('live-older-fold').addEventListener('toggle', e => {
+    if (e.target.dataset.syncing) { delete e.target.dataset.syncing; return; }
+    liveOlderOpen = e.target.open;
+  });
+  $('comparisons-fold').addEventListener('toggle', e => {
+    if (e.target.dataset.syncing) { delete e.target.dataset.syncing; return; }
+    if (!$('comparisons-section').hidden) comparisonsUserOpen = e.target.open;
+  });
+  $('matrix-more-fold').addEventListener('toggle', e => {
+    if (e.target.dataset.syncing) { delete e.target.dataset.syncing; return; }
+    if (!e.target.hidden) matrixMoreOpen = e.target.open;
+  });
+  $('scores-cards-fold').addEventListener('toggle', e => {
+    if (e.target.dataset.syncing) { delete e.target.dataset.syncing; return; }
+    scoreCardsUserOpen = e.target.open;
+  });
   $('replay-prev').addEventListener('click', () => { stopReplay(); replayIdx -= 1; updateReplayUI(false); });
   $('replay-next').addEventListener('click', () => { stopReplay(); replayIdx += 1; updateReplayUI(false); });
   $('replay-play').addEventListener('click', toggleReplay);

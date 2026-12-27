@@ -44,15 +44,23 @@
       <h2 id="live-title">Live runs</h2>
       <p class="adv-muted">Test queues on the model-drive gateway. The archive gateway must stay idle; any model seen there is a routing violation. Refreshes every 5 seconds.</p>
       <div id="live"></div>
+      <details id="live-older-fold" class="adv-details adv-fold" hidden>
+        <summary><span id="live-older-title" class="adv-summary-label">Older queues</span><span id="live-older-badge" class="adv-summary-meta"></span></summary>
+        <div class="adv-details-body">
+          <div id="live-older"></div>
+        </div>
+      </details>
     </section>
 
     <section id="models" class="practice-models" aria-label="Totals by model"></section>
 
-    <section id="suites-panel" class="adv-panel practice-section" hidden>
-      <h2>Other test sets by model</h2>
-      <p class="adv-muted">Non-practice sets (refusal, challenge, math, archive). Each setup is listed separately: lab runs on port 11436 are not comparable with archive-gateway runs. Timeouts and run failures stay in the counts.</p>
-      <div id="suites" role="table"></div>
-    </section>
+    <details id="suites-panel" class="adv-details" hidden>
+      <summary><span class="adv-summary-label">Other test sets by model</span><span id="suites-badge" class="adv-summary-meta"></span></summary>
+      <div class="adv-details-body">
+        <p class="adv-muted">Non-practice sets (refusal, challenge, math, archive). Each setup is listed separately: lab runs on port 11436 are not comparable with archive-gateway runs. Timeouts and run failures stay in the counts.</p>
+        <div id="suites" role="table"></div>
+      </div>
+    </details>
 
     <details id="categories-panel" class="adv-details">
       <summary><span>Types of mistakes</span><span id="categories-note" class="adv-status">All included runs</span></summary>
@@ -73,6 +81,12 @@
     <section id="history-panel" class="adv-panel practice-section" hidden>
       <h2>Run history</h2>
       <div id="history" role="table"></div>
+      <details id="history-older-fold" class="adv-details adv-fold" hidden>
+        <summary><span id="history-older-title" class="adv-summary-label">Older runs</span><span id="history-older-badge" class="adv-summary-meta"></span></summary>
+        <div class="adv-details-body">
+          <div id="history-older" role="table"></div>
+        </div>
+      </details>
     </section>
 
     <footer id="caveat" class="adv-note">

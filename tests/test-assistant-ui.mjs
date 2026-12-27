@@ -108,8 +108,8 @@ test('deriveAssistantState names the model that answers chat, not the one that p
   assert.ok(split.guidance.includes('qwen3.8:27b'));
   assert.ok(split.runningText.startsWith('muse-glimmer:30b answers chat'));
   const same = api.deriveAssistantState({...state, startup: {...state.startup, chat_model: 'qwen3.8:27b'}});
-  assert.equal(same.assistantTitle, 'Argos online · qwen3.8:27b passed its warm-up reply');
-  assert.equal(same.runningText, 'qwen3.8:27b · warm-up reply verified');
+  assert.equal(same.assistantTitle, 'Argos online · qwen3.8:27b answered its first reply check');
+  assert.equal(same.runningText, 'qwen3.8:27b · first reply checked');
 });
 
 test('deriveAssistantState invalidates warmup on startupError, blocks stale chat-ready on pending/errored switches, and avoids download pause inference', () => {
@@ -128,9 +128,9 @@ test('deriveAssistantState invalidates warmup on startupError, blocks stale chat
     downloadActive: false,
     labActive: false,
   });
-  assert.ok(!staleStartup.runningText.includes('warm-up reply verified'));
+  assert.ok(!staleStartup.runningText.includes('first reply checked'));
   assert.ok(staleStartup.runningText.includes('startup status unavailable'));
-  assert.ok(!staleStartup.assistantTitle.includes('passed its warm-up reply'));
+  assert.ok(!staleStartup.assistantTitle.includes('answered its first reply check'));
   assert.equal(staleStartup.hasWarning, true);
 
   // Pending switch (e.g. POST in flight or sessionStorage pending) prevents stale chat-ready.

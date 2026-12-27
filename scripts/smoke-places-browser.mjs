@@ -159,13 +159,20 @@ try {
   };
   const advanced = async () => {
     const names = {'/tests': 'Test results', '/shakedown': 'Run a test', '/monitor': 'Live tests', '/watch': 'Live tests',
-      '/arena': 'Compare models', '/evolution': 'Argos experiments', '/practice': 'Practice runs'};
-    await Promise.all(Object.entries(names).flatMap(([path, name]) => (path === '/shakedown' || path === '/monitor' ? ['desktop'] : path === '/watch' ? ['phone'] : ['desktop', 'phone']).map(async kind => {
+      '/arena': 'Compare models', '/evolution': 'Argos experiments', '/practice': 'Practice runs',
+      '/settings': 'Settings', '/archive': 'Archive search', '/atlas': 'Archive map', '/controls': 'Phone controls'};
+    const onlyDesktop = new Set(['/shakedown', '/monitor', '/settings', '/archive']);
+    const onlyPhone = new Set(['/watch', '/controls']);
+    await Promise.all(Object.entries(names).flatMap(([path, name]) => (onlyDesktop.has(path) ? ['desktop'] : onlyPhone.has(path) ? ['phone'] : ['desktop', 'phone']).map(async kind => {
       const page = await open(kind, path);
-      await page.locator('h1').getByText(name, {exact: true}).waitFor();
-      check(await page.locator('h1').count() === 1 && (await page.title()).startsWith(name), `${kind} ${path} does not use its menu name`);
+      await page.locator('h1:visible').getByText(name, {exact: true}).waitFor();
+      check(await page.locator('h1:visible').count() === 1 && (await page.title()).startsWith(name), `${kind} ${path} does not use its menu name`);
       await fits(page, `${kind} ${path}`);
     })));
+    const mission = await open('desktop', '/#mission');
+    await mission.locator('h1:visible').getByText('Guided missions', {exact: true}).waitFor();
+    check(await mission.locator('h1:visible').count() === 1, 'desktop /#mission does not show one Guided missions heading');
+    await fits(mission, 'desktop /#mission');
     const results = await open('desktop', '/tests');
     await results.locator('#tests-last').getByText('Last test: Quick check with').waitFor();
     const live = await open('phone', '/watch');
