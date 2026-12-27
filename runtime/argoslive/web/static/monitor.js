@@ -1301,7 +1301,7 @@ function updateChart() {
 function formName(row) {
   const parts = safe(row.suite_version, 160).split('/');
   const name = parts.length >= 3 ? parts.at(-2) : safe(row.suite, 120).replace(/^openclaw-/, '') || parts[0];
-  return name.replaceAll('-', ' ').replace(/^./, letter => letter.toUpperCase());
+  return window.argosWorkspace?.formatSuiteTitle?.(name) || name.replaceAll('-', ' ').replace(/^./, letter => letter.toUpperCase());
 }
 function overview(row, live, profile) {
   const ring = byId('coverage-ring');
@@ -1351,7 +1351,10 @@ function showDuel(row, live, profile) {
   }
   overview(row, live, profile);
   put('model-role', live ? (row.model ? 'MODEL UNDER TEST' : 'CURRENT MODEL NOT REPORTED') : 'LAST SAVED ROUND');
-  put('tested-model', safe(row.model, 256) || (row.last_step_model ? `Last lap step · ${safe(row.last_step_model, 256)}` : 'Model not reported'));
+  // The large name is the short one. The exact tag stays under it, because two builds can share a short name.
+  const plainModel = tag => window.argosWorkspace?.friendlyModel?.(tag) || safe(tag, 256);
+  put('tested-model', row.model ? plainModel(row.model) : row.last_step_model ? `Last test step · ${plainModel(row.last_step_model)}` : 'Model not reported');
+  put('tested-tag', safe(row.model || row.last_step_model, 256));
   const best = row.prior_best;
   byId('benchmark').hidden = !best;
   byId('unmatched').hidden = !!best;
@@ -1468,7 +1471,7 @@ function showWatch(data, nowMs = Date.now()) {
       answerEl.textContent = 'More than one test controller says it is active. Progress is hidden until that clears up.';
     } else if (activity) {
       const scores = formatScoreFields(activity);
-      const who = safe(activity.model, 120) || 'A model';
+      const who = window.argosWorkspace?.friendlyModel?.(activity.model) || safe(activity.model, 120) || 'A model';
       const what = safe(activity.label || activity.title, 120) || 'a test';
       answerEl.textContent = `${who} is running ${what}${scores.completedText ? ` (${scores.completedText})` : ''}.`;
     } else if (latestSaved) {

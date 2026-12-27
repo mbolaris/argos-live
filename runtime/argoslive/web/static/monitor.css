@@ -203,6 +203,7 @@ progress::-moz-progress-bar { background: var(--ink, var(--mint)); }
 .duel small { color: #a9bac9; font-size: 14px; font-weight: 600; }
 #margin { color: #9fe9de; font-weight: 600; }
 #tested-model { display: block; font: 600 clamp(22px, 4vw, 30px)/1.2 var(--serif, Charter, Georgia, serif); margin: 4px 0; }
+#tested-tag { display: block; font-size: 14px; color: #b9c8d6; overflow-wrap: anywhere; }
 .duel.live-compact #tested-model { font-size: clamp(18px, 3vw, 24px); }
 .duel p { font-size: 15px; margin: 8px 0 0; }
 #benchmark > div { display: grid; grid-template-columns: 130px 1fr; align-items: center; font-size: 14px; margin-top: 10px; gap: 8px; }
