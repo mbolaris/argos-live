@@ -10,6 +10,10 @@
     $('to-tuneup').firstChild.href = argos.href('tuneup');
     $('to-tuneup').hidden = false;
   }
+  if (argos.route('lab')) {
+    $('to-score-history').firstChild.href = argos.href('lab');
+    $('to-score-history').hidden = false;
+  }
 
   const tools = [
     ['evaluate', 'Pick a test and start it.'],

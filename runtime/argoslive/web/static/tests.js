@@ -1153,4 +1153,693 @@ if (byId('rings')) {
   update();
   setInterval(update,5000);
 }
+
+/* Score history from GET /api/score-history (first on Test results). */
+if (byId('score-history')) {
+  const VERDICT_TEXT = {
+    'every-run-higher': 'Every run after scored higher',
+    'every-run-lower': 'Every run after scored lower',
+    overlaps: 'Scores overlap',
+    'too-few-runs': 'Too few runs to tell',
+    first: 'First runs saved'
+  };
+  const VERDICT_TONE = {
+    'every-run-higher': 'pass',
+    'every-run-lower': 'fail',
+    overlaps: '',
+    'too-few-runs': 'warn',
+    first: 'info'
+  };
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const normModel = raw => String(raw || '').replace(/^ollama\//i, '').trim();
+  const fmtInt = n => Number(n).toLocaleString();
+  const versionParts = v => String(v || '').split('.').map(part => (/^\d+$/.test(part) ? Number(part) : part));
+  function compareVersions(a, b) {
+    const pa = versionParts(a);
+    const pb = versionParts(b);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const av = pa[i] ?? 0;
+      const bv = pb[i] ?? 0;
+      if (typeof av === 'number' && typeof bv === 'number') {
+        if (av !== bv) return av - bv;
+      } else {
+        const cmp = String(av).localeCompare(String(bv));
+        if (cmp) return cmp;
+      }
+    }
+    return 0;
+  }
+  function friendlyTest(name) {
+    const formatted = window.argosWorkspace?.formatSuiteTitle?.(name);
+    if (formatted && formatted !== 'Recorded run') return formatted;
+    return String(name || 'Test').replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase());
+  }
+  function friendlyModelText(tag) {
+    const label = window.argosWorkspace?.friendlyModel?.(tag);
+    return label || String(tag || 'Unknown model');
+  }
+  function formatVal(value, unit) {
+    if (value === null || value === undefined) return 'not recorded';
+    if (typeof value === 'boolean') return value ? 'on' : 'off';
+    if (typeof value === 'number') return fmtInt(value) + (unit ? ' ' + unit : '');
+    return String(value);
+  }
+  function formatChange(change) {
+    const key = change?.setting;
+    const from = change?.from;
+    const to = change?.to;
+    if (key === 'answer_limit') {
+      const unit = to === null || to === undefined ? '' : ' tokens';
+      return 'Answer limit ' + formatVal(from, '') + ' → ' + formatVal(to, '') + unit;
+    }
+    if (key === 'context') {
+      const unit = to === null || to === undefined ? '' : ' tokens';
+      return 'Context ' + formatVal(from, '') + ' → ' + formatVal(to, '') + unit;
+    }
+    if (key === 'thinking') {
+      if (from === false && to === true) return 'Thinking on';
+      if (from === true && to === false) return 'Thinking off';
+      return 'Thinking ' + formatVal(from, '') + ' → ' + formatVal(to, '');
+    }
+    if (key === 'temperature') {
+      return 'Temperature ' + formatVal(from, '') + ' → ' + formatVal(to, '');
+    }
+    if (key === 'instructions') {
+      if (from == null && to != null) return 'Instructions recorded';
+      if (to == null) return 'Instructions not recorded';
+      return 'New instructions';
+    }
+    if (key === 'model_build') return 'Different model file';
+    if (key === 'other') return 'Other settings';
+    return String(key || 'Setting') + ' ' + formatVal(from, '') + ' → ' + formatVal(to, '');
+  }
+  function svgNode(parent, tag, attrs, text) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v));
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    parent.append(el);
+    return el;
+  }
+  function lineKey(line) {
+    return [line.model, line.path, line.test, line.version].join('|');
+  }
+  function newestCreated(line) {
+    return line.points?.length ? String(line.points[line.points.length - 1].created || '') : '';
+  }
+  function partitionLines(lines) {
+    const latestByTest = new Map();
+    for (const line of lines) {
+      if (line.path !== 'assistant') continue;
+      const cur = latestByTest.get(line.test);
+      if (!cur || compareVersions(line.version, cur.version) > 0) latestByTest.set(line.test, line);
+    }
+    let current = [...latestByTest.values()];
+    if (!current.length) {
+      const modelOnlyLatest = new Map();
+      for (const line of lines) {
+        const cur = modelOnlyLatest.get(line.test);
+        if (!cur || compareVersions(line.version, cur.version) > 0) modelOnlyLatest.set(line.test, line);
+      }
+      current = [...modelOnlyLatest.values()];
+    }
+    const currentKeys = new Set(current.map(lineKey));
+    const older = lines.filter(line => !currentKeys.has(lineKey(line)));
+    current.sort((a, b) => newestCreated(b).localeCompare(newestCreated(a)) || a.test.localeCompare(b.test));
+    older.sort((a, b) => newestCreated(b).localeCompare(newestCreated(a)) || a.test.localeCompare(b.test));
+    return { current, older };
+  }
+  function headlineFor(line) {
+    const pts = line.points || [];
+    const name = friendlyTest(line.test);
+    if (!pts.length) return name + ': no saved runs.';
+    const last = pts[pts.length - 1];
+    if (pts.length === 1) return name + ': ' + last.correct + ' of ' + line.total + ' on the only saved run.';
+    const before = pts.slice(0, -1);
+    const orderedByTime = before.every(p => String(p.created || '') <= String(last.created || ''));
+    const bestBefore = Math.max(...before.map(p => Number(p.correct) || 0));
+    return name + ': ' + last.correct + ' of ' + line.total + ' on the ' +
+      (orderedByTime ? 'latest run' : 'last listed run') + '. The best run before it was ' + bestBefore + '.';
+  }
+  function formatDateLocal(iso) {
+    if (!iso) return 'Date unavailable';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  }
+  function buildSparkline(line) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'sh-spark');
+    svg.setAttribute('viewBox', '0 0 68 22');
+    svg.setAttribute('aria-hidden', 'true');
+    const pts = line.points || [];
+    const total = Math.max(1, Number(line.total) || 1);
+    const last = pts[pts.length - 1];
+    const pct = last ? last.correct / total : 0;
+    const stroke = pct >= 0.9 ? '#65d3c5' : '#f2b45a';
+    svgNode(svg, 'line', { x1: 2, y1: 19, x2: 66, y2: 19, stroke: '#22364a', 'stroke-width': 1 });
+    if (pts.length === 1) {
+      const y = 19 - (pts[0].correct / total) * 16;
+      svgNode(svg, 'circle', { cx: 34, cy: y.toFixed(1), r: 3, fill: stroke });
+      return svg;
+    }
+    const coords = pts.map((p, idx) => {
+      const x = 3 + (idx / (pts.length - 1)) * 62;
+      const y = 19 - (Math.max(0, Math.min(total, p.correct)) / total) * 16;
+      return [x.toFixed(1), y.toFixed(1)];
+    });
+    svgNode(svg, 'polyline', {
+      points: coords.map(c => c.join(',')).join(' '),
+      fill: 'none',
+      stroke,
+      'stroke-width': 1.6,
+      'stroke-linejoin': 'round',
+      'stroke-linecap': 'round'
+    });
+    const end = coords[coords.length - 1];
+    svgNode(svg, 'circle', { cx: end[0], cy: end[1], r: 2.6, fill: stroke });
+    return svg;
+  }
+
+  let historyData = null;
+  let selectedModel = '';
+  let userPickedModel = false;
+  let selectedKey = '';
+  let selectedPoint = 0;
+  let olderLinesOpen = false;
+  let olderStretchesOpen = false;
+  let loadingHistory = false;
+  let lastRenderWidth = 0;
+
+  function setFold(el, next) {
+    if (!el || el.open === next) return;
+    el.dataset.syncing = '1';
+    el.open = next;
+  }
+  function tokenHeaders() {
+    const t = new URLSearchParams(location.search).get('token') ||
+      document.querySelector('meta[name="argos-token"]')?.content || '';
+    return t && t !== '__SESSION_TOKEN__' ? { 'X-Argos-Token': t } : {};
+  }
+  function showState(title, detail, showActions) {
+    const box = byId('sh-state');
+    const layout = byId('sh-layout');
+    layout.hidden = true;
+    box.hidden = false;
+    box.replaceChildren();
+    add(box, 'strong', title);
+    add(box, 'p', detail);
+    if (showActions) {
+      const actions = add(box, 'div', '', 'adv-actions');
+      const retry = add(actions, 'button', 'Try again', 'adv-btn');
+      retry.type = 'button';
+      retry.onclick = loadHistory;
+      if (window.argosWorkspace?.route?.('evaluate')) {
+        const go = add(actions, 'a', 'Go to Run a test', 'adv-btn adv-btn-primary');
+        go.href = window.argosWorkspace.href('evaluate');
+      }
+    }
+  }
+  function allModels() {
+    const seen = new Map();
+    for (const line of historyData?.lines || []) {
+      if (!seen.has(line.model)) seen.set(line.model, line);
+    }
+    return [...seen.keys()];
+  }
+  function resolveDefaultModel(models) {
+    const chatTag = normModel(window.argosWorkspace?.activity?.assistant);
+    if (chatTag) {
+      const exact = models.find(m => normModel(m) === chatTag);
+      if (exact) return exact;
+    }
+    return models[0] || '';
+  }
+  function currentModelLines() {
+    return (historyData?.lines || []).filter(line => line.model === selectedModel);
+  }
+  function renderModelMenu(models) {
+    const wrap = byId('sh-model-wrap');
+    const select = byId('sh-model');
+    if (models.length <= 1) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    select.replaceChildren();
+    for (const tag of models) {
+      const opt = document.createElement('option');
+      opt.value = tag;
+      const friendly = friendlyModelText(tag);
+      const short = normModel(tag);
+      opt.textContent = friendly !== short ? friendly + ' (' + short + ')' : short;
+      select.append(opt);
+    }
+    select.value = selectedModel;
+  }
+  function renderPointDetail(line) {
+    const host = byId('sh-point-detail');
+    host.replaceChildren();
+    const pts = line.points || [];
+    if (!pts.length) return;
+    const idx = Math.max(0, Math.min(pts.length - 1, selectedPoint));
+    selectedPoint = idx;
+    const p = pts[idx];
+    const stretchIdx = (line.stretches || []).findIndex(s => idx >= s.first && idx <= s.last);
+    const stretch = stretchIdx >= 0 ? line.stretches[stretchIdx] : null;
+    const pct = line.total > 0 ? Math.round((p.correct / line.total) * 100) : 0;
+
+    const top = add(host, 'div', '', 'sh-point-top');
+    const sum = add(top, 'div', '', 'sh-point-summary');
+    add(sum, 'strong', 'Run ' + (idx + 1) + ' of ' + pts.length + ' · ' + p.correct + ' of ' + line.total + ' (' + pct + '%)');
+    add(sum, 'span', formatDateLocal(p.created) + (stretch ? ' · Stretch ' + (stretchIdx + 1) + ' (' + (VERDICT_TEXT[stretch.verdict] || stretch.verdict) + ')' : ''));
+    const nav = add(top, 'div', '', 'sh-point-nav');
+    const prevBtn = add(nav, 'button', '← Older', 'adv-btn');
+    prevBtn.type = 'button';
+    prevBtn.disabled = idx <= 0;
+    prevBtn.onclick = () => selectPoint(line, idx - 1, false);
+    const nextBtn = add(nav, 'button', 'Newer →', 'adv-btn');
+    nextBtn.type = 'button';
+    nextBtn.disabled = idx >= pts.length - 1;
+    nextBtn.onclick = () => selectPoint(line, idx + 1, false);
+
+    const setup = p.setup || {};
+    const dl = add(host, 'dl', '', 'adv-dl');
+    const fields = [
+      ['Answer limit', formatVal(setup.answer_limit, 'tokens')],
+      ['Context', formatVal(setup.context, 'tokens')],
+      ['Thinking', formatVal(setup.thinking, '')],
+      ['Temperature', formatVal(setup.temperature, '')],
+      ['Instructions', setup.instructions ? 'Recorded (' + setup.instructions + ')' : 'not recorded'],
+      ['Model file', setup.model_build ? 'Recorded (' + setup.model_build + ')' : 'not recorded'],
+      ['Other settings', setup.other ? 'Recorded (' + setup.other + ')' : 'not recorded']
+    ];
+    for (const [k, v] of fields) {
+      const box = add(dl, 'div');
+      add(box, 'dt', k);
+      add(box, 'dd', v);
+    }
+  }
+  function updateChartSelection(line, focusDot) {
+    const svg = byId('sh-chart');
+    svg.querySelectorAll('.sh-point-btn').forEach(g => {
+      const active = Number(g.dataset.index) === selectedPoint;
+      g.setAttribute('tabindex', active ? '0' : '-1');
+      g.setAttribute('aria-pressed', String(active));
+      const dot = g.querySelector('.sh-dot');
+      const ring = g.querySelector('.sh-dot-ring');
+      if (dot) dot.setAttribute('fill', active ? '#f2b45a' : '#65d3c5');
+      if (ring) {
+        ring.setAttribute('opacity', active ? '1' : '0');
+        ring.setAttribute('stroke', '#f2b45a');
+      }
+      if (active && focusDot) g.focus({ preventScroll: true });
+    });
+  }
+  function selectPoint(line, idx, focusDot) {
+    selectedPoint = Math.max(0, Math.min((line.points || []).length - 1, idx));
+    renderPointDetail(line);
+    updateChartSelection(line, focusDot);
+  }
+  function renderChart(line) {
+    const scroll = byId('sh-chart-scroll');
+    const svg = byId('sh-chart');
+    svg.replaceChildren();
+    const pts = line.points || [];
+    const stretches = line.stretches || [];
+    const n = pts.length;
+    const total = Math.max(1, Number(line.total) || 1);
+    const availW = Math.max(300, Math.floor(scroll.clientWidth - 14) || 680);
+    lastRenderWidth = availW;
+    const perRun = n > 60 ? 6 : n > 30 ? 11 : 0;
+    const width = perRun ? Math.max(availW, n * perRun + 74) : availW;
+    const height = 276;
+    const padL = 42;
+    const padR = 18;
+    const padT = 56;
+    const padB = 34;
+    const plotW = Math.max(120, width - padL - padR);
+    const plotH = height - padT - padB;
+    const xAt = i => (n <= 1 ? padL + plotW / 2 : padL + (i / (n - 1)) * plotW);
+    const yAt = v => padT + plotH - (Math.max(0, Math.min(total, Number(v) || 0)) / total) * plotH;
+
+    svg.setAttribute('width', String(width));
+    svg.setAttribute('height', String(height));
+    svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    const labelSummary = friendlyTest(line.test) + ' score history: ' + n + ' runs, ' +
+      stretches.length + ' ' + (stretches.length === 1 ? 'stretch' : 'stretches') +
+      '. Latest run ' + (pts[n - 1]?.correct ?? 0) + ' of ' + line.total + '. See the stretch list below for every value.';
+    svg.setAttribute('aria-label', labelSummary);
+    svgNode(svg, 'desc', {}, labelSummary);
+
+    // Y gridlines (4 crisp steps including 0 and total).
+    const tickCount = 4;
+    const seenTicks = new Set();
+    for (let t = 0; t <= tickCount; t++) {
+      const val = Math.round((total * t) / tickCount);
+      if (seenTicks.has(val)) continue;
+      seenTicks.add(val);
+      const y = yAt(val);
+      svgNode(svg, 'line', { x1: padL, y1: y, x2: padL + plotW, y2: y, stroke: t === 0 ? '#355066' : '#1b2f42', 'stroke-width': 1 });
+      svgNode(svg, 'text', { x: padL - 8, y: y + 4, 'text-anchor': 'end', fill: '#a9bac9', 'font-size': 13 }, val);
+    }
+
+    // Light stretch bands + connecting lines within each stretch.
+    stretches.forEach((s, si) => {
+      const x1 = n <= 1 ? padL + plotW / 2 - 22 : xAt(s.first) - (s.first === 0 ? 4 : (xAt(s.first) - xAt(s.first - 1)) / 2);
+      const x2 = n <= 1 ? padL + plotW / 2 + 22 : xAt(s.last) + (s.last === n - 1 ? 4 : (xAt(s.last + 1) - xAt(s.last)) / 2);
+      const yTop = yAt(s.highest);
+      const yBot = yAt(s.lowest);
+      const fill = s.verdict === 'every-run-higher' ? 'rgba(101,211,197,0.16)'
+        : s.verdict === 'every-run-lower' ? 'rgba(240,138,112,0.18)'
+          : si % 2 ? 'rgba(148,184,212,0.10)' : 'rgba(148,184,212,0.05)';
+      const stroke = s.verdict === 'every-run-higher' ? '#2c6f67'
+        : s.verdict === 'every-run-lower' ? '#7b3e37' : '#2f4860';
+      const bandTop = Math.min(yTop, yBot) - 6;
+      const bandH = Math.max(12, Math.abs(yBot - yTop) + 12);
+      svgNode(svg, 'rect', {
+        x: x1.toFixed(1),
+        y: Math.max(padT - 6, bandTop).toFixed(1),
+        width: Math.max(4, x2 - x1).toFixed(1),
+        height: bandH.toFixed(1),
+        rx: 4,
+        fill,
+        stroke,
+        'stroke-width': 1
+      });
+      if (s.last > s.first) {
+        const coords = [];
+        for (let i = s.first; i <= s.last; i++) coords.push(xAt(i).toFixed(1) + ',' + yAt(pts[i].correct).toFixed(1));
+        svgNode(svg, 'polyline', {
+          points: coords.join(' '),
+          fill: 'none',
+          stroke: '#587894',
+          'stroke-width': n > 80 ? 1.2 : 1.8,
+          'stroke-linejoin': 'round'
+        });
+      }
+    });
+
+    // Stretch boundary dashed lines and non-overlapping plain-word labels.
+    const laneEnds = [0, 0];
+    const placeLabel = (text, bx, titleText) => {
+      const estW = text.length * 8.2 + 16;
+      const tx = Math.min(padL + plotW - estW / 2, Math.max(padL + estW / 2, bx));
+      const leftEdge = tx - estW / 2;
+      for (let li = 0; li < laneEnds.length; li++) {
+        if (leftEdge >= laneEnds[li]) {
+          const g = svgNode(svg, 'g');
+          svgNode(g, 'title', {}, titleText);
+          svgNode(g, 'text', { x: tx.toFixed(1), y: li === 0 ? 18 : 37, 'text-anchor': 'middle', fill: '#ffd082', 'font-size': 13, 'font-weight': 600 }, text);
+          laneEnds[li] = tx + estW / 2 + 10;
+          return true;
+        }
+      }
+      return false;
+    };
+    stretches.forEach((s, si) => {
+      if (si === 0) return;
+      const bx = (xAt(s.first - 1) + xAt(s.first)) / 2;
+      svgNode(svg, 'line', { x1: bx.toFixed(1), y1: padT - 12, x2: bx.toFixed(1), y2: padT + plotH, stroke: '#f2b45a', 'stroke-width': 1.2, 'stroke-dasharray': '4 3', opacity: 0.78 });
+      const changeTexts = (s.changes || []).map(formatChange);
+      const fullText = 'Stretch ' + (si + 1) + ': ' + changeTexts.join(' · ') + (changeTexts.length >= 2 ? ' (more than one)' : '');
+      const shortText = changeTexts.length === 1 ? changeTexts[0] : changeTexts.length + ' changes';
+      const fallback = 'S' + (si + 1);
+      if (stretches.length <= 4 && availW >= 460) {
+        if (!placeLabel(shortText, bx, fullText)) placeLabel(fallback, bx, fullText);
+      } else {
+        placeLabel(fallback, bx, fullText);
+      }
+    });
+
+    // X axis labels (first, middle if wide, latest).
+    if (n === 1) {
+      svgNode(svg, 'text', { x: xAt(0).toFixed(1), y: height - 10, 'text-anchor': 'middle', fill: '#a9bac9', 'font-size': 13 }, 'Run 1');
+      const dy = yAt(pts[0].correct) < padT + 28 ? 26 : -16;
+      svgNode(svg, 'text', { x: xAt(0).toFixed(1), y: (yAt(pts[0].correct) + dy).toFixed(1), 'text-anchor': 'middle', fill: '#edf4fa', 'font-size': 13, 'font-weight': 600 }, pts[0].correct + '/' + line.total);
+    } else {
+      svgNode(svg, 'text', { x: padL, y: height - 10, 'text-anchor': 'start', fill: '#a9bac9', 'font-size': 13 }, 'Run 1');
+      if (plotW >= 260 && n >= 6) {
+        const mid = Math.floor((n - 1) / 2);
+        svgNode(svg, 'text', { x: xAt(mid).toFixed(1), y: height - 10, 'text-anchor': 'middle', fill: '#a9bac9', 'font-size': 13 }, 'Run ' + (mid + 1));
+      }
+      svgNode(svg, 'text', { x: padL + plotW, y: height - 10, 'text-anchor': 'end', fill: '#a9bac9', 'font-size': 13 }, 'Run ' + n);
+    }
+
+    // Interactive run dots with roving tabindex.
+    const dotR = n > 80 ? 3.2 : n > 30 ? 4.4 : 6;
+    const hitR = n > 80 ? 6 : 12;
+    pts.forEach((p, idx) => {
+      const cx = xAt(idx).toFixed(1);
+      const cy = yAt(p.correct).toFixed(1);
+      const active = idx === selectedPoint;
+      const g = svgNode(svg, 'g', {
+        class: 'sh-point-btn',
+        role: 'button',
+        tabindex: active ? '0' : '-1',
+        'aria-pressed': String(active),
+        'aria-label': 'Run ' + (idx + 1) + ': ' + p.correct + ' of ' + line.total + ', ' + formatDateLocal(p.created),
+        'data-index': idx
+      });
+      svgNode(g, 'title', {}, 'Run ' + (idx + 1) + ': ' + p.correct + ' of ' + line.total + ' · ' + formatDateLocal(p.created));
+      svgNode(g, 'circle', { class: 'sh-dot-ring', cx, cy, r: dotR + 4.5, fill: 'none', stroke: '#f2b45a', 'stroke-width': 2.5, opacity: active ? 1 : 0 });
+      svgNode(g, 'circle', { class: 'sh-dot', cx, cy, r: dotR, fill: active ? '#f2b45a' : '#65d3c5', stroke: '#070d15', 'stroke-width': 1 });
+      svgNode(g, 'circle', { cx, cy, r: hitR, fill: 'transparent' });
+      g.addEventListener('click', () => selectPoint(line, idx, false));
+      g.addEventListener('mouseenter', () => selectPoint(line, idx, false));
+      g.addEventListener('focus', () => selectPoint(line, idx, false));
+      g.addEventListener('keydown', e => {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); selectPoint(line, idx - 1, true); }
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); selectPoint(line, idx + 1, true); }
+        else if (e.key === 'Home') { e.preventDefault(); selectPoint(line, 0, true); }
+        else if (e.key === 'End') { e.preventDefault(); selectPoint(line, n - 1, true); }
+        else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectPoint(line, idx, false); }
+      });
+    });
+
+    if (width > availW) {
+      scroll.scrollLeft = scroll.scrollWidth;
+    } else {
+      scroll.scrollLeft = 0;
+    }
+  }
+  function buildStretchItem(line, s, index) {
+    const li = document.createElement('li');
+    const btn = add(li, 'button', '', 'sh-stretch');
+    btn.type = 'button';
+    btn.dataset.verdict = s.verdict;
+    const top = add(btn, 'div', '', 'sh-stretch-top');
+    const range = s.first === s.last ? 'Run ' + (s.first + 1) : 'Runs ' + (s.first + 1) + '–' + (s.last + 1);
+    const runWord = s.runs === 1 ? '1 run' : s.runs + ' runs';
+    add(top, 'span', 'S' + (index + 1) + ' · ' + range + ' (' + runWord + ')', 'sh-stretch-title');
+    const badge = add(top, 'span', VERDICT_TEXT[s.verdict] || s.verdict, 'adv-badge');
+    const tone = VERDICT_TONE[s.verdict];
+    if (tone) badge.dataset.tone = tone;
+    const scoreText = s.lowest === s.highest
+      ? s.lowest + ' of ' + line.total
+      : s.lowest + '–' + s.highest + ' of ' + line.total;
+    add(btn, 'div', 'Score range: ' + scoreText, 'sh-stretch-score');
+    const changes = s.changes || [];
+    if (changes.length) {
+      const list = add(btn, 'ul', '', 'sh-stretch-changes');
+      for (const c of changes) add(list, 'li', formatChange(c));
+      if (changes.length >= 2) add(btn, 'span', 'More than one thing changed', 'sh-multi-note');
+    }
+    btn.onclick = () => {
+      selectPoint(line, s.last, false);
+      byId('sh-chart-scroll').scrollIntoView({ block: 'nearest' });
+    };
+    return li;
+  }
+  function renderStretches(line) {
+    const newest = byId('sh-stretches');
+    const fold = byId('sh-older-stretches-fold');
+    const olderHost = byId('sh-older-stretches');
+    newest.replaceChildren();
+    olderHost.replaceChildren();
+    const reversed = (line.stretches || []).map((s, i) => ({ s, i })).reverse();
+    const head = reversed.slice(0, 5);
+    const tail = reversed.slice(5);
+    for (const item of head) newest.append(buildStretchItem(line, item.s, item.i));
+    fold.hidden = !tail.length;
+    if (tail.length) {
+      setFold(fold, olderStretchesOpen);
+      byId('sh-older-stretches-title').textContent = tail.length + ' older ' + (tail.length === 1 ? 'stretch' : 'stretches');
+      const badgeWrap = byId('sh-older-stretches-badge');
+      badgeWrap.replaceChildren();
+      const higher = tail.filter(t => t.s.verdict === 'every-run-higher').length;
+      const lower = tail.filter(t => t.s.verdict === 'every-run-lower').length;
+      if (higher > 0) {
+        const b = add(badgeWrap, 'span', higher + ' higher', 'adv-badge');
+        b.dataset.tone = 'pass';
+      }
+      if (lower > 0) {
+        const b = add(badgeWrap, 'span', lower + ' lower', 'adv-badge');
+        b.dataset.tone = 'fail';
+      }
+      for (const item of tail) olderHost.append(buildStretchItem(line, item.s, item.i));
+    }
+    const leftOut = historyData?.left_out || {};
+    const bits = [];
+    if (leftOut.incomplete) bits.push(leftOut.incomplete + ' incomplete');
+    if (leftOut.other_question_set) bits.push(leftOut.other_question_set + ' with a different question set');
+    if (leftOut.unreadable) bits.push(leftOut.unreadable + ' unreadable');
+    byId('sh-left-out').textContent = bits.length ? 'Left out of score history: ' + bits.join(', ') + '.' : '';
+    byId('sh-limitations').textContent = historyData?.limitations || '';
+  }
+  function buildPickerItem(line, showTagMeta) {
+    const pts = line.points || [];
+    const last = pts[pts.length - 1];
+    const btn = add(document.createDocumentFragment(), 'button', '', 'sh-pick');
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', String(lineKey(line) === selectedKey));
+    const left = add(btn, 'span');
+    add(left, 'span', friendlyTest(line.test), 'sh-pick-name');
+    const subBits = [line.version];
+    if (showTagMeta && line.path === 'model-only') subBits.push('model-only');
+    subBits.push(line.runs === 1 ? '1 run' : line.runs + ' runs');
+    add(left, 'span', subBits.join(' · '), 'sh-pick-sub');
+    const right = add(btn, 'span', '', 'sh-pick-right');
+    add(right, 'span', (last ? last.correct : 0) + '/' + line.total, 'sh-pick-score');
+    right.append(buildSparkline(line));
+    btn.onclick = () => {
+      selectedKey = lineKey(line);
+      selectedPoint = Math.max(0, (line.points || []).length - 1);
+      olderStretchesOpen = false;
+      renderSelected();
+    };
+    return btn;
+  }
+  function renderPicker(current, older) {
+    const improve = [];
+    const top = [];
+    for (const line of current) {
+      const last = line.points?.[line.points.length - 1];
+      const pct = last && line.total > 0 ? last.correct / line.total : 0;
+      if (pct < 0.9) improve.push(line);
+      else top.push(line);
+    }
+    const impWrap = byId('sh-picker-improve');
+    const impList = byId('sh-list-improve');
+    impList.replaceChildren();
+    impWrap.hidden = !improve.length;
+    for (const line of improve) impList.append(buildPickerItem(line, false));
+
+    const topWrap = byId('sh-picker-top');
+    const topList = byId('sh-list-top');
+    topList.replaceChildren();
+    topWrap.hidden = !top.length;
+    for (const line of top) topList.append(buildPickerItem(line, false));
+
+    const olderFold = byId('sh-older-lines-fold');
+    const olderList = byId('sh-older-lines');
+    olderList.replaceChildren();
+    olderFold.hidden = !older.length;
+    if (older.length) {
+      const selectedInOlder = older.some(line => lineKey(line) === selectedKey);
+      setFold(olderFold, olderLinesOpen || selectedInOlder);
+      byId('sh-older-lines-title').textContent = 'Older versions and model-only runs (' + older.length + ')';
+      byId('sh-older-lines-badge').replaceChildren();
+      for (const line of older) olderList.append(buildPickerItem(line, true));
+    }
+  }
+  function renderSelected() {
+    const models = allModels();
+    if (!models.length) {
+      byId('sh-model-wrap').hidden = true;
+      byId('sh-headline').textContent = 'No completed test runs are saved yet.';
+      byId('sh-subtitle').textContent = '';
+      showState(
+        'No score history yet.',
+        'Run a completed test to start tracking scores over time and comparing settings.',
+        true
+      );
+      return;
+    }
+    if (!selectedModel || !models.includes(selectedModel)) selectedModel = resolveDefaultModel(models);
+    renderModelMenu(models);
+    const { current, older } = partitionLines(currentModelLines());
+    const visibleAll = [...current, ...older];
+    let active = visibleAll.find(line => lineKey(line) === selectedKey);
+    if (!active) {
+      active = current[0] || older[0];
+      selectedKey = lineKey(active);
+      selectedPoint = Math.max(0, (active.points || []).length - 1);
+      olderStretchesOpen = false;
+    }
+    byId('sh-state').hidden = true;
+    byId('sh-layout').hidden = false;
+    byId('sh-headline').textContent = headlineFor(active);
+    const modelFriendly = friendlyModelText(active.model);
+    const modelShort = normModel(active.model);
+    const modelText = modelFriendly !== modelShort ? modelFriendly + ' (' + modelShort + ')' : modelShort;
+    const capNote = active.runs > active.points.length ? ' · showing latest ' + active.points.length + ' of ' + active.runs + ' runs' : '';
+    byId('sh-subtitle').textContent = modelText + ' · ' + (active.path === 'model-only' ? 'model-only' : 'assistant') + capNote;
+    byId('sh-chart-title').textContent = friendlyTest(active.test);
+    byId('sh-chart-meta').textContent = active.test + ' · version ' + active.version + ' · ' + active.total + ' questions · ' + (active.runs === 1 ? '1 run' : active.runs + ' runs');
+    renderPicker(current, older);
+    renderChart(active);
+    renderPointDetail(active);
+    renderStretches(active);
+  }
+  async function loadHistory() {
+    if (loadingHistory) return;
+    loadingHistory = true;
+    try {
+      const response = await fetch('/api/score-history', { cache: 'no-store', headers: tokenHeaders() });
+      if (!response.ok) throw Error('Unavailable');
+      historyData = await response.json();
+      if (!Array.isArray(historyData.lines)) throw Error('Invalid');
+      if (!userPickedModel) selectedModel = '';
+      renderSelected();
+    } catch {
+      byId('sh-headline').textContent = 'Could not load score history right now.';
+      byId('sh-subtitle').textContent = '';
+      showState(
+        'Could not load score history.',
+        'Check that Argos is running and try again.',
+        true
+      );
+    } finally {
+      loadingHistory = false;
+    }
+  }
+  byId('sh-model').addEventListener('change', e => {
+    userPickedModel = true;
+    selectedModel = e.target.value;
+    selectedKey = '';
+    olderLinesOpen = false;
+    olderStretchesOpen = false;
+    renderSelected();
+  });
+  byId('sh-refresh').addEventListener('click', loadHistory);
+  byId('sh-older-lines-fold').addEventListener('toggle', e => {
+    if (e.target.dataset.syncing) { delete e.target.dataset.syncing; return; }
+    olderLinesOpen = e.target.open;
+  });
+  byId('sh-older-stretches-fold').addEventListener('toggle', e => {
+    if (e.target.dataset.syncing) { delete e.target.dataset.syncing; return; }
+    olderStretchesOpen = e.target.open;
+  });
+  window.addEventListener('argos-activity', () => {
+    if (!historyData || userPickedModel) return;
+    const nextModel = resolveDefaultModel(allModels());
+    if (nextModel && nextModel !== selectedModel) {
+      selectedModel = nextModel;
+      selectedKey = '';
+      renderSelected();
+    }
+  });
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => {
+      if (!historyData || byId('sh-layout').hidden) return;
+      const w = Math.floor(byId('sh-chart-scroll').clientWidth - 14);
+      if (w >= 280 && Math.abs(w - lastRenderWidth) >= 24) {
+        const active = currentModelLines().find(line => lineKey(line) === selectedKey);
+        if (active) renderChart(active);
+      }
+    });
+    ro.observe(byId('sh-chart-scroll'));
+  }
+  loadHistory();
+}
 })();

@@ -27,7 +27,80 @@
     </div>
   </div>
 
-  <section id="harder-practice" class="hp-root" aria-labelledby="hp-title"></section>
+  <section id="score-history" class="sh-section" aria-labelledby="sh-title">
+    <div class="sh-head">
+      <div>
+        <h2 id="sh-title">Score history</h2>
+        <p id="sh-headline" class="sh-headline" role="status">Checking saved runs…</p>
+        <p id="sh-subtitle" class="adv-small"></p>
+      </div>
+      <div class="sh-head-actions">
+        <label id="sh-model-wrap" class="sh-model-wrap" for="sh-model" hidden>Model
+          <select id="sh-model" aria-label="Choose a model"></select>
+        </label>
+        <button id="sh-refresh" class="adv-btn" type="button">Refresh</button>
+      </div>
+    </div>
+    <div id="sh-state" class="adv-empty" hidden></div>
+    <div id="sh-layout" class="sh-layout" hidden>
+      <aside class="sh-picker-col" aria-label="Tests with saved score history">
+        <div id="sh-picker-improve" class="sh-picker-group" hidden>
+          <h3>Room to improve</h3>
+          <p class="sh-group-note">Newest run under 90%</p>
+          <div id="sh-list-improve" class="sh-picker-list"></div>
+        </div>
+        <div id="sh-picker-top" class="sh-picker-group" hidden>
+          <h3>Near the top</h3>
+          <p class="sh-group-note">Newest run 90% or higher</p>
+          <div id="sh-list-top" class="sh-picker-list"></div>
+        </div>
+        <details id="sh-older-lines-fold" class="adv-details adv-fold" hidden>
+          <summary><span id="sh-older-lines-title" class="adv-summary-label">Older versions and model-only runs</span><span id="sh-older-lines-badge" class="adv-summary-meta"></span></summary>
+          <div class="adv-details-body">
+            <div id="sh-older-lines" class="sh-picker-list"></div>
+          </div>
+        </details>
+      </aside>
+      <div class="sh-main">
+        <div class="adv-panel sh-chart-panel">
+          <div class="sh-chart-head">
+            <div>
+              <h3 id="sh-chart-title">Selected test</h3>
+              <p id="sh-chart-meta" class="adv-small"></p>
+            </div>
+            <div class="sh-legend" aria-hidden="true">
+              <span><i class="sh-leg-band"></i>Stretch range</span>
+              <span><i class="sh-leg-cut"></i>Setup changed</span>
+              <span><i class="sh-leg-dot"></i>Run</span>
+            </div>
+          </div>
+          <div id="sh-chart-scroll" class="sh-chart-scroll" role="region" aria-label="Score history chart scroll area">
+            <svg id="sh-chart" role="img" aria-label="Score history chart" aria-describedby="sh-stretches-title"></svg>
+          </div>
+          <div id="sh-point-detail" class="sh-point-detail" aria-live="polite"></div>
+        </div>
+        <div class="adv-panel sh-stretches-panel">
+          <h3 id="sh-stretches-title">Stretches, newest first</h3>
+          <ol id="sh-stretches" class="sh-stretches"></ol>
+          <details id="sh-older-stretches-fold" class="adv-details adv-fold" hidden>
+            <summary><span id="sh-older-stretches-title" class="adv-summary-label">Older stretches</span><span id="sh-older-stretches-badge" class="adv-summary-meta"></span></summary>
+            <div class="adv-details-body">
+              <ol id="sh-older-stretches" class="sh-stretches"></ol>
+            </div>
+          </details>
+          <p id="sh-left-out" class="sh-limitations"></p>
+          <p id="sh-limitations" class="sh-limitations"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <details id="hp-disclosure" class="adv-details hp-disclosure">
+    <summary><span>Harder practice set (30 questions)</span><span class="adv-status">Qwen3.8 and Qwen4</span></summary>
+    <div class="adv-details-body">
+      <section id="harder-practice" class="hp-root" aria-labelledby="hp-title"></section>
+    </div>
+  </details>
 
   <details id="orbit-disclosure" class="adv-details hp-orbit-disclosure">
     <summary><span>More comparison reports (Qwen4)</span><span id="orbit-summary-state" class="adv-status">Checking…</span></summary>
