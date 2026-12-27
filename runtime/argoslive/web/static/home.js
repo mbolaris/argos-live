@@ -56,6 +56,12 @@
     // Candidate comparisons report their live steps and grades on Practice.
     if (last?.title?.startsWith('Model comparison')) $('to-test').href = argos.href('practice');
     else if (last && last.status !== 'complete') $('to-test').href = argos.href('watch');
+    else if (last && last.status === 'complete') {
+      const dest = new URL(argos.href('lab'), location.href);
+      const testId = argos.suiteKey?.(last.title);
+      if (testId) dest.searchParams.set('test', testId);
+      $('to-test').href = dest.href;
+    }
     const model = last && String(last.model || '').split(',').map((tag) => argos.friendlyModel(tag)).filter(Boolean).join(' and ');
     const count = last && argos.formatRunProgress(last);
     if (running) {
