@@ -201,6 +201,9 @@
     const host = byId('lap-choice-list');
     if (!host) return;
     const whole = wholeTestStats();
+    const drawn = JSON.stringify([whole.map(item => [item.id, item.line?.total, item.last]), state.lapRecord?.state]);
+    if (drawn === state.lapChoicesDrawn) return;  // Redrawing would drop keyboard focus.
+    state.lapChoicesDrawn = drawn;
     const cards = [{ id: 'basic', title: 'Basic tests', desc: 'The six basic tests at Quick, Standard or Full size.', meta: '', empty: false }];
     for (const item of whole) {
       let meta = 'Not run yet';

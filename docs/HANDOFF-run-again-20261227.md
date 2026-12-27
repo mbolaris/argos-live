@@ -93,3 +93,14 @@ Reviewer: Claude (pending review before anything is pushed).
 ## Next ready item
 
 Claude review of `4a6f3af..HEAD` on `ui/run-again` before merging or pushing, followed by a live spot-check of `/tests`, `/shakedown`, and `/home` on desktop Firefox and iPhone Safari.
+
+## Review by Claude (2026-12-27)
+
+Accepted, with these corrections:
+- The result of a finished run is now found by its run id. Before, any run that finished made the page repeat the newest saved score, even when that run was not in the history. The browser check had the same gap: it finished a run without adding one and still expected "20 of 24".
+- The runner now records which tests it was asked to run, so the page no longer calls the owner's own run "another test" while the speed test runs.
+- The panel and the test picker redraw only when something changed, and keep keyboard focus.
+- When the model is already busy, the page says so instead of "did not finish cleanly".
+- Tests now hold the page's list of long tests to the real ones.
+
+Checked: 186 Python files, 14 of 15 Node files (`test-improvement-plugin.mjs` needs a package missing here and runs in CI), and seven browser checks, all passing. Viewed on desktop and phone sizes with real saved scores. No real test has been started from the page yet. Not checked: Firefox and a real iPhone.

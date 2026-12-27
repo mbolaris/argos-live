@@ -1382,7 +1382,33 @@ if (byId('score-history')) {
     }
     return (msg || 'Could not start the test.') + ' Check that Argos is running and try again.';
   }
+  // Redraw only when something changed, and keep keyboard focus inside the panel when it is redrawn.
+  let runBarDrawn = '';
   function renderRunBar(line) {
+    const running = lapRecord?.state === 'running';
+    const now = JSON.stringify([line && [lineKey(line), line.runs, line.can_start], chatModelTag(), confirmingRun, startingLap,
+      cancellingLap, lapError, lapNotice, running && [lapRecord.stage, lapApi?.describeProgress(lapRecord), lapApi?.suitesOf(lapRecord)]]);
+    if (now === runBarDrawn) return;
+    runBarDrawn = now;
+    const body = byId('sh-run-body');
+    const held = body && body.contains(document.activeElement) ? document.activeElement.textContent : null;
+    drawRunBar(line);
+    if (held === null || !body) return;
+    const controls = [...body.querySelectorAll('a, button')];
+    const next = body.querySelector('.sh-run-confirm h3') || controls.find(el => el.textContent === held && !el.disabled) ||
+      controls.find(el => !el.disabled && !el.classList.contains('adv-btn-danger'));
+    if (next) { if (next.tagName === 'H3') next.tabIndex = -1; next.focus(); }
+  }
+  // The run that just finished, found by its id: a part-size run is not in the history, and must not borrow an older score.
+  function finishedRun(record) {
+    const ids = new Set((record?.steps || []).filter(step => step.kind === 'ability' && step.run_id).map(step => step.run_id));
+    for (const line of historyData?.lines || []) {
+      const last = line.points?.[line.points.length - 1];
+      if (last && ids.has(last.run_id)) return line;
+    }
+    return null;
+  }
+  function drawRunBar(line) {
     const bar = byId('sh-run-bar');
     const body = byId('sh-run-body');
     if (!bar || !body) return;
@@ -1471,7 +1497,7 @@ if (byId('score-history')) {
       };
       add(row, 'p', lastRunTimeText(line));
       if (lastStretch && lastStretch.runs === 1) {
-        add(body, 'p', 'Only 1 run with the newest setup so far. One more run is needed before Score history can compare it (if settings changed since, the new run will start a new setup).', 'sh-run-note');
+        add(body, 'p', 'Only 1 run with the newest setup so far. It takes 2 to compare. If you have changed settings since, the next run starts a new setup.', 'sh-run-note');
       }
     } else {
       const chatRaw = chatModelTag();
@@ -1570,28 +1596,31 @@ if (byId('score-history')) {
         awaitingHistoryAfterRun = true;
         if (targetSuite) initialTestParam = targetSuite;
         await loadHistory();
-        const refreshed = activeLine();
-        if (refreshed && refreshed.points?.length) {
+        const refreshed = finishedRun(record);
+        if (refreshed) {
           const pts = refreshed.points;
           const last = pts[pts.length - 1];
           let summary;
           if (pts.length === 1) {
-            summary = last.correct + ' of ' + refreshed.total + ' on the first saved run.';
+            summary = friendlyTest(refreshed.test) + ', ' + last.correct + ' of ' + refreshed.total + ' on the first saved run.';
           } else {
             const before = pts.slice(0, -1);
             const bestBefore = Math.max(...before.map(p => Number(p.correct) || 0));
-            summary = last.correct + ' of ' + refreshed.total + '. The best run before it was ' + bestBefore + '.';
+            summary = friendlyTest(refreshed.test) + ', ' + last.correct + ' of ' + refreshed.total + '. The best run before it was ' + bestBefore + '.';
           }
           lapNotice = { tone: 'done', text: 'Finished: ' + summary };
           announcePolitely('Test finished. ' + summary);
         } else {
-          lapNotice = { tone: 'done', text: 'Test finished.' };
+          lapNotice = { tone: 'done', text: 'Test finished. It ran part of a test, or its result could not be read, so it is not in Score history. See Run a test for its result.' };
           announcePolitely('Test finished.');
         }
         awaitingHistoryAfterRun = false;
       } else if (outcome === 'cancelled') {
         lapNotice = { tone: 'warn', text: 'The test was cancelled. Partial results are not added to Score history. Select Run this test again when you are ready.' };
         announcePolitely('The test was cancelled.');
+      } else if (/^(Busy|Paused)$/.test(record?.error_category || '')) {
+        lapNotice = { tone: 'fail', text: 'The test did not start. Another test, a campaign or Game mode is using the model. Check Live tests, then try again.' };
+        announcePolitely('The test did not start.');
       } else {
         lapNotice = { tone: 'fail', text: 'The test did not finish cleanly. Check Live tests for details, then try again when ready.' };
         announcePolitely('The test did not finish cleanly.');

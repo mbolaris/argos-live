@@ -413,6 +413,8 @@
       headers: lapHeaders()
     }),
     suitesOf: (record) => {
+      // The runner names its tests; a record saved before it did only shows the ones it has reached.
+      if (Array.isArray(record?.suites) && record.suites.length) return record.suites.slice();
       const found = new Set();
       for (const step of record?.steps || []) {
         if (step && step.kind === 'ability' && step.suite) found.add(step.suite);

@@ -259,7 +259,7 @@ try {
       if (url.endsWith('/start')) {
         startCalls.push(JSON.parse(route.request().postData() || '{}'));
         if (refuseNext) return route.fulfill({status: 409, json: {error: 'Game mode is on'}});
-        lapState = {state: 'running', size: 'full', stage: 'ability:long-jobs', steps: [], progress: {completed: 8, total: 24, correct: 7}};
+        lapState = {state: 'running', size: 'full', suites: ['long-jobs'], stage: 'speed:speed', steps: [], progress: null};
         return route.fulfill({status: 202, json: lapState});
       }
       if (url.endsWith('/cancel')) {
@@ -289,7 +289,13 @@ try {
     await page.getByRole('button', {name: 'Run this test again'}).click();
     const startBtn = page.getByRole('button', {name: 'Start test'});
     await startBtn.evaluate(btn => { btn.click(); btn.click(); });
+    // The speed test comes first, and the page must already know whose run it is.
+    await page.locator('#sh-run-body').getByText('Long jobs: Running the short speed test first').waitFor();
+    check(!(await page.locator('#sh-run-body').textContent()).includes('Another test'), 'The page called its own run another test');
+    await page.getByRole('button', {name: 'Cancel'}).focus();
+    lapState = {...lapState, stage: 'ability:long-jobs', progress: {completed: 8, total: 24, correct: 7}};
     await page.locator('#sh-run-body').getByText('Long jobs: Question 9 of 24, 7 right so far').waitFor();
+    check(await page.evaluate(() => document.activeElement?.textContent === 'Cancel'), 'New progress dropped keyboard focus');
     check(startCalls.length === 1 && startCalls[0].size === 'full' && JSON.stringify(startCalls[0].suites) === '["long-jobs"]',
       'Unexpected start calls: ' + JSON.stringify(startCalls));
     // Reload while running keeps progress.
@@ -304,8 +310,23 @@ try {
     lapState = {state: 'running', size: 'full', stage: 'ability:long-jobs', steps: [], progress: {completed: 23, total: 24, correct: 19}};
     await page.reload({waitUntil: 'networkidle'});
     await page.locator('#sh-run-body').getByText('Long jobs: Question 24 of 24, 19 right so far').waitFor();
-    lapState = {state: 'completed', outcome: 'completed', complete: true, stage: 'finished', steps: [{kind: 'ability', suite: 'long-jobs'}]};
-    await page.locator('#sh-run-body').getByText('Finished: 20 of 24. The best run before it was 17.').waitFor({timeout: 6000});
+    const newest = await page.evaluate(async () => {
+      const history = await (await fetch('/api/score-history', {headers: {'X-Argos-Token': new URLSearchParams(location.search).get('token')}})).json();
+      return history.lines.find(line => line.test === 'long-jobs').points.at(-1).run_id;
+    });
+    const finish = run_id => ({state: 'completed', outcome: 'completed', complete: true, stage: 'finished', steps: [{kind: 'ability', suite: 'long-jobs', run_id}]});
+    lapState = finish(newest);
+    await page.locator('#sh-run-body').getByText('Finished: Long jobs, 20 of 24. The best run before it was 17.').waitFor({timeout: 6000});
+    // A run that is not in the history must not borrow an older run's score, and a busy model is named as the reason.
+    for (const [state, words] of [[finish('0'.repeat(32)), 'so it is not in Score history'],
+      [{state: 'failed', outcome: 'failed', complete: false, stage: 'failed', error_category: 'Busy', steps: []}, 'The test did not start. Another test']]) {
+      lapState = {state: 'running', size: 'full', suites: ['long-jobs'], stage: 'ability:long-jobs', steps: [], progress: {completed: 23, total: 24, correct: 19}};
+      await page.reload({waitUntil: 'networkidle'});
+      await page.locator('#sh-run-body').getByText('Question 24 of 24').waitFor();
+      lapState = state;
+      await page.locator('#sh-run-body').getByText(words).waitFor({timeout: 6000});
+      check(!(await page.locator('#sh-run-body').textContent()).includes('20 of 24'), 'An older score was reported as the new one');
+    }
     // Non-chat model path.
     await page.route('**/api/activity*', async route => {
       const body = await (await route.fetch()).json();
