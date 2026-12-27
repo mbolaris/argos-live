@@ -1380,6 +1380,7 @@ if (byId('score-history')) {
   let hadInitialTestParam = Boolean(initialTestParam);
   let missingTestName = '';
   let pendingAgain = initialQuery.get('again') === '1';
+  let pendingKey = window.history.state?.key || '';
   let pendingCompare = (initialQuery.get('before') && initialQuery.get('after'))
     ? { before: initialQuery.get('before').trim(), after: initialQuery.get('after').trim(), fromUrl: true }
     : null;
@@ -1914,7 +1915,7 @@ if (byId('score-history')) {
       url.searchParams.delete('before');
       url.searchParams.delete('after');
     }
-    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
   }
   // A comparison belongs to the test it was opened from, on the page and in its address.
   function leaveComparison() {
@@ -2416,6 +2417,29 @@ if (byId('score-history')) {
       for (const item of tail) olderHost.append(buildStretchItem(line, item.s, item.i));
     }
   }
+  // Choosing a row rebuilds the list. Keep the row where it was tapped, keep keyboard focus on it, and
+  // on a desktop bring the start of the opened test into view when a low row was chosen.
+  function keepRowInPlace(key, top) {
+    const row = [...document.querySelectorAll('#sh-tests .sh-pick')].find(b => b.dataset.lineKey === key);
+    if (!row) return;
+    row.focus({ preventScroll: true });
+    if (isPhoneLayout()) {
+      window.scrollBy({ top: row.getBoundingClientRect().top - top, behavior: 'instant' });
+      return;
+    }
+    const start = byId('sh-detail-slot').getBoundingClientRect().top;
+    if (start < 0) window.scrollBy({ top: start - 12, behavior: 'instant' });
+  }
+  // After Back, or from a link on the phone, the open test can be far from what is on the screen.
+  function revealSelected() {
+    window.requestAnimationFrame(() => {
+      const row = document.querySelector('#sh-tests .sh-pick[aria-pressed="true"]');
+      if (!row) return;
+      const target = isPhoneLayout() ? row : byId('sh-detail-slot');
+      const top = target.getBoundingClientRect().top;
+      if (top < 0 || top > window.innerHeight / 2) window.scrollBy({ top: top - 12, behavior: 'instant' });
+    });
+  }
   function buildPickerItem(line, showTagMeta) {
     const pts = line.points || [];
     const last = pts[pts.length - 1];
@@ -2436,6 +2460,7 @@ if (byId('score-history')) {
     if (showTagMeta && line.path === 'model-only') subBits.push('model-only');
     if (!ordered) subBits.push('last listed');
     subBits.push(line.runs === 1 ? '1 run' : line.runs + ' runs');
+    if (/^every-run-/.test(vKey) && stretch.changes?.length >= 2) subBits.push(stretch.changes.length + ' things changed');
     const subLine = add(nameCell, 'span', '', 'sh-pick-sub');
     add(subLine, 'span', subBits.join(' · '), 'sh-pick-ver');
     const vBadge = add(subLine, 'span', vWord, 'sh-verdict-chip');
@@ -2459,6 +2484,7 @@ if (byId('score-history')) {
     btn.onclick = () => {
       const nextKey = lineKey(line);
       missingTestName = '';
+      const top = btn.getBoundingClientRect().top;
       if (isPhoneLayout() && nextKey === selectedKey) {
         leaveComparison();
         selectedKey = '';
@@ -2471,6 +2497,7 @@ if (byId('score-history')) {
         url.searchParams.delete('after');
         window.history.pushState({ test: '' }, '', url.pathname + url.search + url.hash);
         renderSelected();
+        keepRowInPlace(nextKey, top);
         return;
       }
       if (nextKey !== selectedKey) {
@@ -2487,6 +2514,7 @@ if (byId('score-history')) {
         url.searchParams.delete('after');
         window.history.pushState({ test: line.test, key: nextKey }, '', url.pathname + url.search + url.hash);
         renderSelected();
+        keepRowInPlace(nextKey, top);
       }
     };
     return wrap;
@@ -2559,8 +2587,14 @@ if (byId('score-history')) {
     if (initialTestParam) {
       const target = initialTestParam;
       initialTestParam = '';
+      // The address names the test; history remembers which version and model of it was open.
+      const exact = (historyData.lines || []).find(line => lineKey(line) === pendingKey && line.test.toLowerCase() === target);
+      pendingKey = '';
+      if (exact) {
+        if (exact.model !== selectedModel) { selectedModel = exact.model; userPickedModel = true; }
+      }
       const modelMatch = partitionLines(currentModelLines());
-      const foundHere = [...modelMatch.current, ...modelMatch.older].find(line => line.test.toLowerCase() === target);
+      const foundHere = exact || [...modelMatch.current, ...modelMatch.older].find(line => line.test.toLowerCase() === target);
       if (foundHere) {
         missingTestName = '';
         selectedKey = lineKey(foundHere);
@@ -2578,6 +2612,7 @@ if (byId('score-history')) {
         if (foundAny && !userPickedModel) {
           missingTestName = '';
           selectedModel = foundAny.model;
+          userPickedModel = true; // Otherwise the next status update goes back to the chat model and closes this test.
           selectedKey = lineKey(foundAny);
           selectedPoint = Math.max(0, (foundAny.points || []).length - 1);
           if (pendingAgain) {
@@ -2601,6 +2636,9 @@ if (byId('score-history')) {
     renderModelMenu(models);
     const { current, older } = partitionLines(currentModelLines());
     const visibleAll = [...current, ...older];
+    const panel = byId('sh-detail-panel');
+    const focusedInside = panel.contains(document.activeElement) ? document.activeElement : null;
+    byId('sh-detail-slot').append(panel);
     const orderedGroups = renderPicker(current, older);
     let active = selectedKey ? visibleAll.find(line => lineKey(line) === selectedKey) : null;
     if (!active) {
@@ -2650,6 +2688,7 @@ if (byId('score-history')) {
     renderChart(active);
     renderPointDetail(active);
     renderStretches(active);
+    if (focusedInside?.isConnected && focusedInside !== document.activeElement) focusedInside.focus({ preventScroll: true });
   }
   async function loadHistory() {
     const reqId = ++histReqSeq;
@@ -2663,6 +2702,7 @@ if (byId('score-history')) {
       // Read scroll position and focused row just before redrawing so scrolling during a fetch is never undone.
       const savedY = window.scrollY;
       const focusedLineKey = document.activeElement?.dataset?.lineKey || '';
+      const firstLoad = !historyData;
       historyData = next;
       if (!userPickedModel) selectedModel = '';
       renderSelected();
@@ -2670,7 +2710,8 @@ if (byId('score-history')) {
         const match = [...document.querySelectorAll('#sh-tests .sh-pick')].find(b => b.dataset.lineKey === focusedLineKey);
         if (match) match.focus({ preventScroll: true });
       }
-      window.scrollTo({ top: savedY, behavior: 'instant' });
+      if (firstLoad && hadInitialTestParam && isPhoneLayout()) revealSelected();
+      else window.scrollTo({ top: savedY, behavior: 'instant' });
       if (pendingCompare) {
         const req = pendingCompare;
         pendingCompare = null;
@@ -2678,6 +2719,12 @@ if (byId('score-history')) {
       }
     } catch {
       if (reqId !== histReqSeq) return;
+      if (historyData?.lines?.length) {
+        const note = byId('sh-missing-note');
+        note.textContent = 'Could not refresh the scores. These are the ones loaded before.';
+        note.hidden = false;
+        return;
+      }
       historyData = null;
       byId('sh-overview-count').textContent = 'Score history could not be loaded.';
       byId('sh-headline').textContent = '';
@@ -2695,10 +2742,12 @@ if (byId('score-history')) {
     }
   }
   window.addEventListener('popstate', () => {
-    if (!historyData) return;
+    if (!historyData?.lines) return;
     const q = new URLSearchParams(location.search);
     const testName = (q.get('test') || '').trim().toLowerCase();
     leaveComparison();
+    confirmingRun = false;
+    olderStretchesOpen = false;
     if (!testName) {
       selectedKey = '';
       missingTestName = '';
@@ -2707,12 +2756,14 @@ if (byId('score-history')) {
       return;
     }
     initialTestParam = testName;
+    pendingKey = window.history.state?.key || '';
     hadInitialTestParam = true;
     renderSelected();
+    revealSelected();
   });
   window.matchMedia('(max-width: 960px)').addEventListener('change', () => {
     if (!historyData || byId('sh-layout').hidden) return;
-    placeDetailPanel(selectedKey ? currentModelLines().find(line => lineKey(line) === selectedKey) : null);
+    renderSelected();
   });
   byId('sh-model').addEventListener('change', e => {
     leaveComparison();
@@ -2721,6 +2772,10 @@ if (byId('score-history')) {
     selectedKey = '';
     missingTestName = '';
     hadInitialTestParam = false;
+    // The test in the address belonged to the other model.
+    const address = new URL(location.href);
+    address.searchParams.delete('test');
+    window.history.replaceState(null, '', address.pathname + address.search + address.hash);
     olderLinesOpen = false;
     olderStretchesOpen = false;
     confirmingRun = false;

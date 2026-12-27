@@ -82,3 +82,16 @@ Note: Chromium `fullPage: true` renders the `position: fixed` phone bottom nav b
 ## Next ready item
 
 Claude review of `13c420e..HEAD` on `ui/test-results` before merging or pushing; optional spot-check in Firefox and iPhone Safari.
+
+## Review by Claude (AI review, 2026-12-27)
+
+Reviewed `13c420e..6bfe792` by reading every change and using the page with real saved scores at both sizes. The table, the order, the shorter setup lines and the closed report section were kept as built. Fixed in the review commit:
+
+- **Phone: opening a second test broke the page.** The open test sits inside its row, and rebuilding the list removed it from the page before it was filled again. The checks opened only one test, so they passed.
+- **Older versions reopened as the current one.** The address names only the test. Back and reload now use the version and model kept in the browser's history.
+- **A failed refresh removed the scores on screen.** They now stay, with a note.
+- **The view after a choice.** The tapped row stays where it was and keeps keyboard focus. A low row on a desktop brings the opened test into view. Back, and links opened on the phone, bring the open test into view.
+- **A linked test that only another model has** was closed by the next status update. Choosing another model now also removes the old test from the address.
+- **Labels in the table** did not say what they compare. One line says so, and rows whose label says higher or lower also say when more than one thing changed.
+
+Each has a check in `scripts/smoke-places-browser.mjs`, except the desktop scroll and the "things changed" text, which were checked with real data. With the longest history open, the desktop page is 1.9 screens. Not tried in Firefox or on a real phone.

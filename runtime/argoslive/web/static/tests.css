@@ -31,6 +31,7 @@ body.hp-tests-page .sh-col-head{display:grid;grid-template-columns:minmax(0,1fr)
 body.hp-tests-page .sh-col-head span:nth-child(2),body.hp-tests-page .sh-col-head span:nth-child(3),body.hp-tests-page .sh-col-head span:nth-child(5){text-align:right}
 body.hp-tests-page .sh-col-head span:nth-child(4){text-align:center}
 body.hp-tests-page .sh-row-wrap{display:grid;gap:6px;min-width:0}
+body.hp-tests-page .sh-label-note{margin:2px 0 0;font-size:13px;line-height:1.3;color:#a9bac9}
 body.hp-tests-page .sh-verdict-chip{display:inline-flex;align-items:center;padding:1px 6px;border:1px solid #355066;border-radius:999px;background:#0a1420;color:#dce7f0;font-size:13px;font-weight:600;line-height:1.15;white-space:nowrap}
 body.hp-tests-page .sh-verdict-chip[data-tone="pass"]{border-color:#2c6f67;background:#0f2f2c;color:#9fe9de}
 body.hp-tests-page .sh-verdict-chip[data-tone="fail"]{border-color:#7b3e37;background:#3a1c1a;color:#ffb4a8}

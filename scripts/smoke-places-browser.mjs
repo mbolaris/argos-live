@@ -1299,6 +1299,51 @@ try {
     await page.goto(new URL(`/tests?token=${info.token}&test=quick&again=1`, page.url()).href, {waitUntil: 'networkidle'});
     await page.getByText('Run Quick check again?').waitFor();
     check(!page.url().includes('again='), 'again=1 stayed in the URL');
+    // Phone: open one test, then another, an older version, Back, and a refresh. The open test stays under its row.
+    histBody = fixtureHist; histStatus = 200;
+    const phone = await open('phone', '/tests');
+    let phoneStatus = 200;
+    await phone.route('**/api/score-history', r => phoneStatus === 200 ? r.fulfill({json: fixtureHist}) : r.fulfill({status: 503, json: {}}));
+    await phone.reload({waitUntil: 'networkidle'});
+    const opened = () => phone.evaluate(() => {
+      const panel = document.getElementById('sh-detail-panel'), row = document.querySelector('.sh-pick[aria-pressed="true"]');
+      return [panel && !panel.hidden && panel.parentElement === row?.parentElement, row?.dataset.lineKey.split('|').slice(1).join('|'), document.getElementById('sh-chart-meta')?.textContent, document.activeElement === row].join(' ');
+    });
+    const tapRow = async key => {
+      const row = phone.locator(`.sh-pick[data-line-key="ollama/chat-model:30b|${key}"]`);
+      await row.scrollIntoViewIfNeeded();
+      const before = (await row.boundingBox()).y;
+      await row.click();
+      const after = (await row.boundingBox()).y;
+      check(Math.abs(before - after) < 60, `The tapped row jumped from ${before} to ${after}`);
+    };
+    await tapRow('assistant|quick|1.0.0');
+    await tapRow('assistant|long-jobs|1.1.0');
+    check(await opened() === 'true assistant|long-jobs|1.1.0 long-jobs · version 1.1.0 · 24 questions · 1 run true', 'Second test did not open under its row: ' + await opened());
+    await phone.locator('#sh-older-lines-fold > summary').click();
+    await tapRow('assistant|long-jobs|1.0.0');
+    await phone.reload({waitUntil: 'networkidle'});
+    check((await opened()).includes('version 1.0.0'), 'A reload swapped the older version for the current one: ' + await opened());
+    await phone.goBack();
+    await phone.locator('#sh-chart-meta').getByText('version 1.1.0').waitFor();
+    await phone.waitForTimeout(150);
+    const place = await phone.evaluate(() => document.querySelector('.sh-pick[aria-pressed="true"]').getBoundingClientRect().top);
+    check(place >= 0 && place < 740, `Back left the open test off the screen, at ${place}`);
+    phoneStatus = 503;
+    await phone.locator('#sh-refresh').click();
+    await phone.locator('#sh-missing-note').getByText('Could not refresh the scores.').waitFor();
+    check(await phone.locator('#sh-detail-panel').isVisible() && await phone.locator('.sh-pick').first().isVisible(), 'A failed refresh removed the scores');
+    phoneStatus = 200;
+    await phone.locator('#sh-refresh').click();
+    await phone.locator('#sh-missing-note').waitFor({state: 'hidden'});
+    check((await opened()).startsWith('true assistant|long-jobs|1.1.0'), 'A refresh closed or moved the open test');
+    await phone.unrouteAll({behavior: 'ignoreErrors'});
+    // A test that only another model has stays open when the status is polled again.
+    await page.goto(new URL(`/tests?token=${info.token}&test=single-test`, page.url()).href, {waitUntil: 'networkidle'});
+    await page.evaluate(() => dispatchEvent(new CustomEvent('argos-activity', {detail: argosWorkspace.activity})));
+    check((await page.locator('#sh-chart-meta').textContent()).startsWith('single-test') && await page.locator('#sh-detail-panel').isVisible(), 'A status update closed the test in the link');
+    await page.locator('#sh-model').selectOption('ollama/chat-model:30b');
+    check(!page.url().includes('test='), 'The address kept a test of the other model');
     histBody = {schema: 'argos-score-history/1', runs_for_comparison: 2, left_out: {}, limitations: '', lines: []};
     await page.goto(new URL(`/tests?token=${info.token}`, page.url()).href, {waitUntil: 'networkidle'});
     await page.locator('#sh-state').getByText('No score history yet.').waitFor();
