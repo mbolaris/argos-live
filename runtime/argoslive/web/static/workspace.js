@@ -346,6 +346,104 @@
     }
   }
 
+  function formatDuration(seconds) {
+    const val = Number(seconds);
+    if (seconds === null || seconds === undefined || typeof seconds === 'boolean' || !Number.isFinite(val) || val <= 0) return '';
+    if (val < 90) {
+      const secs = Math.max(1, Math.round(val));
+      return secs === 60 ? 'about 1 minute' : 'about ' + secs + ' seconds';
+    }
+    const mins = Math.round(val / 60);
+    if (mins < 90) return mins === 1 ? 'about 1 minute' : 'about ' + mins + ' minutes';
+    const hours = Math.floor(mins / 60);
+    const rem = mins % 60;
+    const hWord = hours === 1 ? '1 hour' : hours + ' hours';
+    if (!rem) return 'about ' + hWord;
+    return 'about ' + hWord + ' ' + rem + (rem === 1 ? ' minute' : ' minutes');
+  }
+  function normModel(raw) {
+    return String(raw || '').replace(/^ollama\//i, '').trim();
+  }
+  function suiteKey(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return '';
+    const openclaw = text.match(/^argos-openclaw-ability\/([^/]+)/i);
+    if (openclaw) return openclaw[1].toLowerCase();
+    const ability = text.match(/^ability\/([^/]+)/i);
+    if (ability) return ability[1].toLowerCase();
+    const docs = text.match(/^documents\/([^/]+)/i);
+    if (docs) return 'documents-' + docs[1].toLowerCase();
+    return /^[a-z0-9][a-z0-9-]*$/i.test(text) ? text.toLowerCase() : '';
+  }
+  const WHOLE_TESTS = [
+    { id: 'long-jobs', title: 'Long jobs', questions: 24, summary: 'Dossiers, planning, recovery and repair jobs.' },
+    { id: 'pc-admin', title: 'PC administrator', questions: 25, summary: 'Storage, access, network, backup and incident checks.' },
+    { id: 'documents-long', title: 'Documents long', questions: 40, summary: 'Ten long passages: answers, quotes, not-stated and two-sentence summaries.' }
+  ];
+  function lapHeaders(extra) {
+    const headers = Object.assign({}, extra || {});
+    if (token) headers['X-Argos-Token'] = token;
+    return headers;
+  }
+  async function lapJson(path, options) {
+    const response = await fetch(path, Object.assign({ cache: 'no-store' }, options || {}));
+    let value = null;
+    try { value = await response.json(); } catch (_) {}
+    if (!response.ok) {
+      const err = new Error(value?.error || 'Could not reach the test runner.');
+      err.status = response.status;
+      throw err;
+    }
+    return value;
+  }
+  const lapApi = {
+    WHOLE_TESTS,
+    get: () => lapJson('/api/shakedown/lap', { headers: lapHeaders() }),
+    start: (size, suites) => {
+      const body = { size };
+      if (Array.isArray(suites) && suites.length) body.suites = suites;
+      return lapJson('/api/shakedown/lap/start', {
+        method: 'POST',
+        headers: lapHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(body)
+      });
+    },
+    cancel: () => lapJson('/api/shakedown/lap/cancel', {
+      method: 'POST',
+      headers: lapHeaders()
+    }),
+    suitesOf: (record) => {
+      const found = new Set();
+      for (const step of record?.steps || []) {
+        if (step && step.kind === 'ability' && step.suite) found.add(step.suite);
+      }
+      if (typeof record?.stage === 'string' && record.stage.startsWith('ability:')) {
+        found.add(record.stage.slice('ability:'.length));
+      }
+      return [...found];
+    },
+    describeProgress: (record) => {
+      if (!record || record.state !== 'running') return '';
+      if (record.stage === 'cancelling') return 'Stopping the test…';
+      const progress = record.progress;
+      if (typeof record.stage === 'string' && record.stage.startsWith('speed')) {
+        return 'Running the short speed test first…';
+      }
+      if (progress && Number.isFinite(progress.total) && progress.total > 0) {
+        const done = Math.max(0, Number(progress.completed) || 0);
+        const q = done < progress.total ? done + 1 : progress.total;
+        const right = Number.isFinite(progress.correct) ? ', ' + progress.correct + ' right so far' : '';
+        return done >= progress.total
+          ? progress.total + ' of ' + progress.total + ' done' + right
+          : 'Question ' + q + ' of ' + progress.total + right;
+      }
+      if (typeof record.stage === 'string' && record.stage.startsWith('ability:')) {
+        return 'Running ' + formatSuiteTitle(record.stage.slice('ability:'.length)) + '…';
+      }
+      return 'Starting the test…';
+    }
+  };
+
   window.argosWorkspace = window.argosWorkspace || {};
   window.argosWorkspace.href = href;
   window.argosWorkspace.refresh = renderNav;
@@ -355,6 +453,10 @@
   window.argosWorkspace.friendlyModel = friendlyModel;
   window.argosWorkspace.formatSuiteTitle = formatSuiteTitle;
   window.argosWorkspace.formatRunProgress = formatRunProgress;
+  window.argosWorkspace.formatDuration = formatDuration;
+  window.argosWorkspace.normModel = normModel;
+  window.argosWorkspace.suiteKey = suiteKey;
+  window.argosWorkspace.lap = lapApi;
   refreshHealth();
   window.setInterval(() => { if (!document.hidden && latest !== false) refreshHealth(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshHealth(); });
