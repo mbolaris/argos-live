@@ -32,14 +32,21 @@
 
     <div id="lap-launch" hidden>
       <section class="lap-controls adv-panel" aria-label="Run a test">
-        <label id="lap-size-label" for="lap-size">Test size</label>
-        <select id="lap-size">
-          <option value="quick">Quick</option>
-          <option value="standard">Standard</option>
-          <option value="full">Full</option>
-        </select>
-        <button id="run-lap" class="adv-btn adv-btn-primary" type="button">Run test</button>
-        <button id="cancel-lap" type="button" class="adv-btn adv-btn-danger" hidden>Cancel test</button>
+        <fieldset id="lap-choice-group" class="lap-choice-group">
+          <legend>Choose what to run</legend>
+          <div id="lap-choice-list" class="lap-choice-list"></div>
+        </fieldset>
+        <div class="lap-action-row">
+          <label id="lap-size-label" for="lap-size">Test size</label>
+          <select id="lap-size">
+            <option value="quick">Quick</option>
+            <option value="standard">Standard</option>
+            <option value="full">Full</option>
+          </select>
+          <button id="run-lap" class="adv-btn adv-btn-primary" type="button">Run test</button>
+          <button id="cancel-lap" type="button" class="adv-btn adv-btn-danger" hidden>Cancel test</button>
+          <a id="lap-history-link" class="adv-btn" hidden>See in Score history</a>
+        </div>
         <span id="lap-estimate" class="adv-small"></span>
         <span id="lap-state" class="adv-small" role="status" aria-live="polite"></span>
       </section>

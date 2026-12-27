@@ -1329,6 +1329,314 @@ if (byId('score-history')) {
   let olderStretchesOpen = false;
   let loadingHistory = false;
   let lastRenderWidth = 0;
+  let initialTestParam = (new URLSearchParams(location.search).get('test') || '').trim().toLowerCase();
+  let lapRecord = null;
+  let lapPolling = false;
+  let lapTimer = null;
+  let confirmingRun = false;
+  let startingLap = false;
+  let cancellingLap = false;
+  let lapError = '';
+  let lapNotice = null; // { tone: 'done' | 'warn' | 'fail', text: string }
+  let lastAnnounced = '';
+  let wasRunningLap = false;
+  let lastRunningSuites = [];
+  let awaitingHistoryAfterRun = false;
+  const argos = window.argosWorkspace;
+  const isDesktop = Boolean(argos?.desktop);
+  const lapApi = argos?.lap;
+  const fmtDuration = secs => argos?.formatDuration ? argos.formatDuration(secs) : '';
+  function lastRunTimeText(line) {
+    const pts = line?.points || [];
+    const last = pts[pts.length - 1];
+    const dur = fmtDuration(last?.seconds);
+    return dur ? 'The last run took ' + dur + '.' : 'The last run’s time is not known.';
+  }
+  function chatModelTag() {
+    const raw = argos?.activity?.assistant || '';
+    return raw ? String(raw).trim() : '';
+  }
+  function isChatModel(modelTag) {
+    const chat = normModel(chatModelTag());
+    return Boolean(chat) && normModel(modelTag) === chat;
+  }
+  function announcePolitely(text) {
+    const el = byId('sh-run-live-announcer');
+    if (!el || !text || text === lastAnnounced) return;
+    lastAnnounced = text;
+    el.textContent = text;
+  }
+  function activeLine() {
+    if (!historyData || !selectedModel) return null;
+    const { current, older } = partitionLines(currentModelLines());
+    return [...current, ...older].find(line => lineKey(line) === selectedKey) || current[0] || older[0] || null;
+  }
+  function formatRefusal(err) {
+    const msg = String(err?.message || '').trim();
+    if (/game\s*mode/i.test(msg)) {
+      return (msg.endsWith('.') ? msg : msg + '.') + ' Turn off Game mode on Home, then try again.';
+    }
+    if (err?.status === 409) {
+      return (msg && !/could not be started/i.test(msg) ? msg + ' ' : '') +
+        'Could not start the test. Another test may already be running, or Game mode may be on. Check Live tests or Home, then try again.';
+    }
+    return (msg || 'Could not start the test.') + ' Check that Argos is running and try again.';
+  }
+  // Redraw only when something changed, and keep keyboard focus inside the panel when it is redrawn.
+  let runBarDrawn = '';
+  function renderRunBar(line) {
+    const running = lapRecord?.state === 'running';
+    const now = JSON.stringify([line && [lineKey(line), line.runs, line.can_start], chatModelTag(), confirmingRun, startingLap,
+      cancellingLap, lapError, lapNotice, running && [lapRecord.stage, lapApi?.describeProgress(lapRecord), lapApi?.suitesOf(lapRecord)]]);
+    if (now === runBarDrawn) return;
+    runBarDrawn = now;
+    const body = byId('sh-run-body');
+    const held = body && body.contains(document.activeElement) ? document.activeElement.textContent : null;
+    drawRunBar(line);
+    if (held === null || !body) return;
+    const controls = [...body.querySelectorAll('a, button')];
+    const next = body.querySelector('.sh-run-confirm h3') || controls.find(el => el.textContent === held && !el.disabled) ||
+      controls.find(el => !el.disabled && !el.classList.contains('adv-btn-danger'));
+    if (next) { if (next.tagName === 'H3') next.tabIndex = -1; next.focus(); }
+  }
+  // The run that just finished, found by its id: a part-size run is not in the history, and must not borrow an older score.
+  function finishedRun(record) {
+    const ids = new Set((record?.steps || []).filter(step => step.kind === 'ability' && step.run_id).map(step => step.run_id));
+    for (const line of historyData?.lines || []) {
+      const last = line.points?.[line.points.length - 1];
+      if (last && ids.has(last.run_id)) return line;
+    }
+    return null;
+  }
+  function drawRunBar(line) {
+    const bar = byId('sh-run-bar');
+    const body = byId('sh-run-body');
+    if (!bar || !body) return;
+    body.replaceChildren();
+    if (!line || !isDesktop) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    const running = lapRecord && lapRecord.state === 'running';
+    if (running) {
+      confirmingRun = false;
+      const suites = lapApi ? lapApi.suitesOf(lapRecord) : [];
+      const sameTest = suites.includes(line.test);
+      const runLabel = suites.length
+        ? suites.map(friendlyTest).join(', ')
+        : (lapRecord.size ? String(lapRecord.size) + ' test' : 'A test');
+      const progressText = lapApi ? lapApi.describeProgress(lapRecord) : 'Running…';
+      add(body, 'p', (sameTest ? friendlyTest(line.test) : runLabel) + ': ' + progressText, 'sh-run-progress');
+      if (!sameTest) {
+        add(body, 'p', 'Another test is running right now, so you can’t start ' + friendlyTest(line.test) + ' until it finishes.', 'sh-run-reason');
+      }
+      const actions = add(body, 'div', '', 'sh-run-actions');
+      if (argos?.route?.('watch')) {
+        const live = add(actions, 'a', 'Live tests', 'adv-btn');
+        live.href = argos.href('watch');
+      }
+      const cancelBtn = add(actions, 'button', cancellingLap ? 'Stopping…' : 'Cancel', 'adv-btn adv-btn-danger');
+      cancelBtn.type = 'button';
+      cancelBtn.disabled = cancellingLap || lapRecord.stage === 'cancelling';
+      cancelBtn.onclick = handleCancelLap;
+      return;
+    }
+    if (lapNotice) {
+      const cls = lapNotice.tone === 'done' ? 'sh-run-done' : lapNotice.tone === 'fail' ? 'sh-run-error' : 'sh-run-note';
+      add(body, 'p', lapNotice.text, cls);
+    }
+    if (lapError) {
+      add(body, 'p', lapError, 'sh-run-error');
+    }
+    const lastStretch = (line.stretches || [])[line.stretches.length - 1];
+    const canOffer = Boolean(line.can_start) && isChatModel(line.model);
+    if (confirmingRun && canOffer) {
+      const box = add(body, 'div', '', 'sh-run-confirm');
+      add(box, 'h3', 'Run ' + friendlyTest(line.test) + ' again?');
+      const dl = add(box, 'dl', '', 'adv-dl');
+      const chatRaw = chatModelTag();
+      const modelDisplay = friendlyModelText(chatRaw) + (normModel(chatRaw) !== friendlyModelText(chatRaw) ? ' (' + normModel(chatRaw) + ')' : '');
+      const lastPts = line.points || [];
+      const lastDur = fmtDuration(lastPts[lastPts.length - 1]?.seconds);
+      for (const [k, v] of [
+        ['Test', friendlyTest(line.test) + ' (' + line.test + ' · ' + line.version + ')'],
+        ['Questions', String(line.total)],
+        ['Model that will answer', modelDisplay],
+        ['Last run time', lastDur ? lastDur.replace(/^a/, 'A') : 'Not known']
+      ]) {
+        const item = add(dl, 'div');
+        add(item, 'dt', k);
+        add(item, 'dd', v);
+      }
+      add(box, 'p', 'A short speed test runs first. Chat may be slower while this test runs.', 'sh-run-reason');
+      const actions = add(box, 'div', '', 'sh-run-actions');
+      const startBtn = add(actions, 'button', startingLap ? 'Starting…' : 'Start test', 'adv-btn adv-btn-primary');
+      startBtn.type = 'button';
+      startBtn.disabled = startingLap;
+      startBtn.onclick = () => handleStartLap(line);
+      const cancelConfirm = add(actions, 'button', 'Not now', 'adv-btn');
+      cancelConfirm.type = 'button';
+      cancelConfirm.disabled = startingLap;
+      cancelConfirm.onclick = () => {
+        confirmingRun = false;
+        lapError = '';
+        renderRunBar(line);
+      };
+      return;
+    }
+    if (canOffer) {
+      const row = add(body, 'div', '', 'sh-run-row');
+      const btn = add(row, 'button', 'Run this test again', 'adv-btn adv-btn-primary');
+      btn.type = 'button';
+      btn.onclick = () => {
+        lapError = '';
+        lapNotice = null;
+        confirmingRun = true;
+        renderRunBar(line);
+      };
+      add(row, 'p', lastRunTimeText(line));
+      if (lastStretch && lastStretch.runs === 1) {
+        add(body, 'p', 'Only 1 run with the newest setup so far. It takes 2 to compare. If you have changed settings since, the next run starts a new setup.', 'sh-run-note');
+      }
+    } else {
+      const chatRaw = chatModelTag();
+      let reason;
+      if (!chatRaw) {
+        reason = 'Argos couldn’t confirm which model answers chat, so this can’t be run from here.';
+      } else if (!isChatModel(line.model)) {
+        reason = friendlyModelText(line.model) + ' is not the chat model, so this can’t be run from here.';
+      } else if (line.path === 'model-only') {
+        reason = 'This is a model-only run, so it can’t be run again from here.';
+      } else {
+        reason = 'This version of ' + friendlyTest(line.test) + ' can’t be run again from here.';
+      }
+      const row = add(body, 'div', '', 'sh-run-row');
+      add(row, 'p', reason, 'sh-run-reason');
+      add(row, 'p', lastRunTimeText(line));
+    }
+  }
+  async function handleStartLap(line) {
+    if (startingLap) return;
+    startingLap = true;
+    lapError = '';
+    renderRunBar(line);
+    try {
+      const record = await lapApi.start('full', [line.test]);
+      confirmingRun = false;
+      applyLapRecord(record, true);
+    } catch (err) {
+      confirmingRun = false;
+      lapError = formatRefusal(err);
+      announcePolitely(lapError);
+    } finally {
+      startingLap = false;
+      renderRunBar(activeLine());
+    }
+  }
+  async function handleCancelLap() {
+    if (cancellingLap) return;
+    cancellingLap = true;
+    lapError = '';
+    renderRunBar(activeLine());
+    try {
+      const record = await lapApi.cancel();
+      applyLapRecord(record, false);
+    } catch (err) {
+      lapError = formatRefusal(err);
+    } finally {
+      cancellingLap = false;
+      renderRunBar(activeLine());
+    }
+  }
+  function scheduleLapPoll() {
+    if (lapPolling || !isDesktop || !lapApi) return;
+    if (lapTimer) { window.clearTimeout(lapTimer); lapTimer = null; }
+    lapPolling = true;
+    lapTimer = window.setTimeout(async () => {
+      lapPolling = false;
+      lapTimer = null;
+      try {
+        const record = await lapApi.get();
+        applyLapRecord(record, false);
+      } catch (_) {
+        if (lapRecord && lapRecord.state === 'running') scheduleLapPoll();
+      }
+    }, 1500);
+  }
+  async function applyLapRecord(record, justStarted) {
+    const prevRunning = wasRunningLap;
+    lapRecord = record;
+    const running = Boolean(record && record.state === 'running');
+    if (running) {
+      wasRunningLap = true;
+      const suites = lapApi ? lapApi.suitesOf(record) : [];
+      if (suites.length) lastRunningSuites = suites;
+      const stage = String(record.stage || '');
+      const prog = record.progress;
+      if (justStarted) announcePolitely('Test started. A short speed test runs first.');
+      else if (stage === 'cancelling') announcePolitely('Stopping the test.');
+      else if (stage.startsWith('ability:') && prog && Number.isFinite(prog.total) && prog.total > 0) {
+        const done = Number(prog.completed) || 0;
+        if (done === 0 || done === prog.total || done % 5 === 0) {
+          announcePolitely(lapApi.describeProgress(record));
+        }
+      }
+      renderRunBar(activeLine());
+      scheduleLapPoll();
+      return;
+    }
+    wasRunningLap = false;
+    if (prevRunning) {
+      const outcome = record?.outcome || record?.state || '';
+      const finishedSuites = (lapApi ? lapApi.suitesOf(record) : []);
+      const targetSuite = finishedSuites[0] || lastRunningSuites[0] || '';
+      lastRunningSuites = [];
+      if (outcome === 'completed' && record?.complete) {
+        awaitingHistoryAfterRun = true;
+        if (targetSuite) initialTestParam = targetSuite;
+        await loadHistory();
+        const refreshed = finishedRun(record);
+        if (refreshed) {
+          const pts = refreshed.points;
+          const last = pts[pts.length - 1];
+          let summary;
+          if (pts.length === 1) {
+            summary = friendlyTest(refreshed.test) + ', ' + last.correct + ' of ' + refreshed.total + ' on the first saved run.';
+          } else {
+            const before = pts.slice(0, -1);
+            const bestBefore = Math.max(...before.map(p => Number(p.correct) || 0));
+            summary = friendlyTest(refreshed.test) + ', ' + last.correct + ' of ' + refreshed.total + '. The best run before it was ' + bestBefore + '.';
+          }
+          lapNotice = { tone: 'done', text: 'Finished: ' + summary };
+          announcePolitely('Test finished. ' + summary);
+        } else {
+          lapNotice = { tone: 'done', text: 'Test finished. It ran part of a test, or its result could not be read, so it is not in Score history. See Run a test for its result.' };
+          announcePolitely('Test finished.');
+        }
+        awaitingHistoryAfterRun = false;
+      } else if (outcome === 'cancelled') {
+        lapNotice = { tone: 'warn', text: 'The test was cancelled. Partial results are not added to Score history. Select Run this test again when you are ready.' };
+        announcePolitely('The test was cancelled.');
+      } else if (/^(Busy|Paused)$/.test(record?.error_category || '')) {
+        lapNotice = { tone: 'fail', text: 'The test did not start. Another test, a campaign or Game mode is using the model. Check Live tests, then try again.' };
+        announcePolitely('The test did not start.');
+      } else {
+        lapNotice = { tone: 'fail', text: 'The test did not finish cleanly. Check Live tests for details, then try again when ready.' };
+        announcePolitely('The test did not finish cleanly.');
+      }
+    }
+    renderRunBar(activeLine());
+  }
+  async function checkActiveLap() {
+    if (!isDesktop || !lapApi) return;
+    try {
+      const record = await lapApi.get();
+      applyLapRecord(record, false);
+    } catch (_) {
+      renderRunBar(activeLine());
+    }
+  }
 
   function setFold(el, next) {
     if (!el || el.open === next) return;
@@ -1424,11 +1732,13 @@ if (byId('score-history')) {
 
     const setup = p.setup || {};
     const dl = add(host, 'dl', '', 'adv-dl');
+    const dur = fmtDuration(p.seconds);
     const fields = [
       ['Answer limit', formatVal(setup.answer_limit, 'tokens')],
       ['Context', formatVal(setup.context, 'tokens')],
       ['Thinking', formatVal(setup.thinking, '')],
       ['Temperature', formatVal(setup.temperature, '')],
+      ['Time taken', dur || 'not recorded'],
       ['Instructions', setup.instructions ? 'Recorded (' + setup.instructions + ')' : 'not recorded'],
       ['Model file', setup.model_build ? 'Recorded (' + setup.model_build + ')' : 'not recorded'],
       ['Other settings', setup.other ? 'Recorded (' + setup.other + ')' : 'not recorded']
@@ -1712,6 +2022,9 @@ if (byId('score-history')) {
       selectedKey = lineKey(line);
       selectedPoint = Math.max(0, (line.points || []).length - 1);
       olderStretchesOpen = false;
+      confirmingRun = false;
+      lapError = '';
+      if (!awaitingHistoryAfterRun) lapNotice = null;
       renderSelected();
     };
     return btn;
@@ -1763,6 +2076,23 @@ if (byId('score-history')) {
       return;
     }
     if (!selectedModel || !models.includes(selectedModel)) selectedModel = resolveDefaultModel(models);
+    if (initialTestParam) {
+      const target = initialTestParam;
+      initialTestParam = '';
+      const modelMatch = partitionLines(currentModelLines());
+      const foundHere = [...modelMatch.current, ...modelMatch.older].find(line => line.test.toLowerCase() === target);
+      if (foundHere) {
+        selectedKey = lineKey(foundHere);
+        selectedPoint = Math.max(0, (foundHere.points || []).length - 1);
+      } else {
+        const foundAny = (historyData.lines || []).find(line => line.test.toLowerCase() === target);
+        if (foundAny && !userPickedModel) {
+          selectedModel = foundAny.model;
+          selectedKey = lineKey(foundAny);
+          selectedPoint = Math.max(0, (foundAny.points || []).length - 1);
+        }
+      }
+    }
     renderModelMenu(models);
     const { current, older } = partitionLines(currentModelLines());
     const visibleAll = [...current, ...older];
@@ -1772,6 +2102,8 @@ if (byId('score-history')) {
       selectedKey = lineKey(active);
       selectedPoint = Math.max(0, (active.points || []).length - 1);
       olderStretchesOpen = false;
+    } else if (awaitingHistoryAfterRun) {
+      selectedPoint = Math.max(0, (active.points || []).length - 1);
     }
     byId('sh-state').hidden = true;
     byId('sh-layout').hidden = false;
@@ -1783,6 +2115,7 @@ if (byId('score-history')) {
     byId('sh-subtitle').textContent = modelText + ' · ' + (active.path === 'model-only' ? 'model-only' : 'assistant') + capNote;
     byId('sh-chart-title').textContent = friendlyTest(active.test);
     byId('sh-chart-meta').textContent = active.test + ' · version ' + active.version + ' · ' + active.total + ' questions · ' + (active.runs === 1 ? '1 run' : active.runs + ' runs');
+    renderRunBar(active);
     renderPicker(current, older);
     renderChart(active);
     renderPointDetail(active);
@@ -1816,6 +2149,9 @@ if (byId('score-history')) {
     selectedKey = '';
     olderLinesOpen = false;
     olderStretchesOpen = false;
+    confirmingRun = false;
+    lapError = '';
+    lapNotice = null;
     renderSelected();
   });
   byId('sh-refresh').addEventListener('click', loadHistory);
@@ -1828,13 +2164,17 @@ if (byId('score-history')) {
     olderStretchesOpen = e.target.open;
   });
   window.addEventListener('argos-activity', () => {
-    if (!historyData || userPickedModel) return;
-    const nextModel = resolveDefaultModel(allModels());
-    if (nextModel && nextModel !== selectedModel) {
-      selectedModel = nextModel;
-      selectedKey = '';
-      renderSelected();
+    if (!historyData) return;
+    if (!userPickedModel) {
+      const nextModel = resolveDefaultModel(allModels());
+      if (nextModel && nextModel !== selectedModel) {
+        selectedModel = nextModel;
+        selectedKey = '';
+        renderSelected();
+        return;
+      }
     }
+    renderRunBar(activeLine());
   });
   if (typeof ResizeObserver === 'function') {
     const ro = new ResizeObserver(() => {
@@ -1848,5 +2188,6 @@ if (byId('score-history')) {
     ro.observe(byId('sh-chart-scroll'));
   }
   loadHistory();
+  checkActiveLap();
 }
 })();

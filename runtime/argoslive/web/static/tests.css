@@ -49,6 +49,26 @@ body.hp-tests-page .sh-stretches-panel h3{font-size:21px;margin:0}
 body.hp-tests-page .sh-stretches-panel .sh-stretches{margin-top:14px}
 body.hp-tests-page .sh-stretch-near{font-size:14px;line-height:1.5;color:#dce7f0;max-width:70ch}
 body.hp-tests-page .sh-jump{display:none}
+body.hp-tests-page .sh-run-bar{margin:0 0 18px;padding:16px 20px;display:grid;gap:10px}
+body.hp-tests-page #sh-run-body{display:grid;gap:12px}
+body.hp-tests-page .sh-run-bar .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+body.hp-tests-page .sh-run-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+body.hp-tests-page .sh-run-row p{margin:0;color:#dce7f0;font-size:15px}
+body.hp-tests-page .sh-run-note{margin:0;color:#ffd9a8;font-size:14px;line-height:1.45}
+body.hp-tests-page .sh-run-reason{margin:0;color:#b9c8d6;font-size:15px}
+body.hp-tests-page .sh-run-confirm{display:grid;gap:12px}
+body.hp-tests-page .sh-run-confirm h3{font-size:20px;margin:0;color:#edf4fa}
+body.hp-tests-page .sh-run-confirm .adv-dl{margin:0}
+body.hp-tests-page .sh-run-error{margin:0;padding:10px 14px;border:1px solid #7b3e37;border-radius:10px;background:#3a1c1a;color:#ffe3de;font-size:14px}
+body.hp-tests-page .sh-run-done{margin:0;padding:10px 14px;border:1px solid #2c6f67;border-radius:10px;background:#0f2f2c;color:#c9f5ee;font-size:15px}
+body.hp-tests-page .sh-run-progress{margin:0;font-size:16px;font-weight:600;color:#edf4fa}
+body.hp-tests-page .sh-run-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+body.hp-tests-page .sh-run-bar a.adv-btn{text-decoration:none;color:#edf4fa}
+body.hp-tests-page .sh-run-bar button.adv-btn-primary{background:#f2b45a;border:0;color:#1c1406;font-weight:700}
+body.hp-tests-page .sh-run-bar button.adv-btn-primary:hover:not(:disabled){background:#ffc978}
+body.hp-tests-page .sh-run-bar button.adv-btn-danger{border-color:#a95950;background:#3a1c1a;color:#ffd3cc}
+body.hp-tests-page .sh-run-bar button.adv-btn-danger:hover:not(:disabled){background:#4d2522}
+body.hp-tests-page .sh-run-bar button:disabled{opacity:.55;cursor:default}
 body.hp-tests-page .sh-stretches{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 body.hp-tests-page .sh-stretch{width:100%;text-align:left;display:grid;gap:8px;padding:14px 16px;border:1px solid #22364a;border-radius:12px;background:#0a1420;color:#edf4fa;cursor:pointer}
 body.hp-tests-page .sh-stretch:hover{background:#132436}
@@ -275,6 +295,7 @@ body.hp-tests-page #comparison progress::-webkit-progress-value{background:#65d3
   body.hp-tests-page .sh-main{order:-1}
   body.hp-tests-page .sh-jump{display:inline-flex}
   body.hp-tests-page #sh-tests{scroll-margin-top:16px}
+  body.hp-tests-page .sh-run-bar{padding:14px 16px}
   body.hp-tests-page .sh-point-detail .adv-dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
   body.hp-tests-page .sh-chart-panel{padding:14px}
   body.hp-tests-page .sh-stretches-panel{padding:14px}

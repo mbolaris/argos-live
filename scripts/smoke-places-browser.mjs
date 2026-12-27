@@ -27,7 +27,8 @@ try {
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(`${kind} ${path}: ${error.message}`));
     const [name, hash] = path.split('#');
-    await page.goto(`http://127.0.0.1:${info[kind]}${name}${phone ? '' : '?token=' + info.token}${hash ? '#' + hash : ''}`);
+    const sep = name.includes('?') ? '&' : '?';
+    await page.goto(`http://127.0.0.1:${info[kind]}${name}${phone ? '' : sep + 'token=' + info.token}${hash ? '#' + hash : ''}`);
     return page;
   };
   const fits = async (page, name) => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' is wider than the screen');
@@ -247,7 +248,120 @@ try {
     await page.locator('#assistant-status').waitFor({state: 'visible'});
     check(!await page.locator('.mission-heading').isVisible(), 'Settings still shows the long page');
   };
-  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup(), advanced()]);
+  const runAgain = async () => {
+    const page = await open('desktop', '/tests');
+    let startCalls = [];
+    let cancelCalls = 0;
+    let lapState = {state: 'idle'};
+    let refuseNext = false;
+    await page.route('**/api/shakedown/lap**', async route => {
+      const url = route.request().url();
+      if (url.endsWith('/start')) {
+        startCalls.push(JSON.parse(route.request().postData() || '{}'));
+        if (refuseNext) return route.fulfill({status: 409, json: {error: 'Game mode is on'}});
+        lapState = {state: 'running', size: 'full', suites: ['long-jobs'], stage: 'speed:speed', steps: [], progress: null};
+        return route.fulfill({status: 202, json: lapState});
+      }
+      if (url.endsWith('/cancel')) {
+        cancelCalls += 1;
+        lapState = {state: 'cancelled', outcome: 'cancelled', stage: 'finished', steps: [{kind: 'ability', suite: 'long-jobs'}]};
+        return route.fulfill({status: 202, json: lapState});
+      }
+      return route.fulfill({json: lapState});
+    });
+    await page.reload({waitUntil: 'networkidle'});
+    await page.getByRole('button', {name: 'Run this test again'}).waitFor();
+    check((await page.locator('#sh-run-body').textContent()).includes('Only 1 run with the newest setup'), 'Missing 1-run setup notice');
+    // Confirm before starting; Not now sends nothing.
+    await page.getByRole('button', {name: 'Run this test again'}).click();
+    await page.getByText('Run Long jobs again?').waitFor();
+    check(startCalls.length === 0, 'Confirmation opened sent a start request');
+    await page.getByRole('button', {name: 'Not now'}).click();
+    check(startCalls.length === 0, 'Not now sent a start request');
+    // Refusal path (Game mode).
+    refuseNext = true;
+    await page.getByRole('button', {name: 'Run this test again'}).click();
+    await page.getByRole('button', {name: 'Start test'}).click();
+    await page.locator('#sh-run-body').getByText('Turn off Game mode on Home').waitFor();
+    refuseNext = false;
+    startCalls = [];
+    // Double-click Start test sends exactly one request with {size: 'full', suites: ['long-jobs']}.
+    await page.getByRole('button', {name: 'Run this test again'}).click();
+    const startBtn = page.getByRole('button', {name: 'Start test'});
+    await startBtn.evaluate(btn => { btn.click(); btn.click(); });
+    // The speed test comes first, and the page must already know whose run it is.
+    await page.locator('#sh-run-body').getByText('Long jobs: Running the short speed test first').waitFor();
+    check(!(await page.locator('#sh-run-body').textContent()).includes('Another test'), 'The page called its own run another test');
+    await page.getByRole('button', {name: 'Cancel'}).focus();
+    lapState = {...lapState, stage: 'ability:long-jobs', progress: {completed: 8, total: 24, correct: 7}};
+    await page.locator('#sh-run-body').getByText('Long jobs: Question 9 of 24, 7 right so far').waitFor();
+    check(await page.evaluate(() => document.activeElement?.textContent === 'Cancel'), 'New progress dropped keyboard focus');
+    check(startCalls.length === 1 && startCalls[0].size === 'full' && JSON.stringify(startCalls[0].suites) === '["long-jobs"]',
+      'Unexpected start calls: ' + JSON.stringify(startCalls));
+    // Reload while running keeps progress.
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#sh-run-body').getByText('Long jobs: Question 9 of 24, 7 right so far').waitFor();
+    await fits(page, 'desktop /tests running');
+    // Cancel path.
+    await page.getByRole('button', {name: 'Cancel'}).click();
+    await page.locator('#sh-run-body').getByText('The test was cancelled.').waitFor();
+    check(cancelCalls === 1, 'Cancel did not send one cancel request');
+    // Finish path (reloads history and summarizes outcome).
+    lapState = {state: 'running', size: 'full', stage: 'ability:long-jobs', steps: [], progress: {completed: 23, total: 24, correct: 19}};
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#sh-run-body').getByText('Long jobs: Question 24 of 24, 19 right so far').waitFor();
+    const newest = await page.evaluate(async () => {
+      const history = await (await fetch('/api/score-history', {headers: {'X-Argos-Token': new URLSearchParams(location.search).get('token')}})).json();
+      return history.lines.find(line => line.test === 'long-jobs').points.at(-1).run_id;
+    });
+    const finish = run_id => ({state: 'completed', outcome: 'completed', complete: true, stage: 'finished', steps: [{kind: 'ability', suite: 'long-jobs', run_id}]});
+    lapState = finish(newest);
+    await page.locator('#sh-run-body').getByText('Finished: Long jobs, 20 of 24. The best run before it was 17.').waitFor({timeout: 6000});
+    // A run that is not in the history must not borrow an older run's score, and a busy model is named as the reason.
+    for (const [state, words] of [[finish('0'.repeat(32)), 'so it is not in Score history'],
+      [{state: 'failed', outcome: 'failed', complete: false, stage: 'failed', error_category: 'Busy', steps: []}, 'The test did not start. Another test']]) {
+      lapState = {state: 'running', size: 'full', suites: ['long-jobs'], stage: 'ability:long-jobs', steps: [], progress: {completed: 23, total: 24, correct: 19}};
+      await page.reload({waitUntil: 'networkidle'});
+      await page.locator('#sh-run-body').getByText('Question 24 of 24').waitFor();
+      lapState = state;
+      await page.locator('#sh-run-body').getByText(words).waitFor({timeout: 6000});
+      check(!(await page.locator('#sh-run-body').textContent()).includes('20 of 24'), 'An older score was reported as the new one');
+    }
+    // Non-chat model path.
+    await page.route('**/api/activity*', async route => {
+      const body = await (await route.fetch()).json();
+      return route.fulfill({json: {...body, assistant: 'qwen3.8:27b'}});
+    });
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#sh-run-body').getByText('Chat Model is not the chat model').waitFor();
+    check(await page.getByRole('button', {name: 'Run this test again'}).count() === 0, 'Offered start for non-chat model');
+    await page.unrouteAll({behavior: 'ignoreErrors'});
+    // Phone has no start button and no dead end.
+    const phoneTests = await open('phone', '/tests');
+    await phoneTests.locator('#sh-headline').getByText('Long jobs:').waitFor();
+    check(await phoneTests.locator('#sh-run-bar').isHidden() &&
+      await phoneTests.getByRole('button', {name: 'Run this test again'}).count() === 0, 'Phone showed Run button');
+    // ?test= parameter opens requested test and ignores unknown names.
+    const quickPage = await open('desktop', '/tests?test=quick');
+    await quickPage.locator('#sh-headline').getByText('Quick check: 13 of 20 on the latest run.').waitFor();
+    const unknownPage = await open('desktop', '/tests?test=no-such-test');
+    await unknownPage.locator('#sh-headline').getByText('Long jobs: 20 of 24 on the latest run.').waitFor();
+    // /shakedown longer-test picker hides size box and links to Score history when finished.
+    const shake = await open('desktop', '/shakedown');
+    await shake.route('**/api/shakedown/lap**', r => r.fulfill({json: {state: 'completed', outcome: 'completed', complete: true, stage: 'finished', steps: [{kind: 'speed', suite: 'speed'}, {kind: 'ability', suite: 'long-jobs'}]}}));
+    await shake.reload({waitUntil: 'networkidle'});
+    await shake.locator('input[name="lap-choice"][value="long-jobs"]').check();
+    check(await shake.locator('#lap-size').isHidden(), 'Size box stayed visible for a longer test');
+    await shake.locator('#lap-history-link').getByText('See Long jobs in Score history').waitFor();
+    await fits(shake, 'desktop /shakedown longer test');
+    await shake.unrouteAll({behavior: 'ignoreErrors'});
+    // Home View test results links to Score history for the completed test.
+    const homePage = await open('desktop', '/home');
+    await homePage.locator('#to-test').getByText('View test results').waitFor();
+    const href = await homePage.locator('#to-test').getAttribute('href');
+    check(href && href.includes('/tests') && href.includes('test=quick'), 'Home View test results did not link to Score history: ' + href);
+  };
+  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup(), advanced(), runAgain()]);
   check(!errors.length, errors.join('\n'));
   console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off, tune-up kept and undone');
 } finally {

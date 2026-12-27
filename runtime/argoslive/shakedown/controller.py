@@ -52,7 +52,7 @@ class LapController:
                 raise ValueError('A Shakedown lap is already running')
             self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
             self.record = {'available': True, 'lap_id': secrets.token_hex(16), 'size': size,
-                           'state': 'running', 'outcome': None, 'complete': False,
+                           'suites': list(suites), 'state': 'running', 'outcome': None, 'complete': False,
                            'stage': 'starting', 'progress': None, 'steps': [],
                            'recovery_required': False, 'started_at': self._stamp()}
             self.cancel_event = threading.Event()

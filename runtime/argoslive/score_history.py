@@ -29,6 +29,22 @@ LIMITATIONS = (
     'score. Hardware and software versions are not compared. Scores include practice and held-out questions.')
 
 
+def _startable(path, test, version):
+    """Whether the app can run this whole test again and get a run that joins this line."""
+    from .shakedown import lap, packs
+    if path != 'assistant' or packs.is_pack_suite(test) or test not in lap.supported_forms():
+        return False
+    try:
+        return lap.form_version(test) == 'ability/' + test + '/' + version
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def _seconds(run):
+    value = run.get('elapsed_seconds')
+    return round(value) if type(value) in (int, float) and value > 0 else None
+
+
 def _digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
 
@@ -151,10 +167,11 @@ def report(store=None):
         left_out['other_question_set'] += len(runs) - len(kept)
         kept.sort(key=lambda run: (run['created'], run['id']))
         points = [{'run_id': run['id'], 'created': run['created'],
-                   'correct': sum(item['score'] for item in run['items']), 'setup': _setup(run)}
+                   'correct': sum(item['score'] for item in run['items']), 'seconds': _seconds(run),
+                   'setup': _setup(run)}
                   for run in kept[-MAX_POINTS:]]
         lines.append({'model': model, 'path': path, 'test': test, 'version': version, 'total': len(full),
-                      'runs': len(kept), 'points': points, 'stretches': _stretches(points)})
+                      'runs': len(kept), 'can_start': _startable(path, test, version), 'points': points, 'stretches': _stretches(points)})
     lines.sort(key=lambda line: (line['points'][-1]['created'], line['test'], line['model']), reverse=True)
     return {'schema': SCHEMA, 'runs_for_comparison': RUNS_FOR_COMPARISON, 'lines': lines,
             'left_out': left_out, 'limitations': LIMITATIONS}

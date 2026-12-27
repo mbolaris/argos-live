@@ -1,10 +1,15 @@
 from pathlib import Path
 import copy
+import re
 import sys
+import tempfile
+import threading
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'runtime'))
+from argoslive import bench_openclaw, workload
 from argoslive.shakedown import lap
+from argoslive.shakedown.controller import LapController
 
 
 class LapTests(unittest.TestCase):
@@ -30,6 +35,42 @@ class LapTests(unittest.TestCase):
             lap.build('quick', ('owner-recovery-decision',))
         with self.assertRaisesRegex(ValueError, 'unique'):
             lap.build('quick', ('quick', 'quick'))
+
+    def test_long_tests_run_whole_or_not_at_all(self):
+        for suite in lap.WHOLE_FORMS:
+            plan = lap.build('full', (suite,))
+            self.assertTrue(lap.validate(plan))
+            items = bench_openclaw.suite_content(suite)[1]
+            self.assertEqual(plan['steps'][1]['item_ids'], [item['id'] for item in items])
+            for size in ('quick', 'standard'):
+                with self.assertRaisesRegex(ValueError, 'only runs whole'):
+                    lap.build(size, (suite,))
+        self.assertFalse(set(lap.WHOLE_FORMS) & set(lap.DEFAULT_FORMS))
+
+    def test_a_running_lap_names_its_tests_before_it_reaches_them(self):
+        release = threading.Event()
+
+        class Jobs:
+            def __init__(self, home):
+                pass
+
+            def start(self, suite, **options):
+                release.wait(10)
+                raise workload.Busy()
+
+        with tempfile.TemporaryDirectory() as home:
+            controller = LapController(home, jobs_factory=Jobs)
+            record = controller.start('full', ['long-jobs'])
+            self.assertEqual((record['state'], record['suites']), ('running', ['long-jobs']))
+            release.set()
+            controller.worker.join(10)
+            self.assertEqual((controller.snapshot()['state'], controller.snapshot()['error_category']), ('failed', 'Busy'))
+
+    def test_the_page_lists_the_long_tests_as_they_are(self):
+        script = (Path(lap.__file__).parents[1] / 'web/static/workspace.js').read_text(encoding='utf-8')
+        listed = re.findall(r"\{ id: '([a-z-]+)', title: '[^']+', questions: (\d+),", script)
+        self.assertEqual(sorted(listed), sorted(
+            (suite, str(len(lap.slice_item_ids(suite, 'full')))) for suite in lap.WHOLE_FORMS))
 
     def test_estimate_is_unknown_without_both_prior_measurements(self):
         plan = lap.build('quick', ('quick',))

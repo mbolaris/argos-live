@@ -2,10 +2,12 @@
 (() => {
   const token = new URLSearchParams(window.location.search).get('token');
   const byId = id => document.getElementById(id);
+  const argos = window.argosWorkspace;
+  const lapApi = argos?.lap;
   const state = {data: null, openGroups: new Set(), mobileId: null, loading: false, polling: false,
     lastLap: null, comparison: null, comparisonLoadout: null, loadingComparison: false,
     queueChoices: [], queueEntries: [], queueRecord: null, queuePolling: false, lapRecord: null,
-    packsPolling: false, packRecord: null};
+    packsPolling: false, packRecord: null, historyData: null, lapChoice: 'basic'};
   const status = byId('status');
   const escDate = value => {
     if (!value) return 'Date not recorded';
@@ -170,8 +172,93 @@
       button.disabled = false;
     }
   }
+  function wholeTestStats() {
+    const lines = state.historyData?.lines || [];
+    const chat = argos?.normModel?.(argos?.activity?.assistant || '') || '';
+    const pickLine = testId => {
+      const assistant = lines.filter(l => l.path === 'assistant' && l.test === testId && l.can_start);
+      if (chat) {
+        const match = assistant.find(l => argos.normModel(l.model) === chat);
+        if (match) return match;
+      }
+      if (assistant.length) return assistant[0];
+      return lines.find(l => l.path === 'assistant' && l.test === testId) || null;
+    };
+    return (lapApi?.WHOLE_TESTS || []).map(meta => {
+      const line = pickLine(meta.id);
+      const pts = line?.points || [];
+      const last = pts.length ? pts[pts.length - 1] : null;
+      const pct = last && line.total > 0 ? last.correct / line.total : null;
+      return { ...meta, line, last, pct };
+    }).sort((a, b) => {
+      if (a.pct === null && b.pct === null) return 0;
+      if (a.pct === null) return 1;
+      if (b.pct === null) return -1;
+      return a.pct - b.pct;
+    });
+  }
+  function renderLapChoices() {
+    const host = byId('lap-choice-list');
+    if (!host) return;
+    const whole = wholeTestStats();
+    const drawn = JSON.stringify([whole.map(item => [item.id, item.line?.total, item.last]), state.lapRecord?.state]);
+    if (drawn === state.lapChoicesDrawn) return;  // Redrawing would drop keyboard focus.
+    state.lapChoicesDrawn = drawn;
+    const cards = [{ id: 'basic', title: 'Basic tests', desc: 'The six basic tests at Quick, Standard or Full size.', meta: '', empty: false }];
+    for (const item of whole) {
+      let meta = 'Not run yet';
+      let empty = true;
+      if (item.last && item.line) {
+        const dur = argos?.formatDuration ? argos.formatDuration(item.last.seconds) : '';
+        meta = 'Last: ' + item.last.correct + ' of ' + item.line.total + (dur ? ' · ' + dur : ' · time not known');
+        empty = false;
+      }
+      cards.push({ id: item.id, title: item.title + ' (' + item.questions + ' questions)', desc: item.summary, meta, empty });
+    }
+    host.replaceChildren(...cards.map(item => {
+      const label = document.createElement('label');
+      label.className = 'lap-choice-card';
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'lap-choice';
+      radio.value = item.id;
+      radio.checked = state.lapChoice === item.id;
+      radio.disabled = state.lapRecord?.state === 'running';
+      radio.addEventListener('change', () => {
+        if (!radio.checked) return;
+        state.lapChoice = item.id;
+        syncLapChoiceControls();
+      });
+      const copy = document.createElement('span');
+      const title = document.createElement('strong');
+      title.textContent = item.title;
+      const desc = document.createElement('span');
+      desc.className = 'lap-choice-desc';
+      desc.textContent = item.desc;
+      copy.append(title, desc);
+      if (item.meta) {
+        const meta = document.createElement('span');
+        meta.className = 'lap-choice-meta' + (item.empty ? ' is-empty' : '');
+        meta.textContent = item.meta;
+        copy.append(meta);
+      }
+      label.append(radio, copy);
+      return label;
+    }));
+    syncLapChoiceControls();
+  }
+  function syncLapChoiceControls() {
+    const isBasic = state.lapChoice === 'basic';
+    const hideAll = Boolean(state.data?.empty && isBasic);
+    byId('lap-size-label').hidden = !isBasic || hideAll;
+    byId('lap-size').hidden = !isBasic || hideAll;
+    byId('run-lap').hidden = hideAll;
+    byId('run-lap').textContent = isBasic ? 'Run test' : 'Run ' + (argos?.formatSuiteTitle?.(state.lapChoice) || state.lapChoice);
+    renderEstimate();
+  }
   function showLap(record) {
     const label = byId('lap-state');
+    const historyLink = byId('lap-history-link');
     state.lapRecord = record;
     const active = record && record.state === 'running';
     if (record && record.state === 'completed' && record.complete) state.lastLap = record;
@@ -180,19 +267,45 @@
     byId('cancel-lap').hidden = !active;
     byId('run-lap').disabled = active || ['running', 'cancelling'].includes(state.queueRecord?.state);
     byId('run-quick-empty').disabled = active || ['running', 'cancelling'].includes(state.queueRecord?.state);
+    byId('lap-choice-list')?.querySelectorAll('input').forEach(el => { el.disabled = Boolean(active); });
     renderQueueChoices();
+    const suites = lapApi ? lapApi.suitesOf(record) : [];
+    const wholeId = suites.find(id => (lapApi?.WHOLE_TESTS || []).some(w => w.id === id));
+    if (historyLink) {
+      if (!active && record?.state === 'completed' && record?.complete && wholeId && argos?.route?.('lab')) {
+        const dest = new URL(argos.href('lab'), window.location.href);
+        dest.searchParams.set('test', wholeId);
+        historyLink.href = dest.href;
+        historyLink.textContent = 'See ' + (argos.formatSuiteTitle(wholeId)) + ' in Score history';
+        historyLink.hidden = false;
+      } else {
+        historyLink.hidden = true;
+      }
+    }
     if (!record || record.state === 'idle') label.textContent = 'Ready when you are.';
     else if (active) {
-      const progress = record.progress;
-      label.textContent = `${record.size || 'Quick'} test · ${record.stage || 'starting'}${progress && progress.total ? ` · ${progress.completed || 0}/${progress.total}` : ''}`;
-      status.textContent = `A ${record.size || 'quick'} test is running now${progress && progress.total ? ` (${progress.completed || 0} of ${progress.total} done)` : ''}. Follow it in Live tests or cancel below.`;
-    } else if (record.state === 'completed' && record.complete) label.textContent = `${record.size} test complete.`;
-    else label.textContent = `${record.size || 'Last'} test ${record.outcome || record.state}.`;
+      const desc = lapApi ? lapApi.describeProgress(record) : '';
+      const runName = wholeId ? argos.formatSuiteTitle(wholeId) : (record.size || 'Quick') + ' test';
+      label.textContent = runName + ' · ' + (desc || record.stage || 'starting');
+      status.textContent = runName + ' is running now' + (desc ? ' (' + desc + ')' : '') + '. Follow it in Live tests or cancel below.';
+    } else if (record.state === 'completed' && record.complete) {
+      label.textContent = wholeId ? argos.formatSuiteTitle(wholeId) + ' complete.' : `${record.size} test complete.`;
+    } else {
+      label.textContent = wholeId
+        ? argos.formatSuiteTitle(wholeId) + ' ' + (record.outcome || record.state) + '.'
+        : `${record.size || 'Last'} test ${record.outcome || record.state}.`;
+    }
     renderEstimate();
     renderResult();
     if (active && !state.polling) pollLap();
   }
   function renderEstimate() {
+    if (state.lapChoice !== 'basic') {
+      const item = wholeTestStats().find(w => w.id === state.lapChoice);
+      const dur = item?.last && argos?.formatDuration ? argos.formatDuration(item.last.seconds) : '';
+      byId('lap-estimate').textContent = (dur ? 'Last run time: ' + dur + '.' : 'Time not known yet.') + ' A short speed test runs first.';
+      return;
+    }
     const size = byId('lap-size').value;
     const estimate = state.data?.lap_estimates?.[size];
     byId('lap-estimate').textContent = estimate ? `Estimated time: ${estimate.label}.` : 'Time estimate: unknown until after the first test.';
@@ -201,11 +314,12 @@
     state.polling = true;
     try {
       while (true) {
-        const record = await get('/api/shakedown/lap');
+        const record = await (lapApi ? lapApi.get() : get('/api/shakedown/lap'));
         showLap(record);
         if (record.state !== 'running') break;
         await new Promise(resolve => window.setTimeout(resolve, 1500));
       }
+      await loadHistory();
       await load();
     } catch (error) {
       byId('lap-state').textContent = error.message;
@@ -221,9 +335,7 @@
     byId('run-quick-empty').disabled = true;
     byId('lap-state').textContent = 'Starting test…';
     try {
-      const selection = {size};
-      if (Array.isArray(suites) && suites.length) selection.suites = suites;
-      const record = await post('/api/shakedown/lap/start', selection);
+      const record = await (lapApi ? lapApi.start(size, suites) : post('/api/shakedown/lap/start', suites?.length ? {size, suites} : {size}));
       showLap(record);
       if (record.state !== 'running') load();
     } catch (error) {
@@ -231,6 +343,14 @@
       byId('run-quick-empty').disabled = false;
       byId('lap-state').textContent = error.message;
     }
+  }
+  async function loadHistory() {
+    try {
+      state.historyData = await get('/api/score-history');
+    } catch (_) {
+      state.historyData = null;
+    }
+    renderLapChoices();
   }
   function selectedQuery() {
     return new URLSearchParams(window.location.search).get('loadouts') || '';
@@ -559,7 +679,7 @@
       state.data = await get(scorecardUrl());
       byId('bench').hidden = state.data.empty;
       byId('lap-launch').hidden = false;
-      for (const id of ['lap-size-label','lap-size','run-lap']) byId(id).hidden = state.data.empty;
+      syncLapChoiceControls();
       byId('empty').hidden = !state.data.empty;
       if (state.data.empty) {
         status.textContent = state.lapRecord?.state === 'running'
@@ -832,7 +952,10 @@
   });
   window.addEventListener('resize', () => { if (state.data) renderTable(); });
   byId('run-quick-empty').addEventListener('click', () => startLap('quick'));
-  byId('run-lap').addEventListener('click', () => startLap(byId('lap-size').value));
+  byId('run-lap').addEventListener('click', () => {
+    if (state.lapChoice === 'basic') startLap(byId('lap-size').value);
+    else startLap('full', [state.lapChoice]);
+  });
   byId('compare-loadout').addEventListener('change', event => loadComparison(event.target.value));
   byId('run-more').addEventListener('click', () => {
     const move = state.comparison?.next_move;
@@ -840,7 +963,7 @@
   });
   byId('cancel-lap').addEventListener('click', async () => {
     byId('cancel-lap').disabled = true;
-    try { showLap(await post('/api/shakedown/lap/cancel')); }
+    try { showLap(await (lapApi ? lapApi.cancel() : post('/api/shakedown/lap/cancel'))); }
     catch (error) { byId('lap-state').textContent = error.message; }
     finally { byId('cancel-lap').disabled = false; }
   });
@@ -869,7 +992,10 @@
     } catch (error) { byId('packs-status').textContent = error.message; }
     finally { byId('cancel-pack-download').disabled = false; }
   });
-  get('/api/shakedown/lap').then(showLap).catch(error => { byId('lap-state').textContent = error.message; });
+  (lapApi ? lapApi.get() : get('/api/shakedown/lap')).then(showLap).catch(error => { byId('lap-state').textContent = error.message; });
+  renderLapChoices();
+  loadHistory();
+  window.addEventListener('argos-activity', renderLapChoices);
   loadQueue();
   loadPacks();
   pollExamRoom();
