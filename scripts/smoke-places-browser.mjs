@@ -168,6 +168,8 @@ try {
     })));
     const results = await open('desktop', '/tests');
     await results.locator('#tests-last').getByText('Last test: Quick check with').waitFor();
+    const live = await open('phone', '/watch');
+    check(await live.evaluate(() => ['quick', 'openclaw-quick', 'ability/quick/1.0.0'].every(name => argosWorkspace.formatSuiteTitle(name) === 'Quick check')), 'The quick test has two names');
     // A refused change may still have scored higher, so the page must not call it unhelpful.
     const page = await open('desktop', '/evolution');
     let verdict;

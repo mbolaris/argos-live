@@ -80,6 +80,7 @@
       .replace(/[-_]+/g, ' ')
       .trim();
     if (!stripped) return text;
+    if (/^(quick|full)$/i.test(stripped)) return formatSuiteTitle('ability/' + stripped);
     if (/[A-Z]/.test(stripped) && /\s/.test(stripped)) return stripped;
     return stripped.charAt(0).toUpperCase() + stripped.slice(1);
   }
