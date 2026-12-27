@@ -113,6 +113,9 @@
     if (Array.isArray(peers) && item.experiment_id) {
       const matches = peers.filter((other) => other && !other.synthetic_rehearsal && baseOf(other) === base && dateOf(other) === dateText);
       if (matches.length > 1) {
+        const timeOf = (entry) => new Date(entry.last_event_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        const times = dateText ? matches.map(timeOf) : [];
+        if (times.length && new Set(times).size === times.length) return full + ', ' + timeOf(item);
         const myId = String(item.experiment_id);
         const others = matches.map((m) => String(m.experiment_id || '')).filter((id) => id !== myId);
         // Pick the first differing slice so two ids sharing a prefix and suffix stay distinct.

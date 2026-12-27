@@ -89,7 +89,6 @@
     const btn = el('button', 'evo-item');
     btn.type = 'button';
     btn.dataset.expId = item.experiment_id;
-    btn.setAttribute('role', 'listitem');
     btn.addEventListener('click', () => selectExperiment(item.experiment_id));
     const head = el('div', 'evo-item-head');
     const title = el('strong', 'evo-item-title', '');
@@ -144,6 +143,19 @@
       if (match) match.focus();
     }
   }
+  function clearStory(title, problem) {
+    view = null;
+    $('evo-title').textContent = title;
+    $('evo-raw-meta').textContent = '';
+    $('status-strip').replaceChildren();
+    $('evo-story').hidden = true;
+    $('evo-bar-panel').hidden = true;
+    $('evo-drawers').hidden = true;
+    $('halt-banner').hidden = true;
+    $('rehearsal-banner').hidden = true;
+    $('evo-error-copy').textContent = problem;
+    $('evo-error-copy').hidden = !problem;
+  }
   function selectExperiment(id) {
     if (!id) return;
     stopPlay();
@@ -164,6 +176,8 @@
     $('evo-bar-body').replaceChildren();
     $('evo-bar-panel').hidden = true;
     $('settings-note').textContent = '';
+    $('evo-subtitle').hidden = true;
+    clearStory('Loading experiment…', '');
     renderUrlState();
     const reals = listData.filter(i => !i.synthetic_rehearsal);
     const rehs = listData.filter(i => i.synthetic_rehearsal);
@@ -220,6 +234,8 @@
     const prev = selectedId;
     if (selectedId && !listData.some(i => i.experiment_id === selectedId)) {
       selectedId = reals[0]?.experiment_id || '';
+      $('evo-subtitle').textContent = 'The experiment in the link is not in the saved records. This is the newest one.';
+      $('evo-subtitle').hidden = !selectedId;
     } else if (!selectedId && reals.length) {
       selectedId = reals[0].experiment_id;
     }
@@ -244,7 +260,8 @@
     const strip = $('status-strip');
     strip.replaceChildren();
     strip.append(pill(v.state.charAt(0).toUpperCase() + v.state.slice(1).replaceAll('_', ' '), statePillClass(v.state)));
-    strip.append(pill(v.is_replay ? 'Replay · step ' + v.at_seq + ' of ' + v.max_seq : 'Live · step ' + v.max_seq,
+    const live = v.state === 'running';
+    if (v.is_replay || live) strip.append(pill(v.is_replay ? 'Replay · step ' + v.at_seq + ' of ' + v.max_seq : 'Live · step ' + v.max_seq,
       v.is_replay ? 'pill-replay' : 'pill-live'));
     if (v.last_event_at) {
       strip.append(pill('Last event ' + new Date(v.last_event_at).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + ' · ' + ageLabel(v.age_seconds)));
@@ -254,18 +271,16 @@
     if (v.duplicates_ignored > 0) strip.append(pill(v.duplicates_ignored + ' dup ignored'));
     if (v.corrections_count > 0) strip.append(pill(v.corrections_count + ' correction' + (v.corrections_count > 1 ? 's' : ''), 'pill-warn'));
     if (v.decision?.verdict) {
-      const vc = v.decision.verdict === 'kept' ? 'pill-kept'
-        : (v.decision.verdict === 'rejected' || v.decision.verdict === 'restore_failed') ? 'pill-rejected'
-        : v.decision.verdict === 'inconclusive' ? 'pill-inconclusive' : 'pill-warn';
-      strip.append(pill('Verdict: ' + v.decision.verdict.replaceAll('_', ' '), vc));
+      const verdict = { verdict: v.decision.verdict };
+      strip.append(pill('Verdict: ' + verdictLabelOf(verdict).toLowerCase(), verdictPillCls(verdict)));
     }
   }
 
   function renderReplay(v) {
     const evs = v.events || [];
     const idx = Math.max(0, evs.findIndex(e => e.seq === v.at_seq));
-    $('mode-pill').textContent = v.is_replay ? 'Replay' : 'Live';
-    $('mode-pill').className = 'pill ' + (v.is_replay ? 'pill-replay' : 'pill-live');
+    $('mode-pill').textContent = v.is_replay ? 'Replay' : v.state === 'running' ? 'Live' : 'Newest step';
+    $('mode-pill').className = 'pill ' + (v.is_replay ? 'pill-replay' : v.state === 'running' ? 'pill-live' : '');
     $('replay-pos').textContent = (idx + 1) + ' / ' + evs.length;
     const scrub = $('replay-scrub');
     scrub.max = String(Math.max(0, evs.length - 1));
@@ -380,6 +395,17 @@
     const sorted = (map) => [...map.entries()].sort((a, b) => Number(a[0].slice(1)) - Number(b[0].slice(1))).map(([, r]) => r);
     return { before: sorted(groups.before), after: sorted(groups.after) };
   }
+  // "timeout limit unrecorded" and "context unverified" say the same thing twice after "Not recorded".
+  function settingsGaps(comp) {
+    const gaps = { unrecorded: [], unverified: [], other: [] };
+    for (const reason of Array.isArray(comp.incomparable_reasons) ? comp.incomparable_reasons : []) {
+      const m = String(reason || '').match(/^(.+) (unrecorded|unverified)$/);
+      if (m) gaps[m[2]].push(m[1].replace('timeout limit', 'time limit')); else if (reason) gaps.other.push(String(reason));
+    }
+    return [gaps.unrecorded.length && 'Not recorded: ' + gaps.unrecorded.join(', ') + '.',
+      gaps.unverified.length && 'Not verified: ' + gaps.unverified.join(', ') + '.',
+      gaps.other.length && 'Different or unclear: ' + gaps.other.join(', ') + '.'].filter(Boolean).join(' ');
+  }
   function renderBarPanel(v) {
     const panel = $('evo-bar-panel');
     const body = $('evo-bar-body');
@@ -418,14 +444,14 @@
         parts.push(pHead, pGroup);
       }
     }
-    const reasons = Array.isArray(comp.incomparable_reasons) ? comp.incomparable_reasons.filter(Boolean) : [];
+    const gaps = settingsGaps(comp);
     const note = $('settings-note');
     if (comp.settings_matched) {
       note.className = 'evo-settings-note is-ok';
       note.textContent = 'Matched settings were verified for both sides.';
-    } else if (reasons.length) {
+    } else if (gaps) {
       note.className = 'evo-settings-note';
-      note.textContent = 'Not recorded or unverified: ' + reasons.join(', ') + '. This page does not claim the two sides had identical settings.';
+      note.textContent = gaps + ' This page does not claim that both sides had identical settings.';
     } else {
       note.className = 'evo-settings-note';
       note.textContent = '';
@@ -439,13 +465,13 @@
     grid.replaceChildren();
     const comp = v.comparison || {};
     const sb = $('settings-badge');
-    const reasons = Array.isArray(comp.incomparable_reasons) ? comp.incomparable_reasons.filter(Boolean) : [];
+    const gaps = settingsGaps(comp);
     if (comp.settings_matched) {
       sb.className = 'pill pill-verified';
       sb.textContent = 'Settings matched';
     } else {
       sb.className = 'pill pill-warn';
-      sb.textContent = reasons.length ? 'Missing: ' + reasons.join(', ') : 'Settings unverified';
+      sb.textContent = gaps ? 'Settings not fully recorded' : 'Settings unverified';
     }
 
     for (const [role, sideLabel, cls] of [['baseline', 'Before', 'is-before'], ['challenger', 'With the change', 'is-after']]) {
@@ -485,7 +511,7 @@
       add('Finished', String(arm.finished));
       add('Graded', String(arm.graded));
       add('Not graded', String(arm.ungraded));
-      add('All passed', arm.graded > 0 ? arm.passes + '/' + arm.graded : '—', arm.graded > 0 ? 'ok' : '');
+      add('Right', arm.graded > 0 ? arm.passes + '/' + arm.graded : '—', arm.graded > 0 ? 'ok' : '');
       add('Critical failures', numOrUnknown(arm.critical_failures),
         arm.critical_failures === null ? '' : arm.critical_failures > 0 ? 'danger' : 'ok');
       add('Safety flags', numOrUnknown(arm.safety_flags),
@@ -511,7 +537,7 @@
     if (comp.pending_pairs > 0) {
       right.textContent = 'Waiting for ' + comp.pending_pairs + ' pending paired question(s) before comparing.';
     } else if (!comp.settings_matched) {
-      right.textContent = 'Difference not shown: ' + (reasons.length ? reasons.join(', ') : 'settings unverified') + '.';
+      right.textContent = 'Difference not shown. ' + (gaps || 'Settings unverified.');
     } else if (comp.practice_pass_delta !== null) {
       const d = comp.practice_pass_delta;
       let txt = 'Practice difference: ' + (d > 0 ? '+' : '') + d + ' pass' + (Math.abs(d) === 1 ? '' : 'es');
@@ -710,7 +736,7 @@
     if (!v) return 'No experiments are recorded yet. Rehearsals are invented examples only.';
     const raw = String(v.meta?.title || v.experiment_id || 'this experiment');
     const usePlain = /^instruction change\b/i.test(raw) || Boolean(v.meta?.suite);
-    const title = usePlain ? plainTitleFor(v) : raw;
+    const title = usePlain ? plainTitleFor(v) : raw; // Only for the alarm: the title stands right above the result.
     if (v.recovery?.halted) return 'Restore check failed after ' + title + '. Further experiments are paused until you resolve it.';
     if (v.meta?.synthetic_rehearsal) {
       return 'Showing an invented example (' + raw + '). It tests these screens offline and makes no claim about Argos’s real performance.';
@@ -718,16 +744,18 @@
     // Says what happened to the change. A refused change may still have scored higher, so never call it unhelpful.
     const outcome = {
       kept: 'Argos kept this change',
-      rejected: 'this change was not kept',
-      restored: 'this change was not kept, and the earlier instructions were restored',
-      restore_failed: 'the restore could not be verified. Further experiments are paused until you review it',
-      inconclusive: 'no clear improvement',
-      awaiting_owner: 'waiting for your decision',
-      interrupted: 'this experiment stopped early'
+      rejected: 'This change was not kept',
+      restored: 'This change was not kept, and the earlier instructions were restored',
+      restore_failed: 'The restore could not be verified. Further experiments are paused until you review it',
+      inconclusive: 'No clear improvement',
+      awaiting_owner: 'Waiting for your decision',
+      interrupted: 'This experiment stopped early'
     }[v.decision?.verdict];
-    if (outcome) return title + ': ' + outcome + '.';
-    if (v.state === 'running') return title + ' is running right now.';
-    return 'Showing ' + title + '.';
+    if (outcome) return outcome + '.';
+    if (v.decision?.verdict) return 'Verdict recorded: ' + String(v.decision.verdict).replaceAll('_', ' ') + '.';
+    if (v.is_replay) return 'No verdict yet at step ' + v.at_seq + '.';
+    if (v.state === 'running') return 'This experiment is running right now.';
+    return 'No verdict is recorded.';
   }
   function renderWhy(v) {
     const host = $('evo-why');
@@ -748,6 +776,10 @@
         ' practice questions right. Its runs got ' + joinNums(pScores) + '.' + pTail));
       lines.push(el('p', '', 'No run with the change could score below ' + kc.heldout_needed +
         ' held-out questions right (the highest before). Its runs got ' + joinNums(hScores) + '.' + hTail));
+      const total = (runs) => runs.reduce((sum, run) => sum + run.practice + run.heldout, 0) + ' of ' +
+        runs.reduce((sum, run) => sum + run.practice_total + run.heldout_total, 0);
+      lines.push(el('p', '', 'All runs together: ' + total(kc.after) + ' right with the change, ' + total(kc.before) +
+        ' before. The rule looks at each run, not at the total.'));
       if (kc.practice_met && kc.heldout_met) {
         lines.push(el('p', 'evo-why-note',
           v.decision?.verdict === 'kept'
@@ -799,7 +831,6 @@
     if (v.experiment_id) rawParts.push('ID: ' + v.experiment_id);
     if (v.meta?.suite) rawParts.push(v.meta.suite);
     $('evo-raw-meta').textContent = rawParts.join(' · ');
-    $('evo-subtitle').hidden = true;
     renderWhy(v);
     renderBarPanel(v);
     renderStatusStrip(v);
@@ -816,14 +847,14 @@
     if (!selectedId) return;
     const myId = selectedId;
     const myGen = ++fetchGen;
-    const savedY = window.scrollY;
     const qs = seqOverride !== null && seqOverride !== undefined ? '?at_seq=' + encodeURIComponent(seqOverride) : '';
     const resp = await fetch('/api/evolution/' + encodeURIComponent(myId) + qs, {headers, cache: 'no-store'});
     if (!resp.ok) throw Error('Experiment unavailable (' + resp.status + ')');
     const next = await resp.json();
     if (myGen !== fetchGen || myId !== selectedId) return;
+    const top = window.scrollY; // Read now: the owner may have scrolled while this was loading.
     renderView(next);
-    window.scrollTo({top: savedY, behavior: 'instant'});
+    if (window.scrollY !== top) window.scrollTo({top, behavior: 'instant'});
   }
   async function loadExperimentOnly() {
     try {
@@ -832,6 +863,7 @@
       $('connection-dot').className = 'err';
       const msg = (err.message || 'Disconnected') + ' · could not load that experiment.';
       if (msg !== lastConnectionText) { lastConnectionText = msg; $('connection-text').textContent = msg; }
+      if (!view) clearStory('Could not load this experiment', 'Argos will try again in a few seconds. The other experiments can still be opened.');
     }
   }
 
@@ -863,7 +895,6 @@
         $('evo-bar-panel').hidden = true;
         $('evo-subtitle').hidden = true;
       }
-      if (selectedId) { $('evo-drawers').hidden = false; $('arms-drawer').hidden = false; }
       $('connection-dot').className = view?.is_stale ? 'warn' : 'ok';
       const conn = 'Checked ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) +
         (snap.corrupt_lines ? ' · ' + snap.corrupt_lines + ' corrupt line(s) skipped' : '');
@@ -878,11 +909,16 @@
         $('evo-bar-panel').hidden = true;
         $('evo-drawers').hidden = true;
         $('evo-empty').hidden = true;
-        $('evo-count').textContent = 'Could not load saved experiments.';
-        $('evo-rehearsal-drawer').hidden = true;
-        $('evo-title').textContent = 'Could not load experiments';
-        $('evo-error-copy').textContent = 'Argos could not load saved experiments right now. It will retry automatically.';
-        $('evo-error-copy').hidden = false;
+        if (listData.length) {
+          clearStory('Could not load this experiment', 'Argos will try again in a few seconds. The other experiments can still be opened.');
+        } else {
+          lastCountText = '';
+          $('evo-count').textContent = 'Could not load saved experiments.';
+          $('evo-rehearsal-drawer').hidden = true;
+          $('evo-title').textContent = 'Could not load experiments';
+          $('evo-error-copy').textContent = 'Argos could not load saved experiments right now. It will retry automatically.';
+          $('evo-error-copy').hidden = false;
+        }
         $('evo-why').replaceChildren();
       }
     } finally {
@@ -976,7 +1012,7 @@
   });
 
   document.addEventListener('keydown', e => {
-    if (e.target && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(e.target.tagName)) return;
+    if (e.target && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'SUMMARY', 'A'].includes(e.target.tagName)) return;
     if (e.key === 'ArrowLeft') $('btn-prev').click();
     else if (e.key === 'ArrowRight') $('btn-next').click();
     else if (e.key === ' ') { e.preventDefault(); $('btn-play').click(); }

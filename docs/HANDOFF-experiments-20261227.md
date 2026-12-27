@@ -100,3 +100,18 @@ Note: Chromium `fullPage: true` places the `position: fixed` mobile bottom nav b
 ## Next ready item
 
 Claude review of `07a279d..HEAD` on `ui/experiments` before merging or pushing; optional spot-check on Firefox and iPhone Safari, and optional server-side inclusion of format-error counts alongside `keep_check` and sibling disambiguation on Home's activity summary.
+
+## Review by Claude (AI review, 2026-12-27)
+
+Reviewed `07a279d..92fe551` by reading every change and opening the page with the five real saved experiments. The structure, the run-against-the-bar picture, the separate rehearsals and the masked held-out ids were kept as built. Fixed in the review commit:
+
+- **Refresh moved the page.** The scroll position was read before the request, so scrolling during the 15-second refresh was undone when it arrived. It is now read just before drawing.
+- **Earlier experiment under a new choice.** While another experiment loaded, or if it failed to load, the first one's title, idea and result stayed. The story is now cleared, and a failure says so.
+- **Dead links.** `?id=` for an experiment that is not saved here silently opened the newest one. The page now says that.
+- **Phone list.** Rows were squeezed to 44 px and cut off the title, idea and scores.
+- **Higher total, still put back.** Both totals are now shown, with the reason the total does not decide it.
+- **Wrong or doubled words.** "All passed 26/48" is now "Right"; finished experiments no longer say "Live"; the verdict has one name in the list and in the card; the result no longer repeats the title above it; an unknown verdict is shown, not dropped; missing settings are listed once.
+- **Keyboard and screen readers.** Space on a closed section started playback instead of opening it. List rows were announced as list items, not buttons.
+- **Same-day names** use the time of day when that is enough to tell them apart, and the id only when it is not.
+
+Each has a browser check in `scripts/smoke-places-browser.mjs`. Not tried in Firefox or on a real phone.

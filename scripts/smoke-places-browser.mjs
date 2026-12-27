@@ -216,8 +216,8 @@ try {
       body.keep_check = null;
       return route.fulfill({json: body});
     });
-    for (const [value, words] of [['rejected', 'Fixture change: this change was not kept.'], ['kept', 'Fixture change: Argos kept this change.'],
-      ['awaiting_owner', 'Fixture change: waiting for your decision.'], ['inconclusive', 'Fixture change: no clear improvement.']]) {
+    for (const [value, words] of [['rejected', 'This change was not kept.'], ['kept', 'Argos kept this change.'],
+      ['awaiting_owner', 'Waiting for your decision.'], ['inconclusive', 'No clear improvement.']]) {
       verdict = value;
       await page.reload();
       await page.locator('#evo-answer').getByText(words, {exact: true}).waitFor();
@@ -1037,8 +1037,19 @@ try {
     const whyText = await page.locator('#evo-why').textContent();
     check(whyText.includes('at least 10 practice questions right. Its runs got 10 and 8.') && whyText.includes('below 6 held-out questions right'), 'Missing keep_check explanation');
     check((await page.locator('#evo-bar-panel').textContent()).includes('10 of 12 · met') && (await page.locator('#evo-bar-panel').textContent()).includes('8 of 12 · short'), 'Bar rows missing text met/short');
-    check((await page.locator('#settings-note').textContent()).includes('Not recorded or unverified: timeout limit unrecorded'), 'Missing calm settings mismatch note');
+    check((await page.locator('#settings-note').textContent()).includes('Not recorded: time limit. This page does not claim'), 'Missing calm settings mismatch note');
     check(await page.locator('#arms-drawer').evaluate(el => !el.open), 'Detailed counters drawer started open');
+    // The total was higher and the change was still put back: both facts, and why the total did not decide it.
+    check(whyText.includes('All runs together: 33 of 48 right with the change, 26 of 48 before. The rule looks at each run, not at the total.'), 'The totals were left unexplained');
+    const strip = await page.locator('#status-strip').innerText();
+    check(strip.includes('Verdict: put back') && !/live/i.test(strip) && await page.locator('#mode-pill').textContent() === 'Newest step', 'A finished experiment was called live, or its verdict had two names: ' + strip);
+    check(!/All passed/.test(await page.locator('#arms-grid').textContent()), '26 of 48 was labelled as all passed');
+    check(await page.locator('#evo-real-list').getByRole('button').count() === 5, 'Experiments are not announced as buttons');
+    // Space opens the section in focus instead of starting playback.
+    await page.locator('#meta-drawer > summary').focus();
+    await page.keyboard.press('Space');
+    check(await page.locator('#meta-drawer').evaluate(el => el.open) && await page.locator('#btn-play').textContent() === 'Play', 'Space did not open the section');
+    await page.keyboard.press('Space');
     const visibleText = (await page.locator('#evo-open-card').innerText()) + ' ' + (await page.locator('.evo-list-panel').innerText());
     check(!/\b(helped|caused|would have been kept|qualified|baseline|challenger)\b/i.test(visibleText), 'Forbidden wording on /evolution: ' + visibleText);
     check(!visibleText.includes('secret-held-id-99'), 'Held-out question id leaked');
@@ -1051,6 +1062,10 @@ try {
     const t1 = await page.locator('.evo-item[data-exp-id="exp-same-111aaa"] .evo-item-title').textContent();
     const t2 = await page.locator('.evo-item[data-exp-id="exp-same-222bbb"] .evo-item-title').textContent();
     check(t1 !== t2, 'Two same-day same-test experiments got identical titles: ' + t1);
+    check(/Dec 24, \d/.test(t1) && !t1.includes('('), 'Same-day experiments were not told apart by time: ' + t1);
+    const twins = await page.evaluate(() => ['x-1aaaaa', 'x-2bbbbb'].map((experiment_id, _, all) => argosWorkspace.formatExperimentTitle(
+      {experiment_id, title: 'Same', last_event_at: '2026-12-24T12:00:00Z'}, all.map(id => ({experiment_id: id, title: 'Same', last_event_at: '2026-12-24T12:00:00Z'})))));
+    check(twins[0] !== twins[1], 'Two experiments from the same minute got one title');
 
     // Held-out id is masked even inside the closed question-by-question table.
     await page.locator('#cases-drawer > summary').click();
@@ -1086,12 +1101,40 @@ try {
     check(await page.locator('#arms-drawer').evaluate(el => el.open), 'Refresh closed open drawer');
     check(await page.evaluate(() => document.activeElement?.dataset?.expId === 'exp-kept-b'), 'Refresh dropped focus from experiment row');
 
+    // Scrolling while a refresh is loading is not undone when it arrives.
+    let letGo; const held = new Promise(resolve => { letGo = resolve; });
+    viewOverride = null;
+    await page.route('**/api/evolution/exp-both-c', async r => { await held; await r.fulfill({json: views['exp-both-c']}); });
+    await page.evaluate(() => { scrollTo(0, 0); document.getElementById('refresh').click(); });
+    await page.waitForRequest('**/api/evolution/exp-both-c').catch(() => {});
+    await page.evaluate(() => scrollTo(0, 200));
+    letGo();
+    await page.waitForLoadState('networkidle');
+    check(await page.evaluate(() => scrollY) >= 150, 'A refresh scrolled the page back');
+    await page.unroute('**/api/evolution/exp-both-c');
+    // An experiment that cannot be loaded does not keep the story of the one before it.
+    await page.route('**/api/evolution/exp-kept-b', r => r.fulfill({status: 500, json: {}}));
+    await rowBtn.click();
+    await page.locator('#evo-title').getByText('Could not load this experiment').waitFor();
+    check(await page.locator('#evo-story').isHidden() && await page.locator('#evo-drawers').isHidden(), 'The earlier experiment stayed under the new name');
+    await page.unroute('**/api/evolution/exp-kept-b');
+    await page.locator('.evo-item[data-exp-id="exp-both-c"]').click();
+    await page.locator('#evo-title').getByText('New instructions for Documents long').waitFor();
+
     // Kept experiment + no keep_check experiment.
     await rowBtn.click();
     await page.locator('#evo-answer').getByText('Argos kept this change').waitFor();
     await page.locator('.evo-item[data-exp-id="exp-same-111aaa"]').click();
     await page.locator('#evo-why').getByText('This record does not hold each run’s score.').waitFor();
     check(await page.locator('#evo-bar-panel svg').count() === 0, 'No-keep_check experiment drew bar rows');
+    await page.locator('.evo-item[data-exp-id="exp-same-222bbb"]').click();
+    await page.locator('#evo-answer').getByText('Verdict recorded: deferred check.', {exact: true}).waitFor();
+
+    // A link to an experiment that is not saved here says so before showing another one.
+    await page.goto(new URL(`/evolution?token=${info.token}&id=gone`, page.url()).href, {waitUntil: 'networkidle'});
+    check((await page.locator('#evo-subtitle').textContent()).includes('not in the saved records') && await page.locator('#evo-subtitle').isVisible(), 'A dead link silently opened another experiment');
+    await page.locator('.evo-item[data-exp-id="exp-both-c"]').click();
+    check(await page.locator('#evo-subtitle').isHidden(), 'The dead link note stayed after another choice');
 
     // Running experiment: shows runs finished so far without verdict or bar.
     viewOverride = (id) => makeView(id, {state: 'running', decision: {verdict: null, rule: ''}, keep_check: null});
@@ -1127,6 +1170,7 @@ try {
     await phoneEvo.reload({waitUntil: 'networkidle'});
     await phoneEvo.locator('#evo-title').getByText('New instructions for Long jobs · Dec 27').waitFor();
     await fits(phoneEvo, 'phone /evolution');
+    check(await phoneEvo.locator('.evo-item').evaluateAll(rows => rows.filter(r => r.offsetParent).every(r => r.scrollHeight <= r.clientHeight + 1)), 'Phone list cuts its rows off');
     const phoneEvoH = await phoneEvo.evaluate(() => document.documentElement.scrollHeight);
     check(phoneEvoH < 2220, `Phone /evolution too tall: ${phoneEvoH}px (limit 2220px)`);
     await phoneEvo.unrouteAll({behavior: 'ignoreErrors'});

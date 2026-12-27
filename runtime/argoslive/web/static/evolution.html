@@ -40,12 +40,12 @@
         <h2 id="evo-list-title" class="evo-list-heading">All experiments</h2>
         <p id="evo-count" class="evo-count">Checking saved experiments…</p>
         <p id="evo-list-empty" class="evo-list-empty" hidden>No real experiments recorded yet. Argos creates an experiment when it tries a change to its own instructions during a self-improvement run.</p>
-        <div id="evo-real-list" class="evo-list" role="list"></div>
+        <div id="evo-real-list" class="evo-list" role="group" aria-labelledby="evo-list-title"></div>
         <details id="evo-rehearsal-drawer" class="adv-details adv-fold evo-rehearsals">
           <summary><span id="evo-rehearsal-summary">Invented examples (rehearsals)</span></summary>
           <div class="adv-details-body">
             <p class="evo-rehearsal-note">Invented examples that test these screens offline. Never mixed with real results.</p>
-            <div id="evo-rehearsal-list" class="evo-list" role="list"></div>
+            <div id="evo-rehearsal-list" class="evo-list" role="group" aria-labelledby="evo-rehearsal-summary"></div>
           </div>
         </details>
       </aside>
