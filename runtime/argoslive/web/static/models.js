@@ -45,27 +45,63 @@
     $('to-score-history').hidden = false;
   }
 
-  const tools = [
-    ['evaluate', 'Pick a test and start it.'],
-    ['watch', 'Follow a test question by question, with heat and memory.'],
-    ['arena', 'See which model did better on each test.'],
-    ['evolution', 'What Argos tried to improve, and whether it helped.'],
-    ['lab', 'Every saved score, question by question.'],
-    ['practice', 'Long practice sets and their reviews.'],
-    ['mission', 'Step-by-step training for a new setup.'],
-    ['selfImprove', 'Let Argos test one change to itself.'],
-    ['library', argos.desktop ? 'Search the core reference files.' : 'What is on the archive drives.'],
-    ['modelArena', 'A read-only view of the model comparison.'],
-    ['deck', 'The old home page: hardware and all recent runs.']
+  const groups = [
+    ['test', 'Test a model'],
+    ['results', 'Look at results and choose'],
+    ['improve', 'How Argos improves itself']
   ];
-  for (const [key, about] of tools) {
+  const groupItems = new Map(groups.map(([id]) => [id, []]));
+  const tools = [
+    ['evaluate', 'Pick a test and start it.', 'test'],
+    ['watch', 'Follow a test question by question, with heat and memory.', 'test'],
+    ['arena', 'See which model did better on each test.', 'results'],
+    ['evolution', 'What Argos tried to improve, and whether it helped.', 'improve'],
+    ['lab', 'Every saved score, question by question.', 'results'],
+    ['practice', 'Long practice sets and their reviews.', 'test'],
+    ['mission', 'Step-by-step training for a new setup.', 'test'],
+    ['selfImprove', 'Let Argos test one change to itself.', 'improve'],
+    ['library', argos.desktop ? 'Search the core reference files.' : 'What is on the archive drives.', 'improve'],
+    ['modelArena', 'A read-only view of the model comparison.', 'results'],
+    ['deck', 'The old home page: hardware and all recent runs.', 'results']
+  ];
+  for (const [key, about, group] of tools) {
     const route = argos.route(key);
     if (!route || (key === 'selfImprove' && !argos.desktop)) continue;
-    const link = document.createElement('a');
-    link.href = argos.href(key);
-    link.append(Object.assign(document.createElement('b'), { textContent: route.label }),
-      Object.assign(document.createElement('span'), { textContent: about }));
-    $('tools').append(link);
+    groupItems.get(group).push({ key, label: route.label, about });
+    if (key === 'arena' && argos.route('faceoff')) {
+      groupItems.get('results').push({
+        key: 'faceoff',
+        label: argos.route('faceoff').label,
+        about: 'Ask two models the same question and vote blind.'
+      });
+    }
+  }
+  const wideScreen = window.matchMedia('(min-width: 701px)');
+  for (const [id, heading] of groups) {
+    const items = groupItems.get(id);
+    if (!items.length) continue;
+    const fold = document.createElement('details');
+    fold.className = 'm-group';
+    fold.dataset.group = id;
+    fold.open = wideScreen.matches;
+    const summary = document.createElement('summary');
+    summary.append(
+      Object.assign(document.createElement('span'), { textContent: heading }),
+      Object.assign(document.createElement('small'), { textContent: items.length + (items.length === 1 ? ' page' : ' pages') })
+    );
+    const list = document.createElement('div');
+    list.className = 'm-group-links';
+    for (const item of items) {
+      const link = document.createElement('a');
+      link.href = argos.href(item.key);
+      link.append(
+        Object.assign(document.createElement('b'), { textContent: item.label }),
+        Object.assign(document.createElement('span'), { textContent: item.about })
+      );
+      list.append(link);
+    }
+    fold.append(summary, list);
+    $('tools').append(fold);
   }
 
   let activity = argos.activity;
