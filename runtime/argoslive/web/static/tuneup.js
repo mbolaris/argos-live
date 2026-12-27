@@ -10,7 +10,9 @@
     variety: { title: 'Variety', about: 'How freely it picks its words. Low is steady, high is more surprising. This is its temperature.',
       say: (value) => value === null ? 'Model’s own' : String(value) }
   };
-  let data = null, chosen = null, shown = '', timer = 0;
+  let data = null, chosen = null, shown = '', timer = 0, tickTimer = 0;
+  let lastAnnounced = { id: '', phase: '', side: '' };
+  const START_KEY = 'argos-tuneup-start';
   const initParams = new URLSearchParams(location.search);
   const linkModel = (initParams.get('model') || '').trim();
   const linkDial = (initParams.get('dial') || '').trim();
@@ -36,6 +38,99 @@
   };
   const change = (row) => DIALS[row.dial].title.toLowerCase() + ' ' + DIALS[row.dial].say(row.was).toLowerCase() + ' → ' + DIALS[row.dial].say(row.now).toLowerCase();
   const minutes = (seconds) => { const m = Math.max(1, Math.round(seconds / 60)); return m + (m === 1 ? ' minute' : ' minutes'); };
+  function fmtElapsed(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60), r = s % 60;
+    return m + ':' + String(r).padStart(2, '0');
+  }
+  function fmtEta(sec) {
+    if (sec < 60) return 'under a minute';
+    return minutes(sec);
+  }
+  function readStartRecord(jobId) {
+    try {
+      const raw = window.sessionStorage.getItem(START_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.id === jobId ? parsed : null;
+    } catch { return null; }
+  }
+  function ensureStartRecord(job) {
+    const existing = readStartRecord(job.id);
+    if (existing) return existing;
+    const rec = { id: job.id, at: Date.now(), full: job.before.length === 0 && job.after.length === 0 };
+    try { window.sessionStorage.setItem(START_KEY, JSON.stringify(rec)); } catch {}
+    return rec;
+  }
+  function clearStartRecord() {
+    try { window.sessionStorage.removeItem(START_KEY); } catch {}
+  }
+  function announce(text) {
+    const el = $('announce');
+    if (el && text) el.textContent = text;
+  }
+  function announceJobTransition(job) {
+    const prev = lastAnnounced;
+    if (prev.id === job.id && prev.phase === job.phase && prev.side === job.side) return;
+    if (job.phase === 'testing') {
+      if (prev.id !== job.id || prev.phase !== 'testing') {
+        const sideLabel = job.side === 'before' ? 'as it is' : 'with your change';
+        announce('Test started for ' + label(job.model) + ': ' + change(job) + '. Asking ' + sideLabel +
+          (job.reused ? '. As it is came from an earlier test.' : '.'));
+      } else if (prev.side !== job.side) {
+        announce('First side finished. Now asking ' + (job.side === 'before' ? 'as it is' : 'with your change') + '.');
+      }
+    } else if (job.phase === 'done') {
+      const vWord = job.verdict ? verdictWord(job.verdict.call) : '';
+      announce('Test finished. ' + (vWord ? vWord + '. ' : '') +
+        (job.verdict ? job.verdict.after + ' of ' + job.verdict.total + ' with your change, ' + job.verdict.before + ' without.' : ''));
+    } else if (job.phase === 'failed') {
+      announce('Test stopped or failed. ' + (job.problem || ''));
+    }
+    lastAnnounced = { id: job.id, phase: job.phase, side: job.side };
+  }
+  function stopTick() {
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = 0; }
+  }
+  function paintLiveMeta(job) {
+    const live = $('job-live');
+    if (!live || job.phase !== 'testing') { if (live) live.hidden = true; stopTick(); return; }
+    live.hidden = false;
+    const activeMarks = job.side === 'before' ? job.before : job.after;
+    const qNum = Math.min(job.total, activeMarks.length + 1);
+    const sideName = job.side === 'before' ? 'As it is' : 'With your change';
+    $('live-side').textContent = 'Asking: ' + sideName;
+    $('live-q').textContent = 'Question ' + qNum + ' of ' + job.total;
+    const doneSteps = (job.reused ? 0 : job.before.length) + job.after.length;
+    const totalSteps = job.reused ? job.total : job.total * 2;
+    const prog = $('job-progress');
+    prog.max = Math.max(1, totalSteps);
+    prog.value = Math.min(totalSteps, doneSteps);
+    const rec = ensureStartRecord(job);
+    const elapsedSec = (Date.now() - rec.at) / 1000;
+    const model = data && data.models ? data.models.find((row) => row.tag === job.model) : null;
+    const remaining = Math.max(0, totalSteps - doneSteps);
+    const timeLabel = rec.full ? 'Elapsed ' + fmtElapsed(elapsedSec) : 'On this page ' + fmtElapsed(elapsedSec);
+    let leftText;
+    if (model && model.seconds && model.seconds > 0 && job.total > 0) {
+      const leftSec = Math.max(0, Math.round(remaining * (model.seconds / job.total)));
+      leftText = remaining === 0 ? 'finishing up' : 'about ' + fmtEta(leftSec) + ' left';
+    } else {
+      leftText = 'time left is not known yet';
+    }
+    $('live-time').textContent = timeLabel + ' · ' + leftText;
+    const notes = [];
+    if (job.reused) notes.push('As it is was taken from an earlier test, so only your change is running.');
+    if (model && model.seconds && model.seconds > 0) notes.push('Time estimate uses an earlier ' + minutes(model.seconds) + ' run of this model.');
+    else notes.push('There is no earlier run of this model to base a time estimate on.');
+    $('live-note').textContent = notes.join(' ');
+    if (!tickTimer) {
+      tickTimer = setInterval(() => {
+        if (data && data.job && data.job.phase === 'testing') paintLiveMeta(data.job);
+        else stopTick();
+      }, 1000);
+    }
+  }
   const VERDICT_WORDS = { better: 'Better', worse: 'Worse', close: 'Too close to call' };
   const VERDICT_TONES = { better: 'pass', worse: 'fail', close: 'warn' };
   const verdictWord = (call) => VERDICT_WORDS[call] || '';
@@ -205,16 +300,29 @@
   }
 
   function sideRow(name, marks, total, asking) {
-    const row = make('div', 'side');
+    const row = make('div', 'side tu-side');
+    const head = make('div', 'tu-side-head');
     const right = marks.filter(Boolean).length;
-    row.append(make('h3', '', name), make('p', 'count', marks.length ? right + ' right of ' + marks.length : asking ? 'Starting…' : 'Waiting'));
-    const dots = make('div', 'marks');
+    head.append(make('h3', '', name), make('p', 'count', marks.length ? right + ' right of ' + marks.length : asking ? 'Starting…' : 'Waiting'));
+    const dots = make('div', 'marks tu-marks');
     dots.setAttribute('aria-hidden', 'true');
     for (let i = 0; i < total; i++) {
       const mark = marks[i];
-      dots.append(make('i', mark === undefined ? (asking && i === marks.length ? 'asking' : '') : mark ? 'hit' : 'miss', mark === undefined ? '' : mark ? '✓' : '✗'));
+      const cell = make('i', mark === undefined ? (asking && i === marks.length ? 'asking' : '') : mark ? 'hit' : 'miss',
+        mark === undefined ? (asking && i === marks.length ? '•' : '') : mark ? '✓' : '✗');
+      cell.title = 'Question ' + (i + 1) + ': ' + (mark === undefined ? (asking && i === marks.length ? 'asking now' : 'waiting') : mark ? 'right' : 'missed');
+      dots.append(cell);
     }
-    row.append(dots);
+    row.append(head, dots);
+    return row;
+  }
+  function numberRow(total) {
+    const row = make('div', 'tu-qnums');
+    row.setAttribute('aria-hidden', 'true');
+    row.append(make('span', 'tu-qnums-pad', 'Question'));
+    const grid = make('div', 'tu-qnums-grid');
+    for (let i = 0; i < total; i++) grid.append(make('span', '', String(i + 1)));
+    row.append(grid);
     return row;
   }
   function reasons(job) {
@@ -232,19 +340,30 @@
     $('job').hidden = false;
     $('what').textContent = label(job.model) + ': ' + change(job);
     const testing = job.phase === 'testing';
-    $('sides').replaceChildren(sideRow('As it is' + (job.reused ? ' (from an earlier test)' : ''), job.before, job.total, testing && job.side === 'before'),
-      sideRow('With your change', job.after, job.total, testing && job.side === 'after'));
+    paintLiveMeta(job);
+    announceJobTransition(job);
+    const matrix = make('div', 'tu-matrix');
+    matrix.append(
+      numberRow(job.total),
+      sideRow('As it is' + (job.reused ? ' (from an earlier test)' : ''), job.before, job.total, testing && job.side === 'before'),
+      sideRow('With your change', job.after, job.total, testing && job.side === 'after')
+    );
+    $('sides').replaceChildren(matrix);
     const key = [job.id, job.phase, job.kept].join();
     if (key === shown) return;
     shown = key;
     const again = (text, className) => button(className, text, () => load(true));
     $('why').textContent = '';
+    $('job-top-act').replaceChildren();
     $('job').dataset.call = job.verdict ? job.verdict.call : '';
     if (testing) {
       $('says').textContent = 'Testing. You can leave this page and come back.';
-      $('act').replaceChildren(button('quiet', 'Stop', () => act('stop', {})));
+      $('job-top-act').replaceChildren(button('quiet tu-stop-btn', 'Stop', () => act('stop', {})));
+      $('act').replaceChildren();
       return;
     }
+    clearStartRecord();
+    stopTick();
     if (job.phase === 'failed') {
       $('says').textContent = job.problem;
       $('act').replaceChildren(again('Try another change', 'go'));
@@ -266,7 +385,8 @@
   function paint() {
     $('kept').hidden = !data.kept;
     if (data.kept) $('kept').firstElementChild.textContent = 'You kept a change to ' + label(data.kept.model) + ': ' + change(data.kept) + '.';
-    if (data.job) paintJob(data.job); else paintSetup();
+    if (data.job) paintJob(data.job);
+    else { stopTick(); $('job-live').hidden = true; paintSetup(); }
   }
   async function load(choosing = false) {
     clearTimeout(timer);
@@ -278,7 +398,10 @@
       paint();
       if (job && job.phase === 'testing') timer = setTimeout(load, 1500);
     } catch (error) {
-      trouble(error.message);
+      const running = data && data.job && data.job.phase === 'testing';
+      trouble(running
+        ? 'Could not refresh right now. Showing the last update from Tune-up. Trying again…'
+        : error.message);
       timer = setTimeout(load, 4000);
     }
   }

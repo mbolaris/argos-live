@@ -244,11 +244,43 @@
   .place:has(.setup-tuneup) main { padding: 20px 16px 36px; }
   .tu-go-bar .go { width: 100%; }
 }
-#job { margin-top: 30px; } #job .says { font-size: 28px; } #job[data-call="better"] .says { color: var(--teal); } #why { max-width: 760px; }
-.sides { display: grid; gap: 22px; margin: 20px 0; } .side h3 { display: inline; font-size: 20px; } .side .count { display: inline; margin-left: 14px; color: var(--soft); }
-.marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.marks i { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--rule); border-radius: 8px; font-style: normal; font-weight: 700; }
-.marks .hit { border-color: var(--teal); color: var(--teal); } .marks .miss { color: var(--soft); } .marks .asking { border: 2px solid var(--amber); }
+.tu-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#job { margin-top: 18px; max-width: 1120px; }
+#job .says { font-size: 22px; margin-top: 8px !important; }
+#job[data-call="better"] .says { color: var(--teal); }
+#job[data-call="worse"] .says { color: #ffb4a8; }
+#job[data-call="close"] .says { color: #ffd082; }
+.tu-job-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.tu-job-top-act { flex: none; }
+.tu-stop-btn { min-height: 44px; padding: 0 22px; border-color: #a95950; background: #3a1c1a; color: #ffd3cc; font-weight: 600; }
+.tu-stop-btn:hover { background: #4d2522; }
+.tu-live { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 14px; background: #0d1824; }
+.tu-live-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 15px; }
+.tu-live-q { color: #edf4fa; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tu-live-time { margin-left: auto; color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; }
+.tu-progress { display: block; width: 100%; height: 10px; margin-top: 10px; accent-color: var(--teal); }
+.tu-live-note { margin: 8px 0 0; color: #a9bac9; font-size: 13px; line-height: 1.4; }
+#why { max-width: 760px; }
+.sides { margin: 16px 0; }
+.tu-matrix { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 14px; background: #101d2b; }
+.tu-qnums, .tu-side { display: grid; grid-template-columns: minmax(170px, 210px) minmax(0, 1fr); gap: 8px 14px; align-items: center; }
+.tu-qnums-pad { color: #a9bac9; font-size: 13px; font-weight: 600; }
+.tu-qnums-grid { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 4px; text-align: center; color: #a9bac9; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tu-side-head { min-width: 0; }
+.side h3 { display: block; font-size: 16px; line-height: 1.25; }
+.side .count { display: block; margin: 2px 0 0; color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+.marks.tu-marks { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 4px; margin-top: 0; }
+.marks.tu-marks i { display: grid; place-items: center; width: 100%; min-width: 0; height: 32px; border: 1px solid var(--rule); border-radius: 7px; font-style: normal; font-size: 14px; font-weight: 700; }
+.marks .hit { border-color: var(--teal); background: #0f2f2c; color: #9fe9de; }
+.marks .miss { border-color: #355066; background: #0a1420; color: var(--soft); }
+.marks .asking { border: 2px solid var(--amber); background: #2b2112; color: #ffd082; }
+@media (max-width: 840px) {
+  .tu-live-time { margin-left: 0; }
+  .tu-qnums, .tu-side { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .tu-qnums { display: none; }
+  .marks.tu-marks { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+  .marks.tu-marks i { height: 28px; font-size: 13px; }
+}
 .kept { margin-top: 20px; }
 .standings { margin-top: 48px; } .standings table { margin-top: 12px; border-collapse: collapse; }
 .standings :is(th, td) { padding: 9px 26px 9px 0; border-bottom: 1px solid var(--rule); text-align: left; font-weight: 400; } .standings thead th { color: var(--soft); }

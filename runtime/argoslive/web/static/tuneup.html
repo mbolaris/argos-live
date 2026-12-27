@@ -28,9 +28,22 @@
       <button class="go" disabled>Test this change</button>
     </div>
   </form>
+  <p id="announce" class="tu-sr" role="status" aria-live="polite" aria-atomic="true"></p>
   <section id="job" hidden>
-    <h2 id="what" tabindex="-1"></h2>
-    <p id="says" class="says" role="status"></p>
+    <div class="tu-job-head">
+      <h2 id="what" tabindex="-1"></h2>
+      <div id="job-top-act" class="tu-job-top-act"></div>
+    </div>
+    <p id="says" class="says"></p>
+    <div id="job-live" class="tu-live" hidden>
+      <div class="tu-live-row">
+        <span id="live-side" class="adv-badge" data-tone="info"></span>
+        <span id="live-q" class="tu-live-q"></span>
+        <span id="live-time" class="tu-live-time"></span>
+      </div>
+      <progress id="job-progress" class="tu-progress" max="40" value="0"></progress>
+      <p id="live-note" class="tu-live-note"></p>
+    </div>
     <div id="sides" class="sides"></div>
     <p id="why"></p>
     <div id="act" class="act"></div>
