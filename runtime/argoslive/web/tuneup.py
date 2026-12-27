@@ -130,10 +130,34 @@ class TuneUp:
             row['seconds'] = round(sum(item['seconds'] for item in past[-1]['items'])) if past else None
             same = self._reuse(tag, row)
             row['right'] = sum(item['right'] for item in same['items']) if same else None
-        value['models'] = [dict(tag=tag, now=row['now'], context=row['context'], size=row['size'], seconds=row['seconds'], right=row['right'],
+            row['past'] = self._past(row, past, same)
+        value['models'] = [dict(tag=tag, now=row['now'], context=row['context'], size=row['size'], seconds=row['seconds'], right=row['right'], past=row['past'],
                                 full=row['right'] is not None and value['questions'] - row['right'] < MISSES_NEEDED) for tag, row in available.items()]
         value['chat'], value['tested'] = evaluation_context.chat_model(self.home), self._tested()
         return value
+
+    @staticmethod
+    def _past(row, runs, same):
+        """Newest first: each setup this model was tested with, and how it compares with the present one.
+
+        `dial` is set only when that one setting is all that differs. A verdict needs a test of the present setup.
+        """
+        found, seen = [], set()
+        for run in reversed(runs):
+            settings, key = run['settings'], json.dumps([run['settings'], run.get('context')], sort_keys=True)
+            if key in seen:
+                continue
+            seen.add(key)
+            differs = [dial for dial in DIALS if settings.get(dial) != row['now'].get(dial)]
+            same_context = run.get('context') == row['context']
+            alone = differs[0] if len(differs) == 1 and same_context else None
+            found.append(dict(settings=settings, context=run.get('context'), when=run.get('when'),
+                              right=sum(item['right'] for item in run['items']), total=len(run['items']),
+                              cut=sum(bool(item.get('cut')) for item in run['items']),
+                              seconds=round(sum(item['seconds'] for item in run['items'])),
+                              present=not differs and same_context, differs=differs, dial=alone,
+                              verdict=verdict(same, run) if alone and same else None))
+        return found
 
     def _tested(self):
         try:
@@ -272,8 +296,8 @@ class TuneUp:
             last = saved['kept'].pop()
             self._write(last['model'], last['dial'], last['now'], last['was'], 'undid', remove=last['added'])
             self._save(saved)
-            if self.job is not None:
-                self.job['kept'] = False
+            if self.job is not None and self.job['phase'] == 'done':
+                self.job = None  # Its numbers stay in the saved runs. The page goes back to choosing.
             return self._public()
 
     def _write(self, model, dial, expected, value, did, *, remove=None):
