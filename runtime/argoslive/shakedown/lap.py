@@ -12,26 +12,38 @@ SLICE_VERSION = 'argos-shakedown-slice/1'
 SIZES = ('quick', 'standard', 'full')
 ITEM_LIMITS = {'quick': 10, 'standard': 20, 'full': None}
 DEFAULT_FORMS = ('quick', 'standard', 'challenge', 'tool-schema', 'tool-plan', 'tool-sequence')
+# Long tests with room to improve. Part of one says little, so they only run whole.
+WHOLE_FORMS = ('long-jobs', 'pc-admin', 'documents-long')
 ESTIMATE_LOW_FACTOR = 0.75
 ESTIMATE_HIGH_FACTOR = 1.35
 
 
+def _whole_form(suite):
+    from .. import bench_openclaw  # Loads document tests as well; imported late, as it also uses this package.
+    return bench_openclaw.suite_content(suite)[:2]
+
+
 def supported_forms():
     """Built-in forms plus every shipped benchmark pack (downloaded or not)."""
-    return DEFAULT_FORMS + tuple(packs.suite_name(manifest['pack']) for manifest in packs.available())
+    return DEFAULT_FORMS + WHOLE_FORMS + tuple(packs.suite_name(manifest['pack']) for manifest in packs.available())
 
 
 def form_version(suite):
     """Version label of a form; a pack's comes from its manifest, not its files."""
     if packs.is_pack_suite(suite):
         return 'ability/' + suite + '/' + packs.load_manifest(packs.pack_of(suite))['version']
-    return 'ability/' + suite + '/' + ability.load(suite)['version']
+    data = _whole_form(suite)[0] if suite in WHOLE_FORMS else ability.load(suite)
+    return 'ability/' + suite + '/' + data['version']
 
 
 def slice_item_ids(suite, size):
     """Return a fixed ordered subset for one built-in ability-suite version."""
     if size not in ITEM_LIMITS:
         raise ValueError('Choose quick, standard or full')
+    if suite in WHOLE_FORMS:
+        if size != 'full':
+            raise ValueError('This test only runs whole; choose full')
+        return [item['id'] for item in _whole_form(suite)[1]]
     if packs.is_pack_suite(suite):
         # A pack declares its own nested slices; they need no downloaded file.
         return list(packs.load_manifest(packs.pack_of(suite))['slices'][size])

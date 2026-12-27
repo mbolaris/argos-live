@@ -66,6 +66,21 @@ class ScoreHistoryTests(unittest.TestCase):
         self.assertEqual([change['setting'] for change in self.line()['stretches'][1]['changes']],
                          ['answer_limit', 'instructions', 'other'])
 
+    def test_says_how_long_a_run_took_and_whether_the_app_can_start_it_again(self):
+        from argoslive.shakedown import lap
+        current = lap.form_version('long-jobs').rpartition('/')[2]
+        self.assertTrue(score_history._startable('assistant', 'long-jobs', current))
+        for path, test, version in (('assistant', 'long-jobs', '0.0.1'), ('model-only', 'long-jobs', current),
+                                    ('assistant', 'owner-recovery-decision', '0.5.0')):
+            self.assertFalse(score_history._startable(path, test, version))
+        self.assertEqual(score_history._seconds({'elapsed_seconds': 1571.6}), 1572)
+        for value in (None, 0, True, 'soon'):
+            self.assertIsNone(score_history._seconds({'elapsed_seconds': value}))
+        self.save(5, day=0, settings=settings())
+        line = self.line()
+        self.assertIn('seconds', line['points'][0])
+        self.assertIn(line['can_start'], (True, False))
+
     def test_two_changes_point_to_the_earlier_setup_that_differs_in_one(self):
         runs = [(5, 4096, 'a'), (6, 4096, 'a'), (7, 4096, 'b'), (7, 4096, 'b'), (4, 4096, 'a'), (3, 4096, 'c'),
                 (9, 8192, 'a'), (8, 8192, 'a')]
@@ -97,7 +112,7 @@ class ScoreHistoryTests(unittest.TestCase):
     def test_no_questions_or_answers_leave_the_store(self):
         self.save(5, day=0, instructions='a')
         point = self.line()['points'][0]
-        self.assertEqual(set(point), {'run_id', 'created', 'correct', 'setup'})
+        self.assertEqual(set(point), {'run_id', 'created', 'correct', 'seconds', 'setup'})
         self.assertEqual(point['setup']['instructions'], 'a' * 8)
 
     def test_empty_store_is_an_empty_history(self):

@@ -4,6 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'runtime'))
+from argoslive import bench_openclaw
 from argoslive.shakedown import lap
 
 
@@ -30,6 +31,17 @@ class LapTests(unittest.TestCase):
             lap.build('quick', ('owner-recovery-decision',))
         with self.assertRaisesRegex(ValueError, 'unique'):
             lap.build('quick', ('quick', 'quick'))
+
+    def test_long_tests_run_whole_or_not_at_all(self):
+        for suite in lap.WHOLE_FORMS:
+            plan = lap.build('full', (suite,))
+            self.assertTrue(lap.validate(plan))
+            items = bench_openclaw.suite_content(suite)[1]
+            self.assertEqual(plan['steps'][1]['item_ids'], [item['id'] for item in items])
+            for size in ('quick', 'standard'):
+                with self.assertRaisesRegex(ValueError, 'only runs whole'):
+                    lap.build(size, (suite,))
+        self.assertFalse(set(lap.WHOLE_FORMS) & set(lap.DEFAULT_FORMS))
 
     def test_estimate_is_unknown_without_both_prior_measurements(self):
         plan = lap.build('quick', ('quick',))
