@@ -775,6 +775,9 @@
   function renderView(v) {
     view = v;
     $('evo-open-card').hidden = false;
+    $('evo-story').hidden = false;
+    $('evo-error-copy').hidden = true;
+    $('evo-drawers').hidden = false;
     $('arms-drawer').hidden = false;
     $('evo-empty').hidden = true;
     $('rehearsal-banner').hidden = !v.meta?.synthetic_rehearsal;
@@ -846,6 +849,7 @@
       } else {
         view = null;
         $('evo-open-card').hidden = true;
+        $('evo-drawers').hidden = true;
         $('arms-drawer').hidden = true;
         $('evo-empty').hidden = false;
         $('rehearsal-banner').hidden = true;
@@ -859,7 +863,7 @@
         $('evo-bar-panel').hidden = true;
         $('evo-subtitle').hidden = true;
       }
-      if (selectedId) $('arms-drawer').hidden = false;
+      if (selectedId) { $('evo-drawers').hidden = false; $('arms-drawer').hidden = false; }
       $('connection-dot').className = view?.is_stale ? 'warn' : 'ok';
       const conn = 'Checked ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) +
         (snap.corrupt_lines ? ' · ' + snap.corrupt_lines + ' corrupt line(s) skipped' : '');
@@ -870,9 +874,15 @@
       if (msg !== lastConnectionText) { lastConnectionText = msg; $('connection-text').textContent = msg; }
       if (!view) {
         $('evo-open-card').hidden = false;
+        $('evo-story').hidden = true;
+        $('evo-bar-panel').hidden = true;
+        $('evo-drawers').hidden = true;
         $('evo-empty').hidden = true;
+        $('evo-count').textContent = 'Could not load saved experiments.';
+        $('evo-rehearsal-drawer').hidden = true;
         $('evo-title').textContent = 'Could not load experiments';
-        $('evo-answer').textContent = 'Argos could not load saved experiments right now. It will retry automatically.';
+        $('evo-error-copy').textContent = 'Argos could not load saved experiments right now. It will retry automatically.';
+        $('evo-error-copy').hidden = false;
         $('evo-why').replaceChildren();
       }
     } finally {

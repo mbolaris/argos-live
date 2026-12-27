@@ -112,7 +112,18 @@
     const full = dateText ? base + ' · ' + dateText : base;
     if (Array.isArray(peers) && item.experiment_id) {
       const matches = peers.filter((other) => other && !other.synthetic_rehearsal && baseOf(other) === base && dateOf(other) === dateText);
-      if (matches.length > 1) return full + ' (' + String(item.experiment_id).slice(-6) + ')';
+      if (matches.length > 1) {
+        const myId = String(item.experiment_id);
+        const others = matches.map((m) => String(m.experiment_id || '')).filter((id) => id !== myId);
+        // Pick the first differing slice so two ids sharing a prefix and suffix stay distinct.
+        let pos = 0;
+        const maxLen = Math.max(myId.length, ...others.map((o) => o.length));
+        while (pos < maxLen && others.some((o) => o.slice(pos, pos + 6) === myId.slice(pos, pos + 6))) pos += 1;
+        const tag = pos < myId.length && others.every((o) => o.slice(pos, pos + 6) !== myId.slice(pos, pos + 6))
+          ? myId.slice(pos, pos + 6)
+          : String(matches.findIndex((m) => m.experiment_id === item.experiment_id) + 1);
+        return full + ' (' + tag + ')';
+      }
     }
     return full;
   }

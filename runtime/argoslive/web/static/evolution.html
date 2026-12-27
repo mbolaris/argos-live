@@ -58,7 +58,7 @@
             <p id="evo-subtitle" class="adv-muted" hidden></p>
           </div>
           <div id="status-strip" class="status-strip" aria-label="Experiment state and details"></div>
-          <div class="evo-story">
+          <div id="evo-story" class="evo-story">
             <div class="evo-story-part">
               <h3 class="evo-kicker">The idea <span class="evo-kicker-note">(the experiment’s own words)</span></h3>
               <p id="hypothesis-text" class="hypothesis-lead">—</p>
@@ -76,6 +76,7 @@
             <div id="evo-bar-body"></div>
             <p id="settings-note" class="evo-settings-note"></p>
           </section>
+          <p id="evo-error-copy" class="evo-error-copy" hidden></p>
           <div id="connection-bar" class="connection-bar" aria-live="polite">
             <span id="connection-dot" aria-hidden="true"></span>
             <span id="connection-text">Checking local history…</span>
@@ -92,6 +93,7 @@
       </div>
     </div>
 
+    <div id="evo-drawers" class="evo-drawers">
     <details class="adv-details" id="arms-drawer">
       <summary>
         <span id="arms-title">Detailed run counts</span>
@@ -183,6 +185,7 @@
         <div id="event-log-list" class="event-log-list"></div>
       </div>
     </details>
+    </div>
 
     <footer class="adv-note">
       Playback is read-only and never runs tools or changes settings.
