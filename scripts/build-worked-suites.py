@@ -530,8 +530,8 @@ SUITES = {'long-jobs': dict(dossier=dossier, plan=plan, recover=recover, repair=
 # dossier, plan, repair and network questions mostly run out of tokens instead of being answered
 # wrongly, so those stay small. The levels are used in turn within each half.
 LEVELS = dict(dossier=(6, 9), plan=(3,), recover=(12,), repair=(9, 12), storage=(16,), access=(9,), network=(4,), backup=(16,), incident=(12,))
-# A campaign gives one run 30 minutes and four runs two hours, and these questions take about a
-# minute each. All 30 pc-admin questions took 1,799 and 1,821 seconds.
+# A campaign gave one run 30 minutes and four runs two hours when these sizes were set (45 minutes
+# and three hours since 2026-12-27), and these questions take about a minute each. All 30 pc-admin questions took 1,799 and 1,821 seconds.
 HALF = 3
 HELD_OUT = {'long-jobs': 3, 'pc-admin': 2}
 

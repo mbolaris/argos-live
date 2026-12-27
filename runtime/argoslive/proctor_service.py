@@ -32,7 +32,8 @@ PILOT_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-practice-pilo
 COMPOSED_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-practice-composed.json'
 SAT_STYLE_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-sat-style.json'
 REASONING_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-reasoning-battery.json'
-CAMPAIGN_TIMEOUT_SECONDS = 7200
+# A campaign runs its test four times. Four long-jobs runs can pass two hours by themselves.
+CAMPAIGN_TIMEOUT_SECONDS = 10800
 CAMPAIGN_MAX_TURNS = 4
 CAMPAIGN_RESPONSE_TOKENS = 8192
 
