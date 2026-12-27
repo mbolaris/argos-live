@@ -64,9 +64,10 @@ body.hp-tests-page .sh-run-detail-summary{min-height:44px;padding:6px 12px;font-
 body.hp-tests-page .sh-point-nav{display:flex;gap:8px;align-items:center;margin-bottom:10px}
 body.hp-tests-page .sh-point-nav button{min-height:44px;padding:0 14px;font-size:14px;background:none}
 body.hp-tests-page .sh-point-nav button:disabled{opacity:.45;cursor:default}
-body.hp-tests-page .sh-stretches-panel h3{font-size:21px;margin:0}
-body.hp-tests-page .sh-stretches-panel .sh-stretches{margin-top:14px}
-body.hp-tests-page .sh-stretch-near{font-size:14px;line-height:1.5;color:#dce7f0;max-width:70ch}
+body.hp-tests-page .sh-stretches-panel{padding:12px 14px}
+body.hp-tests-page .sh-stretches-panel h3{font-size:18px;margin:0}
+body.hp-tests-page .sh-stretches-panel .sh-stretches{margin-top:8px}
+body.hp-tests-page .sh-stretch-near{display:block;font-size:13px;line-height:1.4;color:#dce7f0;margin-top:4px}
 body.hp-tests-page .sh-jump{display:none}
 body.hp-tests-page .sh-run-bar{margin:0;padding:10px 14px;display:grid;gap:8px}
 body.hp-tests-page #sh-run-body{display:grid;gap:12px}
@@ -88,19 +89,22 @@ body.hp-tests-page .sh-run-bar button.adv-btn-primary:hover:not(:disabled){backg
 body.hp-tests-page .sh-run-bar button.adv-btn-danger{border-color:#a95950;background:#3a1c1a;color:#ffd3cc}
 body.hp-tests-page .sh-run-bar button.adv-btn-danger:hover:not(:disabled){background:#4d2522}
 body.hp-tests-page .sh-run-bar button:disabled{opacity:.55;cursor:default}
-body.hp-tests-page .sh-stretches{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-body.hp-tests-page .sh-stretch{width:100%;text-align:left;display:grid;gap:8px;padding:14px 16px;border:1px solid #22364a;border-radius:12px;background:#0a1420;color:#edf4fa;cursor:pointer}
-body.hp-tests-page .sh-stretch:hover{background:#132436}
-body.hp-tests-page .sh-stretch[data-verdict="every-run-higher"]{border-left:4px solid #65d3c5}
-body.hp-tests-page .sh-stretch[data-verdict="every-run-lower"]{border-left:4px solid #f08a70}
-body.hp-tests-page .sh-stretch[data-verdict="overlaps"]{border-left:4px solid #6b859c}
-body.hp-tests-page .sh-stretch[data-verdict="too-few-runs"]{border-left:4px solid #f2b45a}
-body.hp-tests-page .sh-stretch[data-verdict="first"]{border-left:4px solid #3d5685}
-body.hp-tests-page .sh-stretch-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
-body.hp-tests-page .sh-stretch-title{font-weight:600;font-size:15px;color:#edf4fa}
-body.hp-tests-page .sh-stretch-score{font-size:14px;color:#dce7f0}
-body.hp-tests-page .sh-stretch-changes{margin:0;padding-left:18px;font-size:14px;color:#b9c8d6;display:grid;gap:2px}
-body.hp-tests-page .sh-multi-note{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;border:1px solid #6f5527;background:#2b2112;color:#ffd082;font-size:13px;font-weight:600;justify-self:start}
+body.hp-tests-page .sh-stretches{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+body.hp-tests-page .sh-stretch-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 10px;border:1px solid #22364a;border-radius:10px;background:#0a1420}
+body.hp-tests-page .sh-stretch-row[data-verdict="every-run-higher"]{border-left:4px solid #65d3c5}
+body.hp-tests-page .sh-stretch-row[data-verdict="every-run-lower"]{border-left:4px solid #f08a70}
+body.hp-tests-page .sh-stretch-row[data-verdict="overlaps"]{border-left:4px solid #6b859c}
+body.hp-tests-page .sh-stretch-row[data-verdict="too-few-runs"]{border-left:4px solid #f2b45a}
+body.hp-tests-page .sh-stretch-row[data-verdict="first"]{border-left:4px solid #3d5685}
+body.hp-tests-page .sh-stretch-main{flex:1 1 260px;min-width:0;min-height:44px;text-align:left;display:grid;gap:2px;padding:4px 6px;border:0;border-radius:8px;background:none;color:#edf4fa;cursor:pointer}
+body.hp-tests-page .sh-stretch-main:hover{background:#132436}
+body.hp-tests-page .sh-stretch-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+body.hp-tests-page .sh-stretch-title{font-weight:600;font-size:14px;color:#edf4fa}
+body.hp-tests-page .sh-stretch-score{font-size:14px;font-weight:600;color:#dce7f0;white-space:nowrap}
+body.hp-tests-page .sh-stretch-diff{font-size:13px;color:#b9c8d6}
+body.hp-tests-page .sh-stretch-verdict{font-size:13px;padding:2px 8px}
+body.hp-tests-page .sh-multi-note{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid #6f5527;background:#2b2112;color:#ffd082;font-size:13px;font-weight:600}
+body.hp-tests-page .sh-stretch-cmp{flex:none;min-height:44px;padding:0 12px;font-size:13px;white-space:nowrap}
 body.hp-tests-page .sh-limitations{margin:14px 0 0;font-size:13px;line-height:1.5;color:#a9bac9;max-width:74ch}
 body.hp-tests-page .sh-limitations:empty{display:none}
 body.hp-tests-page .sh-picker-col{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}

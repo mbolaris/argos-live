@@ -2320,32 +2320,36 @@ if (byId('score-history')) {
   }
   function buildStretchItem(line, s, index) {
     const li = document.createElement('li');
-    const btn = add(li, 'button', '', 'sh-stretch');
+    li.className = 'sh-stretch-row';
+    li.dataset.verdict = s.verdict;
+    const btn = add(li, 'button', '', 'sh-stretch-main');
     btn.type = 'button';
-    btn.dataset.verdict = s.verdict;
-    const top = add(btn, 'div', '', 'sh-stretch-top');
     const range = s.first === s.last ? 'Run ' + (s.first + 1) : 'Runs ' + (s.first + 1) + '–' + (s.last + 1);
     const runWord = s.runs === 1 ? '1 run' : s.runs + ' runs';
-    add(top, 'span', 'Setup ' + (index + 1) + ' · ' + range + ' (' + runWord + ')', 'sh-stretch-title');
-    const badge = add(top, 'span', VERDICT_TEXT[s.verdict] || s.verdict, 'adv-badge');
+    const scoreText = s.lowest === s.highest
+      ? s.lowest + '/' + line.total
+      : s.lowest + '–' + s.highest + '/' + line.total;
+    const changes = s.changes || [];
+
+    const lineEl = add(btn, 'span', '', 'sh-stretch-line');
+    add(lineEl, 'strong', 'Setup ' + (index + 1) + ' · ' + range + ' (' + runWord + ')', 'sh-stretch-title');
+    add(lineEl, 'span', scoreText, 'sh-stretch-score');
+    if (changes.length) {
+      add(lineEl, 'span', changes.map(formatChange).join(' · '), 'sh-stretch-diff');
+    }
+    if (changes.length >= 2) {
+      add(lineEl, 'span', 'More than one thing changed', 'sh-multi-note');
+    }
+    const badge = add(lineEl, 'span', VERDICT_TEXT[s.verdict] || s.verdict, 'adv-badge sh-stretch-verdict');
     const tone = VERDICT_TONE[s.verdict];
     if (tone) badge.dataset.tone = tone;
-    const scoreText = s.lowest === s.highest
-      ? s.lowest + ' of ' + line.total
-      : s.lowest + '–' + s.highest + ' of ' + line.total;
-    add(btn, 'div', 'Score range: ' + scoreText, 'sh-stretch-score');
-    const changes = s.changes || [];
-    if (changes.length) {
-      const list = add(btn, 'ul', '', 'sh-stretch-changes');
-      for (const c of changes) add(list, 'li', formatChange(c));
-      if (changes.length >= 2) add(btn, 'span', 'More than one thing changed', 'sh-multi-note');
-      const near = s.closest;
-      if (near) {
-        const scores = near.lowest === near.highest ? String(near.lowest) : near.lowest + '–' + near.highest;
-        add(btn, 'div', 'Closest comparison: setup ' + (near.stretch + 1) + ', where only this differs: ' + formatChange(near.change) +
-          '. It scored ' + scores + ' of ' + line.total + ' over ' + (near.runs === 1 ? '1 run' : near.runs + ' runs') +
-          '. ' + (VERDICT_TEXT[near.verdict] || near.verdict) + '.', 'sh-stretch-near');
-      }
+
+    const near = s.closest;
+    if (near) {
+      const scores = near.lowest === near.highest ? String(near.lowest) : near.lowest + '–' + near.highest;
+      add(btn, 'span', 'Closest comparison: setup ' + (near.stretch + 1) + ', where only this differs: ' + formatChange(near.change) +
+        '. It scored ' + scores + ' of ' + line.total + ' over ' + (near.runs === 1 ? '1 run' : near.runs + ' runs') +
+        '. ' + (VERDICT_TEXT[near.verdict] || near.verdict) + '.', 'sh-stretch-near');
     }
     btn.onclick = () => {
       selectPoint(line, s.last, false);
@@ -2355,8 +2359,7 @@ if (byId('score-history')) {
       const prevPt = (line.points || [])[line.stretches[index - 1].last];
       const curPt = (line.points || [])[s.last];
       if (prevPt?.run_id && curPt?.run_id && prevPt.run_id !== curPt.run_id) {
-        const act = add(li, 'div', '', 'sh-stretch-actions');
-        const cmpBtn = add(act, 'button', 'See what changed', 'adv-btn sh-stretch-cmp');
+        const cmpBtn = add(li, 'button', 'See what changed', 'adv-btn sh-stretch-cmp');
         cmpBtn.type = 'button';
         cmpBtn.onclick = () => openComparison(prevPt.run_id, curPt.run_id, {
           updateUrl: true, scroll: true, test: line.test
@@ -2372,8 +2375,8 @@ if (byId('score-history')) {
     newest.replaceChildren();
     olderHost.replaceChildren();
     const reversed = (line.stretches || []).map((s, i) => ({ s, i })).reverse();
-    const head = reversed.slice(0, 5);
-    const tail = reversed.slice(5);
+    const head = reversed.slice(0, 3);
+    const tail = reversed.slice(3);
     for (const item of head) newest.append(buildStretchItem(line, item.s, item.i));
     fold.hidden = !tail.length;
     if (tail.length) {
@@ -2393,13 +2396,6 @@ if (byId('score-history')) {
       }
       for (const item of tail) olderHost.append(buildStretchItem(line, item.s, item.i));
     }
-    const leftOut = historyData?.left_out || {};
-    const bits = [];
-    if (leftOut.incomplete) bits.push(leftOut.incomplete + ' incomplete');
-    if (leftOut.other_question_set) bits.push(leftOut.other_question_set + ' with a different question set');
-    if (leftOut.unreadable) bits.push(leftOut.unreadable + ' unreadable');
-    byId('sh-left-out').textContent = bits.length ? 'Left out of score history: ' + bits.join(', ') + '.' : '';
-    byId('sh-limitations').textContent = historyData?.limitations || '';
   }
   function buildPickerItem(line, showTagMeta) {
     const pts = line.points || [];
