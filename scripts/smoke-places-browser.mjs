@@ -226,7 +226,7 @@ try {
     await page.locator('#model').selectOption('chat-model:30b');
     await page.getByText('This model decides that for itself.').waitFor();
     await page.locator('#model').selectOption('qwen3.8:27b');
-    await page.getByRole('button', {name: '8,192 tokens'}).click();
+    await page.getByRole('button', {name: '16,384 tokens'}).click();
     await page.getByRole('button', {name: 'Off', exact: true}).click();
     check(await page.locator('.dials [aria-pressed="true"]').count() === 1, 'Tune-up allowed two changes at once');
     await go.click();

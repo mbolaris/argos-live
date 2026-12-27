@@ -73,7 +73,8 @@
       if (!(dial in model.now)) { box.append(make('p', 'pending', 'This model decides that for itself.')); return box; }
       const row = make('div', 'chips');
       if (!data.dials[dial].includes(model.now[dial])) row.append(make('span', 'pending', 'Now: ' + DIALS[dial].say(model.now[dial])));
-      for (const value of data.dials[dial]) {
+      // Room beyond the model's context could never be used, except when it is already set that way.
+      for (const value of data.dials[dial].filter((one) => dial !== 'room' || one <= model.context || one === model.now.room)) {
         const node = button('', '', () => { chosen = { dial, value }; paintChoice(); });
         node.choice = { dial, value };
         row.append(node);

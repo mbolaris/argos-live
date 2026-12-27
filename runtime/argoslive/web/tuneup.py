@@ -33,7 +33,7 @@ HARD = (('product', 5, 1), ('crew', 2, 1), ('tour', 2, 1), ('machine', 4, 1), ('
 TOTAL = len(MEDIUM) + len(PUZZLES) + len(HARD)
 # Each dial: the setting's name in the assistant's own file, and the choices offered.
 DIALS = {'thinking': ('think', (True, False)),
-         'room': ('maxTokens', (1024, 2048, 4096, 8192)),
+         'room': ('maxTokens', (1024, 2048, 4096, 8192, 16384)),
          'variety': ('temperature', (0, 0.3, 0.7, 1))}
 # A gap this lopsided turns up by luck less than one time in ten.
 LUCK = 0.1
@@ -130,7 +130,7 @@ class TuneUp:
             row['seconds'] = round(sum(item['seconds'] for item in past[-1]['items'])) if past else None
             same = self._reuse(tag, row)
             row['right'] = sum(item['right'] for item in same['items']) if same else None
-        value['models'] = [dict(tag=tag, now=row['now'], size=row['size'], seconds=row['seconds'], right=row['right'],
+        value['models'] = [dict(tag=tag, now=row['now'], context=row['context'], size=row['size'], seconds=row['seconds'], right=row['right'],
                                 full=row['right'] is not None and value['questions'] - row['right'] < MISSES_NEEDED) for tag, row in available.items()]
         value['chat'], value['tested'] = evaluation_context.chat_model(self.home), self._tested()
         return value
@@ -157,6 +157,8 @@ class TuneUp:
         if not isinstance(dial, str) or dial not in DIALS or dial not in row['now'] or not any(
                 choice == option and type(choice) is type(option) for option in DIALS[dial][1]):
             raise Refused('That model does not have that setting.')
+        if dial == 'room' and choice > row['context']:
+            raise Refused('That is more than this model can hold at once. Pick a smaller value.')
         if choice == row['now'][dial]:
             raise Refused('That is how the model is set already. Pick a different value.')
         with self.lock:
