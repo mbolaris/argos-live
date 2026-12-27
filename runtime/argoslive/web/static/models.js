@@ -636,9 +636,10 @@
         const snap = await res.json().catch(() => null);
         if (evoKey !== key) return;
         if (!res.ok || !snap || !Array.isArray(snap.experiments)) throw Error('Unavailable');
-        const candidates = snap.has_live_experiments
-          ? snap.experiments.filter((exp) => exp && !exp.synthetic_rehearsal && exp.experiment_id).slice(0, 5)
+        const allReals = snap.has_live_experiments
+          ? snap.experiments.filter((exp) => exp && !exp.synthetic_rehearsal && exp.experiment_id)
           : [];
+        const candidates = allReals.slice(0, 5);
         let found = null;
         for (const exp of candidates) {
           const vRes = await fetch('/api/evolution/' + encodeURIComponent(exp.experiment_id), { cache: 'no-store', headers: authHeaders() });
@@ -650,8 +651,17 @@
             ref.kind === 'run' && runIds.includes(ref.id) && String(ref.label || '').startsWith('challenger')));
           if (tested) {
             const idea = events.find((ev) => ev && ev.kind === 'hypothesis' && ev.actor);
-            found = { experiment_id: exp.experiment_id, title: view.meta.title || exp.title || 'Experiment',
-              by: idea ? idea.actor.role : null };
+            const titleItem = {
+              experiment_id: exp.experiment_id,
+              title: view.meta.title || exp.title,
+              suite: view.meta.suite || exp.suite,
+              last_event_at: view.last_event_at || exp.last_event_at,
+              synthetic_rehearsal: false
+            };
+            const plainTitle = argos.formatExperimentTitle
+              ? argos.formatExperimentTitle(titleItem, allReals)
+              : (titleItem.title || 'Experiment');
+            found = { experiment_id: exp.experiment_id, title: plainTitle, by: idea ? idea.actor.role : null };
             break;
           }
         }
