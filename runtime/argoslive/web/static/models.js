@@ -18,6 +18,18 @@
     'too-few-runs': 'Too few runs to tell',
     first: 'First runs saved'
   };
+  const VERDICT_TONE = {
+    'every-run-higher': 'pass',
+    'every-run-lower': 'fail',
+    overlaps: '',
+    'too-few-runs': 'warn',
+    first: 'info'
+  };
+  const TUNEUP_DIALS = {
+    thinking: { title: 'thinking', say: (v) => v ? 'on' : 'off' },
+    room: { title: 'room to answer', say: (v) => fmtInt(v) + ' tokens' },
+    variety: { title: 'variety', say: (v) => v === null ? 'model’s own' : String(v) }
+  };
   const NEAR_TOP = 0.9;
 
   const settings = $('to-settings');
@@ -65,6 +77,45 @@
   let compareState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
   let compareNoReply = null;
   let lastNextStepText = '';
+  let evoRunId = '';
+  let evoState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
+  let evoMatch = null; // { experiment_id, title } | null
+
+  function formatVal(value) {
+    if (value === null || value === undefined) return 'not recorded';
+    if (typeof value === 'boolean') return value ? 'on' : 'off';
+    if (typeof value === 'number') return fmtInt(value);
+    return String(value);
+  }
+  function formatChange(change) {
+    const key = change && change.setting;
+    const from = change && change.from;
+    const to = change && change.to;
+    if (key === 'answer_limit') return 'Answer limit ' + formatVal(from) + ' → ' + formatVal(to) + (to == null ? '' : ' tokens');
+    if (key === 'context') return 'Context ' + formatVal(from) + ' → ' + formatVal(to) + (to == null ? '' : ' tokens');
+    if (key === 'thinking') {
+      if (from === false && to === true) return 'Thinking on';
+      if (from === true && to === false) return 'Thinking off';
+      return 'Thinking ' + formatVal(from) + ' → ' + formatVal(to);
+    }
+    if (key === 'temperature') return 'Temperature ' + formatVal(from) + ' → ' + formatVal(to);
+    if (key === 'instructions') {
+      if (from == null && to != null) return 'Instructions recorded';
+      if (to == null) return 'Instructions not recorded';
+      return 'New instructions';
+    }
+    if (key === 'model_build') return 'Different model file';
+    if (key === 'other') return 'Other settings';
+    return String(key || 'Setting') + ' ' + formatVal(from) + ' → ' + formatVal(to);
+  }
+  function formatKeptChange(kept) {
+    const dial = TUNEUP_DIALS[kept.dial];
+    const changeText = dial
+      ? dial.title + ' ' + dial.say(kept.was) + ' → ' + dial.say(kept.now)
+      : String(kept.dial || 'setting') + ' ' + String(kept.was) + ' → ' + String(kept.now);
+    const name = argos.friendlyModel(kept.model) || kept.model;
+    return 'Kept in Tune-up: ' + name + ' (' + changeText + ').';
+  }
 
   function versionParts(v) {
     return String(v || '').split('.').map((part) => (/^\d+$/.test(part) ? Number(part) : part));
@@ -474,6 +525,125 @@
       card.append(head, score, meta, links);
       return card;
     }));
+    return { current, lastChange };
+  }
+  function maybeCheckEvolution(afterRunId) {
+    if (!afterRunId || !argos.route('evolution')) {
+      evoRunId = '';
+      evoState = 'idle';
+      evoMatch = null;
+      return;
+    }
+    if (afterRunId === evoRunId) return;
+    evoRunId = afterRunId;
+    evoState = 'loading';
+    evoMatch = null;
+    (async () => {
+      try {
+        const res = await fetch('/api/evolution', { cache: 'no-store', headers: authHeaders() });
+        const snap = await res.json().catch(() => null);
+        if (evoRunId !== afterRunId) return;
+        if (!res.ok || !snap || !Array.isArray(snap.experiments)) throw Error('Unavailable');
+        const candidates = snap.has_live_experiments
+          ? snap.experiments.filter((exp) => exp && !exp.synthetic_rehearsal && exp.experiment_id).slice(0, 5)
+          : [];
+        let found = null;
+        for (const exp of candidates) {
+          const vRes = await fetch('/api/evolution/' + encodeURIComponent(exp.experiment_id), { cache: 'no-store', headers: authHeaders() });
+          const view = await vRes.json().catch(() => null);
+          if (evoRunId !== afterRunId) return;
+          if (!vRes.ok || !view || !view.meta || view.meta.synthetic_rehearsal) continue;
+          const events = Array.isArray(view.events) ? view.events : [];
+          const hit = events.some((ev) => ev && ev.actor && ev.actor.role === 'argos' &&
+            Array.isArray(ev.evidence_refs) &&
+            ev.evidence_refs.some((ref) => ref && (ref.kind === 'run' || ref.kind === 'change') && ref.id === afterRunId));
+          if (hit) {
+            found = { experiment_id: exp.experiment_id, title: view.meta.title || exp.title || 'Experiment' };
+            break;
+          }
+        }
+        evoMatch = found;
+        evoState = 'ready';
+        paint();
+      } catch {
+        if (evoRunId !== afterRunId) return;
+        evoMatch = null;
+        evoState = 'error';
+        paint();
+      }
+    })();
+  }
+  function paintLastChange(chatTag, current, lastChange) {
+    const emptyEl = $('last-change-empty');
+    const bodyEl = $('last-change-body');
+    const keptEl = $('kept-change');
+    const kept = argos.desktop && tuneupData && tuneupData.kept ? tuneupData.kept : null;
+    if (kept && argos.route('tuneup')) {
+      keptEl.firstElementChild.textContent = formatKeptChange(kept);
+      keptEl.querySelector('a').href = argos.href('tuneup');
+      keptEl.hidden = false;
+    } else {
+      keptEl.hidden = true;
+    }
+    if (historyState === 'loading') {
+      maybeCheckEvolution('');
+      emptyEl.textContent = 'Checking saved setup changes…';
+      emptyEl.hidden = false;
+      bodyEl.hidden = true;
+      return;
+    }
+    if (historyState === 'error') {
+      maybeCheckEvolution('');
+      emptyEl.textContent = 'Score history could not be loaded, so the last setup change could not be checked.';
+      emptyEl.hidden = false;
+      bodyEl.hidden = true;
+      return;
+    }
+    if (!chatTag || !current.length || !lastChange) {
+      maybeCheckEvolution('');
+      emptyEl.textContent = !chatTag
+        ? 'Choose a chat model to see its last setup change.'
+        : 'No setup changes recorded yet for this model’s current tests.';
+      emptyEl.hidden = false;
+      bodyEl.hidden = true;
+      return;
+    }
+    emptyEl.hidden = true;
+    bodyEl.hidden = false;
+    maybeCheckEvolution(lastChange.curPt.run_id);
+
+    const when = formatDateShort(lastChange.curPt.created);
+    $('last-change-heading').textContent = friendlyTest(lastChange.line.test) + (when ? ' · ' + when : '');
+    const changes = Array.isArray(lastChange.cur.changes) ? lastChange.cur.changes : [];
+    $('last-change-changes').textContent = changes.length ? changes.map(formatChange).join(' · ') : 'Settings differed from the run before.';
+    const verdictKey = lastChange.cur.verdict || '';
+    const verdictEl = $('last-change-verdict');
+    verdictEl.textContent = VERDICT_TEXT[verdictKey] || verdictKey || 'Not recorded';
+    verdictEl.dataset.tone = VERDICT_TONE[verdictKey] || '';
+
+    const whoEl = $('last-change-who');
+    const linksEl = $('last-change-links');
+    const links = [];
+    if (argos.route('lab')) {
+      const cmp = document.createElement('a');
+      cmp.href = compareHref(lastChange);
+      cmp.textContent = 'See what changed';
+      links.push(cmp);
+    }
+    if (evoState === 'ready' && evoMatch) {
+      whoEl.textContent = 'Argos made this in an experiment: ' + evoMatch.title + '.';
+      const evoLink = document.createElement('a');
+      evoLink.href = pageHref('/evolution?id=' + encodeURIComponent(evoMatch.experiment_id));
+      evoLink.textContent = 'Open Argos experiments';
+      links.push(evoLink);
+    } else if (evoState === 'error') {
+      whoEl.textContent = 'Could not check Argos experiments right now.';
+    } else if (evoState === 'loading') {
+      whoEl.textContent = 'Checking whether Argos made this…';
+    } else {
+      whoEl.textContent = 'Not recorded who made this change.';
+    }
+    linksEl.replaceChildren(...links);
   }
 
   function formatDateShort(iso) {
@@ -648,6 +818,8 @@
       return row;
     }));
     paintWeakSection(chatTag);
+    const current = currentLinesFor(chatTag);
+    paintLastChange(chatTag, current, latestSetupChange(current));
   }
 
   async function loadTuneup() {

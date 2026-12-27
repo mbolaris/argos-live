@@ -62,6 +62,28 @@
     <p id="weak-state" class="m-state" role="status" hidden></p>
     <div id="weak-list" class="m-weak-grid"></div>
   </section>
+  <section id="last-change" class="m-section" aria-labelledby="last-change-title">
+    <div class="m-section-head">
+      <h2 id="last-change-title">What was tried last</h2>
+    </div>
+    <div id="last-change-card" class="m-change-card">
+      <p id="last-change-empty" class="m-state">Checking saved setup changes…</p>
+      <div id="last-change-body" hidden>
+        <div class="m-change-top">
+          <div class="m-change-copy">
+            <p id="last-change-heading" class="m-change-heading"></p>
+            <p id="last-change-changes" class="m-change-detail"></p>
+          </div>
+          <span id="last-change-verdict" class="adv-badge"></span>
+        </div>
+        <div class="m-change-foot">
+          <p id="last-change-who" class="m-change-who"></p>
+          <div id="last-change-links" class="m-change-links"></div>
+        </div>
+      </div>
+      <p id="kept-change" class="m-kept" hidden><span></span> <a>Open Tune-up to undo</a></p>
+    </div>
+  </section>
   <section id="advanced">
     <h2>Advanced</h2>
     <p class="lead">Tests, results and experiments, for when you want to see how it works.</p>
