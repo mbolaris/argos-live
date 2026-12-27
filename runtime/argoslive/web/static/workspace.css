@@ -289,8 +289,8 @@ html { scrollbar-color: #4f7896 transparent; }
 .argos-health[data-state="unknown"] .argos-workspace-icon::before,
 .argos-health[data-state="offline"] .argos-workspace-icon::before { background: none; border: 2px solid #f0ba73; }
 
-.argos-trail { margin: 0 0 14px !important; color: #a9bac9 !important; font: 500 15px/1.4 var(--argos-sans) !important; letter-spacing: 0 !important; text-transform: none !important; }
-.argos-trail a { display: inline-block; padding: 10px 0; color: #f2b45a !important; }
+.argos-trail { display: flex; align-items: center; flex-wrap: wrap; margin: 0 0 14px !important; color: #a9bac9 !important; font: 500 15px/1.4 var(--argos-sans) !important; letter-spacing: 0 !important; text-transform: none !important; }
+.argos-trail a { display: inline-flex; align-items: center; min-height: 44px; padding: 0; color: #f2b45a !important; }
 .argos-trail a::after { content: '›'; display: inline-block; padding: 0 9px; color: #a9bac9; }
 
 /* The Settings page is the main page with only its controls showing. */
@@ -323,6 +323,6 @@ body[data-view="settings"] #workbench > :is(summary, .lab-nav, #improve, [aria-l
   .argos-workspace-icon { width: auto; height: 20px; line-height: 20px; }
   .argos-workspace-label { font-size: 13px; }
   .argos-health { margin: 0; }
-  .argos-health .argos-workspace-label { font-size: 12px; }
+  .argos-health .argos-workspace-label { font-size: 13px; }
   body { padding-bottom: calc(80px + env(safe-area-inset-bottom)) !important; }
 }

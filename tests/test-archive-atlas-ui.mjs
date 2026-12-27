@@ -88,6 +88,8 @@ test('describeArchiveStatus tracks core guides, Kiwix reader, and vectors indepe
   });
   assert.equal(unmounted.pulseState, 'unavailable');
   assert.equal(unmounted.title, 'Archive SSD is not mounted');
+  assert.ok(unmounted.note.includes('this computer'));
+  assert.ok(unmounted.kiwixCardNote.includes('this computer'));
 
   const failed = archiveApi.describeArchiveStatus(null);
   assert.equal(failed.pulseState, 'unavailable');

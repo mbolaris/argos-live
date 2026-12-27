@@ -111,11 +111,11 @@ function describeArchiveStatus(view) {
 
   let title = 'Archive SSD is not mounted';
   let pulseState = 'unavailable';
-  let note = 'Connect and mount the archive SSD on Toronado, then refresh status.';
+  let note = 'Connect and mount the archive SSD on this computer, then refresh status.';
   if (hasCore && hasKiwix) {
     title = 'Curated guides and Kiwix are ready';
     pulseState = 'ready';
-    note = 'Search stays on Toronado. Kiwix opens separately in a new tab.';
+    note = 'Search stays on this computer. Kiwix opens separately in a new tab.';
   } else if (hasCore && !hasKiwix) {
     title = 'Curated guides ready · Kiwix offline';
     pulseState = 'partial';
@@ -149,7 +149,7 @@ function describeArchiveStatus(view) {
       ? 'Wikipedia, WikiMed, practical references, Stack Exchange collections, books, and maps served locally from the archive SSD.'
       : (zimCount && zimCount > 0
         ? `Found ${zimCount} ZIM archive${zimCount === 1 ? '' : 's'}, but the local Kiwix reader is not reachable right now.`
-        : 'The local Kiwix reader is currently offline. Check the archive mount and Kiwix service on Toronado.'),
+        : 'The local Kiwix reader is currently offline. Check the archive mount and Kiwix service on this computer.'),
   };
 }
 
@@ -266,7 +266,10 @@ function applyStatus(view, nextPhase) {
     node.textContent = label;
     node.dataset.state = state;
   }
-  $('archive-state-note').textContent = info.note;
+  const noteEl = $('archive-state-note');
+  const unmountedBothOff = Boolean(view && typeof view === 'object' && !info.coreReady && !info.kiwixReady && view.mounted !== true);
+  noteEl.textContent = unmountedBothOff ? '' : info.note;
+  noteEl.hidden = unmountedBothOff || !info.note;
   $('result-count').textContent = info.resultCount;
   $('kiwix-card-copy').textContent = info.kiwixCardNote;
   updateKiwixLinks();
