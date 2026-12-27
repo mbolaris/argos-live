@@ -89,8 +89,8 @@
   function renderStatusStrip(v) {
     const strip = $('status-strip');
     strip.replaceChildren();
-    strip.append(pill(v.state.toUpperCase(), statePillClass(v.state)));
-    strip.append(pill(v.is_replay ? 'Replay · seq ' + v.at_seq + '/' + v.max_seq : 'Live · seq ' + v.max_seq,
+    strip.append(pill(v.state.charAt(0).toUpperCase() + v.state.slice(1).replaceAll('_', ' '), statePillClass(v.state)));
+    strip.append(pill(v.is_replay ? 'Replay · step ' + v.at_seq + ' of ' + v.max_seq : 'Live · step ' + v.max_seq,
       v.is_replay ? 'pill-replay' : 'pill-live'));
     if (v.last_event_at) {
       strip.append(pill('Last event ' + new Date(v.last_event_at).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + ' · ' + ageLabel(v.age_seconds)));
@@ -112,7 +112,7 @@
     const idx = Math.max(0, evs.findIndex(e => e.seq === v.at_seq));
     $('mode-pill').textContent = v.is_replay ? 'Replay' : 'Live';
     $('mode-pill').className = 'pill ' + (v.is_replay ? 'pill-replay' : 'pill-live');
-    $('replay-pos').textContent = (idx + 1) + ' / ' + evs.length + ' (seq ' + v.at_seq + ')';
+    $('replay-pos').textContent = (idx + 1) + ' / ' + evs.length;
     const scrub = $('replay-scrub');
     scrub.max = String(Math.max(0, evs.length - 1));
     scrub.value = String(idx);
@@ -125,7 +125,7 @@
     const tpRow = $('turning-points');
     tpRow.replaceChildren();
     for (const tp of (v.turning_points || [])) {
-      const chip = el('button', 'tp-chip ' + (tp.tone || ''), 'seq ' + tp.seq + ' · ' + tp.label);
+      const chip = el('button', 'tp-chip ' + (tp.tone || ''), 'Step ' + tp.seq + ' · ' + tp.label);
       chip.type = 'button';
       chip.addEventListener('click', () => {
         stopPlay();
@@ -400,14 +400,38 @@
     }
   }
 
+  function answerSentence(v) {
+    if (!v) return 'No experiments are recorded yet. Practice rehearsals are offline examples only.';
+    const title = v.meta?.title || v.experiment_id || 'this experiment';
+    if (v.recovery?.halted) return 'Restore check failed after ' + title + '. Further experiments are paused until you resolve it.';
+    if (v.meta?.synthetic_rehearsal) {
+      return 'Showing a practice rehearsal (' + title + '). It tests these screens offline and makes no claim about Argos’s real performance.';
+    }
+    // Says what happened to the change. A refused change may still have scored higher, so never call it unhelpful.
+    const outcome = {
+      kept: 'Argos kept this change',
+      rejected: 'this change was not kept',
+      restored: 'this change was not kept, and the earlier instructions were restored',
+      restore_failed: 'the restore could not be verified. Further experiments are paused until you review it',
+      inconclusive: 'no clear improvement',
+      awaiting_owner: 'waiting for your decision',
+      interrupted: 'this experiment stopped early'
+    }[v.decision?.verdict];
+    if (outcome) return title + ': ' + outcome + '.';
+    if (v.state === 'running') return title + ' is running right now.';
+    return 'Showing ' + title + '.';
+  }
+
   function renderView(v) {
     view = v;
+    $('evo-empty').hidden = true;
     $('rehearsal-banner').hidden = !v.meta?.synthetic_rehearsal;
     $('halt-banner').hidden = !v.recovery?.halted;
+    $('evo-answer').textContent = answerSentence(v);
     $('evo-title').textContent = v.meta?.title || v.experiment_id;
     $('evo-subtitle').textContent = v.meta?.synthetic_rehearsal
-      ? 'Offline deterministic rehearsal · replay derived from append-only events.'
-      : 'Append-only experiment record · read-only live & replay view.';
+      ? 'Offline practice example built from saved steps.'
+      : 'Saved step-by-step experiment history (read-only).';
     renderStatusStrip(v);
     renderReplay(v);
     renderStepper(v);
@@ -438,12 +462,20 @@
       const snap = await resp.json();
       listData = Array.isArray(snap.experiments) ? snap.experiments : [];
       renderPicker();
-      if (selectedId) await fetchExperiment(replaySeq);
+      if (selectedId) {
+        await fetchExperiment(replaySeq);
+      } else {
+        $('evo-empty').hidden = false;
+        $('evo-answer').textContent = answerSentence(null);
+        $('evo-title').textContent = 'No experiments recorded yet';
+        $('evo-subtitle').textContent = 'Saved experiments will appear here once Argos runs one.';
+      }
       $('connection-dot').className = view?.is_stale ? 'warn' : 'ok';
-      $('connection-text').textContent = 'Synced ' + new Date().toLocaleTimeString() + (snap.corrupt_lines ? ' · ' + snap.corrupt_lines + ' corrupt line(s) skipped' : '');
+      $('connection-text').textContent = 'Checked ' + new Date().toLocaleTimeString() + (snap.corrupt_lines ? ' · ' + snap.corrupt_lines + ' corrupt line(s) skipped' : '');
     } catch (err) {
       $('connection-dot').className = 'err';
-      $('connection-text').textContent = (err.message || 'Disconnected') + ' · retaining last known view, retrying…';
+      $('connection-text').textContent = (err.message || 'Disconnected') + ' · showing last known view, retrying…';
+      if (!view) $('evo-answer').textContent = 'Could not load experiments right now. Argos will retry automatically.';
     } finally {
       pending = false;
     }
@@ -551,10 +583,8 @@
     else if (e.key === 'l' || e.key === 'L') $('btn-live').click();
   });
 
-  if (!hasToken) {
-    $('home-link').href = '/deck';
-    $('arena-link').href = '/arena';
-  }
+  const emptyRefresh = $('evo-empty-refresh');
+  if (emptyRefresh) emptyRefresh.addEventListener('click', loadAll);
 
   loadAll();
   window.setInterval(loadAll, 15000);

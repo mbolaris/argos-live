@@ -49,7 +49,7 @@
         const row = document.createElement('li');
         const choice = state.queueChoices.find(value => value.id === item.loadout_id);
         const active = state.queueRecord.active_entry === index;
-        row.textContent = `${choice?.name || 'Saved build'} · ${item.size} · ${active ? 'running' : item.state}`;
+        row.textContent = `${choice?.name || 'Saved setup'} · ${item.size} · ${active ? 'running' : item.state}`;
         return row;
       }));
       renderQueueChoices();
@@ -59,10 +59,10 @@
       const row = document.createElement('li');
       const choice = state.queueChoices.find(value => value.id === item.loadout_id);
       const label = document.createElement('span');
-      label.textContent = `${choice?.name || 'Saved build'} · ${item.size}`;
+      label.textContent = `${choice?.name || 'Saved setup'} · ${item.size}`;
       const remove = document.createElement('button');
       remove.type = 'button';
-      remove.className = 'secondary';
+      remove.className = 'adv-btn';
       remove.textContent = 'Remove';
       remove.disabled = state.queueRecord?.state === 'running' || state.queueRecord?.state === 'cancelling';
       remove.addEventListener('click', () => {
@@ -90,7 +90,7 @@
     if (active) {
       const item = entries[current];
       const progress = record.active_progress;
-      byId('queue-summary').textContent = `Lap ${Math.max(1, position)} of ${total}${item ? ` · ${item.size}` : ''}` +
+      byId('queue-summary').textContent = `Test ${Math.max(1, position)} of ${total}${item ? ` · ${item.size}` : ''}` +
         `${progress?.stage ? ` · ${progress.stage}` : ''}` +
         `${progress?.total ? ` · ${progress.completed || 0}/${progress.total}` : ''} · ${record.estimate?.label || 'estimate unknown'}`;
       renderQueueEntries();
@@ -100,12 +100,12 @@
         byId('queue-entries').replaceChildren(...entries.map(item => {
           const row = document.createElement('li');
           const choice = state.queueChoices.find(value => value.id === item.loadout_id);
-          row.textContent = `${choice?.name || 'Saved build'} · ${item.size} · ${item.state}`;
+          row.textContent = `${choice?.name || 'Saved setup'} · ${item.size} · ${item.state}`;
           return row;
         }));
       }
     } else {
-      byId('queue-summary').textContent = `${state.queueEntries.length} laps queued. Add up to 12; estimate appears when earlier measurements exist.`;
+      byId('queue-summary').textContent = `${state.queueEntries.length} tests queued. Add up to 12; time estimates appear after earlier measurements.`;
       renderQueueEntries();
     }
     if (active && !state.queuePolling) pollQueue();
@@ -184,9 +184,10 @@
     if (!record || record.state === 'idle') label.textContent = 'Ready when you are.';
     else if (active) {
       const progress = record.progress;
-      label.textContent = `${record.size || 'Quick'} lap · ${record.stage || 'starting'}${progress && progress.total ? ` · ${progress.completed || 0}/${progress.total}` : ''}`;
-    } else if (record.state === 'completed' && record.complete) label.textContent = `${record.size} lap complete.`;
-    else label.textContent = `${record.size || 'Last'} lap ${record.outcome || record.state}.`;
+      label.textContent = `${record.size || 'Quick'} test · ${record.stage || 'starting'}${progress && progress.total ? ` · ${progress.completed || 0}/${progress.total}` : ''}`;
+      status.textContent = `A ${record.size || 'quick'} test is running now${progress && progress.total ? ` (${progress.completed || 0} of ${progress.total} done)` : ''}. Follow it in Live tests or cancel below.`;
+    } else if (record.state === 'completed' && record.complete) label.textContent = `${record.size} test complete.`;
+    else label.textContent = `${record.size || 'Last'} test ${record.outcome || record.state}.`;
     renderEstimate();
     renderResult();
     if (active && !state.polling) pollLap();
@@ -194,7 +195,7 @@
   function renderEstimate() {
     const size = byId('lap-size').value;
     const estimate = state.data?.lap_estimates?.[size];
-    byId('lap-estimate').textContent = estimate ? `Estimate: ${estimate.label}.` : 'Estimate: unknown until the first lap.';
+    byId('lap-estimate').textContent = estimate ? `Estimated time: ${estimate.label}.` : 'Time estimate: unknown until after the first test.';
   }
   async function pollLap() {
     state.polling = true;
@@ -218,7 +219,7 @@
     renderResult();
     byId('run-lap').disabled = true;
     byId('run-quick-empty').disabled = true;
-    byId('lap-state').textContent = 'Starting lap…';
+    byId('lap-state').textContent = 'Starting test…';
     try {
       const selection = {size};
       if (Array.isArray(suites) && suites.length) selection.suites = suites;
@@ -248,7 +249,7 @@
     if (!visible) return;
     const result = state.comparison;
     if (!result) {
-      byId('result-headline').textContent = 'Comparing saved builds…';
+      byId('result-headline').textContent = 'Comparing saved setups…';
       return;
     }
     byId('result-headline').textContent = result.headline || 'Comparison unavailable.';
@@ -302,7 +303,7 @@
     const uncompared = result.rows.filter(item => item.verdict === 'not-available');
     rows.replaceChildren(...compared.map(renderRow));
     byId('uncompared').hidden = !uncompared.length;
-    byId('uncompared-summary').textContent = `${uncompared.length} ${uncompared.length === 1 ? 'test' : 'tests'} cannot be compared between these builds`;
+    byId('uncompared-summary').textContent = `${uncompared.length} ${uncompared.length === 1 ? 'test' : 'tests'} cannot be compared between these setups`;
     byId('uncompared-rows').replaceChildren(...uncompared.map(renderRow));
     const move = result.next_move;
     byId('next-move').hidden = !move;
@@ -535,7 +536,7 @@
         const checked = [...options.querySelectorAll('input:checked:not(:disabled)')].map(input => input.value);
         if (checked.length > 4) {
           checkbox.checked = false;
-          status.textContent = 'Pin up to four builds; your current build is included automatically.';
+          status.textContent = 'Pin up to four setups; your current setup is included automatically.';
           return;
         }
         const url = new URL(window.location.href);
@@ -545,7 +546,7 @@
         load();
       });
       const text = document.createElement('span');
-      text.textContent = buildLabel(item) + (item.current ? ' · current build' : '');
+      text.textContent = buildLabel(item) + (item.current ? ' · current setup' : '');
       label.append(checkbox, text);
       options.append(label);
     }
@@ -560,9 +561,13 @@
       byId('lap-launch').hidden = false;
       for (const id of ['lap-size-label','lap-size','run-lap']) byId(id).hidden = state.data.empty;
       byId('empty').hidden = !state.data.empty;
-      if (state.data.empty) status.textContent = 'No saved laps yet.';
-      else {
-        status.textContent = `${state.data.rows.length} scorecard rows · stored on this machine.`;
+      if (state.data.empty) {
+        status.textContent = state.lapRecord?.state === 'running'
+          ? status.textContent
+          : 'No saved tests yet. Start a quick test below to get your first speed and ability scores.';
+      } else {
+        const setups = state.data.loadouts?.length || 0;
+        status.textContent = `Showing ${state.data.rows.length} saved result rows${setups ? ` for ${setups} model ${setups === 1 ? 'setup' : 'setups'}` : ''}, stored on this computer.`;
         renderControls();
         renderTable();
       }
@@ -606,8 +611,8 @@
       summary.textContent = `${pack.questions} questions · ${pack.state}${pack.reason ? ` · ${pack.reason}` : ''}`;
       const runPack = document.createElement('button');
       runPack.type = 'button';
-      runPack.className = 'secondary';
-      runPack.textContent = 'Run pack lap';
+      runPack.className = 'adv-btn';
+      runPack.textContent = 'Run pack test';
       runPack.disabled = active || pack.state !== 'downloaded' || state.lapRecord?.state === 'running';
       runPack.addEventListener('click', () => startLap(byId('lap-size').value, [pack.suite]));
       const details = document.createElement('details');
@@ -656,6 +661,7 @@
       }
       const download = document.createElement('button');
       download.type = 'button';
+      download.className = 'adv-btn adv-btn-primary';
       download.textContent = 'Download pack';
       download.disabled = active || pack.state === 'downloaded';
       download.addEventListener('click', async () => {
@@ -770,7 +776,7 @@
     if (breakCard) {
       const disclaimer = examElement('p', 'muted exam-run-disclaimer', breakCard.disclaimer || '');
       disclaimer.hidden = !breakCard.disclaimer || breakCard.disclaimer === byId('exam-room-disclaimer').textContent;
-      breakNode.append(examElement('p', 'eyebrow', `${breakCard.timed_out ? 'SECTION TIME ENDED' : 'SECTION BREAK'}${breakCard.another_run ? ' · ANOTHER RUN' : ''}`),
+      breakNode.append(examElement('p', 'eyebrow', `${breakCard.timed_out ? 'Section time ended' : 'Section break'}${breakCard.another_run ? ' · another run' : ''}`),
         examElement('h3', '', breakCard.section === breakCard.next_section
           ? `${breakCard.section} · module break` : `${breakCard.section} · ${breakCard.next_section}`),
         examElement('p', '', breakCard.starts_now

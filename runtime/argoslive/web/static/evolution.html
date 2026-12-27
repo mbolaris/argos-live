@@ -2,166 +2,163 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="argos-token" content="__SESSION_TOKEN__">
   <meta name="theme-color" content="#070d15">
-  <title>Evolution · Argos Live</title>
+  <title>Argos experiments · Argos Live</title>
   <link rel="icon" href="/favicon.svg?token=__SESSION_TOKEN__">
   <link rel="stylesheet" href="/workspace.css?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/places.css?token=__SESSION_TOKEN__">
   <link rel="stylesheet" href="/evolution.css?token=__SESSION_TOKEN__">
   <script defer src="/workspace.js?token=__SESSION_TOKEN__"></script>
   <script defer src="/evolution.js?token=__SESSION_TOKEN__"></script>
 </head>
-<body>
+<body class="place adv-page adv-wide evo-page">
   <main class="evo">
+    <div class="adv-head">
+      <div>
+        <h1>Argos experiments</h1>
+        <p id="evo-answer" class="adv-answer" role="status">Checking saved experiments…</p>
+      </div>
+      <div class="adv-head-actions">
+        <button id="copy-link" class="adv-btn" type="button">Copy link</button>
+        <button id="refresh" class="adv-btn" type="button">Refresh</button>
+      </div>
+    </div>
+
     <div id="rehearsal-banner" class="rehearsal-banner" role="note" hidden>
-      <strong>Synthetic rehearsal</strong>
-      <span>Exercises the Evolution timeline, paired comparison, replay, and recovery UI offline. Makes no claim about Argos's real performance.</span>
+      <strong>Practice rehearsal</strong>
+      <span>This offline example tests the timeline, comparison, and recovery screens. It makes no claim about Argos’s real performance.</span>
     </div>
 
     <div id="halt-banner" class="halt-banner" role="alert" hidden>
-      <strong>Restore verification failed — hard stop</strong>
-      <span id="halt-copy">Baseline SHA-256 hash did not match. Further experiments are blocked until the owner resolves this.</span>
+      <strong>Restore check failed — experiments paused</strong>
+      <span id="halt-copy">The starting version hash did not match. Further experiments are blocked until you resolve this.</span>
     </div>
 
-    <header class="evo-header">
-      <div class="header-row">
-        <div class="header-title">
-          <div class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>ARGOS / PROJECT EVOLUTION · EVO1</div>
-          <h1 id="evo-title">Loading experiment…</h1>
-          <p id="evo-subtitle" class="lede">Reading append-only experiment history.</p>
+    <section class="adv-panel evo-summary-card" aria-labelledby="evo-title">
+      <div class="evo-pick-row">
+        <div class="evo-title-block">
+          <h2 id="evo-title">Loading experiment…</h2>
+          <p id="evo-subtitle" class="adv-muted">Reading saved experiment history.</p>
         </div>
-        <div class="header-controls">
-          <label class="picker">
-            <span class="picker-label">Experiment</span>
-            <select id="exp-picker" aria-label="Choose experiment"></select>
-          </label>
-          <div class="action-row">
-            <button id="copy-link" class="btn" type="button">Copy link</button>
-            <button id="refresh" class="btn" type="button">Refresh</button>
-          </div>
-        </div>
+        <label class="picker">
+          <span class="picker-label">Experiment</span>
+          <select id="exp-picker" aria-label="Choose experiment"></select>
+        </label>
       </div>
-
-      <div id="status-strip" class="status-strip" aria-label="Experiment state and audit metadata"></div>
+      <div id="status-strip" class="status-strip" aria-label="Experiment state and details"></div>
       <div id="connection-bar" class="connection-bar" aria-live="polite">
         <span id="connection-dot" aria-hidden="true"></span>
-        <span id="connection-text">Connecting to local history…</span>
+        <span id="connection-text">Checking local history…</span>
       </div>
-    </header>
-
-    <section class="panel replay-panel" aria-labelledby="replay-title">
-      <div class="replay-head">
-        <div>
-          <div class="eyebrow">EVENT REPLAY &amp; LIVE FOLLOW</div>
-          <h2 id="replay-title">Timeline position</h2>
-        </div>
-        <div class="replay-meta">
-          <span id="mode-pill" class="pill pill-live">Live</span>
-          <span id="replay-pos" class="mono-dim">0 / 0</span>
-        </div>
-      </div>
-
-      <div class="replay-controls">
-        <button id="btn-prev" class="btn btn-sq" type="button" aria-label="Previous event">‹</button>
-        <button id="btn-play" class="btn btn-accent" type="button" aria-pressed="false">Play</button>
-        <button id="btn-next" class="btn btn-sq" type="button" aria-label="Next event">›</button>
-        <button id="btn-speed" class="btn" type="button" aria-label="Toggle replay speed">1×</button>
-        <button id="btn-turn" class="btn" type="button">Turning point</button>
-        <button id="btn-live" class="btn" type="button">Return to live</button>
-        <input id="replay-scrub" type="range" min="0" max="0" value="0" aria-label="Select event sequence">
-      </div>
-
-      <div id="turning-points" class="tp-row" role="group" aria-label="Jump to turning points"></div>
-      <p id="commentary" class="commentary" aria-live="polite">Waiting for events…</p>
     </section>
 
-    <ol id="stepper" class="stepper" aria-label="Experiment stages"></ol>
-
-    <section class="panel hyp-panel" aria-labelledby="hyp-title">
-      <div class="section-head">
-        <div>
-          <div class="eyebrow">HYPOTHESIS &amp; PROVENANCE</div>
-          <h2 id="hyp-title">What is being tested</h2>
-        </div>
-        <div id="actors-row" class="pill-row"></div>
+    <div id="evo-empty" class="adv-empty evo-empty" hidden>
+      <strong>No experiments recorded yet.</strong>
+      <p>Run a test or check back after Argos tries a change.</p>
+      <div class="adv-actions">
+        <button id="evo-empty-refresh" class="adv-btn" type="button">Check again</button>
       </div>
+    </div>
+
+    <section class="adv-panel hyp-panel" aria-labelledby="hyp-title">
+      <h2 id="hyp-title">What is being tested</h2>
       <p id="hypothesis-text" class="hypothesis-lead">—</p>
-      <div id="meta-grid" class="meta-grid"></div>
     </section>
 
     <section class="band" aria-labelledby="arms-title">
       <div class="section-head">
-        <div>
-          <div class="eyebrow">CONTENDERS</div>
-          <h2 id="arms-title">Baseline vs challenger</h2>
-        </div>
+        <h2 id="arms-title">Before vs new version</h2>
         <span id="settings-badge" class="pill">Checking settings…</span>
       </div>
       <div id="arms-grid" class="arms-grid"></div>
       <div id="compare-banner" class="compare-banner" aria-live="polite"></div>
     </section>
 
-    <section class="panel" aria-labelledby="cases-title">
-      <div class="section-head">
-        <div>
-          <div class="eyebrow">PAIRED EVIDENCE</div>
-          <h2 id="cases-title">Case-by-case comparison</h2>
-        </div>
-        <span class="tag">Practice &amp; validation kept separate</span>
-      </div>
-      <p class="hint">Select any case row to inspect reviewer, evidence references, comparability, and safety status. Pending cases never count as wins or losses.</p>
-      <div class="table-wrap" role="region" aria-label="Paired cases table" tabindex="0">
-        <table class="case-table">
-          <thead>
-            <tr>
-              <th>Case</th>
-              <th>Stage</th>
-              <th><span class="swatch sw-base"></span>Baseline</th>
-              <th><span class="swatch sw-chall"></span>Challenger</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody id="cases-body"></tbody>
-        </table>
-      </div>
-      <div id="case-detail" class="case-detail" aria-live="polite" hidden></div>
-    </section>
-
-    <section class="tri-grid">
-      <article class="panel" aria-labelledby="transfer-title">
-        <div class="eyebrow">TRANSFER CHECK</div>
-        <h2 id="transfer-title">Independent validation</h2>
-        <div id="transfer-body" class="kv-list"></div>
-      </article>
-
-      <article class="panel" aria-labelledby="decision-title">
-        <div class="eyebrow">DECISION &amp; RECOVERY</div>
-        <h2 id="decision-title">Rule, verdict &amp; restore</h2>
-        <div id="decision-body" class="kv-list"></div>
-      </article>
-
-      <article class="panel" aria-labelledby="memory-title">
-        <div class="eyebrow">RESEARCH MEMORY</div>
-        <h2 id="memory-title">Lesson &amp; next question</h2>
-        <div id="memory-body" class="kv-list"></div>
-      </article>
-    </section>
-
-    <details id="event-log-drawer" class="drawer">
+    <details class="adv-details replay-panel" id="replay-drawer">
       <summary>
-        <span>Append-only event log</span>
-        <span id="event-log-count" class="pill">0</span>
+        <span id="replay-title">Step through the timeline</span>
+        <span class="replay-summary-meta"><span id="mode-pill" class="pill pill-live">Live</span> <span id="replay-pos" class="adv-status">0 / 0</span></span>
       </summary>
-      <div id="event-log-list" class="event-log-list"></div>
+      <div class="adv-details-body">
+        <div class="replay-controls">
+          <button id="btn-prev" class="adv-btn btn-sq" type="button" aria-label="Previous step">‹</button>
+          <button id="btn-play" class="adv-btn adv-btn-primary" type="button" aria-pressed="false">Play</button>
+          <button id="btn-next" class="adv-btn btn-sq" type="button" aria-label="Next step">›</button>
+          <button id="btn-speed" class="adv-btn" type="button" aria-label="Toggle playback speed">1×</button>
+          <button id="btn-turn" class="adv-btn" type="button">Turning point</button>
+          <button id="btn-live" class="adv-btn" type="button">Return to live</button>
+          <input id="replay-scrub" type="range" min="0" max="0" value="0" aria-label="Select event position">
+        </div>
+        <div id="turning-points" class="tp-row" role="group" aria-label="Jump to turning points"></div>
+        <p id="commentary" class="commentary" aria-live="polite">Waiting for events…</p>
+        <ol id="stepper" class="stepper" aria-label="Experiment stages"></ol>
+      </div>
     </details>
 
-    <footer class="evo-foot">
-      <span>Replay is strictly read-only and never runs tools or changes settings.</span>
-      <div class="foot-links">
-        <a id="home-link" href="/deck?token=__SESSION_TOKEN__">Flight Deck →</a>
-        <a id="arena-link" href="/arena?token=__SESSION_TOKEN__">Model Arena →</a>
+    <details class="adv-details" id="cases-drawer">
+      <summary><span id="cases-title">Question-by-question comparison</span><span class="adv-status">Practice and validation kept separate</span></summary>
+      <div class="adv-details-body">
+        <p class="hint">Select any row to inspect reviewer notes, evidence links, comparability, and safety status. Pending questions never count as wins or losses.</p>
+        <div class="table-wrap" role="region" aria-label="Paired questions table" tabindex="0">
+          <table class="case-table">
+            <thead>
+              <tr>
+                <th>Question</th>
+                <th>Stage</th>
+                <th><span class="swatch sw-base"></span>Before</th>
+                <th><span class="swatch sw-chall"></span>New version</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="cases-body"></tbody>
+          </table>
+        </div>
+        <div id="case-detail" class="case-detail" aria-live="polite" hidden></div>
       </div>
+    </details>
+
+    <details class="adv-details" id="meta-drawer">
+      <summary><span>Hypothesis details and who ran what</span></summary>
+      <div class="adv-details-body">
+        <div id="actors-row" class="pill-row"></div>
+        <div id="meta-grid" class="meta-grid"></div>
+      </div>
+    </details>
+
+    <details class="adv-details" id="checks-drawer">
+      <summary><span>Validation, decision rule and next question</span></summary>
+      <div class="adv-details-body">
+        <div class="tri-grid">
+          <article class="adv-inset" aria-labelledby="transfer-title">
+            <h3 id="transfer-title">Separate validation check</h3>
+            <div id="transfer-body" class="kv-list"></div>
+          </article>
+          <article class="adv-inset" aria-labelledby="decision-title">
+            <h3 id="decision-title">Rule, verdict and restore</h3>
+            <div id="decision-body" class="kv-list"></div>
+          </article>
+          <article class="adv-inset" aria-labelledby="memory-title">
+            <h3 id="memory-title">Lesson and next question</h3>
+            <div id="memory-body" class="kv-list"></div>
+          </article>
+        </div>
+      </div>
+    </details>
+
+    <details id="event-log-drawer" class="adv-details drawer">
+      <summary>
+        <span>Full event log</span>
+        <span id="event-log-count" class="pill">0</span>
+      </summary>
+      <div class="adv-details-body">
+        <div id="event-log-list" class="event-log-list"></div>
+      </div>
+    </details>
+
+    <footer class="adv-note">
+      Playback is read-only and never runs tools or changes settings.
     </footer>
   </main>
 </body>

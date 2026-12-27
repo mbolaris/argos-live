@@ -251,10 +251,10 @@ class HarderPracticeStaticAndScoringTests(unittest.TestCase):
         tests_js = (STATIC_DIR / "tests.js").read_text(encoding="utf-8")
         index_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
 
-        self.assertIn('<body class="hp-tests-page">', tests_html)
+        self.assertRegex(tests_html, r'<body[^>]*class="[^"]*\bhp-tests-page\b')
         self.assertLess(tests_html.index('id="harder-practice"'), tests_html.index('id="visuals"'))
         self.assertLess(tests_html.index('id="harder-practice"'), tests_html.index('id="spotlight"'))
-        self.assertIn("Separate comparison reports. For benchmark laps and campaigns, use Live feed.", tests_html)
+        self.assertIn("Separate comparison reports. For running tests and campaigns, use Live tests.", tests_html)
         self.assertNotIn("NOT QWEN4 ORBIT", tests_js)
         self.assertIn("Public practice · ", tests_js)
         self.assertIn("Each model answered once. Use these results to choose what to practice.", tests_js)

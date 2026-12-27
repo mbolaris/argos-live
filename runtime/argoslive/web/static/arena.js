@@ -506,34 +506,34 @@
     legend.replaceChildren();
     const s = next.summary || {};
     const stateLabels = {
-      live: 'Live evaluation',
-      stale: 'Stale log activity',
+      live: 'Running now',
+      stale: 'Log paused',
       idle: 'Idle · Complete records',
-      unavailable: 'Feed unavailable',
+      unavailable: 'Logs unavailable',
     };
     const stateClass = s.state || 'unavailable';
     strip.append(node('span', 'scope-pill state-' + stateClass, stateLabels[stateClass] || 'Recorded'));
-    if (s.total_completed) strip.append(node('span', 'scope-pill', s.total_completed + ' items recorded'));
+    if (s.total_completed) strip.append(node('span', 'scope-pill', s.total_completed + ' questions recorded'));
     if (Array.isArray(s.contexts_seen) && s.contexts_seen.length) {
-      const prefix = s.contexts_seen.length > 1 ? 'Mixed ctx: ' : '';
+      const prefix = s.contexts_seen.length > 1 ? 'Mixed context: ' : 'Context: ';
       strip.append(node('span', 'scope-pill' + (s.contexts_seen.length > 1 ? ' warn' : ''),
-        prefix + s.contexts_seen.map(v => v.toLocaleString()).join('/') + (s.contexts_seen.length > 1 ? '' : ' ctx')));
+        prefix + s.contexts_seen.map(v => v.toLocaleString()).join('/')));
     }
     if (Array.isArray(s.max_tokens_seen) && s.max_tokens_seen.length) {
-      const prefix = s.max_tokens_seen.length > 1 ? 'Mixed max tok: ' : '';
+      const prefix = s.max_tokens_seen.length > 1 ? 'Mixed answer limit: ' : 'Answer limit: ';
       strip.append(node('span', 'scope-pill' + (s.max_tokens_seen.length > 1 ? ' warn' : ''),
-        prefix + s.max_tokens_seen.map(v => v.toLocaleString()).join('/') + (s.max_tokens_seen.length > 1 ? '' : ' max tok')));
+        prefix + s.max_tokens_seen.map(v => v.toLocaleString()).join('/')));
     }
     if (Array.isArray(s.timeouts_seen) && s.timeouts_seen.length) {
-      const prefix = s.timeouts_seen.length > 1 ? 'Mixed limit: ' : '';
+      const prefix = s.timeouts_seen.length > 1 ? 'Mixed time limit: ' : 'Time limit: ';
       strip.append(node('span', 'scope-pill' + (s.timeouts_seen.length > 1 ? ' warn' : ''),
-        prefix + s.timeouts_seen.map(v => v + 's').join('/') + (s.timeouts_seen.length > 1 ? '' : ' limit')));
+        prefix + s.timeouts_seen.map(v => v + 's').join('/')));
     }
     if (s.human_reviewed_runs) strip.append(node('span', 'scope-pill', s.human_reviewed_runs + ' human reviewed'));
     if (s.provisional_runs) strip.append(node('span', 'scope-pill', s.provisional_runs + ' provisional'));
     if (s.ungraded_runs) strip.append(node('span', 'scope-pill', s.ungraded_runs + ' ungraded'));
     if (s.active_retries > 0) strip.append(node('span', 'scope-pill state-live', s.active_retries + ' active retr' + (s.active_retries > 1 ? 'ies' : 'y')));
-    if (s.superseded_runs) strip.append(node('span', 'scope-pill warn', s.superseded_runs + ' superseded'));
+    if (s.superseded_runs) strip.append(node('span', 'scope-pill warn', s.superseded_runs + ' replaced'));
     if (s.total_overlaps !== null && s.total_overlaps !== undefined && s.total_overlaps > 0) {
       strip.append(node('span', 'scope-pill danger', s.total_overlaps + ' GPU overlaps'));
     }
@@ -577,9 +577,23 @@
         ? stale.length + ' incomplete run' + (stale.length > 1 ? 's' : '') + ' have had no log update in 15+ minutes.'
         : active.length
           ? 'No evaluation is currently running. Showing the latest recorded activity.'
-          : 'No evaluation records found.';
+          : 'No saved test records found.';
     if (!visible.length) {
-      host.append(node('p', 'empty', 'No evaluation records found. Check the local log mount.'));
+      const box = node('div', 'adv-empty');
+      box.append(node('strong', '', 'No saved model comparisons yet.'));
+      box.append(node('p', '', next_empty_hint()));
+      const actions = node('div', 'adv-actions');
+      const refreshBtn = node('button', 'adv-btn', 'Check again');
+      refreshBtn.type = 'button';
+      refreshBtn.addEventListener('click', refresh);
+      actions.append(refreshBtn);
+      if (window.argosWorkspace?.route?.('evaluate')) {
+        const go = node('a', 'adv-btn adv-btn-primary', 'Go to Run a test');
+        go.href = window.argosWorkspace.href('evaluate');
+        actions.append(go);
+      }
+      box.append(actions);
+      host.append(box);
       return;
     }
     for (const r of visible) {
@@ -762,7 +776,7 @@
       suiteMap.get(r.suite).byModel[r.model] = r;
     }
     const htr = node('tr');
-    htr.append(node('th', '', 'Suite'));
+    htr.append(node('th', '', 'Test'));
     for (const mk of models) {
       const th = node('th');
       th.dataset.model = mk;
@@ -776,7 +790,7 @@
     const rows = sortSuites([...suiteMap.values()]);
     if (!rows.length) {
       const tr = node('tr');
-      const td = node('td', 'detail', 'No suite records loaded yet.');
+      const td = node('td', 'detail', 'No test records loaded yet.');
       td.colSpan = models.length + 1;
       tr.append(td);
       tbody.append(tr);
@@ -1162,6 +1176,12 @@
     }, intervalMs);
   }
 
+  function next_empty_hint() {
+    return window.argosWorkspace?.route?.('evaluate')
+      ? 'Connect the log drive to load saved comparisons, or run a new test to start collecting results.'
+      : 'Connect the log drive on the desktop to load saved comparisons.';
+  }
+
   function render(next) {
     data = next;
     renderScope(next);
@@ -1172,6 +1192,22 @@
     const suites = sortSuites(
       [...new Map(active.map(r => [r.suite, {suite: r.suite, title: r.title}])).values()]
     );
+    const answer = $('arena-answer');
+    if (answer) {
+      const liveCount = active.filter(r => r.status === 'recent').length;
+      const modelCount = new Set(active.map(r => r.model).filter(Boolean)).size;
+      if (!active.length) {
+        answer.textContent = next.available
+          ? 'No model comparison runs are saved yet.'
+          : 'The log drive is not connected, so saved comparisons could not load.';
+      } else if (liveCount) {
+        answer.textContent = liveCount + ' comparison ' + (liveCount === 1 ? 'run is' : 'runs are') +
+          ' active right now across ' + suites.length + ' ' + (suites.length === 1 ? 'test' : 'tests') + '.';
+      } else {
+        answer.textContent = 'Showing ' + suites.length + ' saved ' + (suites.length === 1 ? 'test' : 'tests') +
+          ' across ' + modelCount + ' ' + (modelCount === 1 ? 'model' : 'models') + '. Select a row below to compare scores side by side.';
+      }
+    }
     const picker = $('suite');
     const prev = selectedSuite || picker.value;
     picker.replaceChildren();
@@ -1207,23 +1243,19 @@
       $('connection-dot').className = isLive ? 'live' : next.available ? 'ok' : '';
       $('connection').textContent = next.available
         ? 'Checked ' + new Date(next.checked * 1000).toLocaleTimeString()
-        : 'Log mount unavailable · showing saved reviews';
+        : 'Log drive unavailable · showing saved reviews';
     } catch {
       $('connection-dot').className = '';
-      $('connection').textContent = 'Feed unavailable · retrying automatically';
+      $('connection').textContent = 'Could not load · retrying automatically';
+      const answer = $('arena-answer');
+      if (answer) answer.textContent = 'Could not load model comparisons right now. Retrying automatically.';
       if (!data) {
-        $('live').replaceChildren(node('p', 'empty', 'Evaluation data is unavailable.'));
-        $('scores').replaceChildren(node('p', 'empty', 'Scores are unavailable.'));
+        $('live').replaceChildren(node('p', 'adv-empty', 'Comparison data is unavailable right now. Check that Argos is running and select Refresh.'));
+        $('scores').replaceChildren(node('p', 'adv-empty', 'Scores are unavailable until comparisons load.'));
       }
     } finally {
       pending = false;
     }
-  }
-
-  if (!headers['X-Argos-Token']) {
-    $('history-link').href = '/deck#journey';
-    $('home-link').href = '/deck';
-    document.querySelectorAll('.arena-jump a[data-nav="home"]').forEach(a => { a.href = '/deck'; });
   }
   $('suite').addEventListener('change', e => {
     stopReplay();

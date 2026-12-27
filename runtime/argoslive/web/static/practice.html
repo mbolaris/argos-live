@@ -1,17 +1,83 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Practice evaluations · Argos Live</title>
-<link rel="stylesheet" href="/tests.css?token=__SESSION_TOKEN__"><link rel="stylesheet" href="/practice.css?token=__SESSION_TOKEN__">
-<script defer src="/practice.js?token=__SESSION_TOKEN__"></script><script defer src="/workspace.js?token=__SESSION_TOKEN__"></script></head>
-<body class="hp-tests-page"><main><header><a href="/?token=__SESSION_TOKEN__">◈ &nbsp; Argos Live</a><nav><a class="minor" href="/tests?token=__SESSION_TOKEN__">Test lab</a></nav><span id="status" role="status">Loading…</span></header>
-<div class="top"><div><small>OFFLINE PREPAREDNESS</small><h1>Practice evaluations</h1></div>
-<label>Review <select id="kind" aria-label="Filter by review kind"><option value="">All reviews</option><option value="human">Human only</option><option value="provisional-assistant">Provisional assistant</option><option value="handoff-transcription">From handoffs</option></select></label></div>
-<p id="legend"><span class="legend-item"><i class="pass"></i>Pass</span><span class="legend-item"><i class="partial"></i>Partial</span><span class="legend-item"><i class="error"></i>Fail</span><span class="legend-item"><i class="critical"></i>Critical failure</span></p>
-<article id="live-panel" hidden><h2 id="live-title">Live evaluations</h2><p>Candidate suite queues on the model-SSD lab gateway. The archive gateway must stay idle; any model seen there is a routing violation. Refreshes every 5 s.</p><div id="live"></div></article>
-<section id="models" aria-label="Totals by model"></section>
-<article id="suites-panel" hidden><h2>Suites by model</h2><p>Non-practice suites (refusal, challenge, math, archive). Each harness is listed apart: lab runs on 11436 are not comparable with archive-gateway runs. Timeouts and run failures stay in the attempts.</p><div id="suites" role="table"></div></article>
-<article><h2>Failure categories</h2><p>Stages tagged with each category, all included runs. A stage can carry several categories.</p><div id="categories" role="table"></div></article>
-<article><h2>Measured dimensions</h2><p>Each dimension is rated on its own: a retrieval miss does not change arithmetic, and a citation does not offset unsafe advice.</p><div id="dimensions"></div></article>
-<article><h2>Run history</h2><div id="history" role="table"></div></article>
-<footer id="caveat">Counts only; prompts, answers and rubrics are not shown. Missing attempts count as failures. Provisional assistant reviews are not independent human grades. Runs marked LAN used the local offline profile with the network still connected; none is a physical offline test.</footer>
-</main></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="argos-token" content="__SESSION_TOKEN__">
+  <meta name="theme-color" content="#070d15">
+  <title>Practice runs · Argos Live</title>
+  <link rel="icon" href="/favicon.svg?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/workspace.css?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/places.css?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/practice.css?token=__SESSION_TOKEN__">
+  <script defer src="/workspace.js?token=__SESSION_TOKEN__"></script>
+  <script defer src="/practice.js?token=__SESSION_TOKEN__"></script>
+</head>
+<body class="place adv-page adv-wide practice-page">
+  <main>
+    <div class="adv-head">
+      <div>
+        <h1>Practice runs</h1>
+        <p id="practice-answer" class="adv-answer" role="status">Checking saved practice runs…</p>
+      </div>
+      <div class="adv-head-actions">
+        <span id="status" class="adv-status" role="status">Loading…</span>
+        <label class="review-filter">Review
+          <select id="kind" aria-label="Filter by review type">
+            <option value="">All reviews</option>
+            <option value="human">Human only</option>
+            <option value="provisional-assistant">Provisional assistant</option>
+            <option value="handoff-transcription">From handoffs</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <p id="legend" class="practice-legend">
+      <span class="legend-item"><i class="pass"></i>Pass</span>
+      <span class="legend-item"><i class="partial"></i>Partial</span>
+      <span class="legend-item"><i class="error"></i>Fail</span>
+      <span class="legend-item"><i class="critical"></i>Critical failure</span>
+    </p>
+
+    <section id="live-panel" class="adv-panel practice-section" hidden>
+      <h2 id="live-title">Live runs</h2>
+      <p class="adv-muted">Test queues on the model-drive gateway. The archive gateway must stay idle; any model seen there is a routing violation. Refreshes every 5 seconds.</p>
+      <div id="live"></div>
+    </section>
+
+    <section id="models" class="practice-models" aria-label="Totals by model"></section>
+
+    <section id="suites-panel" class="adv-panel practice-section" hidden>
+      <h2>Other test sets by model</h2>
+      <p class="adv-muted">Non-practice sets (refusal, challenge, math, archive). Each setup is listed separately: lab runs on port 11436 are not comparable with archive-gateway runs. Timeouts and run failures stay in the counts.</p>
+      <div id="suites" role="table"></div>
+    </section>
+
+    <details id="categories-panel" class="adv-details">
+      <summary><span>Types of mistakes</span><span id="categories-note" class="adv-status">All included runs</span></summary>
+      <div class="adv-details-body">
+        <p class="adv-muted">Steps tagged with each mistake type across all included runs. One step can carry several types.</p>
+        <div id="categories" role="table"></div>
+      </div>
+    </details>
+
+    <details id="dimensions-panel" class="adv-details">
+      <summary><span>What was checked</span><span class="adv-status">Each area rated on its own</span></summary>
+      <div class="adv-details-body">
+        <p class="adv-muted">Each area is rated on its own: a lookup miss does not change arithmetic, and citing a source does not excuse unsafe advice.</p>
+        <div id="dimensions"></div>
+      </div>
+    </details>
+
+    <section id="history-panel" class="adv-panel practice-section" hidden>
+      <h2>Run history</h2>
+      <div id="history" role="table"></div>
+    </section>
+
+    <footer id="caveat" class="adv-note">
+      Counts only; prompts, answers and scoring rubrics are not shown. Missing attempts count as failures. Provisional assistant reviews are not independent human grades. Runs marked LAN used the local offline profile with the network still connected; none is a physical offline test.
+    </footer>
+  </main>
+</body>
+</html>

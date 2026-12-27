@@ -2,150 +2,198 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <title>Shakedown · Argos Live</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="argos-token" content="__SESSION_TOKEN__">
+  <meta name="theme-color" content="#070d15">
+  <title>Run a test · Argos Live</title>
   <link rel="icon" href="/favicon.svg?token=__SESSION_TOKEN__" type="image/svg+xml">
+  <link rel="stylesheet" href="/workspace.css?token=__SESSION_TOKEN__">
+  <link rel="stylesheet" href="/places.css?token=__SESSION_TOKEN__">
   <link rel="stylesheet" href="/shakedown.css?token=__SESSION_TOKEN__">
-  <script src="/shakedown.js?token=__SESSION_TOKEN__" defer></script>
-  <link rel="stylesheet" href="/navigation.css?token=__SESSION_TOKEN__">
-  <script defer src="/navigation.js?token=__SESSION_TOKEN__"></script>
+  <script defer src="/workspace.js?token=__SESSION_TOKEN__"></script>
+  <script defer src="/shakedown.js?token=__SESSION_TOKEN__"></script>
 </head>
-<body>
+<body class="place adv-page adv-wide shakedown-page">
   <main>
-    <header>
-      <div><a class="brand" href="/?token=__SESSION_TOKEN__">Argos Live</a><span class="crumb">/ Shakedown</span></div>
-      <a class="back" href="/?token=__SESSION_TOKEN__">Back to Mission Control</a>
-    </header>
-    <section class="intro" aria-labelledby="title">
-      <p class="eyebrow">LOCAL MODEL WORKBENCH</p>
-      <h1 id="title">Shakedown</h1>
-      <p>Start a benchmark lap here. Follow it in Live feed and return here for your scorecard.</p>
+    <div class="adv-head">
+      <div>
+        <h1 id="title">Run a test</h1>
+        <p id="status" class="adv-answer" role="status" aria-live="polite">Checking saved tests…</p>
+      </div>
+    </div>
+
+    <section id="empty" class="adv-panel empty" hidden aria-labelledby="empty-title">
+      <h2 id="empty-title">Ready for your first test</h2>
+      <p class="adv-muted">Run a quick test to record your first speed and ability scores. You can watch it question by question in Live tests.</p>
+      <div class="adv-actions empty-actions">
+        <button id="run-quick-empty" class="adv-btn adv-btn-primary" type="button" data-lap-size="quick">Run a quick test</button>
+      </div>
     </section>
-    <p id="status" class="status" role="status" aria-live="polite">Loading saved runs…</p>
-    <section id="empty" class="empty card" hidden aria-labelledby="empty-title">
-      <h2 id="empty-title">Your bench is ready</h2>
-      <p>Run a quick lap to record your first speed and ability results.</p>
-      <button id="run-quick-empty" type="button" data-lap-size="quick">Run a quick lap</button>
-    </section>
+
     <div id="lap-launch" hidden>
-      <section class="lap-controls card" aria-label="Run a Shakedown lap">
-        <label id="lap-size-label" for="lap-size">Lap size</label>
-        <select id="lap-size"><option value="quick">Quick</option><option value="standard">Standard</option><option value="full">Full</option></select>
-        <button id="run-lap" type="button">Run lap</button>
-        <button id="cancel-lap" type="button" class="secondary" hidden>Cancel lap</button>
-        <span id="lap-estimate" class="muted"></span>
-        <span id="lap-state" class="muted" role="status" aria-live="polite"></span>
+      <section class="lap-controls adv-panel" aria-label="Run a test">
+        <label id="lap-size-label" for="lap-size">Test size</label>
+        <select id="lap-size">
+          <option value="quick">Quick</option>
+          <option value="standard">Standard</option>
+          <option value="full">Full</option>
+        </select>
+        <button id="run-lap" class="adv-btn adv-btn-primary" type="button">Run test</button>
+        <button id="cancel-lap" type="button" class="adv-btn adv-btn-danger" hidden>Cancel test</button>
+        <span id="lap-estimate" class="adv-small"></span>
+        <span id="lap-state" class="adv-small" role="status" aria-live="polite"></span>
       </section>
     </div>
-    <section class="exam-room card" aria-labelledby="exam-room-title">
+
+    <section class="exam-room adv-panel" aria-labelledby="exam-room-title">
       <div class="exam-room-heading">
-        <div><p class="eyebrow">PROCTOR</p><h2 id="exam-room-title">Exam room</h2>
-          <p class="muted">Follow a live section and review raw results from saved runs.</p></div>
-        <button id="exam-room-refresh" type="button" class="secondary">Refresh</button>
+        <div>
+          <h2 id="exam-room-title">Practice exam</h2>
+          <p class="adv-muted">Follow a live section and check raw counts from saved runs.</p>
+        </div>
+        <button id="exam-room-refresh" type="button" class="adv-btn">Refresh</button>
       </div>
       <p id="exam-room-disclaimer" class="exam-disclaimer">Original practice material. Results are uncalibrated raw counts only.</p>
-      <p id="exam-room-status" class="muted" role="status" aria-live="polite">Loading exam activity…</p>
-      <details id="exam-room-details" class="exam-room-details">
+      <p id="exam-room-status" class="adv-small" role="status" aria-live="polite">Checking exam activity…</p>
+      <details id="exam-room-details" class="adv-details exam-room-details">
         <summary id="exam-room-summary">Live section and recent results</summary>
-        <div id="exam-room-break" class="exam-break" hidden></div>
-        <section id="exam-room-active" class="exam-active" hidden aria-labelledby="exam-live-title">
-          <div class="exam-live-heading"><div><p class="eyebrow">LIVE SECTION</p><h3 id="exam-live-title"></h3></div>
-            <p id="exam-room-clock" class="exam-clock" aria-label="Section time remaining">—</p></div>
-          <p id="exam-room-notice" class="muted" hidden></p>
-          <div class="exam-live-grid">
-            <nav aria-label="Question progress"><h4>Questions</h4><ol id="exam-room-palette" class="exam-palette"></ol></nav>
-            <div class="exam-question-card"><h4 id="exam-room-current-heading">Current question</h4>
-              <p id="exam-room-current" class="exam-question"></p>
-              <ol id="exam-room-choices" class="exam-choices"></ol>
-              <div id="exam-room-latest" class="exam-latest" hidden><h4>Latest answer</h4>
-                <p id="exam-room-latest-question" class="muted"></p><p id="exam-room-latest-answer"></p></div>
+        <div class="adv-details-body">
+          <div id="exam-room-break" class="exam-break" hidden></div>
+          <section id="exam-room-active" class="exam-active" hidden aria-labelledby="exam-live-title">
+            <div class="exam-live-heading">
+              <div>
+                <p class="exam-kicker">Live section</p>
+                <h3 id="exam-live-title"></h3>
+              </div>
+              <p id="exam-room-clock" class="exam-clock" aria-label="Section time remaining">—</p>
             </div>
+            <p id="exam-room-notice" class="adv-small" hidden></p>
+            <div class="exam-live-grid">
+              <nav aria-label="Question progress">
+                <h4>Questions</h4>
+                <ol id="exam-room-palette" class="exam-palette"></ol>
+              </nav>
+              <div class="exam-question-card">
+                <h4 id="exam-room-current-heading">Current question</h4>
+                <p id="exam-room-current" class="exam-question"></p>
+                <ol id="exam-room-choices" class="exam-choices"></ol>
+                <div id="exam-room-latest" class="exam-latest" hidden>
+                  <h4>Latest answer</h4>
+                  <p id="exam-room-latest-question" class="adv-small"></p>
+                  <p id="exam-room-latest-answer"></p>
+                </div>
+              </div>
+            </div>
+            <p id="exam-room-active-disclaimer" class="adv-small exam-run-disclaimer"></p>
+          </section>
+          <div class="exam-results-grid">
+            <section aria-labelledby="practice-results-title">
+              <h3 id="practice-results-title">Practice results</h3>
+              <div id="exam-room-practice" class="exam-result-list"></div>
+            </section>
+            <section aria-labelledby="sealed-results-title">
+              <h3 id="sealed-results-title">Sealed results</h3>
+              <div id="exam-room-sealed" class="exam-result-list"></div>
+            </section>
           </div>
-          <p id="exam-room-active-disclaimer" class="muted exam-run-disclaimer"></p>
-        </section>
-        <div class="exam-results-grid">
-          <section aria-labelledby="practice-results-title"><h3 id="practice-results-title">Practice results</h3>
-            <div id="exam-room-practice" class="exam-result-list"></div></section>
-          <section aria-labelledby="sealed-results-title"><h3 id="sealed-results-title">Sealed results</h3>
-            <div id="exam-room-sealed" class="exam-result-list"></div></section>
+          <section class="exam-console-board" aria-labelledby="exam-console-title">
+            <h3 id="exam-console-title">Where it missed</h3>
+            <p id="exam-room-debrief" class="adv-small">No completed runs with reviewed misses yet.</p>
+            <ul id="exam-room-misses" class="exam-misses"></ul>
+          </section>
         </div>
-        <section class="exam-console-board" aria-labelledby="exam-console-title"><h3 id="exam-console-title">Miss map</h3>
-          <p id="exam-room-debrief" class="muted">No completed runs with reviewed misses yet.</p>
-          <ul id="exam-room-misses" class="exam-misses"></ul></section>
       </details>
     </section>
-    <section class="packs card" aria-labelledby="packs-title">
+
+    <section class="packs adv-panel" aria-labelledby="packs-title">
       <h2 id="packs-title">Public benchmark packs</h2>
-      <p class="muted">Review the upstream licence and source before downloading a fixed subset. Pack files stay on this machine.</p>
-      <p id="packs-status" class="muted" role="status" aria-live="polite">Checking available packs…</p>
+      <p class="adv-muted">Review the upstream licence and source before downloading a fixed subset. Pack files stay on this computer.</p>
+      <p id="packs-status" class="adv-small" role="status" aria-live="polite">Checking available packs…</p>
       <ul id="pack-list" class="pack-list"></ul>
-      <button id="cancel-pack-download" type="button" class="secondary" hidden>Cancel download</button>
+      <button id="cancel-pack-download" type="button" class="adv-btn adv-btn-danger" hidden>Cancel download</button>
     </section>
+
     <section id="bench" hidden aria-labelledby="scorecard-title">
-      <div class="controls card">
-        <div><h2 id="scorecard-title">Scorecard</h2><p>Rows are tests. Columns are the builds you have tried. Select a test to see each kind of question.</p></div>
+      <div class="controls adv-panel">
+        <div>
+          <h2 id="scorecard-title">Scorecard</h2>
+          <p class="adv-muted">Rows are tests. Columns are the model setups you have tried. Open a test row to see each kind of question.</p>
+        </div>
         <div class="actions">
-          <label class="mobile-picker" for="mobile-loadout">Show build</label>
+          <label class="mobile-picker" for="mobile-loadout">Show setup</label>
           <select id="mobile-loadout" class="mobile-picker"></select>
-          <button id="refresh" type="button" class="secondary">Refresh</button>
-          <button id="export-scorecard" type="button" class="secondary">Save export</button>
+          <button id="refresh" type="button" class="adv-btn">Refresh</button>
+          <button id="export-scorecard" type="button" class="adv-btn">Save export</button>
         </div>
       </div>
-      <p id="export-status" class="muted" role="status" aria-live="polite"></p>
-      <div id="export-links" class="export-links" aria-label="Saved Shakedown exports"></div>
+      <p id="export-status" class="adv-small" role="status" aria-live="polite"></p>
+      <div id="export-links" class="export-links" aria-label="Saved test exports"></div>
 
-      <details class="queue-controls card" id="queue-controls">
-        <summary>Queue laps for later</summary>
-        <p class="muted">Choose saved builds and lap sizes. Argos checks every model before it starts, then runs one lap at a time.</p>
-        <div class="queue-add-row">
-          <label for="queue-loadout">Build<select id="queue-loadout"></select></label>
-          <label for="queue-size">Lap size<select id="queue-size"><option value="quick">Quick</option><option value="standard">Standard</option><option value="full">Full</option></select></label>
-          <button id="queue-add" type="button" class="secondary">Add lap</button>
-        </div>
-        <ol id="queue-entries" class="queue-entries"></ol>
-        <div class="queue-actions">
-          <button id="queue-start" type="button">Start queue</button>
-          <button id="queue-cancel" type="button" class="secondary" hidden>Cancel queue</button>
-          <span id="queue-summary" class="muted" role="status" aria-live="polite">Queue is empty.</span>
+      <details class="adv-details queue-controls" id="queue-controls">
+        <summary>Queue tests for later</summary>
+        <div class="adv-details-body">
+          <p class="adv-muted">Choose saved model setups and test sizes. Argos checks every model before it starts, then runs one test at a time.</p>
+          <div class="queue-add-row">
+            <label for="queue-loadout">Setup<select id="queue-loadout"></select></label>
+            <label for="queue-size">Test size<select id="queue-size"><option value="quick">Quick</option><option value="standard">Standard</option><option value="full">Full</option></select></label>
+            <button id="queue-add" type="button" class="adv-btn">Add test</button>
+          </div>
+          <ol id="queue-entries" class="queue-entries"></ol>
+          <div class="queue-actions">
+            <button id="queue-start" class="adv-btn adv-btn-primary" type="button">Start queue</button>
+            <button id="queue-cancel" type="button" class="adv-btn adv-btn-danger" hidden>Cancel queue</button>
+            <span id="queue-summary" class="adv-small" role="status" aria-live="polite">Queue is empty.</span>
+          </div>
         </div>
       </details>
-      <section id="lap-result" class="result card" hidden aria-labelledby="result-title">
+
+      <section id="lap-result" class="adv-panel result" hidden aria-labelledby="result-title">
         <div class="result-heading">
-          <div><p class="eyebrow">LAP DEBRIEF</p><h2 id="result-title">Did that help?</h2></div>
+          <div>
+            <p class="exam-kicker">Test summary</p>
+            <h2 id="result-title">Did that help?</h2>
+          </div>
           <label for="compare-loadout">Compare with
             <select id="compare-loadout"></select>
           </label>
         </div>
         <p id="result-headline" class="result-headline" aria-live="polite"></p>
-        <p id="result-empty" class="muted" hidden>There is no earlier build to compare. Run this again later to see a change.</p>
+        <p id="result-empty" class="adv-muted" hidden>There is no earlier setup to compare. Run this again later to see a change.</p>
         <div id="loadout-changes">
-          <h3>Build changes</h3>
-          <p id="no-build-changes" class="muted" hidden>No recorded configuration changes.</p>
+          <h3>What changed</h3>
+          <p id="no-build-changes" class="adv-small" hidden>No recorded setup changes.</p>
           <ul id="loadout-diff"></ul>
         </div>
         <div id="row-results">
-          <h3>Row verdicts</h3>
+          <h3>Results by test</h3>
           <ul id="comparison-rows"></ul>
-          <details id="uncompared" hidden><summary id="uncompared-summary"></summary><ul id="uncompared-rows"></ul></details>
+          <details id="uncompared" hidden>
+            <summary id="uncompared-summary"></summary>
+            <ul id="uncompared-rows"></ul>
+          </details>
         </div>
         <div id="next-move" class="next-move" hidden>
           <p id="next-move-description"></p>
-          <button id="run-more" type="button" class="secondary">Run more questions</button>
+          <button id="run-more" type="button" class="adv-btn adv-btn-primary">Run more questions</button>
         </div>
       </section>
-      <details class="loadout-picker card">
-        <summary>Choose up to four builds to pin</summary>
-        <p class="muted">Your current build is always included.</p>
-        <div id="loadout-options" class="loadout-options"></div>
+
+      <details class="adv-details loadout-picker">
+        <summary>Choose up to four setups to pin</summary>
+        <div class="adv-details-body">
+          <p class="adv-muted">Your current setup is always included.</p>
+          <div id="loadout-options" class="loadout-options"></div>
+        </div>
       </details>
+
       <div class="table-wrap">
         <table id="scorecard">
-          <caption class="sr-only">Shakedown scorecard comparing saved local model builds</caption>
-          <thead id="head"></thead><tbody id="body"></tbody>
+          <caption class="sr-only">Scorecard comparing saved local model setups</caption>
+          <thead id="head"></thead>
+          <tbody id="body"></tbody>
         </table>
       </div>
-      <p class="footnote">Uncertainty uses a 95% Wilson interval. “Personal best” marks a complete lap for this form, hardware and slice. A separate best mark appears only when paired results distinguish that build from every other comparable build in the row.</p>
+      <p class="adv-note">Uncertainty uses a 95% Wilson interval. “Personal best” marks a complete test for this form, hardware and slice. A separate best mark appears only when paired results clearly separate that setup from every other comparable setup in the row.</p>
     </section>
   </main>
 </body>
