@@ -692,13 +692,13 @@ try {
   for (const name of ['Run a test', 'Live tests', 'Test results', 'Archive search', 'Flight deck', 'Guided missions', 'Self-improvement', 'Change models and settings']) {
     await phone.goto(home.href);
     await phone.locator('main').getByRole('link', {name}).tap();
-    const where = name === 'Change models and settings' ? 'Settings' : name;
+    const where = name === 'Change models and settings' ? 'Settings' : name === 'Self-improvement' ? 'Guided missions' : name;
     await phone.locator('#argos-trail').getByText(where, {exact: true}).waitFor();
     if (await phone.locator('#argos-workspace-nav a[aria-current]').count() !== 1) throw new Error(name + ' did not mark one place');
     if (name === 'Flight deck') await phone.locator('#mission-return').waitFor({state: 'visible'});
     if (await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth))
       throw new Error(name + ' overflows the phone viewport');
-    if (['Settings', 'Self-improvement'].includes(where) && !await phone.locator('#workbench').evaluate(node => node.open))
+    if (['Settings', 'Self-improvement'].includes(name) && !await phone.locator('#workbench').evaluate(node => node.open))
       throw new Error(name + ' landed in a collapsed panel');
   }
   await phone.close();
