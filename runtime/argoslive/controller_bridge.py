@@ -114,6 +114,25 @@ def _settled_campaign_status_or_wait(item):
     return False
 
 
+def _finished_and_logged_jobs(outcomes):
+    """Job IDs of evaluations that need nothing more: finished, fully covered, saved and logged.
+
+    A later turn sees these runs in the host ledger by result ID, so continuing after an
+    incomplete model turn neither repeats nor loses one. A run without its log receipt, or
+    one that failed, was cancelled or skipped questions, never qualifies.
+    """
+    logged = set()
+    for item in outcomes:
+        if (isinstance(item, dict) and item.get('kind') == 'log' and item.get('appended') is True and
+                isinstance(item.get('logged_result_ids'), list)):
+            logged.update(item['logged_result_ids'])
+    return {item['job_id'] for item in outcomes
+            if isinstance(item, dict) and item.get('kind') == 'evaluation' and
+            isinstance(item.get('job_id'), str) and item.get('state') == 'completed' and
+            item.get('coverage_complete') is True and isinstance(item.get('result_id'), str) and
+            item['result_id'] in logged}
+
+
 def _validation_refusal(item):
     """A host-tool failure the host raised while validating the request.
 
@@ -773,6 +792,8 @@ class Bridge:
                 return {'status': 'completed', 'value': value}
             if kind == 'evaluation':
                 value = self.start_evaluation(params, on_update=on_update)
+                if self.evaluation_job:
+                    self._record_evaluation_call(request, call, self.evaluation_job['job_id'])
                 if value.get('status') == 'running':
                     return value
                 return {'status': 'completed', 'value': value}
@@ -790,6 +811,7 @@ class Bridge:
                     return {'status': 'completed', 'value': value}
                 value = self.wait_evaluation(params['job_id'], on_update=on_update)
                 if value.get('status') == 'running':
+                    self._record_evaluation_call(request, call, params['job_id'])
                     return value
                 self._record_settled_readonly_call(
                     request, call, {'kind': 'evaluation_wait', 'status': 'completed', 'job_id': params['job_id']})
@@ -1548,7 +1570,8 @@ class Bridge:
                for item in self.outcomes):
             return False
         # A campaign may retry only after its terminal turn is drained and
-        # every host call in that turn is proven read-only. Include earlier SDK
+        # every host call in that turn is proven read-only, or belongs to an
+        # evaluation that is finished, saved and logged. Include earlier SDK
         # runs too: a later incomplete response must not hide earlier tool work.
         history_requests = sum(row.get('host_tool_requests', 0) for row in self.sdk_run_history)
         history_failures = sum(row.get('host_tool_failures', 0) for row in self.sdk_run_history)
@@ -1566,16 +1589,26 @@ class Bridge:
                     self.active.get('token') == request.get('turn_token')):
                 self.active.setdefault('settled_readonly_calls', {})[call] = entry
 
+    def _record_evaluation_call(self, request, call, job_id):
+        """Tie a call that started, or was still waiting on, an evaluation to its host job."""
+        with self.lock:
+            if (self.active is not None and
+                    self.active.get('run_id') == request.get('run_id') and
+                    self.active.get('token') == request.get('turn_token')):
+                self.active.setdefault('evaluation_calls', {})[call] = job_id
+
     def _campaign_turn_has_only_completed_readonly_calls(self, active):
-        """Allow a drained incomplete campaign turn to continue after proven reads and notes only.
+        """Allow a drained incomplete campaign turn to continue after proven reads, notes and finished tests.
 
         A failed model turn must never cause an evaluation, edit, or other
         side-effecting host call to be repeated. Successful read-only calls and
         settled log notes (see `_settled_campaign_note_or_read`) are safe because
         their outcomes are already recorded with the active turn's call IDs;
         settled read-only evaluation status/wait calls are tracked per active
-        turn so they do not alter `self.outcomes`. Missing or failed outcomes
-        remain quarantined.
+        turn so they do not alter `self.outcomes`. A call that started or waited
+        on an evaluation is safe only once that run is finished, saved and logged
+        (see `_finished_and_logged_jobs`), because the next turn reads it from the
+        ledger. Missing or failed outcomes remain quarantined.
         """
         requests = active.get('host_tool_requests', 0)
         calls = active.get('calls')
@@ -1591,6 +1624,8 @@ class Bridge:
         if len(recorded) != len(recorded_list):
             return False
         settled_readonly = active.get('settled_readonly_calls')
+        evaluation_calls = active.get('evaluation_calls')
+        finished_jobs = _finished_and_logged_jobs(self.outcomes)
         settled_calls = set()
         for call_id in calls:
             item = recorded.get(call_id)
@@ -1600,6 +1635,9 @@ class Bridge:
                 settled_calls.add(call_id)
                 continue
             if isinstance(settled_readonly, dict) and _settled_campaign_status_or_wait(settled_readonly.get(call_id)):
+                settled_calls.add(call_id)
+                continue
+            if isinstance(evaluation_calls, dict) and evaluation_calls.get(call_id) in finished_jobs:
                 settled_calls.add(call_id)
                 continue
             return False
@@ -1771,7 +1809,7 @@ class Bridge:
             self.last_admission_block_reason = None
 
     def _accepted_campaign_worker_exit(self):
-        """Accept success or a fully drained incomplete campaign turn with reads only."""
+        """Accept success or a fully drained incomplete campaign turn with nothing left unsettled."""
         if not self.worker or self.worker.poll() is None:
             return False
         if self.worker.poll() == 0:
