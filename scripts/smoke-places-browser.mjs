@@ -590,6 +590,22 @@ try {
     check(qOrder.at(-1).startsWith('lj-noisy') && t1.includes('Varies from run to run'), 'Noisy question not sorted after steady ones');
     check((await page.evaluate(() => new URLSearchParams(location.search).get('before'))) === prevId, 'Reversed link was not normalized');
 
+    // One gained and one lost in a kind is a change, though its score is the same.
+    cmpReply = mk({categories: [{category: 'plan', total: 2, before: 1, after: 1}, {category: 'recover', total: 1, before: 1, after: 1}], questions: [
+      {item_id: 'lj-in', category: 'plan', before: 0, after: 1, runs: {before: {right: 0, of: 2}, after: {right: 2, of: 2}}},
+      {item_id: 'lj-out', category: 'plan', before: 1, after: 0, runs: {before: {right: 2, of: 2}, after: {right: 0, of: 2}}},
+      {item_id: 'lj-kept', category: 'recover', before: 1, after: 1, runs: {before: {right: 2, of: 2}, after: {right: 2, of: 2}}}]});
+    await page.reload({waitUntil: 'networkidle'});
+    const kind = page.locator('#sh-compare-panel .sh-cmp-block > .sh-cmp-cats li');
+    await kind.first().waitFor();
+    check(await kind.count() === 1 && /Plan.*1\/2 → 1\/2.*1 gained.*1 lost/.test(await kind.first().textContent()), 'A kind that swapped questions is shown as unchanged');
+    check((await page.locator('#sh-compare-panel .sh-cmp-fold summary').textContent()) === 'Unchanged kinds (1)', 'The unchanged kinds are miscounted');
+
+    // Another test: its page and address must not keep this comparison.
+    await page.locator('#sh-tests button[aria-pressed="false"]:visible').first().click();
+    check(await page.locator('#sh-compare-panel').isHidden() && !page.url().includes('before='), 'The comparison stayed after choosing another test');
+    await page.goto(new URL(`/tests?token=${info.token}&test=long-jobs&before=${prevId}&after=${lastId}`, page.url()).href, {waitUntil: 'networkidle'});
+
     // No change case: must NOT say gained, lost, or multiple settings changed.
     cmpReply = mk({
       after: {run_id: lastId, created: '2026-12-26T12:00:00Z', model: 'ollama/chat-model:30b', total: 6, correct: 3, seconds: 1100, no_reply: 0, setup: {}},

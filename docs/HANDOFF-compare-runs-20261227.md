@@ -88,3 +88,14 @@ Reviewer: Claude (pending review before anything is pushed).
 ## Next ready item
 
 Claude review of `874bb12..HEAD` on `ui/compare-runs` before merging or pushing; optional live spot-check of `/tests` comparison links and compacted `/shakedown` on desktop Firefox and iPhone Safari.
+
+## Review by Claude (2026-12-27)
+
+Two things were corrected before publishing:
+
+- **A comparison stayed open after choosing another test or model**, and the page address then mixed one test with another test's runs. It now closes, and the address is cleared.
+- **A kind of question that swapped one right answer for another was listed as unchanged**, because only its score was compared. Each kind now counts the questions gained and lost, and says that held-out questions are not included.
+
+The held-out line was also reworded so its brackets no longer nest. `smoke-places-browser.mjs` covers both corrections.
+
+Checks: 187 Python test files (2,055 tests) with no failures; 14 of 15 Node files, the other needing `typebox`, which this PC does not have; the places, dashboard and exam-room browser checks pass; six saved comparisons viewed at desktop and phone width with nothing running off the side. Not yet tried in Firefox or on a real phone.

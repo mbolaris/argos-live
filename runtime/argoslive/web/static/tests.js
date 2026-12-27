@@ -1836,6 +1836,10 @@ if (byId('score-history')) {
     }
     window.history.replaceState(null, '', url.pathname + url.search + url.hash);
   }
+  // A comparison belongs to the test it was opened from, on the page and in its address.
+  function leaveComparison() {
+    if (compareData || compareError || compareLoading) closeComparison();
+  }
   function closeComparison() {
     compareSeq++;
     compareData = null;
@@ -1909,10 +1913,10 @@ if (byId('score-history')) {
     if (held.total > 0) {
       const hDiff = (held.gained || 0) || (held.lost || 0)
         ? ' (' + held.gained + ' gained, ' + held.lost + ' lost)'
-        : ' (no change)';
+        : '';
       add(panel, 'p',
         'Includes ' + held.total + ' held-out ' + (held.total === 1 ? 'question' : 'questions') +
-        ' (' + held.before + ' → ' + held.after + hDiff + '), which cannot be named.',
+        ', ' + held.before + ' → ' + held.after + ' right' + hDiff + '. They cannot be named.',
         'sh-cmp-note');
     }
 
@@ -1955,11 +1959,18 @@ if (byId('score-history')) {
     if (cats.length) {
       const catBlock = add(panel, 'div', '', 'sh-cmp-block');
       add(catBlock, 'h4', 'By kind of question');
+      // Equal scores can hide one question gained and another lost, so count the questions themselves.
+      const moved = c => {
+        const own = qs.filter(q => q.category === c.category);
+        return { gained: own.filter(q => q.after > q.before).length, lost: own.filter(q => q.after < q.before).length };
+      };
+      const isMoved = c => { const m = moved(c); return c.after !== c.before || m.gained + m.lost > 0; };
+      if (held.total > 0) add(catBlock, 'p', 'Held-out questions are not included here.', 'sh-cmp-note');
       const changedCats = cats
-        .filter(c => c.after !== c.before)
+        .filter(isMoved)
         .sort((x, y) => Math.abs((y.after - y.before)) - Math.abs((x.after - x.before)) || String(x.category).localeCompare(String(y.category)));
       const sameCats = cats
-        .filter(c => c.after === c.before)
+        .filter(c => !isMoved(c))
         .sort((x, y) => String(x.category).localeCompare(String(y.category)));
       if (changedCats.length) {
         const ul = add(catBlock, 'ul', '', 'sh-cmp-cats');
@@ -1968,12 +1979,12 @@ if (byId('score-history')) {
           add(li, 'span', formatCategory(c.category), 'sh-cmp-cat-name');
           const right = add(li, 'span', '', 'sh-cmp-cat-score');
           add(right, 'span', c.before + '/' + c.total + ' → ' + c.after + '/' + c.total);
-          const delta = c.after - c.before;
-          const badge = add(right, 'span', delta > 0 ? '+' + delta + ' gained' : delta + ' lost', 'adv-badge');
-          badge.dataset.tone = delta > 0 ? 'pass' : 'fail';
+          const { gained: won, lost: missed } = moved(c);
+          if (won) add(right, 'span', won + ' gained', 'adv-badge').dataset.tone = 'pass';
+          if (missed) add(right, 'span', missed + ' lost', 'adv-badge').dataset.tone = 'fail';
         }
       } else {
-        add(catBlock, 'p', 'Every named kind kept the same score.', 'sh-cmp-note');
+        add(catBlock, 'p', 'No question changed in any kind.', 'sh-cmp-note');
       }
       if (sameCats.length) {
         const fold = add(catBlock, 'details', '', 'adv-details sh-cmp-fold');
@@ -2345,6 +2356,7 @@ if (byId('score-history')) {
     add(right, 'span', (last ? last.correct : 0) + '/' + line.total, 'sh-pick-score');
     right.append(buildSparkline(line));
     btn.onclick = () => {
+      if (lineKey(line) !== selectedKey) leaveComparison();
       selectedKey = lineKey(line);
       selectedPoint = Math.max(0, (line.points || []).length - 1);
       olderStretchesOpen = false;
@@ -2475,6 +2487,7 @@ if (byId('score-history')) {
     }
   }
   byId('sh-model').addEventListener('change', e => {
+    leaveComparison();
     userPickedModel = true;
     selectedModel = e.target.value;
     selectedKey = '';
