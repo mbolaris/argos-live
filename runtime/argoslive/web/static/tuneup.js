@@ -12,6 +12,7 @@
   };
   let data = null, chosen = null, shown = '', timer = 0, tickTimer = 0;
   let lastAnnounced = { id: '', phase: '', side: '' };
+  let returnFocus = null; // { model, dial } when coming back from a verdict via "Try another <setting>"
   const START_KEY = 'argos-tuneup-start';
   const initParams = new URLSearchParams(location.search);
   const linkModel = (initParams.get('model') || '').trim();
@@ -271,11 +272,16 @@
   }
   function paintSetup() {
     $('job').hidden = true;
+    $('verdict-facts').hidden = true;
+    $('verdict-caveat').hidden = true;
+    $('diff-legend').hidden = true;
     shown = '';
     if (data.offline) { trouble('The model server is not answering. Start the assistant in Settings, then reload this page.'); return; }
     if (!data.models.length) { trouble('No models are installed yet.'); return; }
-    const linkedMatch = !appliedLink && linkModel
-      ? data.models.find((model) => model.tag === linkModel || norm(model.tag) === norm(linkModel))
+    const requestedModel = returnFocus ? returnFocus.model : (!appliedLink ? linkModel : '');
+    const requestedDial = returnFocus ? returnFocus.dial : (!appliedLink ? linkDial : '');
+    const linkedMatch = requestedModel
+      ? data.models.find((model) => model.tag === requestedModel || norm(model.tag) === norm(requestedModel))
       : null;
     const before = (linkedMatch && linkedMatch.tag) || $('model').value || data.chat;
     $('model').replaceChildren(...data.models.map((model) => {
@@ -286,10 +292,11 @@
     $('model').value = data.models.some((model) => model.tag === before) ? before : data.models[0].tag;
     $('setup').hidden = false;
     paintDials();
-    if (!appliedLink) {
+    if (!appliedLink || returnFocus) {
       appliedLink = true;
-      if (linkDial && Object.prototype.hasOwnProperty.call(DIALS, linkDial)) {
-        const target = $('dials').querySelector('fieldset[data-dial="' + linkDial + '"]');
+      returnFocus = null;
+      if (requestedDial && Object.prototype.hasOwnProperty.call(DIALS, requestedDial)) {
+        const target = $('dials').querySelector('fieldset[data-dial="' + requestedDial + '"]');
         if (target) {
           target.classList.add('is-linked');
           target.dataset.linked = 'true';
@@ -325,21 +332,126 @@
     row.append(grid);
     return row;
   }
+  function sameSettings(a, b) {
+    if (!a || !b) return false;
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const k of keys) {
+      if ((k in a) !== (k in b)) return false;
+      if (a[k] !== b[k]) return false;
+    }
+    return true;
+  }
+  function findSetupPast(model, settings) {
+    if (!model || !settings) return null;
+    return (model.past || []).find((row) => row.context === model.context && sameSettings(row.settings, settings)) || null;
+  }
+  function diffRow(before, after, total) {
+    const row = make('div', 'side tu-side tu-diff-row');
+    const head = make('div', 'tu-side-head');
+    head.append(make('h3', '', 'Difference'), make('p', 'count', 'Fixed or broke'));
+    const dots = make('div', 'marks tu-marks tu-diff-marks');
+    dots.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < total; i++) {
+      const b = before[i], a = after[i];
+      let cls = '', sym = '', word = '', tip = 'no change';
+      if (!b && a) { cls = 'fixed'; sym = '▲'; word = 'Fixed'; tip = 'fixed'; }
+      else if (b && !a) { cls = 'broke'; sym = '▼'; word = 'Broke'; tip = 'broke'; }
+      else if (b && a) { cls = 'same-hit'; sym = '✓'; word = 'Same'; tip = 'both right'; }
+      else { cls = 'same-miss'; sym = '·'; word = 'Miss'; tip = 'both missed'; }
+      const cell = make('i', cls);
+      cell.append(make('span', 'tu-cell-sym', sym), make('span', 'tu-cell-word', word));
+      cell.title = 'Question ' + (i + 1) + ': ' + tip;
+      dots.append(cell);
+    }
+    row.append(head, dots);
+    return row;
+  }
+  function fmtSeconds(sec) {
+    if (typeof sec !== 'number' || !Number.isFinite(sec) || sec <= 0) return '';
+    if (sec < 60) return Math.round(sec) + ' s';
+    const m = Math.floor(sec / 60), s = Math.round(sec % 60);
+    return s ? m + 'm ' + s + 's' : m + 'm';
+  }
+  function cutInfoForJob(job) {
+    const model = data && data.models ? data.models.find((row) => row.tag === job.model) : null;
+    if (!model) return null;
+    const base = { ...model.now };
+    if (job.kept) base[job.dial] = job.was;
+    const target = { ...base, [job.dial]: job.now };
+    const beforeEntry = findSetupPast(model, base);
+    const afterEntry = findSetupPast(model, target);
+    const bCut = beforeEntry && typeof beforeEntry.cut === 'number' ? beforeEntry.cut : null;
+    const aCut = afterEntry && typeof afterEntry.cut === 'number' ? afterEntry.cut : null;
+    if (bCut === null && aCut === null) return null;
+    return { before: bCut, after: aCut };
+  }
+  function paintVerdictFacts(job) {
+    const dl = $('verdict-facts');
+    if (!dl) return;
+    dl.replaceChildren();
+    const v = job.verdict;
+    const addFact = (term, val, tone) => {
+      const box = make('div', 'tu-fact');
+      if (tone) box.dataset.tone = tone;
+      box.append(make('dt', '', term), make('dd', '', val));
+      dl.append(box);
+    };
+    const secB = v.seconds && v.seconds[0] ? ' · ' + fmtSeconds(v.seconds[0]) : '';
+    const secA = v.seconds && v.seconds[1] ? ' · ' + fmtSeconds(v.seconds[1]) : '';
+    addFact('As it is' + (job.reused ? ' (earlier test)' : ''), v.before + ' of ' + v.total + secB);
+    addFact('With your change', v.after + ' of ' + v.total + secA);
+    addFact('Fixed / broke', v.gained || v.lost
+      ? '▲ ' + v.gained + ' fixed · ▼ ' + v.lost + ' broke'
+      : 'None changed',
+      v.gained > v.lost ? 'pass' : v.lost > v.gained ? 'fail' : '');
+    const speedVal = v.speed && v.speed >= 1.25 ? v.speed.toFixed(1) + '× faster'
+      : v.speed && v.speed <= 0.8 ? (1 / v.speed).toFixed(1) + '× slower'
+        : v.speed ? 'About the same speed' : 'Speed not recorded';
+    addFact('Speed', speedVal);
+    const cuts = cutInfoForJob(job);
+    if (cuts) {
+      const bStr = cuts.before === null ? 'unknown' : String(cuts.before);
+      const aStr = cuts.after === null ? 'unknown' : String(cuts.after);
+      addFact('Cut off (out of room)', bStr + ' before → ' + aStr + ' after',
+        (cuts.after || 0) > (cuts.before || 0) ? 'warn' : '');
+    }
+    dl.hidden = false;
+  }
   function reasons(job) {
     const v = job.verdict, parts = [];
     parts.push('It got ' + v.after + ' of ' + v.total + ' right with your change and ' + v.before + ' without it.');
     if (v.gained || v.lost) parts.push('Your change fixed ' + v.gained + ' and broke ' + v.lost + '.');
     else parts.push('Every question came out the same.');
-    if (v.call === 'close') parts.push(v.full ? 'It misses so few of these questions that this test can’t prove an improvement, only that it got worse or changed speed.' : 'A gap that small can be luck.');
+    if (v.call === 'close') {
+      parts.push(v.full
+        ? 'It misses so few of these questions that this test can’t show an improvement, only that it got worse or changed speed.'
+        : 'A gap that small can happen by chance on a single 20-question run. To settle it, check it on a longer test in Test results or run another comparison.');
+    }
     if (v.speed && v.speed >= 1.25) parts.push('It was ' + v.speed.toFixed(1) + ' times as fast.');
     else if (v.speed && v.speed <= 0.8) parts.push('It took ' + (1 / v.speed).toFixed(1) + ' times as long.');
     return parts.join(' ');
+  }
+  function diffLegendText(before, after, total) {
+    const fixed = [], broke = [];
+    for (let i = 0; i < total; i++) {
+      if (!before[i] && after[i]) fixed.push(i + 1);
+      else if (before[i] && !after[i]) broke.push(i + 1);
+    }
+    const bits = ['▲ Fixed (' + fixed.length + ')' + (fixed.length ? ': Q' + fixed.join(', Q') : ''),
+      '▼ Broke (' + broke.length + ')' + (broke.length ? ': Q' + broke.join(', Q') : ''),
+      '✓ Both right', '· Both missed'];
+    return bits.join(' · ');
+  }
+  function returnToSetup(targetModel, targetDial) {
+    returnFocus = targetModel ? { model: targetModel, dial: targetDial || '' } : null;
+    load(true);
   }
   function paintJob(job) {
     $('setup').hidden = true;
     $('job').hidden = false;
     $('what').textContent = label(job.model) + ': ' + change(job);
     const testing = job.phase === 'testing';
+    const done = job.phase === 'done' && Boolean(job.verdict);
     paintLiveMeta(job);
     announceJobTransition(job);
     const matrix = make('div', 'tu-matrix');
@@ -348,12 +460,22 @@
       sideRow('As it is' + (job.reused ? ' (from an earlier test)' : ''), job.before, job.total, testing && job.side === 'before'),
       sideRow('With your change', job.after, job.total, testing && job.side === 'after')
     );
+    if (done) matrix.append(diffRow(job.before, job.after, job.total));
     $('sides').replaceChildren(matrix);
+    const legendEl = $('diff-legend');
+    if (legendEl) {
+      legendEl.hidden = !done;
+      legendEl.textContent = done ? diffLegendText(job.before, job.after, job.total) : '';
+    }
     const key = [job.id, job.phase, job.kept].join();
     if (key === shown) return;
     shown = key;
-    const again = (text, className) => button(className, text, () => load(true));
+    const again = (text, className) => button(className, text, () => returnToSetup('', ''));
+    const sameDial = (className) => button(className, 'Try another ' + DIALS[job.dial].title.toLowerCase(),
+      () => returnToSetup(job.model, job.dial));
     $('why').textContent = '';
+    $('verdict-facts').hidden = true;
+    $('verdict-caveat').hidden = true;
     $('job-top-act').replaceChildren();
     $('job').dataset.call = job.verdict ? job.verdict.call : '';
     if (testing) {
@@ -366,20 +488,38 @@
     stopTick();
     if (job.phase === 'failed') {
       $('says').textContent = job.problem;
-      $('act').replaceChildren(again('Try another change', 'go'));
+      $('act').replaceChildren(again('Try another change', 'go'), sameDial('quiet'));
       return;
     }
-    $('says').textContent = { better: 'Better.', worse: 'Worse.', close: 'Too close to call.' }[job.verdict.call];
+    $('says').textContent = (verdictWord(job.verdict.call) || 'Finished') + '.';
     $('why').textContent = reasons(job);
+    paintVerdictFacts(job);
+    const caveats = ['These are ' + job.verdict.total + ' questions with one try each, so treat this as one comparison rather than final proof.'];
+    if (norm(job.model) === norm(data.tested)) {
+      caveats.push(job.kept
+        ? 'Argos’s own tests use this setting too, so new scores won’t match old ones.'
+        : 'If you keep it, Argos’s own tests use it too, so new scores won’t match old ones.');
+    }
+    const caveatEl = $('verdict-caveat');
+    caveatEl.textContent = caveats.join(' ');
+    caveatEl.hidden = false;
     if (job.kept) {
       $('why').textContent += ' You kept this change.';
-      $('act').replaceChildren(again('Try another change', 'go'));
+      const actions = [sameDial('go'), again('Try another change', 'quiet')];
+      if (norm(job.model) === norm(data.chat) && argos.route && argos.route('lab')) {
+        const link = make('a', 'adv-btn', 'Check it on a longer test');
+        link.href = argos.href('lab');
+        actions.push(link);
+      }
+      $('act').replaceChildren(...actions);
       return;
     }
-    if (job.model === data.tested) $('why').textContent += ' If you keep it, Argos’s own tests use it too, so new scores won’t match old ones.';
     const good = job.verdict.call === 'better';
-    $('act').replaceChildren(...[button(good ? 'go' : 'quiet', 'Keep this change', () => act('keep', { job: job.id })),
-      again('Leave it as it was', good ? 'quiet' : 'go')]);
+    $('act').replaceChildren(
+      button(good ? 'go' : 'quiet', 'Keep this change', () => act('keep', { job: job.id })),
+      again('Leave it as it was', good ? 'quiet' : 'go'),
+      sameDial('quiet')
+    );
   }
 
   function paint() {
