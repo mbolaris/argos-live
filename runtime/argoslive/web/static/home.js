@@ -14,7 +14,7 @@
   // The phone's chat talks to the test model directly, so it names that one.
   const answering = (data) => argos.desktop ? data.assistant : data.testModel;
 
-  function experimentSummary(evolution) {
+  function experimentSummary(evolution, peers) {
     if (!evolution) return 'Experiment history is unavailable.';
     const item = evolution.latest;
     if (!item || item.synthetic_rehearsal) {
@@ -27,17 +27,18 @@
     };
     const status = item.restore_verified === false || item.verdict === 'restore_failed' ? 'Restore not verified. Check settings'
       : outcome[item.state] || outcome[item.verdict] || 'No decision recorded';
-    return item.title + ' — ' + status + '.';
+    const title = argos.formatExperimentTitle ? argos.formatExperimentTitle(item, peers) : item.title;
+    return title + ' — ' + status + '.';
   }
 
-  function paint(data) {
+  function paint(data, evoPeers) {
     const latest = data?.evolution?.latest;
     const experimenting = latest?.state === 'running' && !latest.synthetic_rehearsal;
     const experiment = new URL(argos.href('evolution'), location.href);
     if (latest?.experiment_id && !latest.synthetic_rehearsal) experiment.searchParams.set('id', latest.experiment_id);
     $('to-experiments').href = experiment.href;
     $('to-experiments').textContent = experimenting ? 'Follow experiment' : 'Review experiments';
-    $('experiment').textContent = experimentSummary(data?.evolution);
+    $('experiment').textContent = experimentSummary(data?.evolution, evoPeers);
     $('test-progress').hidden = true;
     $('to-test').href = argos.href('watch') + '#recent-title';
     $('to-test').textContent = 'View test results';
@@ -100,8 +101,9 @@
     if (!data?.evolution?.latest?.synthetic_rehearsal || !data.evolution.has_live_experiments) return;
     const history = await get('/api/evolution').catch(() => null);
     if (currentActivity !== data) return;
-    const latest = history?.experiments?.find(item => !item.synthetic_rehearsal);
-    if (latest) paint({ ...data, evolution: { ...data.evolution, latest } });
+    const reals = (history?.experiments || []).filter(item => !item.synthetic_rehearsal);
+    const latest = reals[0];
+    if (latest) paint({ ...data, evolution: { ...data.evolution, latest } }, reals);
   }
   if (argos.activity !== undefined) refresh(argos.activity);
   addEventListener('argos-activity', (event) => refresh(event.detail));

@@ -203,14 +203,21 @@ try {
     // A refused change may still have scored higher, so the page must not call it unhelpful.
     const page = await open('desktop', '/evolution');
     let verdict;
+    await page.route('**/api/evolution', route => route.fulfill({json: {
+      schema: 'argos-evolution-view/1', available: true, has_live_experiments: true, corrupt_lines: 0,
+      experiments: [{experiment_id: 'exp-fixture', title: 'Fixture change', synthetic_rehearsal: false,
+        state: 'complete', verdict, suite: null, keep_check: null, last_event_at: null, hypothesis: 'Fixture idea.'}]
+    }}));
     await page.route('**/api/evolution/*', async route => {
       const body = await (await route.fetch()).json();
-      body.meta = {...body.meta, title: 'Fixture change', synthetic_rehearsal: false};
+      body.experiment_id = 'exp-fixture';
+      body.meta = {...body.meta, title: 'Fixture change', suite: null, synthetic_rehearsal: false};
       body.decision = {...body.decision, verdict};
+      body.keep_check = null;
       return route.fulfill({json: body});
     });
-    for (const [value, words] of [['rejected', 'Fixture change: this change was not kept.'], ['kept', 'Fixture change: Argos kept this change.'],
-      ['awaiting_owner', 'Fixture change: waiting for your decision.'], ['inconclusive', 'Fixture change: no clear improvement.']]) {
+    for (const [value, words] of [['rejected', 'This change was not kept.'], ['kept', 'Argos kept this change.'],
+      ['awaiting_owner', 'Waiting for your decision.'], ['inconclusive', 'No clear improvement.']]) {
       verdict = value;
       await page.reload();
       await page.locator('#evo-answer').getByText(words, {exact: true}).waitFor();
@@ -915,8 +922,273 @@ try {
     check(await tp.locator('fieldset[data-dial="room"] button', {hasText: '16,384 tokens'}).count() === 0 && await tp.locator('fieldset[data-dial="room"] button', {hasText: '8,192 tokens'}).count() === 0, 'Tune-up offered sizes above context');
     await tp.unrouteAll({behavior: 'ignoreErrors'});
   };
+  const experimentsPage = async () => {
+    const kcShort = {
+      policy: 'argos-practice-keep/7', gain_needed: 2, practice_needed: 10, practice_met: false,
+      heldout_needed: 6, heldout_met: true,
+      before: [{practice: 8, heldout: 5, practice_total: 12, heldout_total: 12}, {practice: 7, heldout: 6, practice_total: 12, heldout_total: 12}],
+      after: [{practice: 10, heldout: 7, practice_total: 12, heldout_total: 12}, {practice: 8, heldout: 8, practice_total: 12, heldout_total: 12}],
+    };
+    const kcBothMet = {
+      policy: 'argos-practice-keep/7', gain_needed: 2, practice_needed: 10, practice_met: true,
+      heldout_needed: 6, heldout_met: true,
+      before: [{practice: 8, heldout: 5, practice_total: 12, heldout_total: 12}, {practice: 7, heldout: 6, practice_total: 12, heldout_total: 12}],
+      after: [{practice: 10, heldout: 6, practice_total: 12, heldout_total: 12}, {practice: 11, heldout: 7, practice_total: 12, heldout_total: 12}],
+    };
+    const makeArm = (label, passes, graded) => ({label, model: 'ollama/qwen3.8:27b', config_id: null, config_hash: null, verified: false,
+      complete: true, attempts: graded, total_expected: graded, finished: graded, graded, ungraded: 0, passes,
+      critical_failures: 0, safety_flags: 0, elapsed_s: 120, timeouts: 0, errors: 0, superseded: 0});
+    const makeView = (id, over) => ({
+      schema: 'argos-evolution-view/1', experiment_id: id, is_replay: false, at_seq: 6, max_seq: 6, event_count: 6, total_events: 6,
+      state: 'complete', reported_state: 'complete', is_stale: false, last_event_at: '2026-12-27T12:00:00Z', age_seconds: 60,
+      gaps: [], duplicates_ignored: 0, corrections_count: 0,
+      meta: {title: 'Instruction change deadbeef', suite: 'argos-openclaw-ability/long-jobs/1.1.0', synthetic_rehearsal: false,
+        hypothesis: 'Try a shorter checklist before finalizing.', declared_difference: 'Shorter checklist'},
+      actors: {implementer: 'argos'},
+      stages: {weakness: 'done', setup: 'done', running: 'done', transfer: 'done', decision: 'done', memory: 'done'},
+      arms: {baseline: makeArm('Baseline', 26, 48), challenger: makeArm('Challenger', 33, 48)},
+      comparison: {settings_matched: false, incomparable_reasons: ['timeout limit unrecorded'], pending_pairs: 0, speed_delta_s: -10,
+        practice_pass_delta: null, validation_pass_delta: null},
+      paired_cases: [
+        {stage: 'practice', case_id: 'r1:practice:q-01', suite: 'long-jobs', matched: true, comparable: true, turning_point: false,
+          baseline: {outcome: 'pass', elapsed_s: 2, critical: false}, challenger: {outcome: 'pass', elapsed_s: 2, critical: false}},
+        {stage: 'practice', case_id: 'r1:heldout:secret-held-id-99', suite: 'long-jobs', matched: true, comparable: true, turning_point: false,
+          baseline: {outcome: 'fail', elapsed_s: 2, critical: false}, challenger: {outcome: 'pass', elapsed_s: 2, critical: false}},
+      ],
+      transfer: {status: 'blocked'}, decision: {verdict: 'restored', rule: 'Host keep policy argos-practice-keep/7'},
+      keep_check: kcShort,
+      recovery: {halted: false, restore_verified: true, baseline_hash_expected: 'aaaa111122223333', baseline_hash_actual: 'aaaa111122223333'},
+      memory: {lesson: 'Short run fell below the bar.'}, turning_points: [{seq: 4, label: 'Decision', tone: 'warn'}],
+      commentary: 'Fixture step commentary.',
+      events: Array.from({length: 6}, (_, i) => ({seq: i + 1, event_id: 'ev-' + (i + 1), time: '2026-12-27T12:00:00Z', phase: 'decision',
+        state: 'complete', kind: 'decision', actor: {role: 'host', label: 'Host'}, summary: 'Step ' + (i + 1), evidence_refs: []})),
+      ...over,
+    });
+    const listItems = [
+      {experiment_id: 'exp-short-a', title: 'Instruction change deadbeef', suite: 'argos-openclaw-ability/long-jobs/1.1.0',
+        synthetic_rehearsal: false, state: 'complete', verdict: 'restored', keep_check: kcShort,
+        last_event_at: '2026-12-27T12:00:00Z', hypothesis: 'Try a shorter checklist before finalizing.'},
+      {experiment_id: 'exp-kept-b', title: 'Instruction change 11223344', suite: 'argos-openclaw-ability/pc-admin/1.2.0',
+        synthetic_rehearsal: false, state: 'complete', verdict: 'kept', keep_check: kcBothMet,
+        last_event_at: '2026-12-26T12:00:00Z', hypothesis: 'Verify mount points before editing config.'},
+      {experiment_id: 'exp-both-c', title: 'Instruction change 55667788', suite: 'argos-openclaw-ability/documents-long/1.0.0',
+        synthetic_rehearsal: false, state: 'complete', verdict: 'restored', keep_check: kcBothMet,
+        last_event_at: '2026-12-25T12:00:00Z', hypothesis: 'Quote exact lines in summaries.'},
+      {experiment_id: 'exp-same-111aaa', title: 'Instruction change aaa11111', suite: 'argos-harder-extension/1.0.0',
+        synthetic_rehearsal: false, state: 'complete', verdict: 'rejected', keep_check: null,
+        last_event_at: '2026-12-24T12:00:00Z', hypothesis: 'Check feasible options first.'},
+      {experiment_id: 'exp-same-222bbb', title: 'Instruction change bbb22222', suite: 'argos-harder-extension/1.0.0',
+        synthetic_rehearsal: false, state: 'complete', verdict: 'deferred_check', keep_check: null,
+        last_event_at: '2026-12-24T11:00:00Z', hypothesis: 'Second same-day change with unknown verdict.'},
+      {experiment_id: 'reh-1', title: 'Rehearsal · Example', suite: null, synthetic_rehearsal: true, state: 'complete',
+        verdict: 'awaiting_owner', keep_check: null, last_event_at: '2026-12-20T12:00:00Z', hypothesis: 'Invented example.'},
+    ];
+    const views = {
+      'exp-short-a': makeView('exp-short-a', {}),
+      'exp-kept-b': makeView('exp-kept-b', {last_event_at: '2026-12-26T12:00:00Z', keep_check: kcBothMet, decision: {verdict: 'kept', rule: 'Host keep policy argos-practice-keep/7'},
+        meta: {title: 'Instruction change 11223344', suite: 'argos-openclaw-ability/pc-admin/1.2.0', synthetic_rehearsal: false,
+          hypothesis: 'Verify mount points before editing config.'}}),
+      'exp-both-c': makeView('exp-both-c', {last_event_at: '2026-12-25T12:00:00Z', keep_check: kcBothMet, decision: {verdict: 'restored', rule: 'Host keep policy argos-practice-keep/7'},
+        meta: {title: 'Instruction change 55667788', suite: 'argos-openclaw-ability/documents-long/1.0.0', synthetic_rehearsal: false,
+          hypothesis: 'Quote exact lines in summaries.'}}),
+      'exp-same-111aaa': makeView('exp-same-111aaa', {last_event_at: '2026-12-24T12:00:00Z', keep_check: null, paired_cases: [],
+        arms: {baseline: makeArm('Baseline', 0, 0), challenger: makeArm('Challenger', 0, 0)},
+        decision: {verdict: 'rejected', rule: 'Practice only'},
+        meta: {title: 'Instruction change aaa11111', suite: 'argos-harder-extension/1.0.0', synthetic_rehearsal: false,
+          hypothesis: 'Check feasible options first.'}}),
+      'exp-same-222bbb': makeView('exp-same-222bbb', {last_event_at: '2026-12-24T11:00:00Z', keep_check: null, paired_cases: [],
+        arms: {baseline: makeArm('Baseline', 0, 0), challenger: makeArm('Challenger', 0, 0)},
+        decision: {verdict: 'deferred_check', rule: 'Custom rule'},
+        meta: {title: 'Instruction change bbb22222', suite: 'argos-harder-extension/1.0.0', synthetic_rehearsal: false,
+          hypothesis: 'Second same-day change with unknown verdict.'}}),
+    };
+    let listStatus = 200;
+    let curList = listItems;
+    let viewOverride = null;
+    const page = await open('desktop', '/evolution');
+    await page.route('**/api/evolution', r => listStatus === 200
+      ? r.fulfill({json: {schema: 'argos-evolution-view/1', available: true, has_live_experiments: curList.some(i => !i.synthetic_rehearsal), corrupt_lines: 0, experiments: curList}})
+      : r.fulfill({status: listStatus, json: {}}));
+    await page.route('**/api/evolution/*', r => {
+      const u = new URL(r.request().url());
+      const id = decodeURIComponent(u.pathname.split('/').pop());
+      const atSeq = u.searchParams.get('at_seq');
+      if (viewOverride) return r.fulfill({json: viewOverride(id, atSeq)});
+      const v = views[id];
+      if (!v) return r.fulfill({status: 404, json: {}});
+      if (atSeq === '3') return r.fulfill({json: {...v, is_replay: true, at_seq: 3, keep_check: null, decision: {verdict: null, rule: ''}, state: 'running'}});
+      return r.fulfill({json: v});
+    });
+
+    // 1. Real-shaped restored run (higher total 33 vs 26, still short on practice run 2).
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#evo-title').getByText('New instructions for Long jobs · Dec 27').waitFor();
+    check((await page.locator('#evo-count').textContent()) === '5 experiments: 2 put back, 1 kept, 1 rejected, 1 deferred check.',
+      'Unexpected count line: ' + await page.locator('#evo-count').textContent());
+    check(await page.locator('#evo-rehearsal-drawer').evaluate(el => !el.open), 'Rehearsals drawer started open');
+    check(await page.locator('#evo-real-list .evo-item').count() === 5, 'Expected 5 real rows (no rehearsals mixed in)');
+    const orderOk = await page.evaluate(() => {
+      const hyp = document.getElementById('hypothesis-text');
+      const res = document.getElementById('evo-answer');
+      const why = document.getElementById('evo-why');
+      return Boolean((hyp.compareDocumentPosition(res) & 4) && (res.compareDocumentPosition(why) & 4));
+    });
+    check(orderOk, 'Top story is not ordered Idea -> Result -> Why');
+    const whyText = await page.locator('#evo-why').textContent();
+    check(whyText.includes('at least 10 practice questions right. Its runs got 10 and 8.') && whyText.includes('below 6 held-out questions right'), 'Missing keep_check explanation');
+    check((await page.locator('#evo-bar-panel').textContent()).includes('10 of 12 · met') && (await page.locator('#evo-bar-panel').textContent()).includes('8 of 12 · short'), 'Bar rows missing text met/short');
+    check((await page.locator('#settings-note').textContent()).includes('Not recorded: time limit. This page does not claim'), 'Missing calm settings mismatch note');
+    check(await page.locator('#arms-drawer').evaluate(el => !el.open), 'Detailed counters drawer started open');
+    // The total was higher and the change was still put back: both facts, and why the total did not decide it.
+    check(whyText.includes('All runs together: 33 of 48 right with the change, 26 of 48 before. The rule looks at each run, not at the total.'), 'The totals were left unexplained');
+    const strip = await page.locator('#status-strip').innerText();
+    check(strip.includes('Verdict: put back') && !/live/i.test(strip) && await page.locator('#mode-pill').textContent() === 'Newest step', 'A finished experiment was called live, or its verdict had two names: ' + strip);
+    check(!/All passed/.test(await page.locator('#arms-grid').textContent()), '26 of 48 was labelled as all passed');
+    check(await page.locator('#evo-real-list').getByRole('button').count() === 5, 'Experiments are not announced as buttons');
+    // Space opens the section in focus instead of starting playback.
+    await page.locator('#meta-drawer > summary').focus();
+    await page.keyboard.press('Space');
+    check(await page.locator('#meta-drawer').evaluate(el => el.open) && await page.locator('#btn-play').textContent() === 'Play', 'Space did not open the section');
+    await page.keyboard.press('Space');
+    const visibleText = (await page.locator('#evo-open-card').innerText()) + ' ' + (await page.locator('.evo-list-panel').innerText());
+    check(!/\b(helped|caused|would have been kept|qualified|baseline|challenger)\b/i.test(visibleText), 'Forbidden wording on /evolution: ' + visibleText);
+    check(!visibleText.includes('secret-held-id-99'), 'Held-out question id leaked');
+    check(await page.locator('#evo-open-card [style], .evo-list-panel [style]').count() === 0, 'Inline style found on /evolution');
+    const deskH = await page.evaluate(() => document.documentElement.scrollHeight);
+    check(deskH < 1376, `Desktop /evolution too tall: ${deskH}px (limit 1376px)`);
+    await fits(page, 'desktop /evolution');
+
+    // Same-day, same-test rows stay distinguishable.
+    const t1 = await page.locator('.evo-item[data-exp-id="exp-same-111aaa"] .evo-item-title').textContent();
+    const t2 = await page.locator('.evo-item[data-exp-id="exp-same-222bbb"] .evo-item-title').textContent();
+    check(t1 !== t2, 'Two same-day same-test experiments got identical titles: ' + t1);
+    check(/Dec 24, \d/.test(t1) && !t1.includes('('), 'Same-day experiments were not told apart by time: ' + t1);
+    const twins = await page.evaluate(() => ['x-1aaaaa', 'x-2bbbbb'].map((experiment_id, _, all) => argosWorkspace.formatExperimentTitle(
+      {experiment_id, title: 'Same', last_event_at: '2026-12-24T12:00:00Z'}, all.map(id => ({experiment_id: id, title: 'Same', last_event_at: '2026-12-24T12:00:00Z'})))));
+    check(twins[0] !== twins[1], 'Two experiments from the same minute got one title');
+
+    // Held-out id is masked even inside the closed question-by-question table.
+    await page.locator('#cases-drawer > summary').click();
+    check(!(await page.locator('#cases-body').innerText()).includes('secret-held-id-99') && (await page.locator('#cases-body').innerText()).includes('Held-out question (run 1)'),
+      'Held-out id leaked in cases table');
+    await page.locator('#cases-body .case-row').first().click();
+    await page.locator('#case-detail').waitFor({state: 'visible'});
+    await page.locator('#replay-drawer > summary').click();
+
+    // Early replay step must NOT leak keep_check or verdict from listData.
+    await page.evaluate(() => { document.getElementById('replay-scrub').value = '2'; document.getElementById('replay-scrub').dispatchEvent(new Event('input')); });
+    await page.locator('#evo-why').getByText('Score checks are not recorded yet at step 3.').waitFor();
+    check(!(await page.locator('#evo-answer').textContent()).includes('not kept') && !(await page.locator('#evo-bar-panel').textContent()).includes('Bar: at least 10'),
+      'Early replay step leaked future verdict or bar from list');
+
+    // Switching experiments closes replay & cases drawers, clears selected question, and removes seq from URL.
+    await page.locator('.evo-item[data-exp-id="exp-both-c"]').click();
+    await page.locator('#evo-title').getByText('New instructions for Documents long · Dec 25').waitFor();
+    check(await page.locator('#replay-drawer').evaluate(el => !el.open) && await page.locator('#cases-drawer').evaluate(el => !el.open),
+      'Switching experiments left old drawers open');
+    check(await page.locator('#case-detail').isHidden() && !page.url().includes('seq='), 'Switching experiments kept old question or replay seq');
+
+    // Both score checks met, NOT kept -> caveat shown, never says qualified / would have been kept.
+    const bothWhy = await page.locator('#evo-why').textContent();
+    check(bothWhy.includes('format errors') && !/\b(qualified|would have been kept)\b/i.test(bothWhy), 'Both-met-but-restored note missing or overclaimed');
+
+    // Refresh keeps keyboard focus and open drawer intact.
+    await page.locator('#arms-drawer > summary').click();
+    const rowBtn = page.locator('.evo-item[data-exp-id="exp-kept-b"]');
+    await rowBtn.focus();
+    await page.evaluate(() => document.getElementById('refresh').click());
+    await page.waitForLoadState('networkidle');
+    check(await page.locator('#arms-drawer').evaluate(el => el.open), 'Refresh closed open drawer');
+    check(await page.evaluate(() => document.activeElement?.dataset?.expId === 'exp-kept-b'), 'Refresh dropped focus from experiment row');
+
+    // Scrolling while a refresh is loading is not undone when it arrives.
+    let letGo; const held = new Promise(resolve => { letGo = resolve; });
+    viewOverride = null;
+    await page.route('**/api/evolution/exp-both-c', async r => { await held; await r.fulfill({json: views['exp-both-c']}); });
+    await page.evaluate(() => { scrollTo(0, 0); document.getElementById('refresh').click(); });
+    await page.waitForRequest('**/api/evolution/exp-both-c').catch(() => {});
+    await page.evaluate(() => scrollTo(0, 200));
+    letGo();
+    await page.waitForLoadState('networkidle');
+    check(await page.evaluate(() => scrollY) >= 150, 'A refresh scrolled the page back');
+    await page.unroute('**/api/evolution/exp-both-c');
+    // An experiment that cannot be loaded does not keep the story of the one before it.
+    await page.route('**/api/evolution/exp-kept-b', r => r.fulfill({status: 500, json: {}}));
+    await rowBtn.click();
+    await page.locator('#evo-title').getByText('Could not load this experiment').waitFor();
+    check(await page.locator('#evo-story').isHidden() && await page.locator('#evo-drawers').isHidden(), 'The earlier experiment stayed under the new name');
+    await page.unroute('**/api/evolution/exp-kept-b');
+    await page.locator('.evo-item[data-exp-id="exp-both-c"]').click();
+    await page.locator('#evo-title').getByText('New instructions for Documents long').waitFor();
+
+    // Kept experiment + no keep_check experiment.
+    await rowBtn.click();
+    await page.locator('#evo-answer').getByText('Argos kept this change').waitFor();
+    await page.locator('.evo-item[data-exp-id="exp-same-111aaa"]').click();
+    await page.locator('#evo-why').getByText('This record does not hold each run’s score.').waitFor();
+    check(await page.locator('#evo-bar-panel svg').count() === 0, 'No-keep_check experiment drew bar rows');
+    await page.locator('.evo-item[data-exp-id="exp-same-222bbb"]').click();
+    await page.locator('#evo-answer').getByText('Verdict recorded: deferred check.', {exact: true}).waitFor();
+
+    // A link to an experiment that is not saved here says so before showing another one.
+    await page.goto(new URL(`/evolution?token=${info.token}&id=gone`, page.url()).href, {waitUntil: 'networkidle'});
+    check((await page.locator('#evo-subtitle').textContent()).includes('not in the saved records') && await page.locator('#evo-subtitle').isVisible(), 'A dead link silently opened another experiment');
+    await page.locator('.evo-item[data-exp-id="exp-both-c"]').click();
+    check(await page.locator('#evo-subtitle').isHidden(), 'The dead link note stayed after another choice');
+
+    // Running experiment: shows runs finished so far without verdict or bar.
+    viewOverride = (id) => makeView(id, {state: 'running', decision: {verdict: null, rule: ''}, keep_check: null});
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#evo-answer').getByText('is running right now.').waitFor();
+    check((await page.locator('#evo-bar-panel').textContent()).includes('Runs finished so far') && !(await page.locator('#evo-bar-panel').textContent()).includes('Bar:'),
+      'Running experiment showed a bar or omitted partial runs');
+
+    // Failed restore: loudest alert banner visible with hash mismatch details.
+    viewOverride = (id) => makeView(id, {state: 'interrupted', decision: {verdict: 'restore_failed'}, recovery: {halted: true, restore_verified: false,
+      baseline_hash_expected: 'aaaa111122223333', baseline_hash_actual: 'bbbb444455556666'}});
+    await page.reload({waitUntil: 'networkidle'});
+    check(await page.locator('#halt-banner').isVisible() && (await page.locator('#halt-copy').textContent()).includes('aaaa11112222'), 'Failed restore banner missing');
+
+    // Only rehearsals: real empty state explains how one starts; rehearsals stay closed.
+    viewOverride = null;
+    curList = [listItems.at(-1)];
+    await page.reload({waitUntil: 'networkidle'});
+    check(await page.locator('#evo-empty').isVisible() && await page.locator('#evo-list-empty').isVisible(), 'Only-rehearsals empty state missing');
+    check(await page.locator('#evo-rehearsal-drawer').evaluate(el => !el.open), 'Only-rehearsals opened invented examples');
+
+    // Failing feed (503).
+    listStatus = 503;
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#evo-title').getByText('Could not load experiments').waitFor();
+    await page.unrouteAll({behavior: 'ignoreErrors'});
+
+    // Phone /evolution fits at 360px and stays under 3 screens (2220px).
+    const phoneEvo = await open('phone', '/evolution');
+    listStatus = 200; curList = listItems; viewOverride = null;
+    await phoneEvo.route('**/api/evolution', r => r.fulfill({json: {schema: 'argos-evolution-view/1', available: true, has_live_experiments: true, corrupt_lines: 0, experiments: curList}}));
+    await phoneEvo.route('**/api/evolution/*', r => r.fulfill({json: views[decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop())] || views['exp-short-a']}));
+    await phoneEvo.reload({waitUntil: 'networkidle'});
+    await phoneEvo.locator('#evo-title').getByText('New instructions for Long jobs · Dec 27').waitFor();
+    await fits(phoneEvo, 'phone /evolution');
+    check(await phoneEvo.locator('.evo-item').evaluateAll(rows => rows.filter(r => r.offsetParent).every(r => r.scrollHeight <= r.clientHeight + 1)), 'Phone list cuts its rows off');
+    const phoneEvoH = await phoneEvo.evaluate(() => document.documentElement.scrollHeight);
+    check(phoneEvoH < 2220, `Phone /evolution too tall: ${phoneEvoH}px (limit 2220px)`);
+    await phoneEvo.unrouteAll({behavior: 'ignoreErrors'});
+
+    // Home uses the same plain experiment title and links to ?id=.
+    const homePage = await open('desktop', '/home');
+    await homePage.route('**/api/activity', async r => {
+      const base = await (await r.fetch()).json();
+      return r.fulfill({json: {...base, evolution: {has_live_experiments: true, latest: listItems[0]}}});
+    });
+    await homePage.reload({waitUntil: 'networkidle'});
+    check((await homePage.locator('#experiment').textContent()).includes('New instructions for Long jobs · Dec 27'), 'Home did not use plain experiment title');
+    check((await homePage.locator('#to-experiments').getAttribute('href')).includes('id=exp-short-a'), 'Home experiment link missing ?id=');
+    await homePage.unrouteAll({behavior: 'ignoreErrors'});
+  };
   await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup(), advanced(), runAgain(), liveTests(), compareRuns()]);
   await modelsLoop();
+  await experimentsPage();
   check(!errors.length, errors.join('\n'));
   console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off, tune-up kept and undone');
 } finally {
