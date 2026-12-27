@@ -108,4 +108,4 @@ Accepted, with these corrections:
 - The harder-practice sentence moved into its own fold, so one sentence leads the page.
 - On a phone the run details use two columns, and "Choose another test" jumps to the list.
 
-Checked: all 186 Python test files (one failure, the placeholder above, fixed and rerun), all Node tests, and the eight browser checks that open these pages. Viewed on desktop and phone sizes with real saved scores. Not checked: Firefox and a real iPhone.
+Checked: all 186 Python test files (one failure, the placeholder above, fixed and rerun), the Node tests (four failures in `test-model-download-status.mjs`, first caught by CI: the tests were updated for the new cards, and an unread model list is no longer called empty; `test-improvement-plugin.mjs` needs a package missing here and runs in CI), and the eight browser checks that open these pages. Viewed on desktop and phone sizes with real saved scores. Not checked: Firefox and a real iPhone.
