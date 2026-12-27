@@ -30,8 +30,9 @@
         <h2 id="activity-title-heading">Right now</h2>
         <span id="watch-state" class="adv-badge">Checking</span>
       </div>
-      <article class="card hero" aria-live="polite">
-        <div class="duel" id="duel" hidden>
+      <article class="card hero">
+        <div id="watch-live-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+        <div id="duel" class="duel" hidden>
           <div class="overview">
             <svg id="coverage-ring" viewBox="0 0 120 120" role="img" hidden>
               <circle cx="60" cy="60" r="57" class="ticks" pathLength="240" stroke-dasharray="1 3"/>
@@ -50,22 +51,41 @@
             </div>
           </div>
           <div id="round-summary" hidden></div>
-          <div id="benchmark" hidden>
-            <p id="benchmark-name"></p>
-            <div><span id="own-count"></span><progress id="own-bar"></progress></div>
-            <div><span id="best-count"></span><progress id="best-bar"></progress></div>
-            <p id="margin"></p>
+        </div>
+        <div id="watch-run-head" class="watch-run-head" hidden>
+          <div class="watch-run-title-block">
+            <p id="watch-source" class="watch-source"></p>
+            <h3 id="activity-title" class="watch-run-title">Checking for active tests…</h3>
+            <p id="watch-raw-title" class="watch-raw-id" hidden></p>
+          </div>
+          <div class="watch-run-model-block">
+            <strong id="watch-model-name" class="watch-model-name"></strong>
+            <small id="watch-model-tag" class="watch-raw-id" hidden></small>
           </div>
         </div>
-        <div id="activity-title" class="run-name">Checking for active tests…</div>
         <div id="activity-stage" class="muted">Waiting for the latest update from this computer.</div>
         <p id="monitor-cta" class="monitor-cta" hidden><a id="monitor-cta-link" class="adv-btn adv-btn-primary">Go to Run a test</a></p>
         <div id="concurrent-alert" class="alert" role="alert" hidden></div>
         <div id="running-details" hidden>
-          <div class="progress-block">
-            <div class="progress-meta"><span id="run-progress-label">Completed</span><strong id="run-count">—</strong></div>
-            <progress id="run-progress" max="1" value="0" aria-labelledby="run-progress-label" aria-describedby="run-count"></progress>
+          <div class="watch-glance-counts">
+            <strong id="watch-question-line" class="watch-big-count">—</strong>
+            <span id="watch-score-line" class="watch-big-score">—</span>
           </div>
+          <div class="progress-block watch-progress-block">
+            <progress id="run-progress" max="1" value="0" aria-labelledby="watch-question-line" aria-describedby="watch-score-line"></progress>
+          </div>
+          <div class="facts watch-facts">
+            <div><span id="live-clock-label">Running for</span><strong id="live-clock">—</strong><small id="live-clock-scope" class="fact-sub"></small></div>
+            <div><span id="live-eta-label">Time left</span><strong id="live-eta">—</strong><small id="live-eta-note" class="fact-sub"></small></div>
+            <div><span>Now</span><strong id="live-item">—</strong><small id="live-phase" class="fact-sub"></small></div>
+          </div>
+          <div id="benchmark" class="watch-benchmark" hidden>
+            <p id="benchmark-name"></p>
+            <div class="watch-bench-row"><span id="own-count"></span><progress id="own-bar"></progress></div>
+            <div class="watch-bench-row"><span id="best-count"></span><progress id="best-bar"></progress></div>
+            <p id="margin"></p>
+          </div>
+          <div class="streaks watch-streaks"><span>Pass streak <strong id="pass-streak">—</strong></span><span>Miss streak <strong id="miss-streak">—</strong></span></div>
           <div id="trouble-spots" class="trouble-spots" hidden>
             <div class="trouble-head"><strong>Trouble spots</strong><span id="trouble-summary"></span></div>
             <div id="trouble-live-misses" class="trouble-live-misses" hidden>
@@ -81,17 +101,10 @@
               <ul id="trouble-saved-skills" class="trouble-saved-skills"></ul>
             </div>
           </div>
-          <div class="streaks"><span>Pass streak <strong id="pass-streak">—</strong></span><span>Miss streak <strong id="miss-streak">—</strong></span></div>
-          <div class="facts">
-            <div><span>Graded</span><strong id="live-graded">—</strong></div>
-            <div><span>Correct</span><strong id="live-score">—</strong></div>
-            <div><span>Current question</span><strong id="live-item">—</strong></div>
-            <div><span>Stage</span><strong id="live-phase">—</strong></div>
-            <div><span id="live-clock-label">Test timer</span><strong id="live-clock">—</strong><small id="live-clock-scope" class="fact-sub"></small></div>
-            <div><span id="live-eta-label">Estimated time left</span><strong id="live-eta">—</strong><small id="live-eta-note" class="fact-sub"></small></div>
-          </div>
+          <p id="watch-campaign-caveat" class="watch-caveat" hidden></p>
+          <div id="watch-stop-bar" class="watch-stop-bar"></div>
         </div>
-        <p id="unmatched" class="comparison-note"></p>
+        <p id="unmatched" class="comparison-note" hidden></p>
         <p id="watch-note" class="note">Only active tests appear here. Prompts and answers stay on this computer.</p>
       </article>
     </section>
