@@ -18,6 +18,12 @@ function inventoryHarness() {
       return elements.get(id);
     }},
     card: (parent, title, text) => parent.children.push({title, text}),
+    modelCard: (parent, rawTag, prefix, detail) =>
+      parent.children.push({title: prefix ? `${prefix} · ${rawTag}` : rawTag, text: detail}),
+    syncEmptyHeading: (listEl, emptyId) => {
+      const emptyEl = elements.get(emptyId);
+      if (emptyEl) emptyEl.hidden = Boolean(listEl && listEl.children.length > 0);
+    },
     selectionButton: () => {},
     syncAssistantPanel: () => {},
   });
