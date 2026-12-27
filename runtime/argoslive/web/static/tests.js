@@ -1143,15 +1143,34 @@ if (byId('rings')) {
     if (!run) return;
     const model = String(run.model || '').split(',').map(tag => argos.friendlyModel(tag)).filter(Boolean).join(' and ');
     const count = argos.formatRunProgress(run);
-    const what = argos.formatSuiteTitle(run.title) + (model ? ' with ' + model : '');
+    const when = run.updated ? new Date(run.updated) : null;
+    const whenText = when && !Number.isNaN(when.getTime())
+      ? ' (' + when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) + ')'
+      : '';
+    const what = argos.formatSuiteTitle(run.title) + (model ? ' with ' + model : '') + whenText;
     line.textContent = run.status === 'running' ? 'Running now: ' + what + (count ? ', ' + count : '') + '.'
       : run.status === 'complete' ? 'Last test: ' + what + '. ' + (run.score ? count : 'No score reported') + '.'
       : 'Last test: ' + what + '. ' + (run.status === 'stale' ? 'Its updates stopped' : 'It did not finish') + (count ? ' (' + count + ')' : '') + '.';
   }
   if (window.argosWorkspace?.activity) showLastTest(window.argosWorkspace.activity);
   window.addEventListener('argos-activity', event => { if (event.detail) showLastTest(event.detail); });
-  update();
-  setInterval(update,5000);
+  // Poll extra comparison reports only while their disclosure is open.
+  let orbitTimer = 0;
+  const orbitFold = byId('orbit-disclosure');
+  function syncOrbitPolling() {
+    if (orbitTimer) { window.clearInterval(orbitTimer); orbitTimer = 0; }
+    if (orbitFold && orbitFold.open && !paused) {
+      update();
+      orbitTimer = window.setInterval(update, 5000);
+    }
+  }
+  if (orbitFold) {
+    orbitFold.addEventListener('toggle', syncOrbitPolling);
+    if (orbitFold.open) syncOrbitPolling();
+  } else {
+    update();
+    orbitTimer = window.setInterval(update, 5000);
+  }
 }
 
 /* Score history from GET /api/score-history (first on Test results). */
@@ -2633,30 +2652,46 @@ if (byId('score-history')) {
     renderStretches(active);
   }
   async function loadHistory() {
-    if (loadingHistory) return;
+    const reqId = ++histReqSeq;
     loadingHistory = true;
     try {
       const response = await fetch('/api/score-history', { cache: 'no-store', headers: tokenHeaders() });
       if (!response.ok) throw Error('Unavailable');
-      historyData = await response.json();
-      if (!Array.isArray(historyData.lines)) throw Error('Invalid');
+      const next = await response.json();
+      if (reqId !== histReqSeq) return;
+      if (!Array.isArray(next.lines)) throw Error('Invalid');
+      // Read scroll position and focused row just before redrawing so scrolling during a fetch is never undone.
+      const savedY = window.scrollY;
+      const focusedLineKey = document.activeElement?.dataset?.lineKey || '';
+      historyData = next;
       if (!userPickedModel) selectedModel = '';
       renderSelected();
+      if (focusedLineKey) {
+        const match = [...document.querySelectorAll('#sh-tests .sh-pick')].find(b => b.dataset.lineKey === focusedLineKey);
+        if (match) match.focus({ preventScroll: true });
+      }
+      window.scrollTo({ top: savedY, behavior: 'instant' });
       if (pendingCompare) {
         const req = pendingCompare;
         pendingCompare = null;
         openComparison(req.before, req.after, { updateUrl: false, scroll: false });
       }
     } catch {
-      byId('sh-headline').textContent = 'Could not load score history right now.';
+      if (reqId !== histReqSeq) return;
+      historyData = null;
+      byId('sh-overview-count').textContent = 'Score history could not be loaded.';
+      byId('sh-headline').textContent = '';
       byId('sh-subtitle').textContent = '';
+      byId('sh-left-out').textContent = '';
+      byId('sh-limitations').textContent = '';
+      placeDetailPanel(null);
       showState(
         'Could not load score history.',
         'Check that Argos is running and try again.',
         true
       );
     } finally {
-      loadingHistory = false;
+      if (reqId === histReqSeq) loadingHistory = false;
     }
   }
   window.addEventListener('popstate', () => {

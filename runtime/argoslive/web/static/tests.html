@@ -20,10 +20,6 @@
       <h1>Test results</h1>
       <p id="tests-last" class="adv-answer" role="status" hidden></p>
     </div>
-    <div class="adv-head-actions">
-      <span id="status" class="adv-status" role="status">Checking for extra reports…</span>
-      <button id="pause" class="adv-btn" type="button">Pause updates</button>
-    </div>
   </div>
 
   <section id="score-history" class="sh-section" aria-labelledby="sh-title">
@@ -117,6 +113,7 @@
     </div>
   </section>
 
+  <div class="sh-bottom-folds">
   <details id="hp-disclosure" class="adv-details hp-disclosure">
     <summary><span>Harder practice set (30 questions)</span><span class="adv-status">Qwen3.8 and Qwen4</span></summary>
     <div class="adv-details-body">
@@ -126,12 +123,16 @@
   </details>
 
   <details id="orbit-disclosure" class="adv-details hp-orbit-disclosure">
-    <summary><span>More comparison reports (Qwen4)</span><span id="orbit-summary-state" class="adv-status">Checking…</span></summary>
+    <summary><span>More comparison reports (Qwen4)</span><span id="orbit-summary-state" class="adv-status">Open to check</span></summary>
     <div class="adv-details-body">
       <div class="hp-orbit-divider">
         <div>
           <h2>Qwen4 comparison reports</h2>
           <p>Separate comparison reports. For running tests and campaigns, use Live tests.</p>
+        </div>
+        <div class="adv-head-actions">
+          <span id="status" class="adv-status" role="status">Open to check for extra reports.</span>
+          <button id="pause" class="adv-btn" type="button">Pause updates</button>
         </div>
       </div>
       <div id="orbit-empty" class="adv-empty" hidden></div>
@@ -171,8 +172,9 @@
       <div id="comparison"></div>
     </div>
   </details>
+  </div>
 
-  <footer class="adv-note">Latest reports per model and test set. Checks for updates every 5 seconds. Only general ability has automatic accuracy scores. Each square is one question in report order. A source receipt records that a tool was called; it cannot confirm that the source supports the answer.</footer>
+  <footer class="adv-note">Extra comparison reports check for updates every 5 seconds while open. Only general ability has automatic accuracy scores. Each square is one question in report order. A source receipt records that a tool was called; it cannot confirm that the source supports the answer.</footer>
 </main>
 </body>
 </html>

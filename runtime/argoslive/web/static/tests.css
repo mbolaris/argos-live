@@ -124,6 +124,14 @@ body.hp-tests-page .sh-cell-score{font-weight:700;color:#edf4fa}
 body.hp-tests-page .sh-cell-verdict{min-width:0;display:flex;align-items:center}
 body.hp-tests-page .sh-cell-spark{display:flex;align-items:center;justify-content:center}
 body.hp-tests-page .sh-spark{display:block;width:62px;height:18px}
+body.hp-tests-page .sh-bottom-folds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px;align-items:start}
+body.hp-tests-page .sh-bottom-folds>.adv-details{margin-top:0}
+body.hp-tests-page .sh-bottom-folds>.adv-details[open]{grid-column:1/-1}
+@media(min-width:961px){
+  body.hp-tests-page main{padding:20px 28px 28px}
+  body.hp-tests-page h1{font-size:clamp(28px,3.6vw,38px)}
+  body.hp-tests-page .adv-note{margin-top:12px;padding-top:10px}
+}
 body.hp-tests-page .hp-disclosure{margin-top:26px}
 .hp-root{margin:0;padding:0;border:0;background:none;color:#edf4fa;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .hp-root *{box-sizing:border-box}
@@ -319,6 +327,7 @@ body.hp-tests-page #comparison progress::-webkit-progress-value{background:#65d3
 
 @media(max-width:960px){
   body.hp-tests-page .sh-layout{grid-template-columns:minmax(0,1fr)}
+  body.hp-tests-page .sh-bottom-folds{grid-template-columns:minmax(0,1fr)}
   body.hp-tests-page .sh-col-head{display:none}
   body.hp-tests-page .sh-table-wrap{padding:8px 10px}
   body.hp-tests-page .sh-pick,body.hp-tests-page .sh-pick.is-older{grid-template-columns:minmax(0,1fr) auto 58px;gap:2px 8px;padding:8px 10px}
