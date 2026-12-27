@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'runtime'))
 sys.path.insert(0, str(ROOT / 'tests'))
 from argoslive import score_history
+from argoslive.bench_ability import summaries
 from argoslive.results import Store
 from argoslive.web.benchmarks import View as BenchmarkView
 from argoslive.web.server import DashboardServer
@@ -136,8 +137,74 @@ class ScoreHistoryTests(unittest.TestCase):
                 self.assertEqual(json.loads(body)['schema'], 'argos-score-history/1')
                 self.assertEqual(get('/api/score-history?model=x')[0], 400)
                 self.assertNotEqual(get('/api/score-history', token='wrong')[0], 200)
+                self.assertEqual(get('/api/score-history/compare')[0], 400)
+                self.assertEqual(get('/api/score-history/compare?before=x&after=../y')[0], 400)
             finally:
                 server.shutdown()
+
+
+
+class CompareTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.store = Store(Path(folder.name) / 'results')
+
+    def save(self, *args, right=None, **kwargs):
+        run = saved_run(*args, **kwargs)
+        if right is not None:
+            for index, item in enumerate(run['items']):
+                item.update(score=int(index in right), outcome='pass' if index in right else 'wrong_answer')
+            run['summary'] = summaries(run['items'])
+        self.store.save(run)
+        return run['id']
+
+    def test_names_what_flipped_and_how_often_each_setup_gets_it_right(self):
+        old = [self.save('quick', 0, right=right, day=day, settings=settings(4096))
+               for day, right in enumerate(({0, 1}, {0, 2}))]
+        new = self.save('quick', 0, right={0, 3}, day=2, settings=settings(8192))
+        found = score_history.compare(self.store, old[1], new)
+        self.assertEqual((found['before']['correct'], found['after']['correct']), (2, 2))
+        self.assertEqual(found['changes'], [{'setting': 'answer_limit', 'from': 4096, 'to': 8192}])
+        flipped = [(index, row['before'], row['after'], row['runs']) for index, row in enumerate(found['questions'])
+                   if row['before'] != row['after']]
+        self.assertEqual(flipped, [
+            (2, 1, 0, {'before': {'right': 1, 'of': 2}, 'after': {'right': 0, 'of': 1}}),
+            (3, 0, 1, {'before': {'right': 0, 'of': 2}, 'after': {'right': 1, 'of': 1}})])
+        self.assertEqual(sum(row['total'] for row in found['categories']), found['before']['total'])
+        self.assertEqual(found['heldout']['total'], 0)
+
+    def test_held_out_questions_are_totals_only(self):
+        first = self.save('long-jobs', 3, day=0, heldout_passes=1)
+        second = self.save('long-jobs', 4, day=1, heldout_passes=3)
+        found = score_history.compare(self.store, first, second)
+        run = self.store.load(first)
+        secret = [item['item_id'] for item in run['items'] if item.get('partition') == 'heldout']
+        self.assertTrue(secret)
+        self.assertEqual(found['heldout'], {'total': len(secret), 'before': 1, 'after': 3, 'gained': 2, 'lost': 0})
+        text = json.dumps(found)
+        self.assertEqual([key for key in secret if json.dumps(key) in text], [])
+        self.assertEqual(len(found['questions']) + len(secret), len(run['items']))
+
+    def test_runs_that_do_not_belong_together_are_refused(self):
+        first = self.save('quick', 3, day=0)
+        part = self.save('quick', 3, day=1, drop_items=2)
+        failed = self.save('quick', 3, day=2, state='failed')
+        other = self.save('standard', 3, day=3)
+        for second in (first, part, failed, other, 'f' * 32, '../x', ''):
+            status, body = score_history.compare_reply(self.store, f'before={first}&after={second}')
+            self.assertEqual(status, 400, second)
+            self.assertNotIn(str(self.store.root), body['error'])
+        self.assertEqual(score_history.compare_reply(None, f'before={first}&after={part}')[0], 503)
+        for query in ('', f'before={first}', f'before={first}&after={part}&after={other}', f'before={first}&after={part}&x=1'):
+            self.assertEqual(score_history.compare_reply(self.store, query)[0], 400)
+
+    def test_two_models_can_be_compared_on_the_same_questions(self):
+        first = self.save('quick', 3, day=0, model='one:8b')
+        second = self.save('quick', 5, day=1, model='two:8b')
+        found = score_history.compare(self.store, first, second)
+        self.assertFalse(found['same_model'])
+        self.assertEqual({row['runs']['after']['of'] for row in found['questions']}, {1})
 
 
 if __name__ == '__main__':

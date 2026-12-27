@@ -16,6 +16,7 @@ Rules it keeps:
 import copy
 import hashlib
 import json
+from urllib.parse import parse_qs
 
 from .results import Store
 
@@ -175,3 +176,98 @@ def report(store=None):
     lines.sort(key=lambda line: (line['points'][-1]['created'], line['test'], line['model']), reverse=True)
     return {'schema': SCHEMA, 'runs_for_comparison': RUNS_FOR_COMPARISON, 'lines': lines,
             'left_out': left_out, 'limitations': LIMITATIONS}
+
+
+def _side(run, total):
+    return {'run_id': run['id'], 'created': run['created'], 'model': run['model'], 'total': total,
+            'correct': sum(item['score'] for item in run['items']), 'seconds': _seconds(run),
+            'no_reply': sum(bool(item.get('no_reply')) for item in run['items']), 'setup': _setup(run)}
+
+
+def compare(store, before_id, after_id):
+    """Which questions changed between two complete runs of the same questions. Read-only.
+
+    Held-out questions appear only as totals: naming them would let the next change be fitted to them.
+    One question flipping between two runs is often chance, so every run of each setup is counted as well.
+    """
+    from .web.remote_monitor import _heldout_item_ids
+    store = store or Store()
+    runs = [store.load(before_id), store.load(after_id)]
+    tests = [_test_of(run.get('suite_version')) for run in runs]
+    scores = [{item['item_id']: item for item in run['items']} for run in runs]
+    if before_id == after_id or tests[0] is None or runs[0]['suite_version'] != runs[1]['suite_version']:
+        raise ValueError('Choose two different runs of the same test and version')
+    if any(run.get('state') != 'completed' or not _dict(run.get('coverage')).get('complete') for run in runs):
+        raise ValueError('Both runs must be complete')
+    if not scores[0] or set(scores[0]) != set(scores[1]):
+        raise ValueError('The two runs did not ask the same questions')
+    hidden = _heldout_item_ids(runs[0]['suite_version'])
+    before, after = scores
+    questions, heldout = [], {'total': 0, 'before': 0, 'after': 0, 'gained': 0, 'lost': 0}
+    for key, old in before.items():
+        new = after[key]
+        if key in hidden or 'heldout' in (old.get('partition'), new.get('partition')):
+            heldout['total'] += 1
+            heldout['before'] += old['score']
+            heldout['after'] += new['score']
+            heldout['gained'] += new['score'] > old['score']
+            heldout['lost'] += new['score'] < old['score']
+            continue
+        questions.append({'item_id': key, 'category': new.get('category') or old.get('category'),
+                          'before': old['score'], 'after': new['score'],
+                          'before_no_reply': bool(old.get('no_reply')), 'after_no_reply': bool(new.get('no_reply'))})
+    history = _repeats(store, runs, set(before), [row['item_id'] for row in questions])
+    for row in questions:
+        row['runs'] = history[row['item_id']]
+    categories = {}
+    for row in questions:
+        entry = categories.setdefault(row['category'], {'category': row['category'], 'total': 0, 'before': 0, 'after': 0})
+        entry['total'] += 1
+        entry['before'] += row['before']
+        entry['after'] += row['after']
+    sides = [_side(run, len(before)) for run in runs]
+    return {'schema': 'argos-run-comparison/1', 'path': tests[0][0], 'test': tests[0][1], 'version': tests[0][2],
+            'before': sides[0], 'after': sides[1], 'changes': _changes(sides[0]['setup'], sides[1]['setup']),
+            'same_model': runs[0]['model'] == runs[1]['model'], 'questions': questions, 'heldout': heldout,
+            'categories': sorted(categories.values(), key=lambda row: str(row['category'])), 'limitations': LIMITATIONS}
+
+
+def _repeats(store, pair, asked, shown):
+    """For each shown question: how often each side's model and setup got it right, over every matching run."""
+    wanted = [(run['model'], _setup(run)) for run in pair]
+    found = {key: [{'right': 0, 'of': 0}, {'right': 0, 'of': 0}] for key in shown}
+    for record in store.list().get('runs', []):
+        if record.get('kind') != 'ability' or record.get('model') not in {model for model, _ in wanted}:
+            continue
+        try:
+            run = store.load(record['id'])
+        except (OSError, ValueError):
+            continue
+        if (run.get('suite_version') != pair[0]['suite_version'] or run.get('state') != 'completed'
+                or not _dict(run.get('coverage')).get('complete') or {item['item_id'] for item in run['items']} != asked):
+            continue
+        setup = (run['model'], _setup(run))
+        for side, want in enumerate(wanted):
+            if setup != want:
+                continue
+            for item in run['items']:
+                if item['item_id'] in found:
+                    found[item['item_id']][side]['right'] += item['score']
+                    found[item['item_id']][side]['of'] += 1
+    return {key: {'before': value[0], 'after': value[1]} for key, value in found.items()}
+
+
+def compare_reply(store, query):
+    """Answer a page's request: status and body. Unusable choices explain themselves; nothing else does."""
+    try:
+        asked = parse_qs(query, max_num_fields=3)
+        if set(asked) - {'token', 'before', 'after'} or any(len(asked.get(key, [])) != 1 for key in ('before', 'after')):
+            return 400, {'error': 'Choose two runs to compare'}
+        if store is None:
+            return 503, {'error': 'Score history unavailable'}
+        return 200, compare(store, asked['before'][0], asked['after'][0])
+    except ValueError as error:
+        known = ('Choose two different runs', 'Both runs must', 'The two runs did not', 'Benchmark run not found')
+        return 400, {'error': str(error) if str(error).startswith(known) else 'Those runs cannot be compared'}
+    except (OSError, TypeError, KeyError, AttributeError):
+        return 503, {'error': 'Score history unavailable'}
