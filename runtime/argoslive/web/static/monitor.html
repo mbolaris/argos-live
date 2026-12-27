@@ -32,25 +32,16 @@
       </div>
       <article class="card hero">
         <div id="watch-live-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-        <div id="duel" class="duel" hidden>
-          <div class="overview">
-            <svg id="coverage-ring" viewBox="0 0 120 120" role="img" hidden>
-              <circle cx="60" cy="60" r="57" class="ticks" pathLength="240" stroke-dasharray="1 3"/>
-              <circle cx="60" cy="60" r="57" class="cardinals" pathLength="240" stroke-dasharray="3 57"/>
-              <circle cx="60" cy="60" r="41" class="dial"/>
-              <circle cx="60" cy="60" r="49" class="track"/>
-              <circle cx="60" cy="60" r="49" pathLength="100" transform="rotate(-90 60 60)" id="coverage-arc"/>
-              <text x="60" y="59" id="ring-value"></text>
-              <text x="60" y="77" id="ring-label"></text>
-            </svg>
-            <div>
-              <small id="model-role"></small>
-              <strong id="tested-model"></strong>
-              <small id="tested-tag"></small>
-              <span id="form-label"></span>
-            </div>
+        <div id="watch-ended-box" class="watch-ended-box" role="status" hidden>
+          <p id="watch-ended-text"></p>
+          <a id="watch-ended-link" class="adv-btn" hidden></a>
+        </div>
+        <div id="watch-idle-row" class="watch-idle-row" hidden>
+          <p id="watch-idle-text" class="watch-idle-text"></p>
+          <div class="watch-idle-actions">
+            <a id="watch-idle-history" class="adv-btn" hidden>See in Score history</a>
+            <a id="monitor-cta-link" class="adv-btn adv-btn-primary" hidden>Run a test</a>
           </div>
-          <div id="round-summary" hidden></div>
         </div>
         <div id="watch-run-head" class="watch-run-head" hidden>
           <div class="watch-run-title-block">
@@ -64,7 +55,6 @@
           </div>
         </div>
         <div id="activity-stage" class="muted">Waiting for the latest update from this computer.</div>
-        <p id="monitor-cta" class="monitor-cta" hidden><a id="monitor-cta-link" class="adv-btn adv-btn-primary">Go to Run a test</a></p>
         <div id="concurrent-alert" class="alert" role="alert" hidden></div>
         <div id="running-details" hidden>
           <div class="watch-glance-counts">
@@ -104,7 +94,6 @@
           <p id="watch-campaign-caveat" class="watch-caveat" hidden></p>
           <div id="watch-stop-bar" class="watch-stop-bar"></div>
         </div>
-        <p id="unmatched" class="comparison-note" hidden></p>
         <p id="watch-note" class="note">Only active tests appear here. Prompts and answers stay on this computer.</p>
       </article>
     </section>

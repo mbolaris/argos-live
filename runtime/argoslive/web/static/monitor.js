@@ -1341,47 +1341,16 @@ const machineLink = byId('machine-link');
 if (machineLink) machineLink.addEventListener('click', () => { byId('machine').open = true; });
 if (location.hash === '#machine') byId('machine').open = true;
 
-function showDuel(row, live, profile) {
-  const panel = byId('duel');
-  panel.hidden = Boolean(live) || !row;
-  panel.classList.toggle('live-compact', false);
+function showDuel(row, live) {
   const bench = byId('benchmark');
-  const best = row?.prior_best;
-  if (live) {
-    if (bench) bench.hidden = !best;
-    byId('unmatched').hidden = true;
-    if (!best || !row) return;
-    const plainModel = tag => window.argosWorkspace?.friendlyModel?.(tag) || safe(tag, 256);
-    const delta = row.correct - best.matched;
-    put('benchmark-name', `Same point vs best earlier run · ${plainModel(best.model)} (${safe(best.model, 256)}) · ${best.correct}/${best.total} full score`);
-    for (const [id, name, value] of [['own', 'This run', row.correct], ['best', 'Best earlier', best.matched]]) {
-      const bar = byId(`${id}-bar`);
-      bar.max = best.count;
-      bar.value = value;
-      bar.setAttribute('aria-label', name);
-      put(`${id}-count`, `${name} ${value}/${best.count}`);
-    }
-    const gap = delta ? `${Math.abs(delta)} ${delta > 0 ? 'ahead' : 'behind'}` : 'Tied';
-    put('margin', `${gap} on the first ${best.count} matching questions · ${best.runs} earlier ${best.runs === 1 ? 'run' : 'runs'}`);
-    return;
-  }
-  if (!row) {
-    if (bench) bench.hidden = true;
-    byId('unmatched').hidden = true;
-    return;
-  }
-  overview(row, false, profile);
-  put('model-role', 'LAST SAVED ROUND');
+  if (!bench) return;
+  const best = live ? row?.prior_best : null;
+  bench.hidden = !best;
+  if (!best || !row) return;
   const plainModel = tag => window.argosWorkspace?.friendlyModel?.(tag) || safe(tag, 256);
-  put('tested-model', row.model ? plainModel(row.model) : row.last_step_model ? `Last test step · ${plainModel(row.last_step_model)}` : 'Model not reported');
-  put('tested-tag', safe(row.model || row.last_step_model, 256));
-  if (bench) bench.hidden = !best;
-  byId('unmatched').hidden = !!best;
-  put('unmatched', row.complete ? 'No earlier complete run with the same questions.' : 'Partial run · comparison withheld');
-  if (!best || !bench) return;
   const delta = row.correct - best.matched;
-  put('benchmark-name', `Previous best · ${plainModel(best.model)} (${safe(best.model, 256)}) · ${best.correct}/${best.total} overall`);
-  for (const [id, name, value] of [['own', 'This run', row.correct], ['best', 'Prior best', best.matched]]) {
+  put('benchmark-name', `Same point vs best earlier run · ${plainModel(best.model)} (${safe(best.model, 256)}) · ${best.correct}/${best.total} full score`);
+  for (const [id, name, value] of [['own', 'This run', row.correct], ['best', 'Best earlier', best.matched]]) {
     const bar = byId(`${id}-bar`);
     bar.max = best.count;
     bar.value = value;
@@ -1474,6 +1443,126 @@ let stopError = '';
 let stopBarDrawn = '';
 let lastWatchAnnounced = '';
 let lastWatchPayload = null;
+let lastActiveRun = null;
+let endedNotice = null;
+let resolvingEnded = false;
+
+function formatDateLocal(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function scoreHistoryHref(testKey) {
+  if (!argos?.href) return '';
+  const dest = new URL(argos.href('lab'), location.href);
+  if (testKey) dest.searchParams.set('test', testKey);
+  return dest.pathname + dest.search;
+}
+
+function renderEndedNotice() {
+  const box = byId('watch-ended-box');
+  const text = byId('watch-ended-text');
+  const link = byId('watch-ended-link');
+  if (!box || !text || !link) return;
+  box.hidden = !endedNotice;
+  if (!endedNotice) return;
+  box.dataset.tone = endedNotice.tone || 'warn';
+  text.textContent = endedNotice.text;
+  if (endedNotice.testKey && argos?.route?.('lab')) {
+    link.hidden = false;
+    link.href = scoreHistoryHref(endedNotice.testKey);
+    link.textContent = `See ${friendlySuiteText(endedNotice.testKey)} in Score history`;
+  } else if (endedNotice.tone === 'done' && argos?.route?.('lab')) {
+    link.hidden = false;
+    link.href = scoreHistoryHref('');
+    link.textContent = 'See Score history';
+  } else {
+    link.hidden = true;
+  }
+}
+
+async function resolveEndedRun(ended, recentRows) {
+  if (resolvingEnded || !ended) return;
+  resolvingEnded = true;
+  const testName = friendlySuiteText(ended.title || ended.kind);
+  const candidateIds = new Set(ended.runIds || []);
+  try {
+    if (!phone && ended.kind === 'lap' && argos?.lap) {
+      const rec = await argos.lap.get().catch(() => null);
+      for (const step of rec?.steps || []) {
+        if (step?.kind === 'ability' && step.run_id) candidateIds.add(String(step.run_id));
+      }
+    } else if (!phone && ended.kind === 'queue') {
+      const q = await api('/api/shakedown/queue').catch(() => null);
+      for (const entry of q?.entries || []) {
+        for (const step of entry?.steps || []) {
+          if (step?.kind === 'ability' && step.run_id) candidateIds.add(String(step.run_id));
+        }
+      }
+    }
+    await loadWatchHistory();
+    let matched = null;
+    if (candidateIds.size && watchHistory?.lines?.length) {
+      for (const line of watchHistory.lines) {
+        const pts = line.points || [];
+        const idx = pts.findIndex(p => p && candidateIds.has(p.run_id));
+        if (idx >= 0) { matched = { line, idx }; break; }
+      }
+    }
+    if (matched) {
+      const { line, idx } = matched;
+      const pts = line.points;
+      const pt = pts[idx];
+      const name = friendlySuiteText(line.test);
+      let detail;
+      if (pts.length === 1 && idx === 0) {
+        detail = `${name} — ${pt.correct} of ${line.total} on the first saved run.`;
+      } else if (idx > 0) {
+        const before = pts.slice(0, idx);
+        const ordered = before.every(p => String(p.created || '') <= String(pt.created || ''));
+        const bestBefore = Math.max(...before.map(p => Number(p.correct) || 0));
+        detail = `${name} — ${pt.correct} of ${line.total}.${ordered ? ` The best run before it was ${bestBefore}.` : ''}`;
+      } else {
+        detail = `${name} — ${pt.correct} of ${line.total}.`;
+      }
+      endedNotice = { tone: 'done', text: `Finished: ${detail}`, testKey: line.test };
+    } else {
+      const recentMatch = candidateIds.size
+        ? (Array.isArray(recentRows) ? recentRows : []).find(r => r && candidateIds.has(r.run_id))
+        : null;
+      if (recentMatch && !recentMatch.complete) {
+        const name = friendlySuiteText(recentMatch.suite_version || recentMatch.suite);
+        const scored = isCount(recentMatch.correct) && isCount(recentMatch.scored_total) && recentMatch.scored_total > 0
+          ? ` — ${recentMatch.correct} of ${recentMatch.scored_total} scored` : '';
+        endedNotice = {
+          tone: 'warn',
+          text: `${name} ended without completing${scored}. Not added to Score history.`,
+          testKey: argos?.suiteKey?.(recentMatch.suite_version || recentMatch.suite) || '',
+        };
+      } else if (recentMatch && recentMatch.complete) {
+        const name = friendlySuiteText(recentMatch.suite_version || recentMatch.suite);
+        const scored = isCount(recentMatch.correct) && isCount(recentMatch.scored_total) && recentMatch.scored_total > 0
+          ? ` — ${recentMatch.correct} of ${recentMatch.scored_total}` : '';
+        endedNotice = {
+          tone: 'done',
+          text: `Finished: ${name}${scored}.`,
+          testKey: argos?.suiteKey?.(recentMatch.suite_version || recentMatch.suite) || '',
+        };
+      } else {
+        endedNotice = {
+          tone: 'warn',
+          text: `${testName} ended. No saved result was found for this run.`,
+          testKey: '',
+        };
+      }
+    }
+  } finally {
+    resolvingEnded = false;
+  }
+  announceWatch(endedNotice.text);
+  renderEndedNotice();
+}
 
 async function loadWatchHistory() {
   try {
@@ -1726,7 +1815,19 @@ function showWatch(data, nowMs = Date.now()) {
   if (!activity) {
     confirmingStop = false;
     stopError = '';
+    if (lastActiveRun && !conflicts.length) {
+      const ended = lastActiveRun;
+      lastActiveRun = null;
+      resolveEndedRun(ended, data?.recent_results);
+    }
+  } else {
+    endedNotice = null;
+    const nextIds = new Set(lastActiveRun && lastActiveRun.kind === activity.kind && lastActiveRun.title === activity.title
+      ? lastActiveRun.runIds : []);
+    if (typeof activity.run_id === 'string' && activity.run_id.trim()) nextIds.add(activity.run_id.trim());
+    lastActiveRun = { kind: activity.kind, title: activity.title || activity.label, model: activity.model || '', runIds: [...nextIds] };
   }
+  renderEndedNotice();
 
   const activityState = String(activity?.state || '');
   const isCancelling = Boolean(activity && /cancel/i.test(activityState));
@@ -1738,15 +1839,17 @@ function showWatch(data, nowMs = Date.now()) {
   state.dataset.tone = recovery || conflicts.length || isCancelling || isWaiting || isPaused ? 'warn' : activity ? 'pass' : 'neutral';
 
   const answerEl = byId('monitor-answer');
-  const cta = byId('monitor-cta');
+  const idleRow = byId('watch-idle-row');
+  const idleText = byId('watch-idle-text');
+  const idleHistory = byId('watch-idle-history');
   const ctaLink = byId('monitor-cta-link');
   const canRunTest = Boolean(argos?.route?.('evaluate'));
-  if (cta && ctaLink && canRunTest) {
+  if (ctaLink && canRunTest) {
     ctaLink.href = argos.href('evaluate');
   }
+  const latestSaved = Array.isArray(data?.recent_results) && data.recent_results.length ? data.recent_results[0] : null;
   const runHead = byId('watch-run-head');
   if (answerEl) {
-    const latestSaved = Array.isArray(data?.recent_results) ? data.recent_results[0] : null;
     if (recovery) {
       answerEl.textContent = 'A previous test stopped early and needs recovery on the desktop before starting another.';
     } else if (conflicts.length) {
@@ -1757,24 +1860,44 @@ function showWatch(data, nowMs = Date.now()) {
       const meta = KIND_META[activity.kind] || KIND_META['command-run'];
       answerEl.textContent = `Testing ${who}: ${testName}. ${meta.source}.`;
     } else if (latestSaved) {
-      const who = friendlyModelText(latestSaved.model) || 'a model';
-      const what = friendlySuiteText(latestSaved.suite_version || latestSaved.suite);
-      answerEl.textContent = `No test is running right now. Last saved test: ${what} with ${who}${isCount(latestSaved.correct) && latestSaved.scored_total > 0 ? `, ${latestSaved.correct} of ${latestSaved.scored_total} correct` : ''}.`;
+      answerEl.textContent = 'No test is running right now.';
     } else {
       answerEl.textContent = canRunTest
-        ? 'No test is running right now. Start one on Run a test to follow it here.'
+        ? 'No test is running and no saved results exist yet.'
         : 'No test is running right now.';
     }
   }
-  if (cta) cta.hidden = !canRunTest || Boolean(activity) || Boolean(conflicts.length);
+  const showIdle = !activity && !conflicts.length && !recovery;
+  if (idleRow) idleRow.hidden = !showIdle;
+  if (showIdle && idleText) {
+    if (latestSaved) {
+      const who = friendlyModelText(latestSaved.model) || 'a model';
+      const what = friendlySuiteText(latestSaved.suite_version || latestSaved.suite);
+      const score = isCount(latestSaved.correct) && isCount(latestSaved.scored_total) && latestSaved.scored_total > 0
+        ? `${latestSaved.complete ? '' : 'partial '}${latestSaved.correct} of ${latestSaved.scored_total}` : '';
+      const when = formatDateLocal(latestSaved.created);
+      idleText.textContent = `Last result: ${what} with ${who}${score ? ` — ${score}` : ''}${when ? ` (${when})` : ''}.`;
+      if (idleHistory && argos?.route?.('lab')) {
+        idleHistory.hidden = false;
+        idleHistory.href = scoreHistoryHref(argos?.suiteKey?.(latestSaved.suite_version || latestSaved.suite) || '');
+      }
+    } else {
+      idleText.textContent = canRunTest
+        ? 'No saved results yet. Start one on Run a test to follow it here.'
+        : 'No saved results yet. Start a test on your desktop computer to follow it here.';
+      if (idleHistory) idleHistory.hidden = true;
+    }
+    if (ctaLink) ctaLink.hidden = !canRunTest;
+  }
 
   alert.hidden = !conflicts.length;
   alert.textContent = conflicts.length
     ? `More than one controller reports active: ${conflicts.map(row => safe(row.label, 80)).join(', ')}. Progress is withheld until the host state is clear.`
     : '';
-  showDuel(conflicts.length ? null : activity || data?.recent_results?.[0], !!activity, data?.profile);
+  showDuel(conflicts.length ? null : activity, !!activity);
   byId('running-details').hidden = !activity;
   if (runHead) runHead.hidden = !activity && !conflicts.length && !recovery;
+  byId('activity-stage').hidden = !activity && !conflicts.length && !recovery;
   put('watch-note', 'Updates every 5 seconds. Prompts and answers stay on this computer.');
 
   const eta = computeLiveEta(conflicts.length ? null : activity, nowMs, {
@@ -3086,6 +3209,8 @@ async function refresh() {
     updateEtaTracker(etaTracker, null, Date.now());
     showDuel(null);
     byId('running-details').hidden = true;
+    byId('watch-idle-row').hidden = true;
+    byId('watch-ended-box').hidden = true;
     byId('trouble-spots').hidden = true;
     byId('concurrent-alert').hidden = true;
     byId('watch-run-head').hidden = false;

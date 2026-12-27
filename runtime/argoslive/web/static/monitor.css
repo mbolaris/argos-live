@@ -287,6 +287,15 @@ body:has(#run-sheet[open]) { overflow: hidden; }
 .watch-stop-confirm p { margin: 0; font-size: 15px; color: #edf4fa; line-height: 1.45; }
 .watch-stop-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .watch-stop-actions button { min-height: 44px; }
+.watch-ended-box { margin-bottom: 12px; padding: 12px 14px; border: 1px solid #2c6f67; border-radius: 12px; background: #0f2f2c; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; }
+.watch-ended-box[data-tone="warn"] { border-color: #6f5527; background: #2b2112; }
+.watch-ended-box p { margin: 0; font-size: 15px; font-weight: 600; color: #edf4fa; flex: 1 1 220px; }
+.watch-ended-box[data-tone="done"] p { color: #9fe9de; }
+.watch-ended-box[data-tone="warn"] p { color: #ffd082; }
+.watch-idle-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.watch-idle-text { margin: 0; font-size: 16px; line-height: 1.45; color: #edf4fa; flex: 1 1 260px; }
+.watch-idle-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.watch-idle-actions a { min-height: 44px; }
 
 @media (min-width: 700px) {
   .metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
