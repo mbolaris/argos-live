@@ -1733,6 +1733,98 @@ class ControllerBridgeTests(unittest.TestCase):
             self.assertTrue(parent.drained)
             self.assertTrue(bridge.closed)
 
+    def test_incomplete_campaign_gate_accepts_only_finished_saved_and_logged_evaluations(self):
+        # Field incident 2026-12-26 (generation 1281): two logged pc-admin baselines and a
+        # comparison finished, then the model spent its whole reply thinking.
+        job, result = 'a' * 32, 'c' * 32
+        run = {'kind': 'evaluation', 'job_id': job, 'result_id': result, 'state': 'completed',
+               'suite': 'openclaw-pc-admin', 'coverage_complete': True}
+        log = {'kind': 'log', 'call_id': 'log-one', 'status': 'appended', 'appended': True,
+               'logged_result_ids': [result]}
+        read = {'kind': 'compare', 'call_id': 'compare-one'}
+        active = {
+            'host_tool_requests': 5, 'host_tool_successes': 5, 'host_tool_failures': [],
+            'calls': {'start-one', 'wait-one', 'wait-two', 'log-one', 'compare-one'},
+            'evaluation_calls': {'start-one': job, 'wait-one': job},
+            'settled_readonly_calls': {
+                'wait-two': {'kind': 'evaluation_wait', 'status': 'completed', 'job_id': job}},
+        }
+
+        def allowed(outcomes, turn=active):
+            return controller_bridge.Bridge._campaign_turn_has_only_completed_readonly_calls(
+                SimpleNamespace(outcomes=outcomes), turn)
+
+        self.assertTrue(allowed([run, log, read]))
+        without_result = {key: value for key, value in run.items() if key != 'result_id'}
+        for name, outcomes in {
+                'not logged': [run, {**log, 'logged_result_ids': []}, read],
+                'log not appended': [run, {**log, 'status': 'failed', 'appended': False}, read],
+                'another run logged': [run, {**log, 'logged_result_ids': ['d' * 32]}, read],
+                'cancelled': [{**run, 'state': 'cancelled'}, log, read],
+                'questions missing': [{**run, 'coverage_complete': False}, log, read],
+                'not saved': [without_result, log, read],
+                'never recorded': [log, read],
+                'another job': [{**run, 'job_id': 'b' * 32}, log, read],
+                'instructions edited': [run, log, {**read, 'kind': 'edit', 'status': 'applied'}]}.items():
+            with self.subTest(name):
+                self.assertFalse(allowed(outcomes))
+        self.assertFalse(allowed([run, log, read], {**active, 'evaluation_calls': {'wait-one': job}}))
+        self.assertFalse(allowed([run, log, read], {**active, 'host_tool_failures': [{'kind': 'evaluation'}]}))
+
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux host-owned worker drainage')
+    def test_incomplete_campaign_after_logged_evaluation_continues_without_repeating_it(self):
+        session_key = 'agent:main:argos_proctor_improvement_owner-task'
+        result_id = 'c' * 32
+        for logged in (True, False):
+            with self.subTest(logged=logged), workload.reserve(self.home, 'controller') as parent:
+                bridge = controller_bridge.Bridge(self.home, parent, session_key=session_key,
+                    task_campaign=True, owner_task_suite='pc-admin', evaluation_limit=4)
+                release, started = threading.Event(), []
+
+                def child(kind, params, on_update=None):
+                    started.append(kind)
+                    release.wait(10)
+                    return {'status': 'completed', 'value': {'result': {
+                        'id': result_id, 'state': 'completed', 'suite': 'openclaw-pc-admin',
+                        'suite_version': 'argos-openclaw-ability/pc-admin/1.2.0',
+                        'coverage': {'completed': 25, 'total': 25, 'complete': True},
+                        'summary': {'correct': 17, 'total': 25, 'format_errors': 3}}, 'path': 'saved.json'}}
+
+                bridge.run_child = child
+                request, turn = self.begin(bridge)
+                bridge.session_id = request['session_id']
+                begin_evaluation = bridge.start_evaluation
+                bridge.start_evaluation = lambda params, on_update=None: begin_evaluation(
+                    params, on_update=on_update, seconds=0)
+                start = bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'start-one',
+                                         'kind': 'evaluation', 'params': {}})
+                self.assertEqual(start['status'], 'running')
+                release.set()
+                bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'wait-one', 'kind': 'evaluation_wait',
+                                 'params': {'job_id': start['job_id']}})
+                if logged:
+                    bridge.outcomes.append({'kind': 'log', 'status': 'appended', 'appended': True,
+                                            'logged_result_ids': [result_id]})
+                bridge.dispatch({**turn, 'op': 'ended'})
+                response = {'status': 'error', 'result': {'payloads': [{'text': 'Not finished.'}], 'meta': {
+                    'agentMeta': {'sessionId': bridge.session_id},
+                    'error': {'kind': 'incomplete_turn', 'message': 'private model detail'}}}}
+                bridge.worker = SimpleNamespace(returncode=1, pid=2**31 - 1, poll=lambda: 1,
+                    communicate=lambda timeout: (json.dumps(response), ''))
+                if logged:
+                    bridge.finish(timeout=1, finalize=False, retain_controller=True)
+                    self.assertEqual(bridge.worker_outcome, 'incomplete-turn')
+                    bridge.next_campaign_turn(session_key + '_followup_2')
+                    self.assertFalse(bridge.uncertain)
+                    self.assertEqual([item.get('result_id') for item in bridge.outcomes
+                                      if item['kind'] == 'evaluation'], [result_id])
+                else:
+                    with self.assertRaises(workload.Busy):
+                        bridge.finish(timeout=1, finalize=False, retain_controller=True)
+                    self.assertTrue(bridge.uncertain)
+                self.assertEqual(started, ['evaluation'])
+                parent.complete()
+
 
 if __name__ == '__main__':
     unittest.main()
