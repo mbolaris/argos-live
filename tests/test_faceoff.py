@@ -65,6 +65,8 @@ class FaceOffTests(unittest.TestCase):
         self.models.gate.set()
         game.worker.join(10)
         ready = game.snapshot()
+        self.assertGreaterEqual(during['round']['elapsed'], 0)
+        self.assertNotIn('elapsed', ready['round'])
         for view in (dict(round=started), during, ready):
             self.assertNotIn('one:7b', json.dumps(view))
             self.assertNotIn('two:7b', json.dumps(view))

@@ -9,11 +9,15 @@
     ['Rewrite', 'Rewrite this email to be polite and shorter: Hey, you never sent me the report. I needed it yesterday. Send it now.'],
     ['Small piece of code', 'Write a short Python function that turns a number of seconds into hours, minutes and seconds.']
   ];
-  let shown = null, timer = 0, tickTimer = 0, startedAt = 0, startedHere = false;
-  let cardRefs = [], roundCardsId = '', lastData = null, prefillQuestion = null, prefillModels = null, focusSelect = false;
+  let shown = null, timer = 0, tickTimer = 0, startedAt = 0, starting = false;
+  let cardRefs = [], roundCardsId = '', lastData = null, prefillQuestion = null, focusSelect = false;
+  // The two models chosen last, so another round starts from them and not from the suggestion.
+  let chosen = null;
   let startRefusal = '';
   let voteSeq = 0, pageGone = false;
   window.addEventListener('pagehide', () => { pageGone = true; clearTimeout(timer); stopTick(); });
+  // Going back can return this same page instead of loading it again.
+  window.addEventListener('pageshow', (event) => { if (event.persisted) { pageGone = false; if (shown) load(); } });
 
   function make(tag, className, text) {
     const node = document.createElement(tag);
@@ -84,6 +88,8 @@
 
   function paintRecord(data) {
     const source = data || lastData || {};
+    // Seeing who usually wins would colour a blind choice.
+    $('standings').hidden = Boolean(shown && ['answering', 'ready'].includes(shown.phase));
     const rows = Array.isArray(source.scores) ? source.scores : [];
     const matches = Array.isArray(source.matches) ? source.matches : [];
     const recent = Array.isArray(source.recent) ? source.recent : [];
@@ -121,7 +127,7 @@
         make('span', 'fo-h2h-b', label(mB) + ': ' + winWord(wB)));
       const note = make('p', 'fo-h2h-note',
         total === 0 ? 'No votes for these two yet. Finish a round to start their record.'
-          : total < 10 ? 'Only ' + roundWord(total) + ' so far — too few to read much into.'
+          : total < 10 ? 'Only ' + roundWord(total) + ' so far. That is too few to say much.'
             : 'Based on your picks over ' + roundWord(total) + '.');
       h2hEl.append(head, names, h2hBar(wA, tied, wB), note);
     }
@@ -136,7 +142,7 @@
       const lastDate = formatDate(m.last);
       li.append(
         make('span', 'fo-pair-name', label(m.models[0]) + ' vs ' + label(m.models[1])),
-        make('span', 'fo-pair-score', winWord(m.won[0]) + ' · ' + tieWord(m.tied) + ' · ' + winWord(m.won[1]) + ' (' + roundWord(total) + ')' + (lastDate ? ' · ' + lastDate : ''))
+        make('span', 'fo-pair-score', label(m.models[0]) + ' won ' + m.won[0] + ' · ' + label(m.models[1]) + ' won ' + m.won[1] + ' · ' + tieWord(m.tied) + ' in ' + roundWord(total) + (lastDate ? ' · ' + lastDate : ''))
       );
       return li;
     }));
@@ -167,7 +173,7 @@
     }
     const go = $('setup').querySelector('.go');
     const noteEl = $('start-note');
-    go.disabled = same;
+    go.disabled = same || starting;
     if (same) {
       noteEl.textContent = 'Pick two different models to start a face-off.';
       noteEl.className = 'fo-start-note is-warn';
@@ -192,7 +198,8 @@
         option.value = model.tag;
         return option;
       }));
-      $(id).value = data.suggested[i];
+      const known = chosen && chosen.every((tag) => data.models.some((model) => model.tag === tag));
+      $(id).value = (known ? chosen : data.suggested)[i];
     }
     $('setup').hidden = false;
     syncSetupGuards();
@@ -210,9 +217,8 @@
     const el = $('elapsed');
     if (!el) return;
     if (phase !== 'answering') { el.hidden = true; stopTick(); return; }
-    if (!startedAt) { startedAt = Date.now(); startedHere = false; }
     el.hidden = false;
-    el.textContent = (startedHere ? 'Elapsed ' : 'On this page ') + fmtClock((Date.now() - startedAt) / 1000);
+    el.textContent = 'Time so far ' + fmtClock((Date.now() - startedAt) / 1000);
     if (!tickTimer) {
       tickTimer = setInterval(() => {
         if (shown && shown.phase === 'answering' && !pageGone) paintElapsed('answering');
@@ -297,6 +303,8 @@
     if ($('asked').textContent !== round.question) $('asked').textContent = round.question;
     ensureCardRefs(round);
     round.answers.forEach((row, i) => updateCardInPlace(cardRefs[i], row, i, round));
+    if (typeof round.elapsed === 'number') startedAt = Date.now() - round.elapsed * 1000;
+    else if (fresh) startedAt = Date.now();
     paintElapsed(round.phase);
     if (round.phase === 'answering') {
       const msg = liveStatusFor(round);
@@ -304,13 +312,12 @@
     }
     if (!turned) return;
     $('answers').classList.toggle('is-revealed', round.phase === 'voted' && !fresh);
-    const returnWith = (questionText, models, pickModelFocus = false) => {
+    const returnWith = (questionText, pickModelFocus = false) => {
       prefillQuestion = questionText;
-      prefillModels = models || null;
       focusSelect = pickModelFocus;
       load(true);
     };
-    const pairTags = round.answers.every((r) => Boolean(r.model)) ? round.answers.map((r) => r.model) : null;
+    if (round.answers.every((r) => Boolean(r.model)) && !(chosen && pairKey(...chosen) === pairKey(...round.answers.map((r) => r.model)))) chosen = round.answers.map((r) => r.model);
     const vote = (pick) => async () => {
       const mySeq = ++voteSeq;
       const myRound = round.id;
@@ -325,6 +332,10 @@
         $('asked').focus();
       } catch (error) {
         if (pageGone || mySeq !== voteSeq || !shown || shown.id !== myRound) return;
+        // The vote may have been counted although its reply was lost, here or in another tab.
+        const now = await call('').catch(() => null);
+        if (pageGone || mySeq !== voteSeq || !shown || shown.id !== myRound) return;
+        if (now?.round && (now.round.id !== myRound || now.round.phase !== 'ready')) { trouble(''); load(); return; }
         trouble(error.message);
         $('act').querySelectorAll('button').forEach((node) => { node.disabled = false; });
       }
@@ -338,15 +349,15 @@
       const winner = round.answers['ab'.indexOf(round.pick)];
       $('says').textContent = winner ? 'You picked ' + label(winner.model) + '.' : 'You called it a tie.';
       $('act').replaceChildren(
-        button('go', 'Ask these two again', () => returnWith('', pairTags, false)),
-        button('quiet', 'Ask this question again', () => returnWith(round.question, pairTags, false)),
+        button('go', 'Ask these two again', () => returnWith('')),
+        button('quiet', 'Ask this question again', () => returnWith(round.question)),
         button('quiet', 'Change models', () => returnWith('', null, true))
       );
     } else {
       $('says').textContent = round.problem;
       $('act').replaceChildren(
-        button('go', 'Ask this question again', () => returnWith(round.question, null, false)),
-        button('quiet', 'Ask another question', () => returnWith('', null, false)),
+        button('go', 'Ask this question again', () => returnWith(round.question)),
+        button('quiet', 'Ask another question', () => returnWith('')),
         button('quiet', 'Change models', () => returnWith('', null, true))
       );
     }
@@ -358,7 +369,8 @@
       const data = await call('');
       if (pageGone) return;
       lastData = data;
-      if (data.round && !asking) {
+      // A round started in another tab is shown, not talked over.
+      if (data.round && !(asking && ['voted', 'failed'].includes(data.round.phase))) {
         paintRound(data.round);
         paintRecord(data);
         trouble('');
@@ -374,17 +386,9 @@
       paintSetup(data);
       if (asking) {
         startRefusal = '';
-        if (prefillModels && data.models) {
-          const tags = new Set(data.models.map((m) => m.tag));
-          if (tags.has(prefillModels[0]) && tags.has(prefillModels[1])) {
-            $('first').value = prefillModels[0];
-            $('second').value = prefillModels[1];
-          }
-        }
         $('question').value = prefillQuestion !== null ? prefillQuestion : '';
         const pickFirst = focusSelect;
         prefillQuestion = null;
-        prefillModels = null;
         focusSelect = false;
         syncSetupGuards();
         (pickFirst ? $('first') : $('question')).focus();
@@ -393,7 +397,7 @@
     } catch (error) {
       if (pageGone) return;
       trouble(error.message);
-      timer = setTimeout(load, 4000);
+      timer = setTimeout(() => load(asking), 4000);
     }
   }
 
@@ -410,21 +414,20 @@
   $('question').addEventListener('input', () => {
     if (startRefusal) { startRefusal = ''; syncSetupGuards(); }
   });
-  const onPairChange = () => { startRefusal = ''; syncSetupGuards(); paintRecord(lastData); };
+  const onPairChange = () => { chosen = [$('first').value, $('second').value]; startRefusal = ''; syncSetupGuards(); paintRecord(lastData); };
   $('first').addEventListener('change', onPairChange);
   $('second').addEventListener('change', onPairChange);
   $('setup').addEventListener('submit', async (event) => {
     event.preventDefault();
     if ($('first').value === $('second').value) { syncSetupGuards(); return; }
-    const go = $('setup').querySelector('.go');
-    go.disabled = true;
+    if (starting) return;
+    starting = true;
+    chosen = [$('first').value, $('second').value];
     startRefusal = '';
     syncSetupGuards();
     try {
       const data = await call('start', { question: $('question').value, models: [$('first').value, $('second').value] });
       trouble('');
-      startedAt = Date.now();
-      startedHere = true;
       lastData = data;
       paintRound(data.round);
       paintRecord(data);
@@ -432,9 +435,9 @@
       timer = setTimeout(load, 700);
     } catch (error) {
       startRefusal = error.message;
-      syncSetupGuards();
     }
-    if ($('first').value !== $('second').value) go.disabled = false;
+    starting = false;
+    syncSetupGuards();
   });
   load();
 })();

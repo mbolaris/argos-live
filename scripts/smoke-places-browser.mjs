@@ -1882,7 +1882,7 @@ try {
     await page.route('**/api/faceoff/start', r => {
       if (startRefuse) return r.fulfill({status: 409, json: {error: startRefuse}});
       const body = JSON.parse(r.request().postData() || '{}');
-      state = {...state, round: {id: 'f1', question: body.question, phase: 'answering',
+      state = {...state, round: {id: 'f1', question: body.question, elapsed: 65, phase: 'answering',
         answers: [{text: '', state: 'thinking'}, {text: '', state: 'waiting'}]}, models: undefined, suggested: undefined};
       return r.fulfill({json: state});
     });
@@ -1960,7 +1960,7 @@ try {
     // Reload during answering brings back same round.
     await page.reload({waitUntil: 'networkidle'});
     await page.locator('#answers').waitFor({state: 'visible'});
-    check((await page.locator('#elapsed').textContent()).includes('On this page'), 'Reload mid-round did not switch to On this page clock');
+    check(/^Time so far 1:0[5-9]$/.test(await page.locator('#elapsed').textContent()), 'Reload mid-round lost the time so far');
 
     // 3. Stop keeps question -> Ask this question again refills it!
     await page.getByRole('button', {name: 'Stop this round'}).click();
@@ -2050,6 +2050,35 @@ try {
     await ctx.close();
   };
   await faceOffRound12();
+  const faceOffHolds = async () => {
+  // A pretend server that follows faceoff.py's shapes, so each reply can be delayed or refused.
+  const M = ['chat-model:30b', 'qwen3.8:27b', 'other:9b'], models = M.map(tag => ({tag, size: 18e9}));
+  const board = async (state) => {
+    const c = await browser.newContext({viewport: {width: 1280, height: 860}}), q = await c.newPage(); q.setDefaultTimeout(6000);
+    q.on('pageerror', e => errors.push(e.message));
+    await q.route('**/api/faceoff**', async r => {
+      const path = new URL(r.request().url()).pathname, act = path.split('/')[3] || '', body = r.request().postDataJSON?.() ?? {};
+      state.calls.push(act + (act === 'start' ? ' ' + body.models.join('+') : ''));
+      const reply = state.on?.(act, body); if (reply) return reply.wait ? (await new Promise(x => setTimeout(x, reply.wait)), r.fulfill({status: reply.status || 200, json: reply.json})) : r.fulfill({status: reply.status || 200, json: reply.json});
+      const done = !state.round || ['voted', 'failed'].includes(state.round.phase);
+      return r.fulfill({json: {round: state.round, scores: [], matches: [], recent: [], ...(done && !act ? {models, suggested: M.slice(0, 2)} : {})}});
+    });
+    await q.goto(`http://127.0.0.1:${info.desktop}/faceoff?token=${info.token}`); return q;
+  };
+  const rd = (phase, extra = {}) => ({id: 'r1', question: 'Why?', phase, answers: [0, 1].map(i => ({text: phase === 'answering' ? '' : 'text ' + i, state: phase === 'answering' ? (i ? 'waiting' : 'thinking') : 'done', ...(phase === 'voted' ? {model: M[i ? 2 : 0], seconds: 3, tokens: 5, rate: 9} : {})})), ...(phase === 'voted' ? {pick: 'a'} : {}), ...(phase === 'failed' ? {problem: 'You stopped this round.'} : {}), ...extra});
+    const jobs = {
+    async double() { const s = {round: null, calls: [], on: a => a === 'start' ? {wait: 700, json: {round: rd('answering'), scores: [], matches: [], recent: []}} : null}; const q = await board(s); await q.locator('#question').fill('x'); await q.locator('.go').click(); await q.waitForTimeout(100); check(await q.locator('#setup .go').isDisabled(), 'Face-off can be started twice at once'); },
+    async models() { const s = {round: null, calls: []}; const q = await board(s); await q.locator('#second').selectOption(M[2]); s.on = a => { if (a === 'start') { s.round = rd('failed'); return {json: {round: s.round, scores: [], matches: [], recent: []}}; } }; await q.locator('#question').fill('x'); await q.locator('.go').click(); await q.getByRole('button', {name: 'Ask this question again'}).click(); await q.locator('#setup').waitFor(); check(await q.locator('#second').inputValue() === M[2], 'A stopped round forgot the chosen models'); },
+    async change() { const s = {round: rd('voted'), calls: []}; const q = await board(s); await q.getByRole('button', {name: 'Change models'}).click(); await q.locator('#setup').waitFor(); check(await q.locator('#second').inputValue() === M[2], 'Change models did not start from the last pair'); },
+    async retry() { const s = {round: rd('voted'), calls: []}; const q = await board(s); await q.locator('#says').getByText('You picked').waitFor(); let n = 0; s.on = a => !a && n++ === 0 ? {status: 503, json: {}} : null; await q.getByRole('button', {name: 'Ask this question again'}).click(); await q.locator('#setup').waitFor(); check(await q.locator('#question').inputValue() === 'Why?', 'The question was lost when a load failed'); },
+    async lost() { const s = {round: rd('ready'), calls: []}; s.on = a => { if (a !== 'vote') return null; if (s.round.phase === 'voted') return {status: 409, json: {error: 'That round is not waiting for a vote.'}}; s.round = rd('voted'); return {status: 502, json: {}}; }; const q = await board(s); await q.getByRole('button', {name: 'A is better'}).click(); await q.locator('#says').getByText('You picked').waitFor(); check(!await q.locator('#trouble').isVisible(), 'A counted vote is still reported as a problem'); },
+    async other() { const s = {round: rd('voted'), calls: []}; const q = await board(s); await q.locator('#says').getByText('You picked').waitFor(); s.round = rd('answering', {id: 'r2'}); await q.getByRole('button', {name: 'Ask these two again'}).click(); await q.locator('#says').getByText('Working on Answer A').waitFor(); check(await q.locator('#round').isVisible(), 'A round from another tab left the page empty'); },
+    async back() { const s = {round: rd('answering'), calls: []}; const q = await board(s); await q.locator('#says').waitFor(); await q.evaluate(() => { dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true})); dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})); }); const n = s.calls.length; await q.waitForTimeout(1800); check(s.calls.length > n + 1, 'Face-off stopped updating after Back'); },
+    async record() { const s = {round: rd('ready'), calls: []}; const q = await board(s); await q.locator('#says').getByText('Both').waitFor(); check(!await q.locator('#standings').isVisible(), 'The record is shown while the choice is blind'); },
+  };
+    await Promise.all(Object.values(jobs).map(job => job()));
+  };
+  await faceOffHolds();
   check(!errors.length, errors.join('\n'));
   console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off, tune-up kept and undone');
 } finally {

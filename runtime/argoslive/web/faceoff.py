@@ -139,6 +139,8 @@ class FaceOff:
         shown = {key: self.round[key] for key in ('id', 'question', 'phase')}
         shown['answers'] = [dict(text=row['text'] if row['state'] in COMPLETE else '', state=row['state'])
                             for row in self.round['answers']]
+        if self.round['phase'] == 'answering':
+            shown['elapsed'] = round(self.clock() - self.round['started'], 1)
         if self.round['phase'] == 'failed':
             shown['problem'] = self.round['problem']
         if self.round['phase'] == 'voted':
@@ -166,7 +168,8 @@ class FaceOff:
             # Both get the same room: as much as the roomier of the two has in chat.
             room = max(available[tag]['room'] for tag in models)
             self.cancel = threading.Event()
-            self.round = dict(id=secrets.token_hex(8), question=question.strip(), phase='answering', answers=[
+            self.round = dict(id=secrets.token_hex(8), question=question.strip(), phase='answering',
+                              started=self.clock(), answers=[
                 dict(model=tag, text='', state='waiting', seconds=None, tokens=None, rate=None,
                      **{**available[tag], 'room': room})
                 for tag in order])

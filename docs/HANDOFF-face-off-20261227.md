@@ -93,3 +93,19 @@ Visual review caught the `Other pairs` heading appearing when `#h2h` was hidden 
 ## Next ready item
 
 Claude review of `05526bb..HEAD` on `ui/face-off` before merging or pushing; optional future server addition of `elapsed` on active `round`.
+
+## Review and corrections (Claude, 2026-12-27)
+
+Each fault was reproduced in Chromium before it was changed, and each now has a check in `scripts/smoke-places-browser.mjs` (`faceOffHolds`).
+
+- If a vote was counted but its reply was lost, the page kept asking for the vote and refused every try. It now asks the server what happened and shows the result.
+- `Start the face-off` could be pressed twice while the first press was still being answered.
+- A stopped round and `Change models` went back to the suggested models. The page now starts from the two chosen last.
+- One failed load after `Ask this question again` returned to the old round and dropped the question.
+- A round started in another tab left the page empty. It is now shown.
+- After the browser's Back button, a page kept in memory stopped updating.
+- The record stayed in view while the choice was blind. It is hidden until the vote, because seeing who usually wins colours the choice.
+- Other pairs read "2 wins · 1 tie · 1 win" without saying whose. Each count now has its model's name.
+- The clock restarted after a reload. The server now sends the time so far (`elapsed`, only while answering), so the clock carries on.
+
+Not checked: Firefox, and a real round with real models.
