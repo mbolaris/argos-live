@@ -36,7 +36,7 @@ from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
 
-VERSION = '1.2.1'
+VERSION = '1.3.0'
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
@@ -337,6 +337,7 @@ class Library:
         self.state_dir = Path(state_dir)
         self.lock = threading.Lock()
         self._books = (0, [])
+        self._seen = None
         self._index = (None, [], [])
         self._agent = None
         self.pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix='library')
@@ -382,6 +383,63 @@ class Library:
                 connection.close()
         raise NotFound('Too many redirects.')
 
+    @staticmethod
+    def unplugged(root):
+        """True when a book drive was never mounted, or was pulled out while its files are still remembered."""
+        try:
+            if not any(True for _ in (root / 'zim').iterdir()):
+                return True
+            device = os.stat(root).st_dev
+        except OSError:
+            return True
+        blocks = Path('/sys/dev/block')
+        if not hasattr(os, 'major') or not os.major(device) or not blocks.is_dir():
+            return False
+        return not (blocks / f'{os.major(device)}:{os.minor(device)}').exists()
+
+    def away(self):
+        """Books last seen on a further drive that is not connected now: {drive: [slug, ...]}.
+
+        Only a drive this library has already used can go missing, so one archive drive is not a fault.
+        """
+        return {root.name: self.seen()[root.name] for root in self.roots[1:]
+                if self.seen().get(root.name) and self.unplugged(root)}
+
+    def seen(self):
+        if self._seen is None:
+            with self.lock:
+                value = self._load(self.state_dir / 'drives.json')
+            self._seen = {k: [str(s) for s in v] for k, v in value.items() if isinstance(v, list)}
+        return self._seen
+
+    def remember(self, books):
+        now = dict(self.seen())
+        for root in self.roots[1:]:
+            own = sorted(b['slug'] for b in books if b['archive_file'].startswith(str(root) + os.sep))
+            if own and not self.unplugged(root):
+                now[root.name] = own
+        if now != self.seen():
+            self._seen = now
+            try:
+                with self.lock:
+                    self._store(self.state_dir / 'drives.json', now)
+            except (OSError, ValueError):
+                pass  # The warning is a help, never a reason to refuse a search.
+
+    def drive_problems(self, books):
+        away, problems = self.away(), []
+        for place, root in enumerate(self.roots[1:], 2):
+            name = 'second' if place == 2 else f'number {place}'
+            count = len(self.seen().get(root.name, []))
+            those = 'its book' if count == 1 else f'its {count} books'
+            if root.name in away:
+                problems.append(f'The {name} archive drive is not connected, so {those} cannot be opened or searched. '
+                                'Reconnect it, then open Argos Library from the desktop.')
+            elif count and not any(b['slug'] in set(self.seen()[root.name]) for b in books):
+                problems.append(f'The {name} archive drive is connected, but {those} {"is" if count == 1 else "are"} not loaded yet. '
+                                'Open Argos Library from the desktop to load the drive.')
+        return problems
+
     def books(self):
         stamp, books = self._books
         if books and time.monotonic() - stamp < 15:
@@ -397,6 +455,9 @@ class Library:
             name = entry['name']
             shelf = next(key for key, _, _, pattern in SHELVES if pattern is not None and re.search(pattern, name))
             books.append({**entry, 'shelf': shelf})
+        self.remember(books)
+        lost = {slug for slugs in self.away().values() for slug in slugs}
+        books = [b for b in books if b['slug'] not in lost]
         books.sort(key=lambda b: ('eng' not in b['language'].split(','), -b['article_count']))
         self._books = (time.monotonic(), books)
         return books
@@ -525,6 +586,8 @@ class Library:
             books = self.books()
         except Unavailable as exc:
             books, _ = [], problems.append(str(exc))
+        else:
+            problems += self.drive_problems(books)
         try:
             guides, kitchen = self.index()
         except Unavailable as exc:
@@ -555,7 +618,8 @@ class Library:
                 drives.append({'name': root.name, 'total': usage.total, 'free': usage.free,
                                'books': sum(1 for b in books if b['archive_file'].startswith(str(root) + '/'))})
         return {'version': VERSION, 'shelves': shelves, 'pages': sum(s['pages'] for s in shelves),
-                'books': len(books), 'drives': drives, 'problems': problems}
+                'books': len(books), 'drives': drives, 'problems': problems,
+                'away': sorted(slug for slugs in self.away().values() for slug in slugs)}
 
     def match_entries(self, entries, query, limit):
         words = [w for w in fold(query) if len(w) > 1]
@@ -625,7 +689,7 @@ class Library:
         if book:
             chosen = [b for b in self.books() if b['slug'] == book]
             if not chosen:
-                raise NotFound('That book is not in the library.')
+                self.known(book)
         else:
             if shelf not in {key for key, *_ in SHELVES}:
                 raise ValueError('Unknown shelf.')
@@ -696,6 +760,8 @@ class Library:
 
     def known(self, book):
         if not any(b['slug'] == book for b in self.books()):
+            if any(book in slugs for slugs in self.away().values()):
+                raise NotFound('That book is on an archive drive that is not connected.')
             raise NotFound('That book is not in the library.')
 
     def lucky(self, book, tries=10):

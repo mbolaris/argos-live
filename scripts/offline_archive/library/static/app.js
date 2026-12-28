@@ -518,7 +518,9 @@ function reading(title, head, frame) {
   main.replaceChildren(h('div', {class: 'readbar'}, backButton(), head), h('div', {class: 'raceline', hidden: true}), frame);
 }
 function read(book, path, anchor) {
-  if (!app.books[book]) return show('Not found', failure(new Error('That book is not on the drives.')));
+  if (!app.books[book]) return app.library.away?.includes(book)
+    ? show('Unavailable', failure(new Error('That book is on an archive drive that is not connected. Reconnect the drive, then open Argos Library from the desktop.')))
+    : show('Not found', failure(new Error('That book is not on the drives.')));
   const current = app.reader, hash = location.hash, direct = app.direct;
   app.direct = false;
   if (current?.frame) {
@@ -895,14 +897,37 @@ function openView() {
   };
   return (Object.hasOwn(views, view) ? views[view] : home)();
 }
-async function start() {
-  try {
-    [app.library, app.state] = await Promise.all([api('library'), api('state')]);
-  } catch (error) { return show('', failure(error)); }
-  app.pages = app.library.pages_origin;
-  for (const s of app.library.shelves) { app.shelf[s.id] = s; for (const b of s.books) app.books[b.slug] = {...b, shelf: s.id}; }
+function takeLibrary(value) {
+  app.library = value;
+  app.pages = value.pages_origin;
+  app.shelf = {};
+  app.books = {};
+  for (const s of value.shelves) { app.shelf[s.id] = s; for (const b of s.books) app.books[b.slug] = {...b, shelf: s.id}; }
   paintProblems();
+}
+let looked = 0;
+async function lookAgain() {
+  // A drive can come or go while the page is open. Look at most twice a minute, and only when the page is in use.
+  if (document.hidden || Date.now() - looked < 30000) return;
+  looked = Date.now();
+  try {
+    const now = await api('library'), was = app.library;
+    if (JSON.stringify([now.problems, now.books, now.pages]) === JSON.stringify([was.problems, was.books, was.pages])) return;
+    answers.clear();
+    takeLibrary(now);
+    if (/^#?\/?$/.test(location.hash) && scrollY < 5) route();
+  } catch { /* The page the owner is using says so itself. */ }
+}
+async function start() {
+  let library;
+  try {
+    [library, app.state] = await Promise.all([api('library'), api('state')]);
+  } catch (error) { return show('', failure(error)); }
+  looked = Date.now();
+  takeLibrary(library);
   addEventListener('hashchange', route);
+  addEventListener('hashchange', lookAgain);
+  document.addEventListener('visibilitychange', lookAgain);
   route();
 }
 start();

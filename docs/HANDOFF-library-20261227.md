@@ -101,3 +101,12 @@ Checks after review: 186 of 187 Python files passed in the full run. `test_dashb
 ## Follow-up after the live check (Claude)
 
 Version 1.2.0 was installed on the archive computer and tried in its own Firefox. Fast shelves could fill all four places in `Closest titles` before a slow shelf sent the exact title. While shelves are still answering, only an exact title may now take a place; the rest are chosen once every shelf has answered. Version 1.2.1. Firefox also split some results across the two columns and left a gap between the title and the text. Each result now stays whole: measured in that Firefox over 140 widths, the gap appeared in all four searches before the rule and in none with it.
+
+## Missing second archive drive (Claude, version 1.3.0)
+
+This closes the known gap above. The Library remembers which books it last saw on each further archive drive, in `drives.json` beside the saved items. If that drive is absent, empty or pulled out, the page says so, says how many books are affected and what still works, and takes those books off the shelves. A computer that has never had a second drive gets no warning. If the drive is back but the book service has not loaded it, the page says to open Argos Library from the desktop.
+
+- `open-library.sh` now restarts the book service when its books differ from the books on the connected drives. Before, a reconnected drive's older files did not count as new, so its books stayed missing.
+- An open page looks again when the owner moves to another view or comes back to the tab, at most twice a minute.
+
+Checked with stand-in drives only. The restart rule was tried read-only on the archive computer: it found no difference with both drives connected. Not checked: unplugging a real drive.
