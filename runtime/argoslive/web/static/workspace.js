@@ -192,10 +192,11 @@
     return '';
   }
 
-  // Every page belongs to one of the four places. Face-off belongs to Play, advanced pages to Models.
+  // Every page belongs to one of the four places. Face-off belongs to Play, archive pages to Library, advanced pages to Models.
   function tabFor(key) {
     if (key === 'chat') return 'home';
     if (key === 'faceoff') return 'play';
+    if (key === 'library') return 'books';
     return ['home', 'play', 'books'].includes(key) ? key : key ? 'models' : '';
   }
 

@@ -60,7 +60,7 @@
     ['practice', 'Long practice sets and their reviews.', 'test'],
     ['mission', 'Step-by-step training for a new setup.', 'test'],
     ['selfImprove', 'Let Argos test one change to itself.', 'improve'],
-    ['library', argos.desktop ? 'Search the core reference files.' : 'What is on the archive drives.', 'improve'],
+    ['library', argos.desktop ? 'Check the archive files Argos reads.' : 'Check what is on the archive drives.', 'improve'],
     ['modelArena', 'A read-only view of the model comparison.', 'results'],
     ['deck', 'The old home page: hardware and all recent runs.', 'results']
   ];

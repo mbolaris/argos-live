@@ -19,7 +19,8 @@
     <div class="adv-head">
       <div>
         <h1 id="page-title">Archive search</h1>
-        <p id="archive-answer" class="adv-answer" role="status">Checking whether the archive drive is connected…</p>
+        <p class="adv-answer library-lead">For reading and everyday lookups, <a id="archive-library-link" href="/library?token=__SESSION_TOKEN__">open Argos Library →</a>. Use this page to check the archive files that Argos itself reads.</p>
+        <p id="archive-answer" class="adv-small" role="status">Checking whether the archive drive is connected…</p>
       </div>
       <div class="adv-head-actions">
         <a id="atlas-route-link" class="adv-btn" href="/atlas?token=__SESSION_TOKEN__">Archive map</a>
@@ -28,9 +29,9 @@
     </div>
 
     <section class="adv-panel search-panel" aria-labelledby="search-title">
-      <h2 id="search-title" class="sr-only">Search local guides and articles</h2>
+      <h2 id="search-title" class="sr-only">Search guides and books for Argos</h2>
       <form id="archive-search-form" role="search">
-        <label class="sr-only" for="archive-query">Search saved guides or Kiwix</label>
+        <label class="sr-only" for="archive-query">Search saved guides or full-text books</label>
         <div class="search-input-row">
           <input id="archive-query" name="q" type="search" maxlength="180" placeholder="Search water, solar, first aid…" autocomplete="off">
           <button type="submit" class="adv-btn adv-btn-primary">Search guides</button>
@@ -38,17 +39,17 @@
         <div class="search-actions">
           <button id="archive-clear" type="button" class="adv-btn" hidden>Clear search</button>
           <div class="kiwix-search-group">
-            <label class="language-choice" for="zim-language">Kiwix language
+            <label class="language-choice" for="zim-language">Book language
               <select id="zim-language">
                 <option value="eng">English</option><option value="spa">Spanish</option><option value="fra">French</option>
                 <option value="zho">Chinese</option><option value="hin">Hindi</option><option value="ara">Arabic</option>
               </select>
             </label>
-            <a id="zim-search-link" class="adv-btn" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-disabled="true" tabindex="-1">Search Kiwix full text ↗</a>
+            <a id="zim-search-link" class="adv-btn" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-disabled="true" tabindex="-1">Search full-text books ↗</a>
           </div>
         </div>
       </form>
-      <p id="search-route-hint" class="adv-small">Saved guides list their source, license, and file path. Kiwix opens in a new tab. Searches stay on this computer.</p>
+      <p id="search-route-hint" class="adv-small">Saved guides list their source, license, and file path. Full-text books open in a new tab. Searches stay on this computer.</p>
     </section>
 
     <section class="adv-panel archive-state" aria-label="Archive status">
@@ -56,11 +57,15 @@
         <div class="state-title"><span class="state-pulse" aria-hidden="true"></span><strong id="archive-state-title">Checking local archive…</strong></div>
       </div>
       <div class="state-facts">
-        <span id="core-state" class="adv-badge">Curated guides: checking</span>
-        <span id="zim-state" class="adv-badge">Kiwix reader: checking</span>
-        <span id="vector-state" class="adv-badge">Agent vector index: checking</span>
+        <span id="core-state" class="adv-badge">Guides for Argos: checking</span>
+        <span id="zim-state" class="adv-badge">Book service: checking</span>
+        <span id="vector-state" class="adv-badge">Smart search index: checking</span>
       </div>
       <p id="archive-state-note" class="adv-muted" role="status">Checking whether the archive drive is connected.</p>
+      <details id="archive-tech-details" class="adv-details adv-fold">
+        <summary>Technical details</summary>
+        <div id="archive-tech-body" class="adv-details-body adv-small">Checking internal archive status…</div>
+      </details>
     </section>
 
     <div class="library-layout">
@@ -78,24 +83,24 @@
           <button type="button" class="topic-chip" data-query="shelter repair" aria-pressed="false">Shelter &amp; repair</button>
           <button type="button" class="topic-chip" data-query="radio electronics" aria-pressed="false">Radio</button>
         </div>
-        <p id="search-status" class="adv-small" role="status">Choose a topic or search saved guides above.</p>
+        <p id="search-status" class="adv-small" role="status">Choose a topic or search guides for Argos above.</p>
         <div id="core-results" class="core-results" aria-live="polite"></div>
       </section>
 
       <aside class="library-aside" aria-label="Other ways to browse">
         <article id="kiwix-card" class="adv-panel kiwix-card">
-          <h2>Kiwix library</h2>
-          <p id="kiwix-card-copy" class="adv-muted">Wikipedia, WikiMed, practical references, Stack Exchange collections, books, and maps served locally from the archive drive.</p>
+          <h2>Full-text books</h2>
+          <p id="kiwix-card-copy" class="adv-muted">Encyclopedias, medical references, how-to guides, books, and maps served locally from the archive drive.</p>
           <div class="adv-actions">
-            <a id="kiwix-browse-link" class="adv-btn" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-disabled="true" tabindex="-1">Open Kiwix library ↗</a>
+            <a id="kiwix-browse-link" class="adv-btn" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-disabled="true" tabindex="-1">Open book reader ↗</a>
           </div>
         </article>
         <details class="adv-details">
           <summary>Ways to browse this archive</summary>
           <div class="adv-details-body">
             <ol class="ways-list">
-              <li><strong>Guides with sources</strong> — concise Markdown notes with source, license, and file path.</li>
-              <li><strong>Kiwix full text</strong> — encyclopedias and books when the local reader is running.</li>
+              <li><strong>Guides for Argos</strong> — short notes with source, license, and file path.</li>
+              <li><strong>Full-text books</strong> — encyclopedias and books when the local book service (Kiwix) is running.</li>
               <li><strong>Archive map</strong> — topics, storage, and titles in <a id="atlas-aside-link" href="/atlas?token=__SESSION_TOKEN__">Archive map</a>.</li>
             </ol>
           </div>

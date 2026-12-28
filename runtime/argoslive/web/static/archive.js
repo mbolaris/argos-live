@@ -208,14 +208,14 @@ function updateKiwixLinks() {
   if (hint) {
     if (kState === 'offline') {
       hint.textContent = coreReady
-        ? 'Kiwix full-text search is offline right now. Curated guides remain searchable here.'
-        : 'Kiwix is offline and curated guides are unavailable. Check status below or retry after mounting the archive SSD.';
+        ? 'The book service is offline right now. Guides for Argos remain searchable here.'
+        : 'The book service is offline and guides are unavailable. Check status below after reconnecting the archive drive.';
     } else if (kState === 'unknown') {
-      hint.textContent = 'Kiwix status is currently unavailable. Refresh status below to check full-text search.';
+      hint.textContent = 'Book service status is unavailable. Refresh status below to check full-text search.';
     } else if (kState === 'checking') {
-      hint.textContent = 'Checking whether curated guides and Kiwix full-text search are available…';
+      hint.textContent = 'Checking whether guides and full-text books are available…';
     } else {
-      hint.textContent = 'Curated guides list their source, license, and file path. Kiwix opens separately in a new tab.';
+      hint.textContent = 'Guides list their source, license, and file path. Full-text books open in a new tab.';
     }
   }
   syncEmptyState();
@@ -233,34 +233,83 @@ async function api(path, signal) {
   return value;
 }
 
+function plainArchiveLabels(view, info) {
+  if (!view || typeof view !== 'object') {
+    return {
+      title: 'Archive status unavailable',
+      coreLabel: 'Guides for Argos: status unavailable',
+      zimLabel: 'Book service: status unavailable',
+      vectorLabel: 'Smart search index: unknown',
+      note: 'Could not reach the local archive status check. Select Refresh status to retry.',
+      kiwixCardNote: 'Could not verify whether the book service is running right now.',
+    };
+  }
+  const hasCore = view.available === true;
+  const hasKiwix = view.kiwix === true;
+  const mounted = view.mounted === true;
+  const zimCount = Number.isInteger(view.zim_count) && view.zim_count >= 0 ? view.zim_count : null;
+  const coreCount = Number.isInteger(view.core_count) && view.core_count >= 0 ? view.core_count : null;
+  const coreLabel = hasCore
+    ? `Guides for Argos: ${coreCount ?? 0} ready`
+    : (mounted && view.index_error ? 'Guides for Argos: index unreadable'
+      : (mounted ? 'Guides for Argos: unavailable' : 'Guides for Argos: drive not connected'));
+  const zimLabel = hasKiwix
+    ? `Book service: online${zimCount !== null ? ` (${zimCount} book${zimCount === 1 ? '' : 's'})` : ''}`
+    : (zimCount && zimCount > 0 ? `Book service: offline (${zimCount} book${zimCount === 1 ? '' : 's'} found)` : 'Book service: offline');
+  const vectorLabel = `Smart search index: ${view.vectors || 'unknown'}`;
+  let title = 'Archive drive is not connected';
+  let note = 'Connect the archive drive on this computer, then select Refresh status.';
+  if (hasCore && hasKiwix) {
+    title = 'Guides and full-text books are ready';
+    note = 'Search stays on this computer. Full-text books open in a new tab.';
+  } else if (hasCore && !hasKiwix) {
+    title = 'Guides ready · book service offline';
+    note = 'You can search guides for Argos now. Start the local book service to search full-text books.';
+  } else if (!hasCore && hasKiwix) {
+    title = 'Books ready · guides unavailable';
+    note = mounted
+      ? 'Full-text book search is available. The guide index could not be read.'
+      : 'The book service is reachable, though the archive drive was not reported.';
+  } else if (mounted) {
+    title = 'Archive drive connected · guides and books unavailable';
+    note = 'The archive drive is connected, but neither the guide index nor the book service is available right now.';
+  }
+  const kiwixCardNote = hasKiwix
+    ? 'Encyclopedias, medical references, practical guides, books, and maps served locally from the archive drive.'
+    : (zimCount && zimCount > 0
+      ? `Found ${zimCount} book${zimCount === 1 ? '' : 's'}, but the local book service is not running right now.`
+      : 'The local book service is currently offline. Check the archive drive and service on this computer.');
+  return {title, coreLabel, zimLabel, vectorLabel, note, kiwixCardNote};
+}
 function applyStatus(view, nextPhase) {
   statusPhase = nextPhase || (view ? 'loaded' : 'unknown');
   archiveStatusView = view;
   const info = describeArchiveStatus(view);
+  const plain = plainArchiveLabels(view, info);
   coreReady = info.coreReady;
   kiwixReady = info.kiwixReady;
-  $('archive-state-title').textContent = info.title;
+  $('archive-state-title').textContent = plain.title;
   const answer = $('archive-answer');
   if (answer) {
     if (!view || typeof view !== 'object') {
       answer.textContent = 'Could not check whether the archive drive is connected right now. Select Refresh status to try again.';
     } else if (info.coreReady && info.kiwixReady) {
-      answer.textContent = 'Guides and full-text Kiwix books are ready to search offline.';
+      answer.textContent = 'Guides for Argos and full-text books are ready offline.';
     } else if (info.coreReady) {
-      answer.textContent = 'Saved guides are ready to search. Kiwix full-text search is offline right now.';
+      answer.textContent = 'Guides for Argos are ready. Full-text books are offline right now.';
     } else if (info.kiwixReady) {
-      answer.textContent = 'Kiwix full-text search is ready, but the saved guide index could not be read.';
+      answer.textContent = 'Full-text books are ready, but the guide index could not be read.';
     } else if (view.mounted === true) {
-      answer.textContent = 'The archive drive is connected, but guides and Kiwix are unavailable right now.';
+      answer.textContent = 'The archive drive is connected, but guides and books are unavailable right now.';
     } else {
       answer.textContent = 'The archive drive is not connected. Reconnect it on this computer, then select Refresh status.';
     }
   }
   document.querySelector('.state-pulse').dataset.state = info.pulseState;
   for (const [id, label, state] of [
-    ['core-state', info.coreLabel, info.coreState],
-    ['zim-state', info.zimLabel, info.zimState],
-    ['vector-state', info.vectorLabel, info.vectorState],
+    ['core-state', plain.coreLabel, info.coreState],
+    ['zim-state', plain.zimLabel, info.zimState],
+    ['vector-state', plain.vectorLabel, info.vectorState],
   ]) {
     const node = $(id);
     node.textContent = label;
@@ -268,10 +317,16 @@ function applyStatus(view, nextPhase) {
   }
   const noteEl = $('archive-state-note');
   const unmountedBothOff = Boolean(view && typeof view === 'object' && !info.coreReady && !info.kiwixReady && view.mounted !== true);
-  noteEl.textContent = unmountedBothOff ? '' : info.note;
-  noteEl.hidden = unmountedBothOff || !info.note;
+  noteEl.textContent = unmountedBothOff ? '' : plain.note;
+  noteEl.hidden = unmountedBothOff || !plain.note;
   $('result-count').textContent = info.resultCount;
-  $('kiwix-card-copy').textContent = info.kiwixCardNote;
+  $('kiwix-card-copy').textContent = plain.kiwixCardNote;
+  const techBody = $('archive-tech-body');
+  if (techBody) {
+    techBody.replaceChildren();
+    addText(techBody, 'p', `${info.title}. ${info.coreLabel} · ${info.zimLabel} · ${info.vectorLabel}.`);
+    if (info.note) addText(techBody, 'p', info.note);
+  }
   updateKiwixLinks();
 }
 
@@ -329,13 +384,15 @@ function renderResults(value) {
   results.replaceChildren();
   currentEmptyState = null;
   if (!value || !value.available) {
-    statusLine.textContent = 'Curated guides index is unavailable.';
+    statusLine.textContent = 'Guides index is unavailable.';
     showEmptyState('index-unavailable', value?.query || input.value.trim());
     updateKiwixLinks();
     return;
   }
   const items = Array.isArray(value.results) ? value.results : [];
-  statusLine.textContent = formatSearchCount(items.length, value.query);
+  statusLine.textContent = !items.length
+    ? `No guide matched “${value.query}”.`
+    : `Showing ${items.length} guide${items.length === 1 ? '' : 's'} for “${value.query}”${items.length >= 30 ? ' (top 30 shown)' : ''}.`;
   if (!items.length) {
     showEmptyState('no-matches', value.query);
     updateKiwixLinks();
@@ -385,7 +442,7 @@ function resetSearch() {
   currentEmptyState = null;
   input.value = '';
   results.replaceChildren();
-  statusLine.textContent = 'Choose a topic or search curated guides above.';
+  statusLine.textContent = 'Choose a topic or search guides for Argos above.';
   updateKiwixLinks();
   input.focus();
 }
@@ -400,12 +457,12 @@ async function searchCore(query) {
   updateKiwixLinks();
   if (!trimmed) {
     results.replaceChildren();
-    statusLine.textContent = 'Enter a phrase or choose a topic to search curated guides.';
+    statusLine.textContent = 'Enter a phrase or choose a topic to search guides for Argos.';
     return;
   }
   const controller = new AbortController();
   searchController = controller;
-  statusLine.textContent = 'Searching curated guides…';
+  statusLine.textContent = 'Searching guides for Argos…';
   results.replaceChildren();
   try {
     const value = await api(`/api/archive/search?token=${encodeURIComponent(token)}&q=${encodeURIComponent(trimmed)}`, controller.signal);
@@ -414,7 +471,7 @@ async function searchCore(query) {
   } catch (err) {
     if (gen !== searchGeneration || err?.name === 'AbortError') return;
     results.replaceChildren();
-    statusLine.textContent = 'Could not read the curated guides index.';
+    statusLine.textContent = 'Could not read the guides index.';
     showEmptyState('search-error', trimmed);
     updateKiwixLinks();
   } finally {
@@ -540,6 +597,9 @@ $('article-panel').addEventListener('keydown', event => {
 $('archive-refresh').addEventListener('click', refreshStatus);
 zimSearch.addEventListener('click', event => { if (phone || !input.value.trim() || !kiwixReady) event.preventDefault(); });
 zimBrowse.addEventListener('click', event => { if (phone || !kiwixReady) event.preventDefault(); });
+
+const libLink = $('archive-library-link');
+if (libLink && phone) libLink.href = '/library/';
 
 if (phone) {
   for (const id of ['atlas-header-link', 'home-header-link', 'atlas-route-link', 'atlas-aside-link', 'kiwix-card']) {

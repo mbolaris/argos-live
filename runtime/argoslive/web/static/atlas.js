@@ -298,6 +298,9 @@ async function load() {
   }
 }
 
+const atlasLibLink = el('atlas-library-link');
+if (atlasLibLink && phone) atlasLibLink.href = '/library/';
+
 const archiveRoute = el('archive-route-link');
 if (archiveRoute && !phone) {
   archiveRoute.href = '/archive?' + new URLSearchParams({token});
