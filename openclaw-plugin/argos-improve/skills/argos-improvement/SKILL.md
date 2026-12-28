@@ -58,6 +58,9 @@ signals because the items and answer keys ship with the image; they are not
 sealed or independent validation. Do not move to another suite just because a
 score is saturated. Keep suite scores separate and never present their built-in
 keep thresholds as proof of owner-task success.
+When a finished baseline is already too high for any change to meet the keep rule,
+the evaluation result says so and the host refuses further baselines and edits.
+Log that run, audit, and report that the suite has no room left to show a gain.
 
 When the host launches a dedicated Proctor session and exposes `argos_proctor_*`
 tools, use them only for the host-selected exam. The host, not the agent, selects

@@ -51,7 +51,7 @@ TASK_CAMPAIGN_SUITES = frozenset(CAMPAIGN_SUITE_TOTALS)
 # (`ValueError`) cannot distinguish a suite mismatch from a limit or a stop.
 TOOL_REFUSAL_CODES = frozenset({
     'campaign-stop-requested', 'unsupported-evaluation-request', 'evaluation-limit-reached',
-    'no-owner-suite', 'owner-suite-mismatch', 'runs-outside-owner-suite'})
+    'no-owner-suite', 'owner-suite-mismatch', 'runs-outside-owner-suite', 'no-room-for-a-gain'})
 MAX_WORKER_TURN_RECORDS = 32
 MAX_SDK_RUNS_PER_WORKER = 4
 # A standard run can emit 70 question and answer events. Keep enough bounded
@@ -324,6 +324,7 @@ class Bridge:
         self.proctor_item_started = {}
         self.proctor_items = {}
         self.evaluation_job = None
+        self.campaign_runs = []
         self.last_finish_failure = None
         self.lock = threading.RLock()
         self.tool_lock = threading.Lock()
@@ -647,6 +648,45 @@ class Bridge:
                 not isinstance(token, str) or not hmac.compare_digest(token, self.active['token'])):
             raise workload.Busy(recovery=True)
 
+    def _change_room(self, agents_sha256):
+        """Room left for a gain over this campaign's finished runs of one set of instructions."""
+        if not self.task_campaign or self.runtime_health or self.owner_task_suite is None:
+            return None
+        runs = [run for run in self.campaign_runs
+                if run['prompt_fingerprint']['workspace_agents_sha256'] == agents_sha256]
+        return instruction_changes.change_room(runs) if runs else None
+
+    def _change_unresolved(self):
+        """Whether this campaign's own instruction change still waits for keep or restore."""
+        open_change = None
+        for item in self.outcomes:
+            if item.get('kind') == 'edit' and item.get('status') == 'changed':
+                open_change = item.get('change_id')
+            elif (item.get('kind') == 'resolve' and item.get('status') in {'kept', 'restored'} and
+                    item.get('change_id') == open_change):
+                open_change = None
+        return open_change is not None
+
+    def _require_change_room(self, kind, params):
+        """Refuse a baseline or a change that no score could turn into a kept change.
+
+        A measured change is never refused here: its runs and its keep or restore go on.
+        """
+        if kind == 'edit':
+            sha256 = params['expected_sha256']
+        elif self.campaign_runs and not self._change_unresolved():
+            try:
+                sha256 = instruction_changes.digest(
+                    instruction_changes.read_owned(self.home / '.openclaw/workspace/AGENTS.md', 65536))
+            except (OSError, ValueError, workload.Busy):
+                return
+        else:
+            return
+        room = self._change_room(sha256)
+        if room is not None and not room['possible']:
+            raise _refusal('no-room-for-a-gain',
+                           'The keep rule needs a higher score than this suite has questions')
+
     def _validate_task_scope(self, kind, params):
         """Enforce the evaluator explicitly selected by the owner for this campaign."""
         if not self.task_campaign:
@@ -747,6 +787,7 @@ class Bridge:
                         # Refuse a wrong-suite request before it consumes one
                         # of the owner's limited campaign evaluations.
                         self._validate_task_scope(kind, params)
+                        self._require_change_room(kind, params)
                         if self.campaign_evaluations_admitted >= self.evaluation_limit:
                             raise _refusal('evaluation-limit-reached',
                                            'Owner-requested campaign evaluation limit reached')
@@ -782,6 +823,8 @@ class Bridge:
                 else:
                     raise ValueError('Unsupported controller tool')
                 self._validate_task_scope(kind, params)
+                if kind == 'edit':
+                    self._require_change_room(kind, params)
                 tool_stage = 'admitted'
                 self.active['calls'].add(call)
             tool_stage = 'host-operation'
@@ -1029,6 +1072,16 @@ class Bridge:
                     'total': summary.get('total'), 'correct': summary.get('correct'),
                     'format_errors': summary.get('format_errors'),
                 }
+                fingerprint = result.get('prompt_fingerprint')
+                if (outcome['state'] == 'completed' and outcome['coverage_complete'] and
+                        isinstance(fingerprint, dict) and
+                        isinstance(fingerprint.get('workspace_agents_sha256'), str)):
+                    self.campaign_runs.append(result)
+                    room = (None if self._change_unresolved() else
+                            self._change_room(fingerprint['workspace_agents_sha256']))
+                    if room is not None:
+                        outcome['change_room'] = room
+                        value['value']['change_room'] = room
                 if result.get('suite') == 'openclaw-mission-budget':
                     outcome.update(no_answers=summary.get('no_answers'), wrong_answers=summary.get('wrong_answers'),
                                    measurement_boundary=result.get('measurement_boundary'), calibration_status='uncalibrated')

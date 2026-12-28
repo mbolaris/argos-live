@@ -594,5 +594,47 @@ class InstructionChangeTests(unittest.TestCase):
         self.parent.resume(cap, worker_drained=True)
 
 
+class ChangeRoomTests(unittest.TestCase):
+    @staticmethod
+    def partitioned(suite, version, practice, heldout, totals):
+        correct = practice + heldout
+        return {'suite': 'openclaw-' + suite, 'suite_version': f'argos-openclaw-ability/{suite}/{version}',
+                'coverage': {'total': sum(totals)},
+                'summary': {'correct': correct, 'total': sum(totals), 'format_errors': 0, 'partitions': {
+                    'practice': {'correct': practice, 'total': totals[0]},
+                    'heldout': {'correct': heldout, 'total': totals[1]}}}}
+
+    def test_long_jobs_campaign_of_2026_12_27_had_no_room(self):
+        runs = [self.partitioned('long-jobs', '1.1.0', 11, held, (12, 12)) for held in (9, 10)]
+        for some in (runs[:1], runs):
+            self.assertEqual(changes.change_room(some), {
+                'possible': False, 'scored': 'practice', 'best': 11, 'needed': 13, 'total': 12})
+
+    def test_a_perfect_score_that_would_qualify_still_counts_as_room(self):
+        run = self.partitioned('pc-admin', '1.2.0', 13, 8, (15, 10))
+        self.assertEqual(changes.change_room([run]), {
+            'possible': True, 'scored': 'practice', 'best': 13, 'needed': 15, 'total': 15})
+        self.assertFalse(changes.change_room([self.partitioned('pc-admin', '1.2.0', 14, 8, (15, 10))])['possible'])
+
+    def test_the_best_baseline_sets_the_bar(self):
+        low, high = (self.partitioned('documents-long', '1.0.0', n, 14, (20, 20)) for n in (14, 18))
+        self.assertTrue(changes.change_room([low])['possible'])
+        self.assertFalse(changes.change_room([high, low])['possible'])
+
+    def test_fewer_format_errors_can_still_qualify_an_ordinary_suite(self):
+        def run(correct, errors):
+            return {'suite': 'openclaw-quick', 'suite_version': 'argos-openclaw-ability/quick/x',
+                    'summary': {'correct': correct, 'total': 20, 'format_errors': errors, 'categories': {}}}
+        self.assertTrue(changes.change_room([run(19, 1)])['possible'])
+        self.assertFalse(changes.change_room([run(19, 0)])['possible'])
+        self.assertTrue(changes.change_room([run(18, 0)])['possible'])
+
+    def test_unknown_evidence_never_claims_there_is_no_room(self):
+        good = self.partitioned('long-jobs', '1.1.0', 12, 12, (12, 12))
+        no_rule = {**good, 'suite': 'openclaw-mission-ops', 'suite_version': 'argos-openclaw-ability/mission-ops/1'}
+        for runs in ([], [no_rule], [{**good, 'summary': {}}], [{**good, 'coverage': {}}], [good, no_rule]):
+            self.assertIsNone(changes.change_room(runs))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -23,6 +23,7 @@ const REFUSAL_GUIDANCE = Object.freeze({
   'no-owner-suite': 'the owner selected no evaluation suite; report that the task is not measured instead of evaluating or changing instructions.',
   'owner-suite-mismatch': 'evaluate only the exact suite the owner selected for this campaign.',
   'runs-outside-owner-suite': 'every run you compare or cite for a change must come from the owner-selected suite; choose run IDs from that suite.',
+  'no-room-for-a-gain': 'the saved baseline is already so high that no change could meet the keep rule; log the saved run, audit, and report that this suite has no room left.',
 });
 
 export function registerAdmission(api) {

@@ -238,6 +238,47 @@ def category_metrics(run, expected):
     return categories
 
 
+def change_room(runs, policy=None):
+    """Say whether any change could still be kept after these baselines, or None when unknown.
+
+    The keep rule adds a fixed gain to the best baseline, so another baseline can only raise the
+    bar. Once the bar is above the number of questions, no score can meet it. This only reads the
+    rule; `evidence` alone decides a keep.
+    """
+    try:
+        policy = keep_policy(policy)
+        version, suite = runs[0]['suite_version'], runs[0]['suite']
+        if any((run['suite_version'], run['suite']) != (version, suite) for run in runs):
+            return None
+        partition = policy.get('partition_keep_rules', {}).get(version)
+        category = policy.get('category_keep_rules', {}).get(version)
+        spare_errors = False
+        if partition is not None:
+            count = runs[0]['coverage']['total']
+            totals = partition.get('partition_totals', {'practice': count / 2, 'heldout': count / 2})
+            scored, total = 'practice', int(totals['practice'])
+            best = max(partition_metrics(run, count, totals)['practice'] for run in runs)
+            gain = partition['practice_minimum_delta']
+        elif category is not None:
+            expected = policy['category_contracts'][version]
+            scored = category['primary_category']
+            total, gain = expected[scored], category['minimum_correct_delta']
+            best = max(category_metrics(run, expected)[scored]['correct'] for run in runs)
+        else:
+            gain = policy['minimum_correct_delta'].get(suite)
+            if gain is None:
+                return None
+            metrics = [qualification_metrics(run, policy) for run in runs]
+            scored, total = 'all', metrics[0]['total']
+            best = max(value['correct'] for value in metrics)
+            # These suites can also qualify by making fewer format errors at the same score.
+            spare_errors = min(value['format_errors'] for value in metrics) > 0
+    except (KeyError, TypeError, IndexError, AttributeError, Refused):
+        return None
+    return {'possible': best + gain <= total or spare_errors, 'scored': scored,
+            'best': best, 'needed': best + gain, 'total': total}
+
+
 def validate_request(operation, params):
     if not isinstance(params, dict):
         raise Refused('invalid-request')

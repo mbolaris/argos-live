@@ -1365,6 +1365,11 @@ class ControllerBridgeTests(unittest.TestCase):
                     self.assertTrue(bridge.evaluation_job['thread'].is_alive())
                     with self.assertRaises(workload.Busy):
                         bridge.dispatch({**tool, 'call_id': 'competing-evaluation'})
+                    # The worker is recorded only once it has started, which a busy computer can delay.
+                    deadline = time.monotonic() + 10
+                    while bridge.pending is None and time.monotonic() < deadline:
+                        time.sleep(.01)
+                    self.assertIsNotNone(bridge.pending)
 
                     def release_after_teardown_begins():
                         try:
@@ -1828,6 +1833,92 @@ class ControllerBridgeTests(unittest.TestCase):
                     self.assertTrue(bridge.uncertain)
                 self.assertEqual(started, ['evaluation'])
                 parent.complete()
+
+    def campaign_with_scores(self, parent, practice, **options):
+        """A long-jobs campaign whose evaluations finish at once with these practice scores."""
+        options = {'evaluation_limit': 4, **options}
+        bridge = controller_bridge.Bridge(self.home, parent,
+            session_key='agent:main:argos_proctor_improvement_room', task_campaign=True,
+            owner_task_suite='long-jobs', **options)
+        agents = self.home / '.openclaw/workspace/AGENTS.md'
+        agents.write_bytes(b'Be useful.')
+        scores, started = iter(practice), []
+
+        def child(kind, params, on_update=None):
+            started.append(kind)
+            if kind == 'edit':
+                agents.write_bytes(b'Be more useful.')
+                return {'status': 'completed', 'value': {'status': 'changed', 'change_id': 'e' * 32}}
+            if kind == 'resolve':
+                agents.write_bytes(b'Be useful.')
+                return {'status': 'completed', 'value': {'status': 'restored', 'change_id': 'e' * 32}}
+            score = next(scores)
+            return {'status': 'completed', 'value': {'path': 'saved.json', 'result': {
+                'id': f'{len(started):032x}', 'state': 'completed', 'suite': 'openclaw-long-jobs',
+                'suite_version': 'argos-openclaw-ability/long-jobs/1.1.0',
+                'coverage': {'completed': 24, 'total': 24, 'complete': True},
+                'prompt_fingerprint': {'workspace_agents_sha256':
+                                       controller_bridge.instruction_changes.digest(agents.read_bytes())},
+                'summary': {'correct': score + 9, 'total': 24, 'format_errors': 0, 'partitions': {
+                    'practice': {'correct': score, 'total': 12}, 'heldout': {'correct': 9, 'total': 12}}}}}}
+
+        bridge.run_child = child
+        _request, turn = self.begin(bridge)
+        calls = iter(range(100))
+
+        def call(kind, params=None):
+            return bridge.dispatch({**turn, 'op': 'tool', 'call_id': f'call-{next(calls)}', 'kind': kind,
+                                    'params': params or {}})
+        return bridge, call, started
+
+    EDIT = {'expected_sha256': controller_bridge.instruction_changes.digest(b'Be useful.'),
+            'baseline_id': '1' * 32, 'find': 'useful', 'replace': 'more useful', 'hypothesis': 'It helps.'}
+
+    def test_one_baseline_above_the_reachable_bar_stops_baselines_and_edits(self):
+        with workload.reserve(self.home, 'controller') as parent:
+            bridge, call, started = self.campaign_with_scores(parent, [11])
+            value = call('evaluation')['value']
+            self.assertEqual(value['change_room'], {'possible': False, 'scored': 'practice',
+                                                    'best': 11, 'needed': 13, 'total': 12})
+            self.assertEqual(bridge.outcomes[0]['change_room'], value['change_room'])
+            with patch.object(bridge, '_validate_task_scope'):
+                for kind, params in (('evaluation', {}), ('edit', self.EDIT)):
+                    with self.assertRaises(ValueError) as refused:
+                        call(kind, params)
+                    self.assertEqual(controller_bridge._failure_response(refused.exception),
+                                     {'status': 'refused', 'refusal_code': 'no-room-for-a-gain'})
+            # Refusals leave nothing behind: no child, no spent evaluation, no open question for recovery.
+            self.assertEqual(started, ['evaluation'])
+            self.assertEqual(bridge.campaign_evaluations_admitted, 1)
+            self.assertTrue(controller_bridge._ended_attempt_calls_settled(bridge.active))
+            parent.complete()
+
+    def test_a_measured_change_is_never_cut_short(self):
+        with workload.reserve(self.home, 'controller') as parent:
+            bridge, call, started = self.campaign_with_scores(parent, [9, 10, 12, 12])
+            self.assertTrue(call('evaluation')['value']['change_room']['possible'])
+            self.assertTrue(call('evaluation')['value']['change_room']['possible'])
+            with patch.object(bridge, '_validate_task_scope'):
+                self.assertEqual(call('edit', self.EDIT)['status'], 'completed')
+                for _ in range(2):
+                    value = call('evaluation')
+                    self.assertEqual(value['status'], 'completed')
+                    self.assertNotIn('change_room', value['value'])
+                bridge.campaign_evaluations_admitted = 0
+                self.assertEqual(call('resolve', {'change_id': 'e' * 32, 'action': 'restore',
+                                                  'expected_sha256': '2' * 64})['status'], 'completed')
+            # The restored instructions are judged by their own two baselines, not by the candidate runs.
+            sha256 = self.EDIT['expected_sha256']
+            self.assertEqual(bridge._change_room(sha256)['best'], 10)
+            self.assertEqual(started, ['evaluation'] * 2 + ['edit'] + ['evaluation'] * 2 + ['resolve'])
+            parent.complete()
+
+    def test_health_checks_are_not_judged_for_room(self):
+        with workload.reserve(self.home, 'controller') as parent:
+            bridge, call, _started = self.campaign_with_scores(parent, [12], evaluation_limit=1, runtime_health=True)
+            self.assertNotIn('change_room', call('evaluation')['value'])
+            self.assertNotIn('change_room', bridge.outcomes[0])
+            parent.complete()
 
 
 if __name__ == '__main__':

@@ -117,7 +117,8 @@ CAMPAIGN_MESSAGE = ('The owner has explicitly requested a new self-improvement c
     'report that the task cannot currently be measured and make no instruction or model change. Never '
     'claim owner-task improvement from Proctor answers or unrelated suite scores. When a relevant suite '
     'exists, collect at least two distinct matched baseline runs and two candidate runs after one '
-    'reversible change. Track task quality, reliability, elapsed time, and owner effort separately. '
+    'reversible change. If an evaluation result reports that no change could be kept, log that run, audit, and '
+    'stop there. Track task quality, reliability, elapsed time, and owner effort separately. '
     'Before diagnosing a miss, inspect the exact item prompt and scorer requirements. A tool-call miss '
     'cannot establish a general selection, refusal or formatting weakness when the item omits the '
     'available-tool inventory or required schemas; do not infer intent from hidden answer labels. '
@@ -926,9 +927,13 @@ def _campaign_assessment(outcomes, *, recovery_mode=False):
                     'missing': ['No task-relevant evaluation was completed; no improvement is claimed.'],
                     'saved_evaluation_ids': [], 'baseline_evaluation_ids': [],
                     'audit_status': 'empty', 'safe_to_release': True}
-        if len(baseline_evaluation_ids) < 2:
+        # One finished baseline can already put the keep bar out of reach, and a second can only
+        # raise it. Asking for the second run or a comparison would then only cost time.
+        no_room = _change_room(outcomes)
+        no_room = no_room is not None and not no_room['possible']
+        if len(baseline_evaluation_ids) < 2 and not no_room:
             missing.append('two distinct saved baseline evaluations')
-        if not any(baseline_id in baseline_evaluation_ids and candidate_id in baseline_evaluation_ids
+        if not no_room and not any(baseline_id in baseline_evaluation_ids and candidate_id in baseline_evaluation_ids
                    for baseline_id, candidate_id in compared_pairs):
             missing.append('an explicit comparison of two saved baselines')
         latest_comparison = max((index for index, item in indexed if item.get('kind') == 'compare'), default=-1)
@@ -936,14 +941,22 @@ def _campaign_assessment(outcomes, *, recovery_mode=False):
                 audit.get('status') not in {'empty', 'verified'} or
                 audit.get('passed') is not True):
             missing.append('a passed host instruction audit after the final comparison, evaluation, and log entry')
-        outcome = 'no_change_audited'
+        outcome = 'no_room_for_a_gain' if no_room else 'no_change_audited'
         safe_to_release = True
 
     return {'ready': not missing, 'status': 'completed' if not missing else 'incomplete',
             'outcome': outcome, 'missing': missing, 'saved_evaluation_ids': evaluation_ids,
             'baseline_evaluation_ids': baseline_evaluation_ids,
             'audit_status': audit.get('status') if audit else None,
+            'change_room': _change_room(outcomes),
             'safe_to_release': safe_to_release}
+
+
+def _change_room(outcomes):
+    """The host's latest word on whether a change could still be kept, or None."""
+    rooms = [item['change_room'] for item in outcomes if isinstance(item, dict) and
+             item.get('kind') == 'evaluation' and isinstance(item.get('change_room'), dict)]
+    return rooms[-1] if rooms else None
 
 
 def _evaluation_count(outcomes):
@@ -966,7 +979,7 @@ def _agent_concluded(outcomes):
 def _campaign_ledger(outcomes):
     fields = ('kind', 'state', 'result_id', 'baseline_id', 'candidate_id', 'change_id', 'status', 'passed',
               'qualified_experiment', 'configuration_preserved', 'baseline_ids', 'candidate_ids',
-              'suite', 'suite_version', 'coverage_complete', 'correct', 'total', 'format_errors',
+              'suite', 'suite_version', 'coverage_complete', 'correct', 'total', 'format_errors', 'change_room',
               'no_answers', 'wrong_answers', 'measurement_boundary', 'calibration_status',
               'task_measurement', 'host_observation', 'logged_result_ids', 'appended', 'append_outcome')
     return [{key: item[key] for key in fields if key in item}
@@ -1030,6 +1043,15 @@ def _campaign_followup(turn, outcomes, assessment, *, owner_task='', success_cri
                 '`argos_ssh_status`), then call `argos_audit_instructions`. Use signed status only; '
                 'never request terminal work or claim recovery without a fresh signed completion receipt. '
                 'Report task-not-measured and the evidence gap.')
+    room = _change_room(outcomes)
+    if assessment.get('outcome') == 'no_room_for_a_gain' and room is not None:
+        ledger = json.dumps(_campaign_ledger(outcomes), ensure_ascii=False, sort_keys=True)
+        missing = json.dumps(assessment['missing'], ensure_ascii=False)
+        return ('Finish the same owner-authorized campaign without a change. The saved baseline already scored '
+                f"{room['best']} of {room['total']}, and the host keep rule would need {room['needed']}, so no "
+                'instruction change could be kept. The host refuses further evaluations and edits. Log any saved '
+                'run that has no log receipt, then call argos_audit_instructions. Report that this suite has no '
+                f'room left to show a gain. Host evidence: {ledger}. Still required: {missing}.')
     if _evaluation_count(outcomes) >= evaluation_limit:
         ledger = json.dumps(_campaign_ledger(outcomes), ensure_ascii=False, sort_keys=True)
         missing = json.dumps(assessment['missing'], ensure_ascii=False)
@@ -1289,6 +1311,7 @@ def run_campaign(home, model, target, *, owner_task, success_criteria, executabl
             'controller_turns': turn, 'agent_summary': result.get('result', result).get('payloads', []),
             'tool_outcomes': outcomes, 'saved_evaluation_ids': assessment['saved_evaluation_ids'],
             'baseline_evaluation_ids': assessment.get('baseline_evaluation_ids', []),
+            'change_room': assessment.get('change_room'),
             'host_observation': assessment.get('host_observation')}
 
 
