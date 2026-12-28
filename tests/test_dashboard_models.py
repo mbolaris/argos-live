@@ -171,6 +171,31 @@ class ModelViewTests(unittest.TestCase):
         (blobs / digest.replace(':', '-')).unlink()
         self.assertFalse(self.snapshot()['installed'][0]['files_present'])
 
+    def test_a_missing_registry_record_does_not_make_a_model_incomplete(self):
+        entry = next(e for e in self.data['models'] if e['tag'] == 'qwen3:8b')
+        small = copy.deepcopy(entry)
+        for index, item in enumerate(small['artifacts']):
+            raw = bytes([index]) * 3
+            item.update(size=3, digest='sha256:' + hashlib.sha256(raw).hexdigest(), raw=raw)
+        rows = [{'digest': a['digest'], 'size': 3, 'mediaType': a['media_type']} for a in small['artifacts']]
+        config = next(r for r in rows if 'container.image' in r['mediaType'])
+        record = {'digest': small['manifest_digest'], 'size': 859,
+                  'mediaType': 'application/vnd.docker.distribution.manifest.v2+json'}
+        manifest = model_verify.manifest_path(self.store, 'qwen3:8b')
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps({'schemaVersion': 2, 'config': config,
+                                        'layers': [r for r in rows if r is not config] + [record]}))
+        (self.store / 'blobs').mkdir()
+        for item in small['artifacts']:
+            model_verify.blob_path(self.store, item).write_bytes(item.pop('raw'))
+        found, invalid, _ = models.present_models(self.store, {'models': [small]})
+        self.assertEqual(invalid, 0)
+        self.assertTrue(found[0]['files_present'])
+        self.assertTrue(found[0]['catalog_manifest_match'])
+        self.assertEqual(found[0]['size_bytes'], 3 * len(rows))
+        model_verify.blob_path(self.store, small['artifacts'][0]).unlink()
+        self.assertFalse(models.present_models(self.store, {'models': [small]})[0][0]['files_present'])
+
     def test_corrupt_manifest_omitted_with_reason_count(self):
         manifest = self.store / 'manifests/registry.ollama.ai/library/fixture/small'
         manifest.parent.mkdir(parents=True)

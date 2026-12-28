@@ -294,10 +294,23 @@ html { scrollbar-color: #4f7896 transparent; }
 .argos-trail a::after { content: '›'; display: inline-block; padding: 0 9px; color: #a9bac9; }
 
 /* The Settings page is the main page with only its controls showing. */
-body:not([data-view="settings"]) #settings-header { display: none !important; }
-body:not([data-view="settings"]) .settings-fold > summary { display: none !important; }
-body:not([data-view="settings"]) .settings-fold { border: 0; background: none; padding: 0; margin: 0; }
-body:not([data-view="settings"]) .settings-fold-body { padding: 0; }
+body:not([data-view="settings"]) #settings-header,
+body:not([data-view="settings"]) #settings-state-badge,
+body:not([data-view="settings"]) #settings-models-line,
+body:not([data-view="settings"]) #settings-action-why,
+body:not([data-view="settings"]) #settings-active-jobs,
+body:not([data-view="settings"]) #settings-assistant-section,
+body:not([data-view="settings"]) #settings-models-actions,
+body:not([data-view="settings"]) #settings-models-action-note,
+body:not([data-view="settings"]) #settings-models-short-note,
+body:not([data-view="settings"]) #settings-models-short-fit-note { display: none !important; }
+body:not([data-view="settings"]) .settings-assistant-top,
+body:not([data-view="settings"]) .settings-assistant-summary,
+body:not([data-view="settings"]) .settings-state-line,
+body:not([data-view="settings"]) #settings-models-controls-slot { display: contents; }
+body:not([data-view="settings"]) :is(.settings-fold, .settings-section-fold) > summary { display: none !important; }
+body:not([data-view="settings"]) :is(.settings-fold, .settings-section-fold) { border: 0; background: none; padding: 0; margin: 0; }
+body:not([data-view="settings"]) :is(.settings-fold-body, .settings-section-body) { padding: 0; }
 body[data-view="settings"] main > :not(#settings-header, #workbench, #argos-trail, dialog),
 body[data-view="settings"] #workbench > :is(summary, .lab-nav, #improve, [aria-labelledby="benchmarks-title"]) { display: none !important; }
 

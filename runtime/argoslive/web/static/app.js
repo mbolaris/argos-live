@@ -374,6 +374,663 @@ function syncSelectionDialogGuard() {
   }
 }
 
+const isSettingsView = () => document.body?.dataset?.view === 'settings';
+const STARTUP_ACTIVE_PHASES = new Set(['setup', 'select-storage', 'write-configuration',
+  'verify-starter', 'verify-model', 'model-service', 'first-reply', 'gateway',
+  'reconnecting', 'stopping']);
+function friendlyTag(rawTag) {
+  const clean = typeof rawTag === 'string' ? rawTag.replace(/^ollama\//i, '').trim() : '';
+  if (!clean) return '';
+  const name = window.argosWorkspace?.friendlyModel?.(clean) || clean;
+  if (!clean.includes(':')) return name;
+  const suffix = clean.split(':').pop();
+  return name.includes(suffix) ? name : `${name} (${suffix})`;
+}
+let lastStorageView = null;
+let lastStorageError = false;
+let lastCapabilitiesView = null;
+let lastCapabilitiesError = false;
+let lastDownloadState = null;
+let lastDialogTrigger = null;
+const ACTIVE_DOWNLOAD_JOB_STATES = new Set(['queued', 'downloading', 'verifying', 'loading', 'testing', 'publishing', 'pausing', 'cancelling']);
+
+function formatSizeGB(bytes) {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return 'unknown';
+  if (bytes >= 1e9) {
+    const gbVal = bytes / 1e9;
+    return (gbVal >= 100 ? String(Math.round(gbVal)) : gbVal.toFixed(1).replace(/\.0$/, '')) + ' GB';
+  }
+  if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`;
+  if (bytes >= 1e3) return `${Math.round(bytes / 1e3)} KB`;
+  return `${bytes} bytes`;
+}
+// Memory is sold and named in binary units: a 24 GB card has 24 GiB.
+function formatMemoryGB(bytes) {
+  return Number.isFinite(bytes) && bytes >= 0 ? `${Number((bytes / 2 ** 30).toFixed(1))} GB` : 'unknown';
+}
+function recordDialogTrigger(el, containerId = null, key = null) {
+  if (!el) return;
+  lastDialogTrigger = {
+    el,
+    id: el.id || null,
+    containerId: containerId || el.closest('[id]')?.id || null,
+    key: key || el.closest('[data-item-key]')?.dataset?.itemKey || null,
+    label: el.textContent?.trim() || '',
+  };
+}
+function restoreDialogTriggerFocus() {
+  if (!isSettingsView() || !lastDialogTrigger) return;
+  const saved = lastDialogTrigger;
+  lastDialogTrigger = null;
+  if (document.querySelector('dialog[open]')) return;
+  if (document.activeElement && document.activeElement !== document.body && document.activeElement.isConnected) return;
+  if (saved.el && saved.el.isConnected && !saved.el.disabled) {
+    saved.el.focus({preventScroll: true});
+    return;
+  }
+  if (saved.id) {
+    const byId = document.getElementById(saved.id);
+    if (byId && !byId.disabled) { byId.focus({preventScroll: true}); return; }
+  }
+  if (saved.containerId) {
+    const host = document.getElementById(saved.containerId);
+    if (host) {
+      const target = saved.key
+        ? [...host.querySelectorAll('[data-item-key]')].find(n => n.dataset.itemKey === saved.key)?.querySelector('button:not(:disabled)')
+        : [...host.querySelectorAll('button:not(:disabled)')].find(b => b.textContent?.trim() === saved.label);
+      if (target) target.focus({preventScroll: true});
+    }
+  }
+}
+function formatSettingsDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return d.toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
+}
+function settingsModelCard(parent, rawTag, prefix, detail) {
+  const friendly = friendlyTag(rawTag) || rawTag;
+  const article = document.createElement('article');
+  article.className = 'card settings-dl-card';
+  article.dataset.itemKey = rawTag;
+  const head = document.createElement('div');
+  head.className = 'settings-dl-head';
+  const title = document.createElement('h3');
+  title.textContent = friendly;
+  head.append(title);
+  if (prefix) {
+    const role = document.createElement('span');
+    role.className = 'settings-role-tag';
+    role.textContent = prefix;
+    head.append(role);
+  }
+  const value = document.createElement('p');
+  value.textContent = detail;
+  article.append(head, value);
+  if (rawTag && friendly !== rawTag) {
+    const more = document.createElement('details');
+    more.className = 'settings-card-more';
+    more.dataset.foldKey = `tag:${parent.id}:${rawTag}`;
+    const sum = document.createElement('summary');
+    sum.textContent = 'Full tag';
+    const tagP = document.createElement('p');
+    tagP.className = 'model-card-tag';
+    tagP.textContent = rawTag;
+    more.append(sum, tagP);
+    article.append(more);
+  }
+  parent.append(article);
+}
+function formatSettingsDownloadStatus(value) {
+  const names = {
+    idle: 'Choose a model below to review its download.',
+    pausing: 'Pausing chat…',
+    downloading: 'Downloading model files…',
+    verifying: 'Checking file hashes…',
+    loading: 'Loading the new model…',
+    testing: 'Testing a short local reply…',
+    publishing: 'Saving verified files…',
+    completed: 'Download finished and reply test passed.',
+    paused: 'Paused. Review a retry to resume.',
+    cancelled: 'Cancelled. Partial files were kept.',
+    cancelling: 'Stopping the download…',
+    failed: 'Download failed. Review before retrying.',
+    interrupted: 'Download interrupted. Review before retrying.',
+  };
+  let message = names[value.phase] || 'Checking download…';
+  if (value.model) message += ' · ' + (friendlyTag(value.model) || value.model);
+  if (value.progress && Number.isFinite(value.progress.bytes_done)) {
+    const p = value.progress;
+    message += ` · ${formatSizeGB(p.bytes_done)} / ${formatSizeGB(p.bytes_total)}`;
+    if (Number.isFinite(p.recent_mib_per_second)) message += ` · ${(p.recent_mib_per_second * 1.048576).toFixed(1)} MB/s`;
+    if (Number.isFinite(p.eta_seconds)) message += ` · ${Math.ceil(p.eta_seconds)} s left`;
+  }
+  const reply = value.reply_test;
+  if (reply?.text_reply_verified && Number.isFinite(reply.eval_count)) {
+    message += ` · Reply sample: ${reply.eval_count} tokens`;
+    if (reply.eval_duration > 0) message += ` (${(reply.eval_count * 1e9 / reply.eval_duration).toFixed(1)} tokens/s, not a full test)`;
+  }
+  if (value.resume_requested) message += ' · Restarting assistant afterward.';
+  return message;
+}
+function setDownloadState(value) {
+  lastDownloadState = value;
+}
+function applySettingsDownloadStatus(value) {
+  if (!isSettingsView() || !value) return;
+  const el = document.getElementById('download-status');
+  if (el) el.textContent = formatSettingsDownloadStatus(value);
+}
+function captureSettingsDomState(containerIds) {
+  if (!isSettingsView()) return null;
+  const openFolds = new Map();
+  let focus = null;
+  const active = document.activeElement;
+  const dialogOpen = Boolean(document.querySelector('dialog[open]'));
+  for (const id of containerIds) {
+    const host = document.getElementById(id);
+    if (!host) continue;
+    const keys = [];
+    for (const det of host.querySelectorAll('details[data-fold-key]')) {
+      if (det.open) keys.push(det.dataset.foldKey);
+    }
+    if (keys.length) openFolds.set(id, keys);
+    if (!dialogOpen && active && host.contains(active)) {
+      focus = {
+        containerId: id,
+        elId: active.id || null,
+        itemKey: active.closest('[data-item-key]')?.dataset?.itemKey || null,
+        foldKey: active.tagName === 'SUMMARY' ? active.closest('details[data-fold-key]')?.dataset?.foldKey || null : null,
+        label: active.textContent?.trim() || '',
+      };
+    }
+  }
+  return {scrollY: window.scrollY, openFolds, focus};
+}
+function restoreSettingsDomState(saved) {
+  if (!saved || !isSettingsView()) return;
+  for (const [id, keys] of saved.openFolds.entries()) {
+    const host = document.getElementById(id);
+    if (!host) continue;
+    for (const key of keys) {
+      const det = [...host.querySelectorAll('details[data-fold-key]')].find(d => d.dataset.foldKey === key);
+      if (det) det.open = true;
+    }
+  }
+  if (saved.focus && !document.querySelector('dialog[open]') &&
+      (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected)) {
+    const host = document.getElementById(saved.focus.containerId);
+    if (host) {
+      let target = saved.focus.elId ? document.getElementById(saved.focus.elId) : null;
+      if (!target && saved.focus.foldKey) {
+        target = [...host.querySelectorAll('details[data-fold-key]')].find(d => d.dataset.foldKey === saved.focus.foldKey)?.querySelector('summary');
+      }
+      if (!target && saved.focus.itemKey) {
+        const cardEl = [...host.querySelectorAll('[data-item-key]')].find(n => n.dataset.itemKey === saved.focus.itemKey);
+        if (cardEl) target = cardEl.querySelector('button:not(:disabled)') || cardEl.querySelector('summary');
+      }
+      if (!target && saved.focus.label) {
+        target = [...host.querySelectorAll('button:not(:disabled), summary')].find(b => b.textContent?.trim() === saved.focus.label);
+      }
+      if (target && !target.disabled) target.focus({preventScroll: true});
+    }
+  }
+  if (Math.abs(window.scrollY - saved.scrollY) > 1) {
+    try { window.scrollTo({top: saved.scrollY, behavior: 'instant'}); } catch (_) { window.scrollTo(0, saved.scrollY); }
+  }
+}
+function knownModelDriveFreeBytes() {
+  if (lastStorageView?.state === 'available') {
+    const locs = Array.isArray(lastStorageView.locations) ? lastStorageView.locations : [];
+    const modelsRow = locs.find(r => r.key === 'models')
+      || (lastStorageView.configured?.path ? locs.find(r => r.path === lastStorageView.configured.path) : null);
+    if (modelsRow && typeof modelsRow.free_bytes === 'number' && Number.isFinite(modelsRow.free_bytes)) {
+      return modelsRow.free_bytes;
+    }
+  }
+  if (lastLiveStatus?.model_storage?.state === 'available' &&
+      typeof lastLiveStatus.model_storage.free_bytes === 'number' &&
+      Number.isFinite(lastLiveStatus.model_storage.free_bytes)) {
+    return lastLiveStatus.model_storage.free_bytes;
+  }
+  return null;
+}
+function driveFitBadgeInfo(neededBytes) {
+  const free = knownModelDriveFreeBytes();
+  if (free === null || !Number.isFinite(neededBytes)) return {text: 'Drive: unknown', tone: 'info'};
+  if (free < neededBytes) return {text: "Drive: won't fit", tone: 'fail'};
+  if (free < neededBytes * 1.1) return {text: 'Drive: tight', tone: 'warn'};
+  return {text: 'Drive: fits', tone: 'pass'};
+}
+function gpuFitBadgeInfo(gpuFit) {
+  const status = gpuFit?.status;
+  if (status === 'fits') return {text: 'GPU: fits', tone: 'pass'};
+  if (status === 'tight') return {text: 'GPU: tight', tone: 'warn'};
+  if (status === "won't fit") return {text: "GPU: won't fit", tone: 'fail'};
+  return {text: 'GPU: unknown', tone: 'info'};
+}
+function refreshSettingsDriveFitBadges() {
+  if (!isSettingsView()) return;
+  for (const el of document.querySelectorAll('[data-drive-fit-bytes]')) {
+    const needed = Number(el.dataset.driveFitBytes);
+    const info = driveFitBadgeInfo(Number.isFinite(needed) ? needed : NaN);
+    el.textContent = info.text;
+    el.dataset.tone = info.tone;
+  }
+}
+function renderSettingsDownloadCard(parent, model, storageState) {
+  const article = document.createElement('article');
+  article.className = 'card settings-dl-card';
+  article.dataset.itemKey = model.tag;
+  const head = document.createElement('div');
+  head.className = 'settings-dl-head';
+  const title = document.createElement('h3');
+  title.textContent = friendlyTag(model.tag) || model.tag;
+  head.append(title);
+  if (model.curated && (model.curated_label || model.role)) {
+    const role = document.createElement('span');
+    role.className = 'settings-role-tag';
+    role.textContent = model.curated_label || model.role;
+    head.append(role);
+  }
+  const purpose = document.createElement('p');
+  purpose.className = 'settings-dl-purpose';
+  purpose.textContent = model.rationale || model.description;
+  const facts = document.createElement('div');
+  facts.className = 'settings-dl-facts';
+  const sizePill = document.createElement('span');
+  sizePill.className = 'settings-fact-pill';
+  sizePill.textContent = `${formatSizeGB(model.total_download_bytes)} download`;
+  const gpuInfo = gpuFitBadgeInfo(model.gpu_fit);
+  const gpuPill = document.createElement('span');
+  gpuPill.className = 'settings-fact-pill';
+  gpuPill.dataset.tone = gpuInfo.tone;
+  gpuPill.textContent = gpuInfo.text;
+  const driveInfo = driveFitBadgeInfo(model.total_download_bytes);
+  const drivePill = document.createElement('span');
+  drivePill.className = 'settings-fact-pill';
+  drivePill.dataset.tone = driveInfo.tone;
+  drivePill.dataset.driveFitBytes = String(model.total_download_bytes);
+  drivePill.textContent = driveInfo.text;
+  facts.append(sizePill, gpuPill, drivePill);
+
+  const footer = document.createElement('div');
+  footer.className = 'settings-dl-actions';
+  if (downloadAvailable && model.downloadable !== false) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = storageState === 'available' ? 'Review download' : 'Choose storage & download';
+    button.disabled = downloadActive || selectionActive;
+    button.addEventListener('click', () => {
+      recordDialogTrigger(button, parent.id, model.tag);
+      reviewDownload({tag: model.tag}, model.tag);
+    });
+    footer.append(button);
+  }
+
+  const more = document.createElement('details');
+  more.className = 'settings-card-more';
+  more.dataset.foldKey = `more:${model.tag}`;
+  const moreSum = document.createElement('summary');
+  moreSum.textContent = 'Details';
+  const dl = document.createElement('dl');
+  dl.className = 'settings-card-dl';
+  const addRow = (k, v) => {
+    const wrap = document.createElement('div');
+    const dt = document.createElement('dt');
+    dt.textContent = k;
+    const dd = document.createElement('dd');
+    dd.textContent = v;
+    wrap.append(dt, dd);
+    dl.append(wrap);
+  };
+  addRow('Full tag', model.tag);
+  addRow('Exact size', `${model.total_download_bytes.toLocaleString()} bytes`);
+  addRow('License', model.license || 'Unknown');
+  addRow('Size and format', `${model.parameter_label} · ${model.quantization}`);
+  addRow('Context length', `${model.context_tokens.toLocaleString()} tokens`);
+  addRow('CPU fit (estimate)', model.cpu_fit?.status || 'unknown');
+  addRow('GPU fit (estimate)', model.gpu_fit?.status || 'unknown');
+  more.append(moreSum, dl);
+
+  article.append(head, purpose, facts, footer, more);
+  parent.append(article);
+}
+let settingsSwitchTargets = [];
+function syncSettingsModelActions() {
+  if (!isSettingsView()) return;
+  const select = document.getElementById('settings-switch-target');
+  const changeBtn = document.getElementById('settings-change-model');
+  const getBtn = document.getElementById('settings-get-model');
+  const note = document.getElementById('settings-models-action-note');
+  if (!changeBtn || !getBtn) return;
+
+  const targets = [];
+  if (lastModelsView && !lastModelsError && lastModelsView.storage_state !== 'needs-attention') {
+    const selected = lastModelsView.selected_model || null;
+    if (lastModelsView.bundled?.state === 'available') {
+      const bTag = lastModelsView.bundled.models?.[0]?.tag;
+      if (bTag && bTag !== selected) targets.push({tag: bTag, source: 'bundled'});
+    }
+    const distinct = (lastModelsView.installed || []).filter(m => !sameBundledModel(m, lastModelsView.bundled));
+    for (const m of distinct) {
+      if (m.files_present && m.catalog_manifest_match && m.tag !== selected) {
+        targets.push({tag: m.tag, source: 'managed'});
+      }
+    }
+  }
+  settingsSwitchTargets = targets;
+
+  // Rebuilding the list would close it while the user is choosing.
+  const listed = select ? [...select.options].map(o => o.value).join('\n') : '';
+  if (select && (listed !== targets.map(t => t.tag).join('\n') || !targets.length)) {
+    const prev = select.value;
+    select.replaceChildren();
+    for (const t of targets) {
+      const opt = document.createElement('option');
+      opt.value = t.tag;
+      opt.textContent = friendlyTag(t.tag) || t.tag;
+      select.append(opt);
+    }
+    if (prev && targets.some(t => t.tag === prev)) select.value = prev;
+    select.hidden = targets.length < 2;
+  }
+
+  const canSwitch = selectionAvailable && !downloadActive && !selectionActive && targets.length > 0 && !lastModelsError;
+  changeBtn.disabled = !canSwitch;
+  // With its own model setting, the assistant keeps its chat model through a switch.
+  const ownModel = !lastStartupError && lastStartupStatus?.chat_has_own_model === true;
+  changeBtn.textContent = ownModel ? 'Change the test model' : 'Change the chat model';
+  if (note) {
+    let reason = '';
+    if (lastModelsError) reason = 'Could not check installed models right now.';
+    else if (downloadActive) reason = 'Wait for the active download to finish before switching models.';
+    else if (selectionActive) reason = 'A model switch is already running.';
+    else if (!selectionAvailable) reason = 'Model switching is unavailable right now.';
+    else if (targets.length === 0) {
+      reason = 'No other model here is ready to switch to. Get a new model first.';
+    } else if (ownModel) {
+      reason = 'This changes the model Argos tests with. Chat has its own setting and stays on ' + (friendlyTag(lastStartupStatus.chat_model) || 'its model') + '.';
+    }
+    note.textContent = reason;
+    note.hidden = !reason;
+  }
+  getBtn.disabled = false;
+}
+function publishSettingsData() {
+  if (!isSettingsView()) return;
+  window.argosSettingsState = {
+    ...(window.argosSettingsState || {}),
+    live: lastLiveStatus,
+    liveError: lastLiveError,
+    startup: lastStartupStatus,
+    startupError: lastStartupError,
+    models: lastModelsView,
+    modelsError: lastModelsError,
+    download: lastDownloadState,
+    downloadError: lastDownloadError,
+    downloadActive,
+    selection: lastSelectionState,
+    selectionError: lastSelectionError,
+    selectionActive,
+    selectionPending: currentSelectionPending(),
+    storage: lastStorageView,
+    storageError: lastStorageError,
+    capabilities: lastCapabilitiesView,
+    capabilitiesError: lastCapabilitiesError,
+    labActive: lastLabActive,
+  };
+  syncSettingsActiveJobs();
+  syncSettingsModelHeadings();
+  if (typeof syncSettingsModelActions === 'function') syncSettingsModelActions();
+  if (typeof refreshSettingsDriveFitBadges === 'function') refreshSettingsDriveFitBadges();
+  window.dispatchEvent(new CustomEvent('argos-settings-state', {detail: window.argosSettingsState}));
+}
+function syncSettingsModelHeadings() {
+  if (!isSettingsView()) return;
+  const installedEl = document.getElementById('installed-models');
+  const installedHeading = document.getElementById('installed-models-heading');
+  const installedEmpty = document.getElementById('installed-models-empty');
+  const hasInstalled = Boolean(installedEl && installedEl.children.length > 0);
+  if (installedHeading) installedHeading.hidden = !hasInstalled;
+  if (installedEmpty) installedEmpty.hidden = true;
+
+  const jobsEl = document.getElementById('model-jobs');
+  const jobsHeading = document.getElementById('model-jobs-heading');
+  const jobsEmpty = document.getElementById('model-jobs-empty');
+  const hasJobs = Boolean(jobsEl && jobsEl.children.length > 0);
+  if (jobsHeading) {
+    jobsHeading.hidden = !hasJobs;
+    jobsHeading.textContent = 'Recent downloads';
+  }
+  if (jobsEmpty) jobsEmpty.hidden = true;
+}
+function syncSettingsActiveJobs() {
+  if (!isSettingsView()) return;
+  const banner = document.getElementById('settings-active-jobs');
+  const heading = document.getElementById('settings-active-jobs-heading');
+  const slots = document.getElementById('settings-active-jobs-slots');
+  const list = document.getElementById('settings-active-jobs-list');
+  const homeSlot = document.getElementById('settings-models-controls-slot');
+  const dlControls = document.getElementById('download-controls');
+  const selControls = document.getElementById('selection-controls');
+  if (!banner || !slots || !list || !homeSlot) return;
+
+  const swActive = Boolean(selectionActive || currentSelectionPending());
+  const jobsFromList = Array.isArray(lastModelsView?.jobs)
+    ? lastModelsView.jobs.filter(j => ACTIVE_DOWNLOAD_JOB_STATES.has(j.state))
+    : [];
+  const showActiveDownload = Boolean(downloadActive || jobsFromList.length > 0);
+
+  if (dlControls) {
+    const dlTarget = downloadActive ? slots : homeSlot;
+    if (dlControls.parentElement !== dlTarget) dlTarget.append(dlControls);
+    const dlPhase = lastDownloadState?.phase;
+    dlControls.hidden = !downloadAvailable || (!downloadActive && (!dlPhase || dlPhase === 'idle'));
+  }
+  if (selControls) {
+    const selTarget = swActive ? slots : homeSlot;
+    if (selControls.parentElement !== selTarget) selTarget.append(selControls);
+    const selPhase = lastSelectionState?.phase;
+    selControls.hidden = !swActive && (!selectionAvailable || !selPhase || selPhase === 'idle');
+  }
+
+  const savedList = captureSettingsDomState(['settings-active-jobs-list']);
+  list.replaceChildren();
+  if (!downloadActive && jobsFromList.length > 0) {
+    for (const job of jobsFromList) {
+      const p = job.progress || {};
+      const speed = Number.isFinite(p.recent_mib_per_second) ? `${(p.recent_mib_per_second * 1.048576).toFixed(1)} MB/s` : 'speed unknown';
+      const eta = Number.isFinite(p.eta_seconds) ? `${Math.ceil(p.eta_seconds)} s left` : 'time left unknown';
+      settingsModelCard(list, job.tag, job.state, `${formatSizeGB(p.bytes_done)} / ${formatSizeGB(p.bytes_total)} · ${speed} · ${eta}`);
+    }
+  }
+
+  restoreSettingsDomState(savedList);
+
+  const showBanner = showActiveDownload || swActive;
+  banner.hidden = !showBanner;
+  if (heading && showBanner) {
+    heading.textContent = showActiveDownload && swActive
+      ? 'Downloads and model switch in progress'
+      : swActive
+        ? 'Model switch in progress'
+        : 'Downloads in progress';
+  }
+}
+
+function deriveSettingsAssistantState(view) {
+  const switching = Boolean(lastSelectionState?.active || currentSelectionPending() || (lastSelectionError && selectionActive));
+  const benchmarking = Boolean(lastLabActive);
+  const managed = !lastStartupError && lastStartupStatus?.managed === true;
+  const phase = !lastStartupError && typeof lastStartupStatus?.phase === 'string' ? lastStartupStatus.phase : null;
+  const activeStartup = managed && (STARTUP_ACTIVE_PHASES.has(phase) || (lastStartupStatus?.active === true && !['ready', 'idle', 'stopped', 'failed', 'configured'].includes(phase)));
+  const stopping = managed && phase === 'stopping';
+  const failed = managed && phase === 'failed';
+  const notConfigured = !lastLiveError && lastLiveStatus?.assistant === 'not-configured';
+  const configAttention = !lastLiveError && lastLiveStatus?.assistant === 'configuration-needs-attention';
+  const loaded = Array.isArray(lastLiveStatus?.ollama?.loaded_models) ? lastLiveStatus.ollama.loaded_models : null;
+
+  let badge = 'Checking';
+  let tone = 'info';
+  let headline = 'Checking assistant status…';
+  let stateWord = 'Checking';
+  if (switching) {
+    badge = 'Switching model';
+    tone = 'info';
+    stateWord = 'Switching model';
+    headline = lastSelectionError && !lastSelectionState?.active ? 'Switch status not answering' : 'Switching the local model';
+  } else if (benchmarking) {
+    badge = 'Running a test';
+    tone = 'info';
+    stateWord = 'Running a test';
+    headline = 'Chat paused for a test';
+  } else if (lastLiveError) {
+    badge = 'Not answering';
+    tone = 'warn';
+    stateWord = 'Not answering';
+    headline = 'Argos is not answering';
+  } else if (view.chatReady) {
+    badge = 'Ready';
+    tone = 'pass';
+    stateWord = 'Ready';
+    headline = 'Assistant is ready';
+  } else if (stopping) {
+    badge = 'Stopping';
+    tone = 'info';
+    stateWord = 'Stopping';
+    headline = 'Assistant is stopping';
+  } else if (activeStartup) {
+    badge = 'Starting';
+    tone = 'info';
+    stateWord = 'Starting';
+    headline = 'Assistant is starting';
+  } else if (failed) {
+    badge = 'Startup failed';
+    tone = 'fail';
+    stateWord = 'Startup failed';
+    headline = 'Assistant failed to start';
+  } else if (notConfigured || configAttention) {
+    badge = 'Needs setup';
+    tone = 'warn';
+    stateWord = 'Needs setup';
+    headline = configAttention ? 'Assistant setup needs attention' : 'Assistant needs setup';
+  } else if (managed && (phase === 'stopped' || phase === 'idle')) {
+    badge = 'Stopped';
+    tone = 'info';
+    stateWord = 'Stopped';
+    headline = 'Assistant is stopped';
+  } else if (lastLiveStatus !== null) {
+    badge = 'Stopped';
+    tone = 'info';
+    stateWord = 'Stopped';
+    headline = 'Assistant is stopped';
+  }
+
+  const chatTag = !lastStartupError && typeof lastStartupStatus?.chat_model === 'string' && lastStartupStatus.chat_model.trim()
+    ? lastStartupStatus.chat_model.trim() : null;
+  const testTag = (!lastStartupError && typeof lastStartupStatus?.model === 'string' && lastStartupStatus.model.trim()
+    ? lastStartupStatus.model.trim() : null) || view.selectedTag || null;
+  const modelKnown = Boolean(chatTag || testTag);
+  let modelsLine = '';
+  if (switching) {
+    const targetTag = lastSelectionState?.model || null;
+    modelsLine = targetTag ? `Switching to ${friendlyTag(targetTag)}.` : 'Model switch in progress.';
+  } else if (lastLiveError) {
+    modelsLine = 'Chat and test models are unknown while Argos is not answering.';
+  } else if (notConfigured && (!view.selectedTag || lastModelsView?.storage_state === 'not-configured')) {
+    modelsLine = 'No model chosen yet.';
+  } else if (chatTag && testTag) {
+    modelsLine = chatTag === testTag
+      ? `Chat and tests: ${friendlyTag(chatTag)}`
+      : `Chat: ${friendlyTag(chatTag)} · Tests: ${friendlyTag(testTag)}`;
+  } else if (chatTag) {
+    modelsLine = `Chat: ${friendlyTag(chatTag)} · Tests: unknown`;
+  } else if (testTag) {
+    modelsLine = notConfigured
+      ? `Warm-up model: ${friendlyTag(testTag)} · Chat setup not finished`
+      : `Model: ${friendlyTag(testTag)}`;
+  } else if (lastModelsError) {
+    modelsLine = 'Could not check which model is selected.';
+  } else if (lastModelsView) {
+    modelsLine = 'No model chosen yet.';
+  } else {
+    modelsLine = 'Checking which model answers chat…';
+  }
+
+  let mainButton = null;
+  let why = '';
+  if (switching) {
+    why = 'Chat is paused until the model switch finishes or is cancelled.';
+  } else if (benchmarking) {
+    why = 'Chat is paused while a test is running.';
+  } else if (lastLiveError) {
+    why = 'Argos is not answering right now. This page keeps checking.';
+  } else if (view.chatReady) {
+    mainButton = 'chat';
+  } else if (stopping) {
+    why = 'Stopping now. Wait a moment before starting again.';
+  } else if (activeStartup) {
+    if (managed && lastStartupStatus?.can_stop) mainButton = 'stop';
+    else why = 'Starting now. Controls become available as soon as startup finishes.';
+  } else if (managed && lastStartupStatus?.can_start) {
+    mainButton = 'start';
+    if (notConfigured || configAttention) {
+      why = 'Start runs local setup and checks a reply first.';
+    }
+  } else if (downloadActive) {
+    why = 'Wait for the active download to finish before starting the assistant.';
+  } else if (lastLabActive) {
+    why = 'Wait for the active test to finish before starting the assistant.';
+  } else if (notConfigured || configAttention) {
+    why = 'Finish setup and pick a local model under Models below.';
+  } else if (!managed && lastLiveStatus !== null) {
+    why = 'Start the assistant from Argos Setup to use chat here.';
+  } else if (lastStartupError) {
+    why = 'Startup status is not answering right now. This page keeps checking.';
+  } else if (lastLiveStatus !== null) {
+    why = 'The assistant cannot be started right now. This page keeps checking.';
+  }
+
+  let startupMessage = '';
+  if (lastStartupError) {
+    startupMessage = 'Startup status is not answering right now.';
+  } else if (managed) {
+    if (phase === 'ready' && !view.chatReady) {
+      startupMessage = lastLiveError
+        ? 'Live status is not answering right now.'
+        : notConfigured || configAttention
+          ? 'Setup is not finished yet.'
+          : 'The assistant is not ready for chat yet.';
+    } else if (phase === 'ready' && view.chatReady) {
+      startupMessage = 'Ready.';
+    } else {
+      startupMessage = lastStartupStatus?.message || '';
+      if (Number.isFinite(lastStartupStatus?.elapsed_seconds) && activeStartup) {
+        startupMessage += ` (${Math.round(lastStartupStatus.elapsed_seconds)} s)`;
+      }
+    }
+  }
+
+  let runningDetail = view.runningText;
+  if ((notConfigured || configAttention) && !switching && !benchmarking && !lastLiveError && (!loaded || !loaded.length)) {
+    runningDetail = lastStartupStatus?.model_reply_verified && lastStartupStatus?.model
+      ? `Not answering chat yet (warm-up checked ${lastStartupStatus.model})`
+      : 'Not running';
+  } else if (lastLiveError && !view.chatReady) {
+    runningDetail = 'Unknown (not answering)';
+  }
+
+  const secondaryStop = mainButton !== 'stop' && managed && lastStartupStatus?.can_stop;
+  const helpText = view.chatReady
+    ? (downloadActive ? 'A download is running in the background.' : '')
+    : (failed ? 'Check the details below or choose a verified local model.' : '');
+  return {
+    badge, tone, headline, stateWord, modelsLine, mainButton, secondaryStop, why,
+    helpText, progressVisible: Boolean(activeStartup), startupMessage, runningDetail,
+  };
+}
+
 function syncAssistantPanel() {
   const view = deriveAssistantState({
     live: lastLiveStatus,
@@ -424,14 +1081,72 @@ function syncAssistantPanel() {
 
   const statusHeading = document.getElementById('assistant-status');
   const statusHelp = document.getElementById('assistant-help');
-  if (statusHeading) statusHeading.textContent = view.assistantTitle;
-  if (statusHelp) statusHelp.textContent = view.guidance;
   const selModelEl = document.getElementById('assistant-selected-model');
-  if (selModelEl) selModelEl.textContent = view.selectedSummary;
   const runModelEl = document.getElementById('assistant-running-model');
-  if (runModelEl) runModelEl.textContent = view.runningText;
   const chatStateEl = document.getElementById('assistant-chat-state');
-  if (chatStateEl) chatStateEl.textContent = view.chatBadge;
+
+  if (isSettingsView()) {
+    const sv = deriveSettingsAssistantState(view);
+    const badgeEl = document.getElementById('settings-state-badge');
+    if (badgeEl) {
+      badgeEl.textContent = sv.badge;
+      badgeEl.dataset.tone = sv.tone;
+      badgeEl.hidden = false;
+    }
+    if (statusHeading) statusHeading.textContent = sv.headline;
+    const modelsLineEl = document.getElementById('settings-models-line');
+    if (modelsLineEl) {
+      modelsLineEl.textContent = sv.modelsLine;
+      modelsLineEl.hidden = !sv.modelsLine;
+    }
+    if (statusHelp) {
+      statusHelp.textContent = sv.helpText;
+      statusHelp.hidden = !sv.helpText;
+    }
+    const whyEl = document.getElementById('settings-action-why');
+    if (whyEl) {
+      whyEl.textContent = sv.why;
+      whyEl.hidden = !sv.why;
+    }
+    const startBtn = document.getElementById('start-assistant');
+    const stopBtn = document.getElementById('stop-assistant');
+    if (chatFallback) {
+      chatFallback.hidden = sv.mainButton !== 'chat';
+      chatFallback.classList.toggle('settings-main-btn', sv.mainButton === 'chat');
+      chatFallback.classList.remove('settings-secondary-btn');
+    }
+    if (startBtn) {
+      startBtn.hidden = sv.mainButton !== 'start';
+      startBtn.disabled = sv.mainButton !== 'start';
+      startBtn.classList.toggle('settings-main-btn', sv.mainButton === 'start');
+      startBtn.classList.remove('settings-secondary-btn');
+    }
+    if (stopBtn) {
+      const showStop = sv.mainButton === 'stop' || sv.secondaryStop;
+      stopBtn.hidden = !showStop;
+      stopBtn.disabled = !showStop;
+      stopBtn.classList.toggle('settings-main-btn', sv.mainButton === 'stop');
+      stopBtn.classList.toggle('settings-secondary-btn', sv.secondaryStop);
+    }
+    const progressEl = document.getElementById('startup-progress');
+    if (progressEl) progressEl.hidden = !sv.progressVisible;
+    const startupStatusEl = document.getElementById('startup-status');
+    if (startupStatusEl && sv.startupMessage) startupStatusEl.textContent = sv.startupMessage;
+    if (selModelEl) selModelEl.textContent = view.selectedSummary;
+    if (runModelEl) runModelEl.textContent = sv.runningDetail;
+    if (chatStateEl) chatStateEl.textContent = sv.stateWord;
+    window.argosSettingsState = {
+      ...(window.argosSettingsState || {}),
+      assistant: sv,
+    };
+    publishSettingsData();
+  } else {
+    if (statusHeading) statusHeading.textContent = view.assistantTitle;
+    if (statusHelp) statusHelp.textContent = view.guidance;
+    if (selModelEl) selModelEl.textContent = view.selectedSummary;
+    if (runModelEl) runModelEl.textContent = view.runningText;
+    if (chatStateEl) chatStateEl.textContent = view.chatBadge;
+  }
   syncSelectionDialogGuard();
 }
 
@@ -578,17 +1293,20 @@ async function refreshLive() {
   const chat = document.getElementById('chat');
   try {
     const live = await api('/api/status');
+    const savedDom = captureSettingsDomState(['hardware']);
     const cards = document.getElementById('hardware');
     cards.replaceChildren();
     const hardware = live.hardware;
+    const sz = isSettingsView() ? formatSizeGB : gib;
     card(cards, 'Processor', `${hardware.cpu.model || 'Unknown'} · ${hardware.cpu.threads ?? 'Unknown'} threads`);
-    card(cards, 'Memory', `${gib(hardware.ram.available_bytes)} available / ${gib(hardware.ram.total_bytes)} total`);
+    const mem = isSettingsView() ? formatMemoryGB : gib;
+    card(cards, 'Memory', `${mem(hardware.ram.available_bytes)} available / ${mem(hardware.ram.total_bytes)} total`);
     card(cards, 'Graphics', hardware.gpus === null ? 'Unknown' : hardware.gpus.length === 0 ? 'No GPU detected' :
-      hardware.gpus.map(g => `${g.name} · ${gib(g.vram_used_bytes)} used / ${gib(g.vram_total_bytes)} VRAM`).join('; '));
+      hardware.gpus.map(g => `${g.name} · ${mem(g.vram_used_bytes)} used / ${mem(g.vram_total_bytes)} VRAM`).join('; '));
     const storage = live.model_storage;
     card(cards, 'Model storage', storage.state === 'available' ?
-      `${storage.path} · ${gib(storage.free_bytes)} free · ${encrypted(storage.encrypted)}` :
-      storage.state === 'not-configured' ? 'Choose model storage in the welcome window.' : 'Selected storage needs attention. No fallback location is used.');
+      `${storage.path} · ${sz(storage.free_bytes)} free · ${encrypted(storage.encrypted)}` :
+      storage.state === 'not-configured' ? (isSettingsView() ? 'Choose model storage under Storage.' : 'Choose model storage in the welcome window.') : 'Selected storage needs attention. No fallback location is used.');
     const persistence = live.persistence;
     card(cards, 'Saved workspace', live.guest_session === true ? 'Guest mode — conversations, settings, downloads and results reset on reboot' : persistence.active === true ? `${encrypted(persistence.encrypted)} persistence active` :
       persistence.active === false ? 'Temporary session — changes may be lost at reboot' : 'Persistence status unknown');
@@ -596,10 +1314,29 @@ async function refreshLive() {
       live.network.default_route === false ? 'Offline · Local chat does not need internet' : 'Network status unknown');
     const ollama = live.ollama;
     card(cards, 'Model service', ollama.reachable ? `Ollama ${ollama.version || '(version unknown)'} reachable` : 'Ollama is not reachable');
-    card(cards, 'Models in use', ollama.loaded_models === null ? 'Loaded model status unknown' : ollama.loaded_models.length ? ollama.loaded_models.map(m =>
-      `${m.name} · ${m.backend.mode || 'Placement unknown'}`).join('; ') : 'No loaded models reported');
+    if (isSettingsView()) {
+      const loaded = ollama.loaded_models;
+      card(cards, 'Models in use', loaded === null ? 'Loaded model status unknown' : loaded.length ? loaded.map(m =>
+        `${friendlyTag(m.name) || m.name} · ${m.backend.mode || 'Placement unknown'}`).join('; ') : 'No loaded models reported');
+      if (Array.isArray(loaded) && loaded.some(m => friendlyTag(m.name) !== m.name)) {
+        const more = document.createElement('details');
+        more.className = 'settings-card-more';
+        more.dataset.foldKey = 'hw:loaded-tags';
+        const sum = document.createElement('summary');
+        sum.textContent = 'Full tag';
+        const tagP = document.createElement('p');
+        tagP.className = 'model-card-tag';
+        tagP.textContent = loaded.map(m => m.name).join(', ');
+        more.append(sum, tagP);
+        cards.lastElementChild.append(more);
+      }
+    } else {
+      card(cards, 'Models in use', ollama.loaded_models === null ? 'Loaded model status unknown' : ollama.loaded_models.length ? ollama.loaded_models.map(m =>
+        `${m.name} · ${m.backend.mode || 'Placement unknown'}`).join('; ') : 'No loaded models reported');
+    }
     lastLiveStatus = live;
     lastLiveError = false;
+    restoreSettingsDomState(savedDom);
     syncAssistantPanel();
     status.textContent = 'Live measurements refreshed. Missing measurements remain unknown.';
   } catch (_) {
@@ -631,6 +1368,9 @@ async function refreshModels() {
     // Startup and controller polling can overlap. Replace one complete view;
     // an older response must neither append duplicates nor undo newer status.
     if (generation !== modelsRefreshGeneration) return;
+    const savedDom = typeof captureSettingsDomState === 'function'
+      ? captureSettingsDomState(['bundled-models', 'installed-models', 'model-jobs', 'model-curated', 'model-catalog'])
+      : null;
     clear();
     lastModelsError = false;
     lastModelsView = result;
@@ -640,7 +1380,7 @@ async function refreshModels() {
     modelEncryption = result.storage_encrypted;
     document.getElementById('upgrade-guidance').textContent = result.guidance?.message || 'Save a baseline, then compare the same tests after upgrading.';
     status.textContent = result.storage_state === 'available' ? 'Model storage is available. Installed models and download jobs are listed below.' :
-      result.storage_state === 'not-configured' ? 'Choose model storage in the welcome window.' :
+      result.storage_state === 'not-configured' ? (typeof isSettingsView === 'function' && isSettingsView() ? 'Choose model storage under Storage below.' : 'Choose model storage in the welcome window.') :
       'Selected storage or job metadata needs attention. No fallback location is used.';
     if (result.invalid_manifests || result.invalid_jobs || result.truncated) {
       status.textContent += ' Some entries need review or were omitted by the display limit.';
@@ -648,10 +1388,12 @@ async function refreshModels() {
     if (result.bundled?.state === 'available') {
       const bundledTag = result.bundled.models[0].tag;
       selectionSourceMap.set(bundledTag, 'bundled');
-      modelCard(bundled, bundledTag, 'Bundled starter',
-        'Stored in the read-only live image. No download or weight copy needed.' +
+      const cardFn = typeof isSettingsView === 'function' && isSettingsView() && typeof settingsModelCard === 'function' ? settingsModelCard : modelCard;
+      cardFn(bundled, bundledTag, 'Bundled starter',
+        'Stored in the read-only live image. No download needed.' +
         (result.selected_source === 'bundled' ? ' Selected for this session.' : '') +
         ' Startup checks full integrity; this view does not test a reply.');
+      if (bundled.lastElementChild?.dataset) bundled.lastElementChild.dataset.itemKey = bundledTag;
       selectionButton(bundled.lastElementChild, bundledTag, result.selected_model, 'bundled');
     } else if (result.bundled?.state === 'needs-attention') {
       card(bundled, 'Bundled starter needs attention',
@@ -660,23 +1402,34 @@ async function refreshModels() {
     const distinctInstalled = (result.installed || []).filter(model => !sameBundledModel(model, result.bundled));
     for (const model of distinctInstalled) {
       selectionSourceMap.set(model.tag, 'managed');
-      modelCard(installed, model.tag, '', `${model.files_present ? 'Model files present' : 'Model files incomplete'} · ` +
+      const cardFn = typeof isSettingsView === 'function' && isSettingsView() && typeof settingsModelCard === 'function' ? settingsModelCard : modelCard;
+      cardFn(installed, model.tag, '', `${model.files_present ? 'Model files present' : 'Model files incomplete'} · ` +
         `${model.catalog_manifest_match ? 'Matches catalog manifest' : 'Outside reviewed catalog revision'} · ` +
         'Full artifact checks and current reply test are not performed by this view.');
+      if (installed.lastElementChild?.dataset) installed.lastElementChild.dataset.itemKey = model.tag;
       if (model.files_present && model.catalog_manifest_match) selectionButton(installed.lastElementChild, model.tag, result.selected_model, 'managed');
     }
     syncAssistantPanel();
     syncEmptyHeading(installed, 'installed-models-empty', result.installed !== null);
     for (const job of result.jobs || []) {
       const progress = job.progress;
-      const speed = progress.recent_mib_per_second === null ? 'Speed unknown' : `${progress.recent_mib_per_second.toFixed(1)} MiB/s`;
-      const eta = progress.eta_seconds === null ? 'ETA unknown' : `${Math.ceil(progress.eta_seconds)} seconds remaining`;
-      modelCard(jobs, job.tag, '', `${job.state} · ${byteSize(progress.bytes_done)} / ${byteSize(progress.bytes_total)} · Last measured: ${speed} · Last estimate: ${eta}` +
-        (job.previous_reply_verified ? ' · A previous onboarding reply passed; current readiness has not been rechecked.' : ''));
+      const inSettings = typeof isSettingsView === 'function' && isSettingsView() && typeof settingsModelCard === 'function';
+      if (inSettings) {
+        const speed = progress.recent_mib_per_second === null ? 'speed unknown' : `${(progress.recent_mib_per_second * 1.048576).toFixed(1)} MB/s`;
+        const eta = progress.eta_seconds === null ? 'time left unknown' : `${Math.ceil(progress.eta_seconds)} s left`;
+        settingsModelCard(jobs, job.tag, job.state, `${formatSizeGB(progress.bytes_done)} / ${formatSizeGB(progress.bytes_total)} · ${speed} · ${eta}` +
+          (job.previous_reply_verified ? ' · A previous onboarding reply passed; current readiness has not been rechecked.' : ''));
+      } else {
+        const speed = progress.recent_mib_per_second === null ? 'Speed unknown' : `${progress.recent_mib_per_second.toFixed(1)} MiB/s`;
+        const eta = progress.eta_seconds === null ? 'ETA unknown' : `${Math.ceil(progress.eta_seconds)} seconds remaining`;
+        modelCard(jobs, job.tag, '', `${job.state} · ${byteSize(progress.bytes_done)} / ${byteSize(progress.bytes_total)} · Last measured: ${speed} · Last estimate: ${eta}` +
+          (job.previous_reply_verified ? ' · A previous onboarding reply passed; current readiness has not been rechecked.' : ''));
+      }
+      if (jobs.lastElementChild?.dataset) jobs.lastElementChild.dataset.itemKey = job.id || job.tag;
       if (downloadAvailable && ['queued', 'paused', 'interrupted', 'failed', 'downloading', 'verifying', 'loading', 'testing', 'publishing'].includes(job.state)) {
         const button = document.createElement('button'); button.type = 'button';
         button.textContent = 'Review retry'; button.disabled = downloadActive;
-        button.addEventListener('click', () => reviewDownload({job: job.id}, job.tag));
+        button.addEventListener('click', () => { recordDialogTrigger(button, 'model-jobs', job.id || job.tag); reviewDownload({job: job.id}, job.tag); });
         jobs.lastElementChild.append(button);
       }
     }
@@ -684,34 +1437,49 @@ async function refreshModels() {
     for (const model of result.catalog) {
       const isCurated = model.curated === true;
       if (catalog) {
-        modelCard(catalog, model.tag, isCurated ? (model.curated_label || model.role) : '',
-          `${model.rationale || model.description} · ${model.parameter_label} · ${model.quantization} · ` +
-          `${gib(model.total_download_bytes)} download (${model.total_download_bytes.toLocaleString()} bytes) · ${model.license} · ` +
-          `${model.context_tokens.toLocaleString()} context · CPU: ${model.cpu_fit.status} · GPU: ${model.gpu_fit.status} (estimates)`);
-        if (downloadAvailable && model.downloadable !== false) {
-          const button = document.createElement('button'); button.type = 'button';
-          button.textContent = result.storage_state === 'available' ? 'Review download' : 'Choose storage & download';
-          button.disabled = downloadActive || selectionActive;
-          button.addEventListener('click', () => reviewDownload({tag: model.tag}, model.tag));
-          catalog.lastElementChild.append(button);
+        if (typeof isSettingsView === 'function' && isSettingsView() && typeof renderSettingsDownloadCard === 'function') {
+          renderSettingsDownloadCard(catalog, model, result.storage_state);
+        } else {
+          modelCard(catalog, model.tag, isCurated ? (model.curated_label || model.role) : '',
+            `${model.rationale || model.description} · ${model.parameter_label} · ${model.quantization} · ` +
+            `${gib(model.total_download_bytes)} download (${model.total_download_bytes.toLocaleString()} bytes) · ${model.license} · ` +
+            `${model.context_tokens.toLocaleString()} context · CPU: ${model.cpu_fit.status} · GPU: ${model.gpu_fit.status} (estimates)`);
+          if (catalog.lastElementChild?.dataset) catalog.lastElementChild.dataset.itemKey = model.tag;
+          if (downloadAvailable && model.downloadable !== false) {
+            const button = document.createElement('button'); button.type = 'button';
+            button.textContent = result.storage_state === 'available' ? 'Review download' : 'Choose storage & download';
+            button.disabled = downloadActive || selectionActive;
+            button.addEventListener('click', () => { recordDialogTrigger(button, 'model-catalog', model.tag); reviewDownload({tag: model.tag}, model.tag); });
+            catalog.lastElementChild.append(button);
+          }
         }
       }
       if (curatedEl && isCurated && model.downloadable !== false) {
-        modelCard(curatedEl, model.tag, model.curated_label || model.role,
-          `${model.rationale || model.description} · ${model.parameter_label} · ${model.quantization} · ` +
-          `${gib(model.total_download_bytes)} download (${model.total_download_bytes.toLocaleString()} bytes) · ${model.license} · ` +
-          `${model.context_tokens.toLocaleString()} context · CPU: ${model.cpu_fit.status} · GPU: ${model.gpu_fit.status} (estimates)`);
-        if (downloadAvailable) {
-          const button = document.createElement('button'); button.type = 'button';
-          button.textContent = result.storage_state === 'available' ? 'Review download' : 'Choose storage & download';
-          button.disabled = downloadActive || selectionActive;
-          button.addEventListener('click', () => reviewDownload({tag: model.tag}, model.tag));
-          curatedEl.lastElementChild.append(button);
+        if (typeof isSettingsView === 'function' && isSettingsView() && typeof renderSettingsDownloadCard === 'function') {
+          renderSettingsDownloadCard(curatedEl, model, result.storage_state);
+        } else {
+          modelCard(curatedEl, model.tag, model.curated_label || model.role,
+            `${model.rationale || model.description} · ${model.parameter_label} · ${model.quantization} · ` +
+            `${gib(model.total_download_bytes)} download (${model.total_download_bytes.toLocaleString()} bytes) · ${model.license} · ` +
+            `${model.context_tokens.toLocaleString()} context · CPU: ${model.cpu_fit.status} · GPU: ${model.gpu_fit.status} (estimates)`);
+          if (curatedEl.lastElementChild?.dataset) curatedEl.lastElementChild.dataset.itemKey = model.tag;
+          if (downloadAvailable) {
+            const button = document.createElement('button'); button.type = 'button';
+            button.textContent = result.storage_state === 'available' ? 'Review download' : 'Choose storage & download';
+            button.disabled = downloadActive || selectionActive;
+            button.addEventListener('click', () => { recordDialogTrigger(button, 'model-curated', model.tag); reviewDownload({tag: model.tag}, model.tag); });
+            curatedEl.lastElementChild.append(button);
+          }
         }
       }
     }
+    if (typeof restoreSettingsDomState === 'function') restoreSettingsDomState(savedDom);
+    if (typeof publishSettingsData === 'function') publishSettingsData();
   } catch (_) {
     if (generation !== modelsRefreshGeneration) return;
+    const savedDom = typeof captureSettingsDomState === 'function'
+      ? captureSettingsDomState(['bundled-models', 'installed-models', 'model-jobs', 'model-curated', 'model-catalog'])
+      : null;
     clear();
     syncEmptyHeading(installed, 'installed-models-empty', false);
     syncEmptyHeading(jobs, 'model-jobs-empty', false);
@@ -721,6 +1489,7 @@ async function refreshModels() {
     catalogPreview = new Map();
     status.textContent = 'Model inventory unavailable. Refresh status to retry.';
     syncAssistantPanel();
+    if (typeof publishSettingsData === 'function') publishSettingsData();
   }
 }
 async function refresh() {
@@ -732,11 +1501,13 @@ async function refresh() {
   status.textContent = 'Checking capability inventory…';
   try {
     const result = await api('/api/capabilities');
+    const savedDom = captureSettingsDomState(['capabilities']);
     const cards = document.getElementById('capabilities');
     cards.replaceChildren();
     for (const item of result.capabilities) {
       const card = document.createElement('article');
       card.className = 'card';
+      card.dataset.itemKey = item.capability;
       const heading = document.createElement('h3');
       heading.textContent = labels[item.capability] || item.capability;
       const state = document.createElement('span');
@@ -750,9 +1521,16 @@ async function refresh() {
       }
       cards.append(card);
     }
+    lastCapabilitiesView = result;
+    lastCapabilitiesError = false;
+    if (typeof restoreSettingsDomState === 'function') restoreSettingsDomState(savedDom);
+    if (typeof publishSettingsData === 'function') publishSettingsData();
     status.textContent = 'Inventory checked. Functional readiness tests are still pending.';
   } catch (_) {
     document.getElementById('capabilities').replaceChildren();
+    lastCapabilitiesView = null;
+    lastCapabilitiesError = true;
+    publishSettingsData();
     status.textContent = 'Status unavailable. Reopen the dashboard using its current session link, then retry.';
   } finally {
     await refreshLive();
@@ -775,6 +1553,38 @@ async function openChat() {
 }
 document.getElementById('chat').addEventListener('click', openChat);
 document.getElementById('chat-fallback').addEventListener('click', openChat);
+document.getElementById('settings-change-model')?.addEventListener('click', event => {
+  if (!settingsSwitchTargets.length) return;
+  const select = document.getElementById('settings-switch-target');
+  const pickedTag = settingsSwitchTargets.length === 1
+    ? settingsSwitchTargets[0].tag
+    : (select?.value || settingsSwitchTargets[0].tag);
+  const target = settingsSwitchTargets.find(t => t.tag === pickedTag) || settingsSwitchTargets[0];
+  recordDialogTrigger(event.currentTarget, 'settings-models-actions', target.tag);
+  const unavailable = lastModelsError || !lastModelsView || lastModelsView.storage_state === 'needs-attention';
+  const freshTag = !unavailable && typeof lastModelsView?.selected_model === 'string' && lastModelsView.selected_model.trim()
+    ? lastModelsView.selected_model : null;
+  const freshSource = freshTag ? (lastModelsView?.selected_source || null) : null;
+  openSelectionReview({
+    currentTag: freshTag,
+    currentSource: freshSource,
+    currentUnavailable: unavailable,
+    proposedTag: target.tag,
+    proposedSource: target.source,
+    isRestore: false,
+  });
+});
+document.getElementById('settings-get-model')?.addEventListener('click', () => {
+  const outer = document.getElementById('settings-models-section');
+  const curated = document.getElementById('settings-curated-details');
+  if (outer) outer.open = true;
+  if (curated) {
+    curated.open = true;
+    curated.scrollIntoView({behavior: 'smooth', block: 'start'});
+    const focusEl = curated.querySelector('#model-curated button:not(:disabled)') || curated.querySelector('summary');
+    if (focusEl) focusEl.focus({preventScroll: true});
+  }
+});
 document.getElementById('refresh').addEventListener('click', refresh);
 for (const action of ['start', 'stop']) document.getElementById(action + '-assistant').addEventListener('click', async () => {
   try { await startupAction(action); await refreshStartup(); }
@@ -1951,6 +2761,7 @@ async function refreshModelControls() {
   try {
     const value = await api('/api/models/control');
     lastDownloadError = false;
+    if (typeof setDownloadState === 'function') setDownloadState(value);
     downloadAvailable = value.available === true;
     downloadActive = value.active === true;
     syncAssistantPanel();
@@ -1986,17 +2797,20 @@ async function refreshModelControls() {
     }
     if (value.resume_requested) message += ' · Prior assistant restart requested.';
     document.getElementById('download-status').textContent = message;
+    if (typeof applySettingsDownloadStatus === 'function') applySettingsDownloadStatus(value);
     if (downloadActive) document.getElementById('lab-start').disabled = true;
     const changed = lastDownloadPhase !== value.phase;
     lastDownloadPhase = value.phase;
     if (changed && value.available) await refreshModels();
   } catch (_) {
     lastDownloadError = true;
+    if (typeof setDownloadState === 'function') setDownloadState(null);
     document.getElementById('download-status').textContent = 'Download status unavailable. Refresh before taking another action.';
     syncAssistantPanel();
   } finally { downloadRefreshing = false; }
 }
 document.getElementById('download-dismiss').addEventListener('click', () => document.getElementById('download-review').close());
+document.getElementById('download-review').addEventListener('close', () => restoreDialogTriggerFocus());
 document.getElementById('download-confirm').addEventListener('click', async () => {
   document.getElementById('download-confirm').disabled = true;
   try {
@@ -2060,6 +2874,7 @@ function selectionButton(parent, tag, selected, proposedSource = null) {
   button.textContent = tag === selected ? 'Current selection' : 'Review switch';
   button.disabled = tag === selected || downloadActive || selectionActive;
   button.addEventListener('click', () => {
+    recordDialogTrigger(button, parent?.id || null, tag);
     const unavailable = lastModelsError || !lastModelsView || lastModelsView.storage_state === 'needs-attention';
     const freshTag = !unavailable && typeof lastModelsView?.selected_model === 'string' && lastModelsView.selected_model.trim()
       ? lastModelsView.selected_model
@@ -2137,8 +2952,9 @@ async function refreshSelection() {
     const progressMeta = document.getElementById('selection-progress-meta');
     if (progressMeta) {
       const metaBits = [];
-      if (value.model) metaBits.push(`Target: ${value.model}`);
-      if (value.previous_model && value.previous_model !== value.model) metaBits.push(`Rollback target: ${value.previous_model}`);
+      const fmtTarget = isSettingsView() ? friendlyTag : x => x;
+      if (value.model) metaBits.push(`Target: ${fmtTarget(value.model)}`);
+      if (value.previous_model && value.previous_model !== value.model) metaBits.push(`Previous model: ${fmtTarget(value.previous_model)}`);
       progressMeta.textContent = metaBits.join(' · ');
       progressMeta.hidden = !metaBits.length;
     }
@@ -2172,6 +2988,7 @@ async function refreshSelection() {
 document.getElementById('selection-review').addEventListener('close', () => {
   selectionReviewSnapshot = null;
   selectionSubmitError = '';
+  restoreDialogTriggerFocus();
 });
 document.getElementById('selection-dismiss').addEventListener('click', () => document.getElementById('selection-review').close());
 document.getElementById('selection-confirm').addEventListener('click', async () => {
@@ -3320,28 +4137,42 @@ async function refreshStorage() {
   const choices = document.getElementById('storage-choices');
   try {
     const view = await api('/api/storage');
-    if (view.available === false) { status.textContent = 'Storage details are available in the managed desktop workspace.'; return; }
+    lastStorageView = view;
+    lastStorageError = false;
+    if (view.available === false) {
+      status.textContent = 'Storage details are available in the managed desktop workspace.';
+      publishSettingsData();
+      return;
+    }
+    const savedDom = captureSettingsDomState(['storage-locations', 'storage-choices']);
     places.replaceChildren(); choices.replaceChildren();
     storageConfirmed = view.confirmed === true;
+    const sz = isSettingsView() ? formatSizeGB : gib;
     for (const row of view.locations) {
-      const free = row.free_bytes === null ? '' : ` · ${gib(row.free_bytes)} free of ${gib(row.total_bytes)}`;
+      const free = row.free_bytes === null ? '' : ` · ${sz(row.free_bytes)} free of ${sz(row.total_bytes)}`;
+      const verifiedDate = row.reboot?.verified_at
+        ? ` (${isSettingsView() ? formatSettingsDate(row.reboot.verified_at) : row.reboot.verified_at.slice(0, 10)})`
+        : '';
       card(places, row.label, `${row.path || 'Not chosen yet'} · ${backingText(row.backing)}${free} · ${rebootText[row.reboot?.state] || rebootText.unknown}` +
-        (row.reboot?.verified_at ? ` (${row.reboot.verified_at.slice(0, 10)})` : '') + (row.note ? ' · ' + row.note : ''));
+        verifiedDate + (row.note ? ' · ' + row.note : ''));
+      places.lastElementChild.dataset.itemKey = row.key || row.label;
     }
     status.textContent = view.state === 'not-configured' ? 'No model location chosen yet.' :
       view.state === 'needs-attention' ? 'Selected model storage needs attention. No fallback location is used.' :
       storageConfirmed ? 'Model location confirmed.' : 'Model location not yet confirmed. Confirm it before large downloads.';
     if (!view.boot_id_available) status.textContent += ' Boot identity is unavailable, so reboot checks cannot run.';
     for (const item of view.candidates) {
-      const detail = `${item.volume_label || item.mountpoint} · ${item.path} · ${gib(item.free_bytes)} free · ${encrypted(item.encrypted)}` +
+      const detail = `${item.volume_label || item.mountpoint} · ${item.path} · ${sz(item.free_bytes)} free · ${encrypted(item.encrypted)}` +
         (item.kind === 'persistence' ? ' · Saved on this encrypted boot card' : '') +
         (item.temporary ? ' · Temporary: models are lost at reboot' : '') + (item.current ? ' · In use' : '') +
         (item.contains_data ? ' · Folder already has files; it cannot be used' : '');
       card(choices, item.kind === 'persistence' ? 'Encrypted boot card' : item.kind === 'ram' ? 'Temporary memory' : 'Drive', detail);
+      choices.lastElementChild.dataset.itemKey = item.id;
       const button = document.createElement('button'); button.type = 'button';
       button.textContent = item.current ? (storageConfirmed ? 'Confirmed' : 'Confirm this location') : 'Review this location';
       button.disabled = item.contains_data || (!item.current && !view.can_change) || (item.current && storageConfirmed);
       button.addEventListener('click', () => {
+        recordDialogTrigger(button, 'storage-choices', item.id);
         storageChoice = item.id;
         document.getElementById('storage-review-details').textContent = `${item.path} · ${gib(item.free_bytes)} free · ${encrypted(item.encrypted)}` +
           (item.kind === 'persistence' ? '. Model downloads will stay on this encrypted boot card.' : '') +
@@ -3355,10 +4186,16 @@ async function refreshStorage() {
     if (!view.candidates.length) card(choices, 'No eligible location', 'No writable drive has enough free space. Chat and the bundled starter still work offline.');
     if (view.change_blocked_reason) document.getElementById('storage-choice-help').textContent = view.change_blocked_reason;
     document.getElementById('reboot-check').disabled = view.state !== 'available' || !view.boot_id_available || view.configured?.temporary === true;
+    if (typeof restoreSettingsDomState === 'function') restoreSettingsDomState(savedDom);
+    if (typeof publishSettingsData === 'function') publishSettingsData();
   } catch (_) {
+    lastStorageView = null;
+    lastStorageError = true;
+    publishSettingsData();
     status.textContent = 'Storage details unavailable. Refresh to retry.';
   } finally { storageRefreshing = false; }
 }
+document.getElementById('storage-review').addEventListener('close', () => restoreDialogTriggerFocus());
 document.getElementById('storage-dismiss').addEventListener('click', () => document.getElementById('storage-review').close());
 document.getElementById('storage-confirm').addEventListener('click', async () => {
   document.getElementById('storage-confirm').disabled = true;
@@ -3401,13 +4238,17 @@ function focusSection(id, control) {
   openAncestors(target);
   openAncestors(controlEl);
   const sectionFold = {
-    'storage-title': 'settings-storage-details',
-    'capabilities-title': 'settings-capabilities-details',
-    'hardware-title': 'settings-hardware-details'
+    'models-title': ['settings-models-section'],
+    'storage-title': ['settings-storage-section', 'settings-storage-details'],
+    'reboot-check': ['settings-storage-section', 'settings-storage-details'],
+    'capabilities-title': ['settings-capabilities-section', 'settings-capabilities-details'],
+    'hardware-title': ['settings-hardware-section', 'settings-hardware-details']
   }[id];
   if (sectionFold) {
-    const fold = document.getElementById(sectionFold);
-    if (fold) fold.open = true;
+    for (const foldId of sectionFold) {
+      const fold = document.getElementById(foldId);
+      if (fold) fold.open = true;
+    }
   }
   (target || controlEl).scrollIntoView({behavior: 'smooth', block: 'start'});
   if (controlEl) controlEl.focus({preventScroll: true});

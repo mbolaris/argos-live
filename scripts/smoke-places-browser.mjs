@@ -2079,6 +2079,379 @@ try {
     await Promise.all(Object.values(jobs).map(job => job()));
   };
   await faceOffHolds();
+  const settingsRound13 = async () => {
+    const baseCat = [
+      {tag: 'qwen3:0.6b', parameter_label: '751.63M', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 522653767, weight_bytes: 522640096, license: 'Apache-2.0', capabilities: ['text', 'tools', 'thinking'], curated: true, curated_label: 'Starter', rationale: 'Start offline and recover without downloading', description: 'Starter', downloadable: false, cpu_fit: {status: 'fits'}, gpu_fit: {status: 'fits'}},
+      {tag: 'qwen3:1.7b', parameter_label: '2.0B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 1359293444, weight_bytes: 1359279776, license: 'Apache-2.0', capabilities: ['text', 'tools', 'thinking'], curated: false, curated_label: null, rationale: null, description: 'Small local model', downloadable: true, cpu_fit: {status: 'fits'}, gpu_fit: {status: 'fits'}},
+      {tag: 'qwen3:4b', parameter_label: '4.0B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 2497293931, weight_bytes: 2497280480, license: 'Apache-2.0', capabilities: ['text', 'tools'], curated: false, curated_label: null, rationale: null, description: 'Compact local model', downloadable: true, cpu_fit: {status: 'fits'}, gpu_fit: {status: 'fits'}},
+      {tag: 'qwen3:4b-instruct-2507-q4_K_M', parameter_label: '4.0B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 2497293803, weight_bytes: 2497280480, license: 'Apache-2.0', capabilities: ['text', 'tools'], curated: true, curated_label: 'Compact upgrade', rationale: 'Compact instruction-following upgrade', description: 'Compact upgrade', downloadable: true, cpu_fit: {status: 'fits'}, gpu_fit: {status: 'fits'}},
+      {tag: 'qwen3:8b', parameter_label: '8.2B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 5225388164, weight_bytes: 5225374496, license: 'Apache-2.0', capabilities: ['text', 'tools', 'thinking'], curated: true, curated_label: 'Balanced', rationale: 'Useful accuracy and balanced speed on midrange machines', description: 'Balanced model', downloadable: true, cpu_fit: {status: 'fits'}, gpu_fit: {status: 'fits'}},
+      {tag: 'qwen3:14b', parameter_label: '14.8B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 9276198565, weight_bytes: 9276184896, license: 'Apache-2.0', capabilities: ['text', 'tools', 'thinking'], curated: true, curated_label: 'More capacity', rationale: 'Larger candidate when memory and speed allow', description: 'Larger model', downloadable: true, cpu_fit: {status: 'fits'}, gpu_fit: {status: 'tight'}},
+      {tag: 'qwen3.8:27b', parameter_label: '27.3B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 17741872154, weight_bytes: 17741860480, license: 'Apache-2.0', capabilities: ['text', 'tools', 'thinking', 'vision'], curated: true, curated_label: 'High capacity', rationale: 'Largest curated local candidate; check free VRAM and storage', description: 'High capacity model', downloadable: true, cpu_fit: {status: 'tight'}, gpu_fit: {status: "won't fit"}},
+      {tag: 'qwen4:35b-a3b-q4_K_M', parameter_label: '56.4B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 36981025364, weight_bytes: 36981013760, license: 'Apache-2.0', capabilities: ['text', 'tools', 'thinking', 'vision'], curated: true, curated_label: 'Qwen4 35B-A3B', rationale: 'Latest Qwen4 mixture-of-experts model', description: 'Large MoE model', downloadable: true, cpu_fit: {status: 'tight'}, gpu_fit: {status: "won't fit"}},
+      {tag: 'qwen3:30b', parameter_label: '30.5B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 18556699314, weight_bytes: 18556685856, license: 'Apache-2.0', capabilities: ['text', 'tools'], curated: false, curated_label: null, rationale: null, description: 'Larger community model', downloadable: true, cpu_fit: {status: 'tight'}, gpu_fit: {status: "won't fit"}},
+      {tag: 'qwen3-vl:4b', parameter_label: '4.0B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 3336619180, weight_bytes: 3336607584, license: 'Apache-2.0', capabilities: ['text', 'tools', 'thinking', 'vision'], curated: false, curated_label: null, rationale: null, description: 'Image-capable local model', downloadable: true, cpu_fit: {status: 'fits'}, gpu_fit: {status: 'fits'}},
+      {tag: 'qwen2.5-coder:7b', parameter_label: '7.6B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 4683087561, weight_bytes: 4683074048, license: 'Apache-2.0', capabilities: ['text', 'tools'], curated: false, curated_label: null, rationale: null, description: 'Code-focused local model', downloadable: true, cpu_fit: {status: 'fits'}, gpu_fit: {status: 'fits'}},
+      {tag: 'huihui_ai/qwen3-abliterated:8b', parameter_label: '8.2B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 5027793060, weight_bytes: 5027779392, license: 'Apache-2.0', capabilities: ['text', 'tools', 'thinking'], curated: false, curated_label: null, rationale: null, description: 'Specialist local model', downloadable: true, cpu_fit: {status: 'fits'}, gpu_fit: {status: 'fits'}}
+    ];
+    const mkInstalled = (tags) => tags.map(tag => ({
+      tag, manifest_digest: 'sha256:' + 'a'.repeat(64),
+      files_present: true, catalog_manifest_match: true,
+      artifact_hashes_verified: false, inference_ready: false
+    }));
+    const mkCaps = () => ({
+      schema: 'argos-capabilities/1', host_version: '2026.12.0',
+      capabilities: [
+        {capability: 'local-chat', state: 'acceptance-pending', ready: false},
+        {capability: 'local-vision', state: 'selection-pending', ready: false},
+        {capability: 'voice-input', state: 'dependency-missing', ready: false},
+        {capability: 'voice-output', state: 'dependency-missing', ready: false}
+      ],
+      dependency_license_review: 'pending', note: 'No activation.'
+    });
+    const mkLive = (over = {}) => ({
+      schema: 'argos-dashboard/1', dashboard: 'running', mode: 'read-only-status',
+      guest_session: false, assistant: 'ready', chat_available: true,
+      ollama: {reachable: true, version: '0.12.0', loaded_models: [{name: 'qwen3:8b', backend: {mode: 'gpu'}}], ownership_verified: true},
+      network: {default_route: false, internet_verified: false},
+      persistence: {active: true, encrypted: true, mode: 'persistent'},
+      model_storage: {state: 'available', path: '/var/lib/argos-models', encrypted: false, free_bytes: 410e9, model: 'qwen3:8b'},
+      hardware: {
+        cpu: {model: 'Fixture CPU', threads: 16},
+        ram: {available_bytes: 48 * 2 ** 30, total_bytes: 64 * 2 ** 30},
+        gpus: [{name: 'Fixture GPU', vram_used_bytes: 4 * 2 ** 30, vram_total_bytes: 24 * 2 ** 30}],
+        model_directories: [{path: '/var/lib/argos-models', free_bytes: 410e9}]
+      },
+      ...over
+    });
+    const mkStartup = (over = {}) => ({
+      schema: 'argos-startup/1', managed: true, phase: 'ready', message: 'Your local assistant is ready.',
+      active: false, can_start: false, can_stop: true, elapsed_seconds: 12,
+      model: 'qwen3:8b', chat_model: 'qwen3:8b', model_reply_verified: true,
+      metrics: {backend: {mode: 'gpu'}, generation_tokens_per_second: 38.4, time_to_first_token_seconds: 0.42, raw: {eval_count: 16}},
+      gateway_ready: true, failure: null, auto_open_chat: false, ...over
+    });
+    const mkModels = (over = {}) => ({
+      schema: 'argos-models-view/1', storage_state: 'available',
+      storage_path: '/var/lib/argos-models', storage_encrypted: false,
+      selected_source: 'managed', selected_model: 'qwen3:8b',
+      bundled: {state: 'available', models: [{tag: 'qwen3:0.6b', manifest_digest: 'sha256:' + 'b'.repeat(64), files_present: true, catalog_manifest_match: true}], read_only: true},
+      installed: mkInstalled(baseCat.slice(1).map(m => m.tag)),
+      jobs: [], catalog: baseCat,
+      curated_models: baseCat.filter(m => m.curated),
+      legacy_models: baseCat.filter(m => !m.curated),
+      invalid_manifests: 0, invalid_jobs: 0, truncated: false, read_only: true,
+      guidance: {message: 'Model fit is only a hardware estimate.'}, ...over
+    });
+    const mkStorage = (over = {}) => ({
+      schema: 'argos-storage/1', configured: {path: '/var/lib/argos-models', temporary: false},
+      confirmed: true, state: 'available', boot_id_available: true,
+      can_change: true, change_blocked_reason: null, unused_volumes: [],
+      locations: [
+        {key: 'models', label: 'Models', path: '/var/lib/argos-models', total_bytes: 500e9, free_bytes: 410e9,
+          backing: {kind: 'disk', label: 'MODELS', device: '/dev/nvme1n1p1', filesystem: 'ext4', encrypted: false, live_persistence: false, boot_medium: false},
+          reboot: {state: 'retained', created_at: '2026-12-20T12:00:00Z', verified_at: '2026-12-21T12:00:00Z'}}
+      ],
+      candidates: [
+        {id: 'a'.repeat(20), kind: 'disk', path: '/var/lib/argos-models', mountpoint: '/mnt/models', volume_label: 'MODELS', free_bytes: 410e9, encrypted: false, temporary: false, current: true, contains_data: false},
+        {id: 'b'.repeat(20), kind: 'persistence', path: '/mnt/enc-models', mountpoint: '/mnt/enc', volume_label: 'ENC_STORE', free_bytes: 280e9, encrypted: true, temporary: false, current: false, contains_data: false}
+      ], ...over
+    });
+    const mkDl = (over = {}) => ({available: true, active: false, phase: 'idle', model: null, progress: null, reply_test: null, resume_requested: false, ...over});
+    const mkSel = (over = {}) => ({available: true, active: false, phase: 'idle', model: null, rollback_available: false, previous_model: null, ...over});
+
+    const mount = async (state, opts = {}) => {
+      const ctx = await browser.newContext({viewport: opts.viewport || {width: 1280, height: 860}});
+      const p = await ctx.newPage();
+      p.setDefaultTimeout(8000);
+      p.on('pageerror', e => errors.push(`settings13: ${e.message}`));
+      await p.route('**/api/**', async r => {
+        const reqPath = new URL(r.request().url()).pathname;
+        if (r.request().method() === 'POST') {
+          state.posts.push(reqPath);
+          return r.fulfill({status: 409, json: {error: 'Blocked in smoke test'}});
+        }
+        const respond = (val) => {
+          if (val === 'offline') return r.fulfill({status: 503, json: {error: 'Unavailable'}});
+          return r.fulfill({json: val});
+        };
+        if (reqPath === '/api/status') return respond(state.live);
+        if (reqPath === '/api/startup') return respond(state.startup);
+        if (reqPath === '/api/models') return respond(state.models);
+        if (reqPath === '/api/models/control') return respond(state.dl);
+        if (reqPath === '/api/models/selection') return respond(state.sel);
+        if (reqPath === '/api/storage') return respond(state.storage);
+        if (reqPath === '/api/capabilities') return respond(state.caps);
+        if (reqPath === '/api/lab') return respond({available: true, active: false, phase: 'idle', runs: []});
+        if (reqPath === '/api/benchmarks') return respond({runs: []});
+        if (reqPath === '/api/activity') return respond({assistant: state.live === 'offline' ? null : 'qwen3:8b', runs: [], health: {state: 'ok', count: 0, unchecked: [], items: []}});
+        return r.continue();
+      });
+      await p.goto(`http://127.0.0.1:${info.desktop}/settings${opts.hash ? '#' + opts.hash : ''}${opts.hash ? '' : ''}`.replace('/settings', '/settings?token=' + info.token), {waitUntil: 'networkidle'});
+      await p.waitForSelector('#settings-models-summary');
+      return {ctx, p};
+    };
+
+    const checkNoThirdRow = async (p, label) => {
+      for (const sel of ['#settings-assistant-card .assistant-status-actions', '#settings-models-actions']) {
+        const el = p.locator(sel);
+        if (!(await el.isVisible())) continue;
+        const rows = await el.evaluate(root => {
+          const items = [...root.querySelectorAll('button:not([hidden]), a:not([hidden])')].filter(n => {
+            const st = getComputedStyle(n);
+            return st.display !== 'none' && st.visibility !== 'hidden' && n.getBoundingClientRect().height > 0;
+          });
+          const tops = [];
+          for (const item of items) {
+            const y = Math.round(item.getBoundingClientRect().top);
+            if (!tops.some(t => Math.abs(t - y) <= 6)) tops.push(y);
+          }
+          const rootRight = root.getBoundingClientRect().right + 2;
+          const clipped = items.some(n => n.getBoundingClientRect().right > rootRight || n.getBoundingClientRect().right > innerWidth + 1);
+          return {rowCount: tops.length, clipped};
+        });
+        check(rows.rowCount <= 2, `${label}: ${sel} wrapped to ${rows.rowCount} rows`);
+        check(!rows.clipped, `${label}: ${sel} clipped beyond container/viewport`);
+      }
+    };
+
+    // 1. Default 12-model ready state (same model for chat & tests): height < 1.3 screens, one-line answers, GB/dates, Verdana check at 1280 & 390.
+    {
+      const state = {posts: [], live: mkLive(), startup: mkStartup(), models: mkModels(), dl: mkDl(), sel: mkSel(), storage: mkStorage(), caps: mkCaps()};
+      const {ctx, p} = await mount(state);
+      await p.locator('#settings-state-badge').getByText('Ready', {exact: true}).waitFor();
+      await p.locator('#settings-models-line').getByText('Chat and tests: Qwen3').waitFor();
+      check((await p.locator('#settings-models-line').textContent()).split('Chat').length === 2, 'Same chat/test model was stated twice');
+      check(!(await p.locator('#startup-progress').isVisible()), 'Progress bar shown when assistant is ready');
+      check(!(await p.locator('#settings-active-jobs').isVisible()), 'Downloads in progress shown when idle');
+      const mSum = await p.locator('#settings-models-summary').textContent();
+      check(mSum.includes('12 models') && mSum.includes('GB'), 'Models summary missing count/GB: ' + mSum);
+      const sSum = await p.locator('#settings-storage-summary').textContent();
+      check(sSum.includes('Models drive: 410 GB free, not encrypted'), 'Storage summary wrong: ' + sSum);
+      const hSum = await p.locator('#settings-hardware-summary').textContent();
+      check(hSum.includes('64 GB RAM') && hSum.includes('Fixture GPU (24 GB)'), 'Hardware summary wrong: ' + hSum);
+      const cSum = await p.locator('#settings-capabilities-summary').textContent();
+      check(cSum.includes('4 optional') && cSum.includes('2 need extra software'), 'Capabilities summary wrong: ' + cSum);
+      const height = await p.evaluate(() => document.documentElement.scrollHeight);
+      check(height < 860 * 1.3, `Folded 12-model Settings too tall: ${height}px (>= 1118px)`);
+      await fits(p, 'Settings 1280 ready');
+      await checkNoThirdRow(p, 'Settings 1280 ready');
+
+      // Verdana width check at 1280 (served same-origin so CSP stays strict).
+      await p.route('**/__verdana.css', r => r.fulfill({contentType: 'text/css', body: 'body, body *, button, summary, select { font-family: Verdana, sans-serif !important; }'}));
+      await p.evaluate(() => new Promise(resolve => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = '/__verdana.css';
+        link.onload = resolve;
+        document.head.append(link);
+      }));
+      await fits(p, 'Settings 1280 Verdana');
+      await checkNoThirdRow(p, 'Settings 1280 Verdana');
+
+      // Open Models, verify no empty headings, shared date format in Storage, GB/GPU/Drive fit on download cards.
+      await p.locator('#settings-models-section > summary').click();
+      check(!(await p.locator('#model-jobs-heading').isVisible()), 'Empty Downloads in progress heading shown');
+      await p.locator('#settings-get-model').click();
+      await p.locator('#settings-curated-details').evaluate(d => d.open === true);
+      const firstDl = await p.locator('#model-curated .settings-dl-card').first().textContent();
+      check(firstDl.includes('GB download') && firstDl.includes('GPU: fits') && firstDl.includes('Drive: fits'), 'Download card missing GB/GPU/Drive fit: ' + firstDl);
+      check(await p.locator('#model-curated .settings-card-more').first().evaluate(d => !d.open), 'Download card Details did not start folded');
+      // Check specialist list comes after reviewed list.
+      const orderOk = await p.evaluate(() => {
+        const cur = document.getElementById('settings-curated-details');
+        const cat = document.getElementById('catalog-panel');
+        return Boolean(cur && cat && (cur.compareDocumentPosition(cat) & Node.DOCUMENT_POSITION_FOLLOWING));
+      });
+      check(orderOk, 'Specialist list did not follow reviewed list');
+      await checkNoThirdRow(p, 'Settings 1280 Verdana Models open');
+
+      // Open a download card Details and verify a refresh keeps it open, keeps focus, and keeps scrollY.
+      await p.locator('#model-curated .settings-card-more summary').first().click();
+      await p.locator('#model-curated .settings-card-more summary').first().focus();
+      const scrollBefore = await p.evaluate(() => window.scrollY);
+      await p.evaluate(() => refreshModels());
+      await p.waitForTimeout(100);
+      check(await p.locator('#model-curated .settings-card-more').first().evaluate(d => d.open), 'Refresh closed opened card details');
+      check(await p.locator('#settings-models-section').evaluate(d => d.open), 'Refresh closed opened Models section');
+      check(await p.evaluate(() => document.activeElement?.tagName === 'SUMMARY'), 'Refresh dropped focus from card summary');
+      check(Math.abs((await p.evaluate(() => window.scrollY)) - scrollBefore) <= 4, 'Refresh moved scroll position');
+
+      // Action buttons twice each: Change the chat model, Review download, Review switch, Review storage — Cancel sends 0 POSTs and returns focus!
+      for (let i = 0; i < 2; i++) {
+        await p.locator('#settings-change-model').click();
+        await p.locator('#selection-review').waitFor({state: 'visible'});
+        await p.locator('#selection-dismiss').click();
+        await p.locator('#selection-review').waitFor({state: 'hidden'});
+        check(await p.evaluate(() => document.activeElement?.id === 'settings-change-model'), `Cancel switch #${i + 1} lost focus`);
+        const dlBtn = p.locator('#model-curated button').first();
+        await dlBtn.click();
+        await p.locator('#download-review').waitFor({state: 'visible'});
+        await p.locator('#download-dismiss').click();
+        await p.locator('#download-review').waitFor({state: 'hidden'});
+        check(await p.evaluate(() => document.activeElement?.textContent?.includes('Review download')), `Cancel download #${i + 1} lost focus`);
+      }
+      await p.locator('#settings-storage-section > summary').click();
+      const storageText = await p.locator('#storage-locations').textContent();
+      check(storageText.includes('GB free') && !storageText.includes('2026-12-21') && /Dec\s+21,\s+2026|21\s+Dec\s+2026/.test(storageText), 'Storage did not use GB and shared date format: ' + storageText);
+      for (let i = 0; i < 2; i++) {
+        const stBtn = p.locator('#storage-choices button:not(:disabled)').first();
+        await stBtn.click();
+        await p.locator('#storage-review').waitFor({state: 'visible'});
+        await p.locator('#storage-dismiss').click();
+        await p.locator('#storage-review').waitFor({state: 'hidden'});
+        check(await p.evaluate(() => document.activeElement?.textContent?.includes('Review this location')), `Cancel storage #${i + 1} lost focus`);
+      }
+      check(state.posts.length === 0, 'Cancel sent mutation requests: ' + state.posts.join(','));
+
+      // Narrow 390px + Verdana check (open & closed).
+      await p.setViewportSize({width: 390, height: 740});
+      await fits(p, 'Settings 390 Verdana');
+      await checkNoThirdRow(p, 'Settings 390 Verdana');
+      await ctx.close();
+    }
+
+    // 2. Assistant states: starting (progress visible), stopped, failed, setup-needed (even if startup says Ready!), offline, different models.
+    const assistantCases = [
+      {name: 'different-models', state: {live: mkLive(), startup: mkStartup({chat_model: 'chat-model:30b', model: 'qwen3.8:27b'}), models: mkModels({selected_model: 'qwen3.8:27b'})}, badge: 'Ready', progress: false, hasText: 'Chat: Chat Model (30b) · Tests: Qwen3.8 (27b)', mainBtn: '#chat-fallback'},
+      {name: 'starting', state: {live: mkLive({assistant: 'not-ready', chat_available: false}), startup: mkStartup({phase: 'model-service', active: true, can_start: false, can_stop: true, model_reply_verified: false, gateway_ready: false, message: 'Starting local inference…'}), models: mkModels()}, badge: 'Starting', progress: true, hasText: 'Assistant is starting', mainBtn: '#stop-assistant'},
+      {name: 'stopped', state: {live: mkLive({assistant: 'not-ready', chat_available: false, ollama: {reachable: false, version: null, loaded_models: [], ownership_verified: false}}), startup: mkStartup({phase: 'stopped', active: false, can_start: true, can_stop: false, model_reply_verified: false, gateway_ready: false, message: 'Your assistant is stopped.'}), models: mkModels()}, badge: 'Stopped', progress: false, hasText: 'Assistant is stopped', mainBtn: '#start-assistant'},
+      {name: 'failed', state: {live: mkLive({assistant: 'not-ready', chat_available: false}), startup: mkStartup({phase: 'failed', active: false, can_start: true, can_stop: false, model_reply_verified: false, gateway_ready: false, message: 'Startup failed.'}), models: mkModels()}, badge: 'Startup failed', progress: false, hasText: 'Assistant failed to start', mainBtn: '#start-assistant'},
+      {name: 'setup-contradiction', state: {live: mkLive({assistant: 'not-configured', chat_available: false}), startup: mkStartup({phase: 'ready', active: true, model_reply_verified: true, gateway_ready: true, message: 'Ready'}), models: mkModels({storage_state: 'not-configured', selected_model: null, selected_source: null, installed: null, jobs: null, bundled: {state: 'missing', models: [], read_only: null}})}, badge: 'Needs setup', progress: false, hasText: 'No model chosen yet.', notText: 'Assistant is ready', mainBtn: null},
+      {name: 'offline', state: {live: 'offline', startup: mkStartup({phase: 'ready', message: 'Ready'}), models: mkModels()}, badge: 'Not answering', progress: false, hasText: 'Chat and test models are unknown', notText: 'Chat and tests: Qwen3', mainBtn: null},
+    ];
+    for (const c of assistantCases) {
+      const st = {posts: [], dl: mkDl(), sel: mkSel(), storage: mkStorage(), caps: mkCaps(), ...c.state};
+      const {ctx, p} = await mount(st);
+      await p.locator('#settings-state-badge').getByText(c.badge, {exact: true}).waitFor();
+      check(await p.locator('#startup-progress').isVisible() === c.progress, `${c.name}: progress visibility wrong`);
+      const bodyText = await p.locator('#settings-assistant-card').textContent();
+      if (c.hasText) check(bodyText.includes(c.hasText), `${c.name}: missing "${c.hasText}" in "${bodyText}"`);
+      if (c.notText) check(!bodyText.includes(c.notText), `${c.name}: wrongly claimed "${c.notText}"`);
+      if (c.name === 'setup-contradiction') {
+        check(!(await p.locator('#settings-assistant-section').textContent()).includes('Ready.'), 'Contradictory Ready leaked into Assistant details');
+      }
+      if (c.mainBtn) {
+        check(await p.locator(c.mainBtn).isVisible() && !(await p.locator(c.mainBtn).isDisabled()), `${c.name}: main button ${c.mainBtn} not enabled/visible`);
+      } else {
+        check((await p.locator('#settings-assistant-card button.settings-main-btn:not([hidden])').count()) === 0, `${c.name}: disabled/wrong button shown as main`);
+      }
+      await ctx.close();
+    }
+
+    // 3. Model counts (0, 1, unknown size), downloads (running, paused, failed, finished), switches (running, rolled-back).
+    {
+      const st0 = {posts: [], live: mkLive(), startup: mkStartup(), models: mkModels({selected_model: null, selected_source: null, installed: [], bundled: {state: 'missing', models: [], read_only: null}}), dl: mkDl(), sel: mkSel(), storage: mkStorage(), caps: mkCaps()};
+      let r = await mount(st0);
+      check((await r.p.locator('#settings-models-summary').textContent()).includes('No models installed'), '0 models summary wrong');
+      await r.p.locator('#settings-models-section > summary').click();
+      check(!(await r.p.locator('#installed-models-heading').isVisible()), '0 models showed Downloaded models heading');
+      await r.ctx.close();
+
+      const st1 = {posts: [], live: mkLive(), startup: mkStartup(), models: mkModels({selected_model: 'qwen3:8b', installed: [{tag: 'qwen3:8b', manifest_digest: 'sha256:' + 'c'.repeat(64), files_present: true, catalog_manifest_match: false}], bundled: {state: 'missing', models: [], read_only: null}}), dl: mkDl(), sel: mkSel(), storage: mkStorage(), caps: mkCaps()};
+      r = await mount(st1);
+      const sum1 = await r.p.locator('#settings-models-summary').textContent();
+      check(sum1.includes('1 model') && sum1.includes('size unknown'), '1 unknown-size model wrongly guessed GB: ' + sum1);
+      await r.ctx.close();
+
+      const stRun = {posts: [], live: mkLive(), startup: mkStartup(), models: mkModels({jobs: [{id: 'j1', tag: 'qwen3:14b', state: 'downloading', progress: {bytes_done: 3e9, bytes_total: 9.276e9, recent_mib_per_second: 12.0, eta_seconds: 500}, previous_reply_verified: false}]}), dl: mkDl({active: true, phase: 'downloading', model: 'qwen3:14b', progress: {bytes_done: 3e9, bytes_total: 9.276e9, recent_mib_per_second: 12.0, eta_seconds: 500}}), sel: mkSel(), storage: mkStorage(), caps: mkCaps()};
+      r = await mount(stRun);
+      await r.p.locator('#settings-active-jobs').waitFor({state: 'visible'});
+      check((await r.p.locator('#settings-active-jobs-heading').textContent()).includes('Downloads in progress'), 'Running download banner missing heading');
+      check((await r.p.locator('#download-status').textContent()).includes('GB'), 'Running download status not in GB');
+      await r.ctx.close();
+
+      for (const [phase, word] of [['paused', 'paused'], ['failed', 'failed'], ['completed', null]]) {
+        const stDl = {posts: [], live: mkLive(), startup: mkStartup(), models: mkModels({jobs: phase === 'completed' ? [] : [{id: 'j2', tag: 'qwen3:14b', state: phase, progress: {bytes_done: 1e9, bytes_total: 9.276e9, recent_mib_per_second: null, eta_seconds: null}, previous_reply_verified: false}]}), dl: mkDl({phase, model: 'qwen3:14b'}), sel: mkSel(), storage: mkStorage(), caps: mkCaps()};
+        r = await mount(stDl);
+        check(!(await r.p.locator('#settings-active-jobs').isVisible()), `${phase} download wrongly showed Downloads in progress banner`);
+        const mS = await r.p.locator('#settings-models-summary').textContent();
+        if (word) check(mS.toLowerCase().includes(word), `${phase} download missing from closed Models line: ${mS}`);
+        else check(!mS.includes('failed') && !mS.includes('paused'), `Completed download shown as problem: ${mS}`);
+        await r.ctx.close();
+      }
+
+      const stSwRun = {posts: [], live: mkLive(), startup: mkStartup(), models: mkModels(), dl: mkDl(), sel: mkSel({active: true, phase: 'verifying', model: 'qwen3:14b'}), storage: mkStorage(), caps: mkCaps()};
+      r = await mount(stSwRun);
+      await r.p.locator('#settings-active-jobs').waitFor({state: 'visible'});
+      check((await r.p.locator('#settings-active-jobs-heading').textContent()).includes('Model switch in progress'), 'Active switch banner missing');
+      await r.ctx.close();
+
+      const stSwRb = {posts: [], live: mkLive(), startup: mkStartup(), models: mkModels(), dl: mkDl(), sel: mkSel({phase: 'rolled-back', model: 'qwen3:14b', previous_model: 'qwen3:8b'}), storage: mkStorage(), caps: mkCaps()};
+      r = await mount(stSwRb);
+      check(!(await r.p.locator('#settings-active-jobs').isVisible()), 'Rolled-back switch wrongly showed active banner');
+      check((await r.p.locator('#settings-models-summary').textContent()).includes('restored previous model'), 'Rolled-back switch missing from closed Models line');
+      await r.ctx.close();
+    }
+
+    // 4. Storage states: unknown, encrypted, nearly full, missing drive.
+    for (const [label, storageObj, mustInclude, mustNotInclude] of [
+      ['unknown', mkStorage({locations: [{key: 'models', label: 'Models', path: '/var/lib/argos-models', total_bytes: null, free_bytes: null, backing: null, reboot: {state: 'unknown'}}]}), 'free space unknown, encryption unknown', 'not encrypted'],
+      ['encrypted', mkStorage({locations: [{key: 'models', label: 'Models', path: '/var/lib/argos-models', total_bytes: 500e9, free_bytes: 300e9, backing: {kind: 'disk', encrypted: true, live_persistence: false, boot_medium: false}, reboot: {state: 'retained'}}]}), '300 GB free, encrypted', 'not encrypted'],
+      ['nearly-full', mkStorage({locations: [{key: 'models', label: 'Models', path: '/var/lib/argos-models', total_bytes: 500e9, free_bytes: 12e9, backing: {kind: 'disk', encrypted: false, live_persistence: false, boot_medium: false}, reboot: {state: 'retained'}}]}), 'nearly full', null],
+      ['missing-drive', mkStorage({state: 'needs-attention', confirmed: false, locations: []}), 'missing or needs attention', 'GB free'],
+    ]) {
+      const r = await mount({posts: [], live: mkLive(), startup: mkStartup(), models: mkModels(), dl: mkDl(), sel: mkSel(), storage: storageObj, caps: mkCaps()});
+      const txt = await r.p.locator('#settings-storage-summary').textContent();
+      check(txt.includes(mustInclude), `Storage ${label}: expected "${mustInclude}" in "${txt}"`);
+      if (mustNotInclude) check(!txt.includes(mustNotInclude), `Storage ${label}: wrongly said "${mustNotInclude}"`);
+      await r.ctx.close();
+    }
+
+    // 5. Hash links open the right folded section.
+    for (const [hash, foldId] of [['models-title', 'settings-models-section'], ['storage-title', 'settings-storage-section'], ['capabilities-title', 'settings-capabilities-section'], ['hardware-title', 'settings-hardware-section'], ['reboot-check', 'settings-storage-section']]) {
+      const r = await mount({posts: [], live: mkLive(), startup: mkStartup(), models: mkModels(), dl: mkDl(), sel: mkSel(), storage: mkStorage(), caps: mkCaps()}, {hash});
+      await r.p.waitForFunction(id => document.getElementById(id)?.open === true, foldId);
+      await r.ctx.close();
+    }
+
+    // 6. Faults found in review.
+    const all = (over = {}) => ({posts: [], live: mkLive(), startup: mkStartup(), models: mkModels(), dl: mkDl(), sel: mkSel(), storage: mkStorage(), caps: mkCaps(), ...over});
+    {
+      // First setup is under way: the page must not ask for setup while it is running.
+      let r = await mount(all({live: mkLive({assistant: 'not-configured', chat_available: false}), startup: mkStartup({phase: 'verify-starter', active: true, model_reply_verified: false, gateway_ready: false, message: 'Checking the starter model'})}));
+      await r.p.locator('#settings-state-badge').getByText('Starting', {exact: true}).waitFor();
+      await r.ctx.close();
+
+      // The assistant has its own model setting, so a switch does not reach chat.
+      r = await mount(all({startup: mkStartup({chat_has_own_model: true})}));
+      await r.p.locator('#settings-models-section > summary').click();
+      check(await r.p.locator('#settings-change-model').textContent() === 'Change the test model', 'A switch that leaves chat alone was called a chat change');
+      check((await r.p.locator('#settings-models-action-note').textContent()).includes('stays on Qwen3'), 'The page does not say that chat keeps its model');
+      // The open list keeps the same options through a refresh.
+      await r.p.locator('#settings-switch-target').selectOption('qwen3:14b');
+      const same = await r.p.evaluate(async () => { const s = document.getElementById('settings-switch-target'); const o = s.options[0]; await refreshModels(); return s.options[0] === o && s.value; });
+      check(same === 'qwen3:14b', 'A refresh rebuilt the model list under the user');
+      await r.ctx.close();
+
+      // Sizes from the server, a failed download of a model that is here now, and old records.
+      const three = mkInstalled(['qwen3:8b', 'qwen3:14b', 'gemma4:31b']).map((m, i) => ({...m, size_bytes: (i + 1) * 10e9, catalog_manifest_match: i < 2}));
+      const old = {id: 'j9', tag: 'qwen3:14b', state: 'failed', attempts: 1, previous_reply_verified: false, progress: {bytes_done: 1e9, bytes_total: 9.276e9, recent_mib_per_second: null, eta_seconds: null}};
+      r = await mount(all({models: mkModels({installed: three, bundled: {state: 'missing', models: [], read_only: null}, jobs: [old], invalid_jobs: 3})}));
+      check(await r.p.locator('#settings-models-summary').textContent() === '3 models, 60 GB', 'Models line wrong: ' + await r.p.locator('#settings-models-summary').textContent());
+      await r.ctx.close();
+      r = await mount(all({models: mkModels({installed: three.slice(0, 1), jobs: [old]})}));
+      check((await r.p.locator('#settings-models-summary').textContent()).includes('1 failed download'), 'A failed download that still matters is missing');
+      await r.ctx.close();
+
+      // Nothing to switch to, and a large drive that is not nearly full.
+      r = await mount(all({models: mkModels({installed: mkInstalled(['qwen3:8b']), bundled: {state: 'missing', models: [], read_only: null}}),
+        storage: mkStorage({locations: [{key: 'models', label: 'Models', path: '/var/lib/argos-models', total_bytes: 4000e9, free_bytes: 390e9, backing: {kind: 'disk', encrypted: false, live_persistence: false, boot_medium: false}, reboot: {state: 'retained'}}]})}));
+      await r.p.locator('#settings-models-section > summary').click();
+      check((await r.p.locator('#settings-models-action-note').textContent()).startsWith('No other model here'), 'Wrong reason when there is nothing to switch to');
+      check(!(await r.p.locator('#settings-storage-summary').textContent()).includes('nearly full'), '390 GB free was called nearly full');
+      await r.ctx.close();
+
+      // A download listed near the top keeps its open details.
+      r = await mount(all({models: mkModels({jobs: [{...old, state: 'downloading'}]})}));
+      const tag = r.p.locator('#settings-active-jobs-list details');
+      await tag.locator('summary').click(); await r.p.evaluate(() => publishSettingsData());
+      check(await tag.evaluate(d => d.open), 'A refresh closed the running download details');
+      check(await r.p.evaluate(() => document.activeElement?.tagName === 'SUMMARY'), 'A refresh took focus from the running download');
+      await r.ctx.close();
+    }
+  };
+  await settingsRound13();
   check(!errors.length, errors.join('\n'));
   console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off, tune-up kept and undone');
 } finally {

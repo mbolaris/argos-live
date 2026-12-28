@@ -11,6 +11,10 @@ from argoslive.pull_jobs import ID, Queue
 from argoslive.web.status import read_json
 
 
+# Ollama 0.40 also lists the registry documents it pulled from. A model runs without them.
+RECORDS = {'application/vnd.docker.distribution.manifest.v2+json', model_verify.LIST_TYPE}
+
+
 def present_models(root, data):
     selected = {entry['tag']: entry for entry in data['models']}
     result = []
@@ -30,21 +34,24 @@ def present_models(root, data):
             descriptors = [manifest['config'], *manifest['layers']]
             if len(descriptors) > 512:
                 raise ValueError('Too many descriptors')
-            complete = True
+            complete, size = True, 0
             for item in descriptors:
                 if not catalog.DIGEST.fullmatch(item.get('digest', '')) or not catalog.positive(item.get('size')):
                     raise ValueError('Invalid artifact')
+                if item.get('mediaType') in RECORDS:
+                    continue
+                size += item['size']
                 blob = model_verify.blob_path(root, item)
                 if not blob.is_file() or blob.stat().st_size != item['size']:
                     complete = False
             match = False
             if tag in selected:
                 try:
-                    model_verify.check_manifest(raw, selected[tag])
+                    model_verify.check_local_manifest(raw, selected[tag], root)
                     match = True
-                except ValueError:
+                except (ValueError, KeyError):
                     pass
-            result.append({'tag': tag, 'manifest_digest': 'sha256:' + hashlib.sha256(raw).hexdigest(),
+            result.append({'tag': tag, 'size_bytes': size, 'manifest_digest': 'sha256:' + hashlib.sha256(raw).hexdigest(),
                            'files_present': complete, 'catalog_manifest_match': match,
                            'artifact_hashes_verified': False, 'inference_ready': False})
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
