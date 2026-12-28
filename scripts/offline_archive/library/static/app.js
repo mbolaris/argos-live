@@ -57,7 +57,19 @@ const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 const when = iso => new Date(iso).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const failure = error => h('p', {class: 'empty', role: 'alert'}, error.message);
-const backButton = () => h('button', {type: 'button', 'aria-label': 'Back', onclick: () => history.back()}, '←');
+const backButton = () => {
+  const from = history.state?.fromSearch;
+  if (from?.query) {
+    const label = from.query.length > 22 ? from.query.slice(0, 21).trimEnd() + '…' : from.query;
+    return h('button', {
+      type: 'button',
+      class: 'back-btn back-named',
+      'aria-label': `Back to search results for ${from.query}`,
+      onclick: () => { if (history.length > 1) history.back(); else go(from.hash); },
+    }, `← Back to “${label}”`);
+  }
+  return h('button', {type: 'button', class: 'back-btn', 'aria-label': 'Back', onclick: () => history.back()}, '←');
+};
 function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
 
 let toastTimer;
@@ -134,7 +146,7 @@ async function home() {
   const picks = h('div', {class: 'picks', 'aria-busy': 'true'}, Array.from({length: 6}, () => h('div', {class: 'pick waiting'})));
   const dayLink = h('span', {});
   const recent = app.state.trail.filter((item, i, all) => all.findIndex(x => same(x, item)) === i).slice(0, 5);
-  show('', h('section', {class: 'hello'}, h('h1', {}, 'Look anything up.'),
+  show('Shelves', h('section', {class: 'hello'}, h('h1', {}, 'Look anything up.'),
     h('p', {}, `${app.library.books} books and ${big(app.library.pages)} entries, all on your own drives.`)),
   h('div', {class: 'homeparts'}, bookcase(),
   recent.length ? h('section', {class: 'block'}, h('h2', {}, 'Pick up where you left off'),
@@ -180,7 +192,12 @@ function resultRow(row, query) {
   const guide = row.kind !== undefined;
   const snippet = readableSnippet(guide ? row.summary : row.text);
   const showSnippet = snippet && snippet.toLowerCase() !== String(row.title || '').trim().toLowerCase();
-  return h('li', {}, h('a', {class: 'result', href: link(guide ? {guide: row.path, at: row.at} : row)},
+  const markFromSearch = () => {
+    if (query && location.hash.startsWith('#/search?')) {
+      app.pendingSearch = {query, hash: location.hash};
+    }
+  };
+  return h('li', {}, h('a', {class: 'result', href: link(guide ? {guide: row.path, at: row.at} : row), onclick: markFromSearch},
     h('b', {}, marked(row.title, query)),
     showSnippet ? h('span', {class: 'lead'}, marked(snippet, query)) : '',
     h('small', {}, resultMeta(row))));
@@ -229,8 +246,7 @@ async function results(params) {
   }
 
   const jobs = book ? [{book}] : (only ? [only] : shelves).map(shelf => ({shelf}));
-  const nextBest = h('div', {});
-  if (!only && !book) bestMatch(query, nextBest, run);
+  const bestDone = (!only && !book) ? bestMatch(query, run) : Promise.resolve(null);
 
   const answers = await Promise.all(jobs.map(async job => {
     const limit = only || book ? 40 : 4;
@@ -247,7 +263,18 @@ async function results(params) {
   root.classList.remove('is-searching');
   lists.removeAttribute('aria-busy');
   topHost.removeAttribute('aria-busy');
-  best.replaceChildren(...nextBest.childNodes);
+  bestDone.then(node => {
+    if (run !== app.run) return;
+    if (node) {
+      const anchor = node.querySelector('a');
+      if (anchor) anchor.addEventListener('click', () => {
+        if (location.hash.startsWith('#/search?')) app.pendingSearch = {query, hash: location.hash};
+      });
+      best.replaceChildren(node);
+    } else {
+      best.replaceChildren();
+    }
+  });
 
   const hits = answers.filter(a => a.rows.length > 0);
   const errors = answers.filter(a => a.error);
@@ -307,13 +334,14 @@ async function results(params) {
     status.textContent = '';
   }
 }
-async function bestMatch(query, place, run) {
+async function bestMatch(query, run) {
   try {
     const exact = (await recall('suggest', {q: query})).find(s => s.shelf === 'encyclopedia' && s.title.toLowerCase() === query.toLowerCase());
-    if (!exact) return;
+    if (!exact) return null;
     const card = await recall('card', {book: exact.book, path: exact.path});
-    if (run === app.run && card.text) place.replaceChildren(h('div', {class: 'best'}, pickCard({...card, label: 'Best match', shelf: 'encyclopedia'})));
+    if (run === app.run && card.text) return h('div', {class: 'best'}, pickCard({...card, label: 'Best match', shelf: 'encyclopedia'}));
   } catch { /* The full results still appear below. */ }
+  return null;
 }
 
 // --- suggestions while typing ----------------------------------------------
@@ -378,8 +406,10 @@ function tools(extra) {
   const size = step => () => { prefs.zoom = Math.min(2, Math.max(.7, Math.round((prefs.zoom + step) * 10) / 10)); applyLook(); };
   const save = h('button', {type: 'button', title: 'Save this page (S)', onclick: toggleSave});
   const night = h('button', {type: 'button', onclick: () => { prefs.night = !prefs.night; applyLook(); }}, 'Night');
+  const hasArgos = Boolean(document.querySelector('.bar .argos'));
   const node = h('div', {class: 'tools', id: 'tools'}, extra,
     h('button', {type: 'button', class: 'phone', onclick: () => go('#/')}, 'Shelves and search'),
+    hasArgos ? h('a', {class: 'button phone', href: document.querySelector('.bar .argos').getAttribute('href')}, '← Back to Argos') : '',
     h('button', {type: 'button', onclick: () => editNote(app.reader.item)}, 'Note'),
     h('button', {type: 'button', 'aria-label': 'Smaller text', onclick: size(-.1)}, 'A−'),
     h('button', {type: 'button', 'aria-label': 'Larger text', onclick: size(.1)}, 'A+'), night);
@@ -767,10 +797,21 @@ function arriveAt() {
 }
 async function route() {
   const run = ++app.run, place = arriveAt();
+  const isReturning = place > 0;
   await openView();
   // Only if the reader has not started scrolling while the page was loading.
-  if (run === app.run && place && scrollY < 5) scrollTo(0, place);
+  if (run === app.run) {
+    if (isReturning) {
+      requestAnimationFrame(() => { if (run === app.run && scrollY < 5) scrollTo(0, place); });
+    } else if (location.hash.startsWith('#/search?')) {
+      scrollTo(0, 0);
+    }
+  }
 }
+document.addEventListener('click', event => {
+  const a = event.target.closest?.('a[href^="#/"]');
+  if (a) places.set(stop, scrollY);
+});
 function openView() {
   $('toast').hidden = true;
   closeHints();
@@ -778,6 +819,12 @@ function openView() {
   const params = new URLSearchParams(search);
   let view, rest;
   try { [view, ...rest] = path.split('/').slice(1).map(decodeURIComponent); } catch { return go('#/'); }
+  if (['read', 'guide', 'pdf'].includes(view) && app.pendingSearch) {
+    history.replaceState({...history.state, fromSearch: app.pendingSearch}, '');
+    app.pendingSearch = null;
+  } else if (!['read', 'guide', 'pdf'].includes(view)) {
+    app.pendingSearch = null;
+  }
   for (const a of document.querySelectorAll('.bar nav a')) {
     if (a.getAttribute('href') === `#/${view}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }

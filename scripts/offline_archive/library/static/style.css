@@ -96,6 +96,7 @@ body.reading { overflow: hidden; } main.reader { max-width: none; padding: 0; he
 .raceline { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 26px; padding: 8px 20px; background: var(--lamp); color: #1c1406; } .raceline button { background: #1c1406; border: 0; } .count { font-variant-numeric: tabular-nums; }
 
 .guidebar { display: flex; gap: 7px; margin: -14px 0 18px; } .guidebar > button:first-child { margin-right: auto; }
+.back-btn.back-named { max-width: min(320px, 55vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
 .desk { display: grid; grid-template-columns: minmax(0, 780px) minmax(220px, 320px); gap: 40px; justify-content: center; align-items: start; }
 .paper { background: var(--paper); color: var(--paper-ink); border-radius: 6px; padding: clamp(22px, 5vw, 60px); font-family: var(--serif); line-height: 1.62; overflow-wrap: anywhere; }
 .paper.dark { background: #16242e; color: #dfe6e4; }
@@ -161,6 +162,7 @@ dialog { background: var(--panel); color: var(--text); border: 1px solid #3d5361
   body.reading { padding: 0; } .reading .bar { display: none; }
   main.reader { height: 100dvh; } .readbar { flex-wrap: nowrap; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 6px calc(10px + env(safe-area-inset-left)); position: relative; }
   .where { flex: 1; } :is(.readbar, .guidebar) > button { min-width: 44px; padding: 0; font-size: 20px; } :is(.readbar, .guidebar) > button span { display: none; }
+  :is(.readbar, .guidebar) > button.back-named { padding: 0 10px; font-size: 14px; max-width: 170px; }
   .tools { display: none; position: fixed; inset: auto 0 0; z-index: 20; grid-template-columns: 1fr 1fr; gap: 10px; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); background: var(--panel); border-radius: 16px 16px 0 0; box-shadow: 0 -12px 40px #000a; }
   .tools.open { display: grid; } .tools.open::before { content: ''; position: fixed; inset: 0; z-index: -1; } .tools [aria-label$=" text"] { order: -1; } .tools > * { min-height: 50px; border-color: #3d5361; display: flex; align-items: center; justify-content: center; }
   .guidebar { margin: 0 0 12px; gap: 8px; }
