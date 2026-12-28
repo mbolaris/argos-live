@@ -1365,6 +1365,11 @@ class ControllerBridgeTests(unittest.TestCase):
                     self.assertTrue(bridge.evaluation_job['thread'].is_alive())
                     with self.assertRaises(workload.Busy):
                         bridge.dispatch({**tool, 'call_id': 'competing-evaluation'})
+                    # The worker is recorded only once it has started, which a busy computer can delay.
+                    deadline = time.monotonic() + 10
+                    while bridge.pending is None and time.monotonic() < deadline:
+                        time.sleep(.01)
+                    self.assertIsNotNone(bridge.pending)
 
                     def release_after_teardown_begins():
                         try:
