@@ -157,7 +157,13 @@
 .right { box-shadow: -5px 0 0 -1px var(--teal); padding-left: 12px !important; } .wrong { box-shadow: -5px 0 0 -1px #f08a70; padding-left: 12px !important; }
 .act { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
 .says { min-height: 27px; margin-top: 14px !important; font-weight: 600; }
-.won { margin-top: 32px; padding: 28px; border-radius: 20px; background: #0f2f2c; }
+.won { margin-top: 32px; padding: 28px; border-radius: 20px; background: #0f2f2c; border: 1px solid #2c6f67; }
+.won.is-fresh { animation: playWinIn .28s ease-out; }
+@keyframes playWinIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .won.is-fresh { animation: none; } }
+.play-won-score { max-width: 420px; margin: 14px 0 6px !important; padding: 12px 14px; border-radius: 12px; background: #0a2220; }
+.play-milestones { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.play-milestones li { padding: 5px 12px; border: 1px solid var(--amber); border-radius: 999px; background: #2b2112; color: #ffe3b0; font-size: 14px; font-weight: 600; }
 .won h2 { font-size: 32px; } .won table { margin: 18px 0; border-collapse: collapse; }
 .won td { white-space: nowrap; }
 .dial.right, .dial.wrong { padding-left: 0 !important; }

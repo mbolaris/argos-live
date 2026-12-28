@@ -4,6 +4,7 @@
   const argos = window.argosWorkspace;
   const STORE = 'argos.play';
   const WORK_STORE = 'argos.play.work';
+  const MILESTONE_STORE = 'argos.play.milestones';
   let puzzles = [], progress = {}, filter = 'beat';
 
   function readStorage(key) {
@@ -701,12 +702,56 @@
     heading.focus({ preventScroll: true });
   }
 
+  function readMilestones() {
+    const raw = readStorage(MILESTONE_STORE);
+    return new Set(Array.isArray(raw?.seen) ? raw.seen.filter((id) => typeof id === 'string') : []);
+  }
+  function claimMilestones(puzzle) {
+    const seen = readMilestones();
+    const solvedCount = puzzles.filter((p) => progress[p.id]?.solved).length;
+    const beatBothAll = puzzles.filter((p) => p.beat_all);
+    const beatBothSolved = beatBothAll.filter((p) => progress[p.id]?.solved).length;
+    const catAll = puzzles.filter((p) => p.category === puzzle.category);
+    const catSolved = catAll.filter((p) => progress[p.id]?.solved).length;
+    const candidates = [];
+    if (solvedCount === 1) candidates.push(['first-solved', 'First puzzle solved.']);
+    if (puzzle.beat_all && beatBothSolved === 1) candidates.push(['first-beat-both', 'First puzzle where you beat both models.']);
+    if (catAll.length > 0 && catSolved === catAll.length) candidates.push(['group-' + puzzle.category, 'All ' + catAll.length + ' ' + groupName(puzzle.category) + ' puzzles solved.']);
+    if (beatBothAll.length > 0 && beatBothSolved === beatBothAll.length) candidates.push(['beat-all-' + beatBothAll.length, 'All ' + beatBothAll.length + ' puzzles that beat both models are solved.']);
+    if (solvedCount === puzzles.length) candidates.push(['all-' + puzzles.length, 'All ' + puzzles.length + ' puzzles solved.']);
+    const earned = [];
+    for (const [id, text] of candidates) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      earned.push(text);
+    }
+    if (earned.length) writeStorage(MILESTONE_STORE, { seen: [...seen] });
+    return earned;
+  }
   function win(puzzle, board, kept, before) {
     board.querySelector('.won')?.remove();
-    const total = puzzle.fields.length, box = make('section', 'won');
+    const total = puzzle.fields.length, box = make('section', 'won' + (before ? '' : ' is-fresh'));
     const beaten = puzzle.models.filter((m) => m.missed.length).map((m) => m.name);
-    const title = make('h2', '', before ? 'You solved this one.' : beaten.length === 2 ? 'You beat both models.' : beaten.length ? 'You beat ' + beaten[0] + '.' : 'Solved. Both models got this one too.');
+    const tied = puzzle.models.filter((m) => !m.missed.length).map((m) => m.name);
+    const headingText = before ? 'You solved this one.'
+      : beaten.length === 2 ? 'You beat both models.'
+        : beaten.length === 1 ? (tied.length ? 'You beat ' + beaten[0] + ' and tied ' + tied[0] + '.' : 'You beat ' + beaten[0] + '.')
+          : 'Solved. Both models got this one too.';
+    const title = make('h2', '', headingText);
     title.tabIndex = -1;
+    const tries = progress[puzzle.id]?.tries || 1;
+    const leadLine = make('p', '', 'You: all ' + total + (tries === 1 ? ', first try.' : ' in ' + tries + ' tries.') + ' The models had one try each.' + (kept ? '' : ' This could not be saved.'));
+    const solvedTotal = puzzles.filter((p) => progress[p.id]?.solved).length;
+    const standings = make('dl', 'score play-score play-won-score');
+    const standingRows = [['You', solvedTotal, 'you'], ...puzzle.models.map((m, i) => [m.name, puzzles.filter((p) => !p.models[i].missed.length).length, ''])];
+    for (const [name, count, kind] of standingRows) {
+      const row = make('div', 'play-score-row' + (kind ? ' ' + kind : ''));
+      const text = make('div', 'play-score-text');
+      text.append(make('dt', '', name), make('dd', '', count + ' of ' + puzzles.length));
+      row.append(text, scoreBarSvg(count, puzzles.length, kind === 'you'));
+      standings.append(row);
+    }
+    const milestones = !before && kept ? claimMilestones(puzzle) : [];
     const table = make('table'), head = make('tr');
     head.append(make('th', '', 'Answer'), ...puzzle.models.map((m) => make('th', '', m.name)));
     table.append(make('thead'), make('tbody'));
@@ -716,10 +761,16 @@
       row.append(make('th', '', field.label), ...puzzle.models.map((m) => make('td', '', m.missed.includes(field.key) ? '✗ Missed' : '✓ Right')));
       table.tBodies[0].append(row);
     }
-    const tries = progress[puzzle.id]?.tries || 1;
     const next = puzzles.find((p) => !progress[p.id]?.solved && p.beat_all && p !== puzzle) || puzzles.find((p) => !progress[p.id]?.solved && p !== puzzle);
-    box.append(title, make('p', '', 'You: all ' + total + (tries === 1 ? ', first try.' : ' in ' + tries + ' tries.') + ' The models had one try.' + (kept ? '' : ' This could not be saved.')), table);
+    box.append(title, leadLine);
+    if (milestones.length) {
+      const list = make('ul', 'play-milestones');
+      for (const text of milestones) list.append(make('li', '', text));
+      box.append(list);
+    }
+    box.append(standings, table);
     if (next) box.append(button('go', 'Next: ' + next.title, () => { location.hash = next.id; }));
+    else box.append(button('go', 'Back to all puzzles', () => { location.hash = ''; }));
     board.append(box);
     if (!before) { box.scrollIntoView({ block: 'nearest' }); title.focus({ preventScroll: true }); }
   }
