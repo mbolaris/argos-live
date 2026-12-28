@@ -291,6 +291,36 @@ try {
     await ctx.close();
   }
 
+  // 9b. The second archive drive goes while the page is open: the page says so on the way Home, without a reload, and clears it when the drive is back.
+  {
+    const {ctx, page} = await newPage({width: 1280, height: 860});
+    const wiki = {slug: 'wikipedia_en_all_maxi_2026-08', name: 'wikipedia_en_all', title: 'Wikipedia', language: 'eng', pages: 900};
+    const talks = {slug: 'ted_en_ted-ed_2026-07', name: 'ted_en_ted-ed', title: 'TED-Ed', language: 'eng', pages: 40};
+    const shelf = (id, name, book) => ({id, name, note: '', pages: book.pages, books: [book]});
+    const all = {version: '1.3.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 2, pages: 940, drives: [], problems: [], away: [], shelves: [shelf('encyclopedia', 'Encyclopedia', wiki), shelf('watch', 'Watch & learn', talks)]};
+    const gone = {...all, books: 1, pages: 900, away: [talks.slug], shelves: all.shelves.slice(0, 1),
+      problems: ['The second archive drive is not connected, so its book cannot be opened or searched. Reconnect it, then open Argos Library from the desktop.']};
+    let now = all;
+    await page.route('**/api/library', r => r.fulfill({json: now}));
+    await page.clock.install();
+    await page.goto(baseUrl, {waitUntil: 'networkidle'});
+    check(await page.locator('#problem').isHidden(), 'A warning showed with both drives connected');
+    now = gone;
+    await page.clock.fastForward(31000);
+    await page.locator('.bar nav a[href="#/saved"]').click();
+    await page.locator('#problem').getByText('The second archive drive is not connected').waitFor();
+    check((await page.locator('#problem').innerText()).includes('Still working: Encyclopedia.'), 'The warning did not say what still works');
+    await page.goto(`${baseUrl}#/read/${talks.slug}/talk`);
+    await page.locator('main').getByText('That book is on an archive drive that is not connected.').waitFor();
+    await page.goto(`${baseUrl}#/`);
+    await page.locator('.hello').getByText('1 book and 900 entries available right now.').waitFor();
+    now = all;
+    await page.clock.fastForward(31000);
+    await page.locator('.bar nav a[href="#/saved"]').click();
+    await page.waitForFunction(() => document.getElementById('problem').hidden);
+    await ctx.close();
+  }
+
   // 10. Phone 390x740 + Verdana + phone Argos link check + press targets >= 44px + search box / first result / bottom menu all visible.
   {
     const {ctx, page} = await newPage({width: 390, height: 740}, {hasTouch: true});

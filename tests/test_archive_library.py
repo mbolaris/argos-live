@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -135,6 +136,73 @@ class LibraryCase(unittest.TestCase):
         response, answer = self.ask(self.app, 'POST', '/api/state', json.dumps(body), **headers)
         self.assertEqual(response.status, status, answer)
         return json.loads(answer)
+
+
+class SecondDriveTests(LibraryCase):
+    """A second archive drive only adds books, so losing it must be said rather than show as fewer books."""
+    def setUp(self):
+        super().setUp()
+        self.second = self.root.with_name(self.root.name + '2')
+        self.book = self.second / 'zim' / f'{TALKS}.zim'
+        self.book.parent.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, self.second, True)
+        self.book.write_bytes(b'')
+        self.state_dir = Path(tempfile.mkdtemp(dir=self.temp.name))
+        self.lib = self.open()
+
+    def open(self, state=None):
+        value = lib.Library([self.root, self.second], state or self.state_dir, self.library.kiwix)
+        self.addCleanup(value.pool.shutdown)
+        return value
+
+    def test_a_connected_drive_is_remembered_and_raises_no_problem(self):
+        value = self.lib.overview()
+        self.assertEqual((value['problems'], value['away'], value['books']), ([], [], 4))
+        self.assertEqual(json.loads((self.state_dir / 'drives.json').read_text(encoding='utf-8')), {self.second.name: [TALKS]})
+
+    def test_a_missing_drive_is_named_and_its_books_leave_the_shelves(self):
+        self.lib.overview()
+        shutil.rmtree(self.second)
+        for library in (self.lib, self.open()):  # The second one stands for a restart without the drive.
+            library._books = (0, [])
+            value = library.overview()
+            self.assertEqual(len(value['problems']), 1)
+            self.assertIn('second archive drive is not connected, so its book cannot', value['problems'][0])
+            self.assertEqual((value['away'], value['books']), ([TALKS], 3))
+            self.assertNotIn(TALKS, [b['slug'] for s in value['shelves'] for b in s['books']])
+            for ask in (lambda: library.known(TALKS), lambda: library.search('pump', book=TALKS)):
+                with self.assertRaisesRegex(lib.NotFound, 'archive drive that is not connected'):
+                    ask()
+            with self.assertRaisesRegex(lib.NotFound, 'not in the library'):
+                library.known('nowhere')
+            self.assertTrue(library.search('hand pump', shelf='encyclopedia')['results'])
+
+    def test_an_empty_mount_point_counts_as_missing(self):
+        self.lib.overview()
+        self.book.unlink()
+        self.lib._books = (0, [])
+        self.assertIn('not connected', self.lib.overview()['problems'][0])
+
+    def test_one_archive_drive_is_not_a_fault(self):
+        shutil.rmtree(self.second)
+        value = self.open(Path(tempfile.mkdtemp(dir=self.temp.name))).overview()
+        self.assertEqual((value['problems'], value['away']), ([], []))
+
+    def test_a_drive_that_is_back_but_not_loaded_says_what_to_do(self):
+        self.lib.overview()
+        agent = self.lib.agent()
+        listed = [b for b in agent.book_catalog() if b['slug'] != TALKS]
+        self.lib._books = (0, [])
+        with mock.patch.object(agent, 'book_catalog', return_value=listed):
+            value = self.lib.overview()
+        self.assertIn('second archive drive is connected, but its book is not loaded yet', value['problems'][0])
+        self.assertEqual(value['away'], [])
+
+    @unittest.skipUnless(Path('/sys/dev/block').is_dir(), 'needs Linux')
+    def test_a_drive_pulled_out_while_mounted_counts_as_missing(self):
+        self.assertFalse(lib.Library.unplugged(self.second))
+        with mock.patch.object(lib.os, 'major', return_value=4094), mock.patch.object(lib.os, 'minor', return_value=1048574):
+            self.assertTrue(lib.Library.unplugged(self.second))
 
 
 class InterfaceTests(LibraryCase):

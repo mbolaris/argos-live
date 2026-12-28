@@ -28,7 +28,8 @@ start() { # name, address, command...
 
 mountpoint -q "$ARCHIVE" || fail 'The archive drive is not connected.'
 mkdir -p "$STATE"
-# Kiwix lists its books once, when it starts. Restart it if a newer book has arrived.
+# Kiwix lists its books once, when it starts. Restart it if a newer book has arrived,
+# or if the second drive was connected or removed since.
 BOOKS=$(pgrep -o -u "$(id -u)" -f '^/usr/bin/kiwix-serve .*--port 8080 ' || true)
 if [[ -n "$BOOKS" ]]; then
   SINCE=$(($(date +%s) - $(ps -o etimes= -p "$BOOKS")))
@@ -36,7 +37,9 @@ if [[ -n "$BOOKS" ]]; then
   for folder in "$ARCHIVE/zim" "$ARCHIVE/maps" /mnt/argos-archive2/zim; do
     if [[ -d "$folder" ]]; then FOLDERS+=("$folder"); fi
   done
-  if [[ -n "$(find "${FOLDERS[@]}" -name '*.zim' -newerct "@$SINCE" -print -quit 2>/dev/null)" ]]; then
+  loaded() { tr '\0' '\n' <"/proc/$BOOKS/cmdline" | grep '\.zim$' | sort; }
+  if [[ -n "$(find "${FOLDERS[@]}" -name '*.zim' -newerct "@$SINCE" -print -quit 2>/dev/null)" ]] ||
+    ! cmp -s <(loaded) <(find "${FOLDERS[@]}" -type f -name '*.zim' -print 2>/dev/null | sort); then
     kill "$BOOKS"
     while kill -0 "$BOOKS" 2>/dev/null; do sleep 0.2; done
   fi
