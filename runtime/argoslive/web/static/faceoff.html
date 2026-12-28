@@ -16,15 +16,21 @@
 <main>
   <h1>Which model answers better?</h1>
   <p class="lead">Ask one question. Two models answer it, and you pick the better answer before you find out who wrote which.</p>
-  <form id="setup" class="setup" hidden>
-    <label for="question">Your question</label>
-    <textarea id="question" rows="3" maxlength="2000" required></textarea>
-    <div class="chips" id="ideas" role="group" aria-label="Example questions"></div>
+  <form id="setup" class="setup fo-setup" hidden>
+    <div class="fo-field">
+      <label for="question">Your question</label>
+      <textarea id="question" rows="3" maxlength="2000" required placeholder="Type any question to compare both models blind."></textarea>
+    </div>
+    <div class="fo-ideas" id="ideas" role="group" aria-label="Example questions"></div>
     <div class="pair">
       <label>One model <select id="first"></select></label>
       <label>Another model <select id="second"></select></label>
     </div>
-    <button class="go">Start the face-off</button>
+    <p id="slow-note" class="fo-slow-note" hidden></p>
+    <div class="fo-start-row">
+      <button class="go">Start the face-off</button>
+      <p id="start-note" class="fo-start-note" role="alert" hidden></p>
+    </div>
   </form>
   <section id="round" hidden>
     <h2 id="asked" tabindex="-1"></h2>

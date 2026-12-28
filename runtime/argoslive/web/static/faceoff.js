@@ -3,10 +3,15 @@
   const $ = (id) => document.getElementById(id);
   const argos = window.argosWorkspace;
   const NAMES = ['A', 'B'];
-  const IDEAS = ['Why is the sky blue but sunsets red?', 'My flashlight is dead and the power is out. What can I use for light?',
-    'Write a four-line poem about a lighthouse in the fog.', 'I have eggs, rice and an onion. What should I cook?'];
+  const IDEAS = [
+    ['Short explanation', 'Explain in plain words why an echo happens in a canyon but not in a small bedroom.'],
+    ['Plan with a limit', 'Plan a 3-day weekend trip by train for two people with a $300 budget for activities and food.'],
+    ['Rewrite', 'Rewrite this email to be polite and shorter: Hey, you never sent me the report. I needed it yesterday. Send it now.'],
+    ['Small piece of code', 'Write a short Python function that turns a number of seconds into hours, minutes and seconds.']
+  ];
   let shown = null, timer = 0, tickTimer = 0, startedAt = 0, startedHere = false;
   let cardRefs = [], roundCardsId = '', lastData = null, prefillQuestion = null, prefillModels = null, focusSelect = false;
+  let startRefusal = '';
   let voteSeq = 0, pageGone = false;
   window.addEventListener('pagehide', () => { pageGone = true; clearTimeout(timer); stopTick(); });
 
@@ -146,9 +151,38 @@
     }));
   }
 
+  function syncSetupGuards() {
+    const models = (lastData && Array.isArray(lastData.models)) ? lastData.models : [];
+    const a = $('first').value, b = $('second').value;
+    const same = Boolean(a && b && a === b);
+    const slowModels = models.filter((m) => (m.tag === a || m.tag === b) && m.size > 24e9);
+    const slowEl = $('slow-note');
+    if (slowEl) {
+      slowEl.hidden = !slowModels.length;
+      if (slowModels.length === 1) slowEl.textContent = label(slowModels[0].tag) + ' is bigger than the graphics card, so this round will be slow.';
+      else if (slowModels.length > 1) slowEl.textContent = 'Both models are bigger than the graphics card, so this round will be slow.';
+      else slowEl.textContent = '';
+    }
+    const go = $('setup').querySelector('.go');
+    const noteEl = $('start-note');
+    go.disabled = same;
+    if (same) {
+      noteEl.textContent = 'Pick two different models to start a face-off.';
+      noteEl.className = 'fo-start-note is-warn';
+      noteEl.hidden = false;
+    } else if (startRefusal) {
+      noteEl.textContent = startRefusal;
+      noteEl.className = 'fo-start-note is-err';
+      noteEl.hidden = false;
+    } else {
+      noteEl.textContent = '';
+      noteEl.hidden = true;
+    }
+  }
+
   function paintSetup(data) {
-    if (!data.models) { trouble(data.offline ? 'The model server is not answering. Start the assistant in Settings, then reload this page.' : ''); return; }
-    if (data.models.length < 2) { trouble('Face-off needs two installed models, and Argos found ' + data.models.length + '.'); return; }
+    if (!data.models) { $('setup').hidden = true; trouble(data.offline ? 'The model server is not answering. Start the assistant in Settings, then reload this page.' : ''); return; }
+    if (data.models.length < 2) { $('setup').hidden = true; trouble('Face-off needs two installed models, and Argos found ' + data.models.length + '.'); return; }
     for (const [i, id] of ['first', 'second'].entries()) {
       $(id).replaceChildren(...data.models.map((model) => {
         const slow = model.size > 24e9 ? ', bigger than the graphics card, so slow' : '';
@@ -159,6 +193,7 @@
       $(id).value = data.suggested[i];
     }
     $('setup').hidden = false;
+    syncSetupGuards();
   }
 
   function fmtClock(sec) {
@@ -336,6 +371,7 @@
       trouble('');
       paintSetup(data);
       if (asking) {
+        startRefusal = '';
         if (prefillModels && data.models) {
           const tags = new Set(data.models.map((m) => m.tag));
           if (tags.has(prefillModels[0]) && tags.has(prefillModels[1])) {
@@ -348,6 +384,7 @@
         prefillQuestion = null;
         prefillModels = null;
         focusSelect = false;
+        syncSetupGuards();
         (pickFirst ? $('first') : $('question')).focus();
       }
       paintRecord(data);
@@ -358,13 +395,29 @@
     }
   }
 
-  IDEAS.forEach((idea) => $('ideas').append(button('', idea, () => { $('question').value = idea; $('question').focus(); })));
-  $('first').addEventListener('change', () => paintRecord(lastData));
-  $('second').addEventListener('change', () => paintRecord(lastData));
+  IDEAS.forEach(([kind, idea]) => {
+    const btn = button('fo-idea', undefined, () => {
+      startRefusal = '';
+      $('question').value = idea;
+      syncSetupGuards();
+      $('question').focus();
+    });
+    btn.append(make('strong', '', kind), make('span', '', idea));
+    $('ideas').append(btn);
+  });
+  $('question').addEventListener('input', () => {
+    if (startRefusal) { startRefusal = ''; syncSetupGuards(); }
+  });
+  const onPairChange = () => { startRefusal = ''; syncSetupGuards(); paintRecord(lastData); };
+  $('first').addEventListener('change', onPairChange);
+  $('second').addEventListener('change', onPairChange);
   $('setup').addEventListener('submit', async (event) => {
     event.preventDefault();
+    if ($('first').value === $('second').value) { syncSetupGuards(); return; }
     const go = $('setup').querySelector('.go');
     go.disabled = true;
+    startRefusal = '';
+    syncSetupGuards();
     try {
       const data = await call('start', { question: $('question').value, models: [$('first').value, $('second').value] });
       trouble('');
@@ -372,10 +425,14 @@
       startedHere = true;
       lastData = data;
       paintRound(data.round);
+      paintRecord(data);
       $('asked').focus();
       timer = setTimeout(load, 700);
-    } catch (error) { trouble(error.message); }
-    go.disabled = false;
+    } catch (error) {
+      startRefusal = error.message;
+      syncSetupGuards();
+    }
+    if ($('first').value !== $('second').value) go.disabled = false;
   });
   load();
 })();
