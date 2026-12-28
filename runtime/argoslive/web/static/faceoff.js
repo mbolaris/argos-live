@@ -5,7 +5,10 @@
   const NAMES = ['A', 'B'];
   const IDEAS = ['Why is the sky blue but sunsets red?', 'My flashlight is dead and the power is out. What can I use for light?',
     'Write a four-line poem about a lighthouse in the fog.', 'I have eggs, rice and an onion. What should I cook?'];
-  let shown = null, timer = 0;
+  let shown = null, timer = 0, tickTimer = 0, startedAt = 0, startedHere = false;
+  let cardRefs = [], roundCardsId = '', lastData = null, prefillQuestion = null, prefillModels = null;
+  let voteSeq = 0, pageGone = false;
+  window.addEventListener('pagehide', () => { pageGone = true; clearTimeout(timer); stopTick(); });
 
   function make(tag, className, text) {
     const node = document.createElement(tag);
@@ -58,39 +61,120 @@
     $('setup').hidden = false;
   }
 
-  function cardFor(row, i, round) {
-    const card = make('article', 'answer');
-    card.append(make('h3', '', row.model ? label(row.model) : 'Answer ' + NAMES[i]));
+  function fmtClock(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60), r = s % 60;
+    return m + ':' + String(r).padStart(2, '0');
+  }
+  function stopTick() {
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = 0; }
+  }
+  function paintElapsed(phase) {
+    const el = $('elapsed');
+    if (!el) return;
+    if (phase !== 'answering') { el.hidden = true; stopTick(); return; }
+    if (!startedAt) { startedAt = Date.now(); startedHere = false; }
+    el.hidden = false;
+    el.textContent = (startedHere ? 'Elapsed ' : 'On this page ') + fmtClock((Date.now() - startedAt) / 1000);
+    if (!tickTimer) {
+      tickTimer = setInterval(() => {
+        if (shown && shown.phase === 'answering' && !pageGone) paintElapsed('answering');
+        else stopTick();
+      }, 1000);
+    }
+  }
+  function ensureCardRefs(round) {
+    if (roundCardsId === round.id && cardRefs.length === round.answers.length) return;
+    roundCardsId = round.id;
+    cardRefs = round.answers.map((_, i) => {
+      const card = make('article', 'answer');
+      const head = make('h3', '', 'Answer ' + NAMES[i]);
+      const facts = make('p', 'facts');
+      facts.hidden = true;
+      const text = make('p', 'text pending');
+      const cutNote = make('p', 'pending fo-cut-note', 'It ran out of room here.');
+      cutNote.hidden = true;
+      card.append(head, facts, text, cutNote);
+      return { card, head, facts, text, cutNote, key: '' };
+    });
+    $('answers').replaceChildren(...cardRefs.map((ref) => ref.card));
+  }
+  function updateCardInPlace(ref, row, i, round) {
+    const nextKey = JSON.stringify([row.model || '', row.state, row.text, row.seconds, row.rate, round.pick || '']);
+    if (ref.key === nextKey) return;
+    ref.key = nextKey;
+    ref.head.textContent = row.model ? label(row.model) : 'Answer ' + NAMES[i];
     if (row.model) {
-      const facts = ['Answer ' + NAMES[i], row.seconds !== null && Math.round(row.seconds) + ' seconds with loading',
+      const secText = row.seconds !== null
+        ? Math.round(row.seconds) + (Math.round(row.seconds) === 1 ? ' second' : ' seconds') + ' with loading'
+        : null;
+      const facts = ['Answer ' + NAMES[i], secText,
         row.rate !== null && Math.round(row.rate) + ' tokens a second'].filter(Boolean);
-      card.append(make('p', 'facts', facts.join(' · ')));
-      if (round.pick === 'ab'[i]) card.classList.add('winner');
+      ref.facts.textContent = facts.join(' · ');
+      ref.facts.hidden = false;
+      ref.card.classList.toggle('winner', round.pick === 'ab'[i]);
+    } else {
+      ref.facts.textContent = '';
+      ref.facts.hidden = true;
+      ref.card.classList.remove('winner');
     }
     const waiting = { waiting: 'Waiting for its turn.', thinking: 'Loading and thinking…', writing: 'Writing its answer…',
       empty: 'This model used all its room thinking and never answered.' }[row.state];
-    card.append(make('p', waiting ? 'text pending' : 'text', waiting || row.text));
-    if (row.state === 'cut') card.append(make('p', 'pending', 'It ran out of room here.'));
-    return card;
+    ref.text.className = waiting ? 'text pending' : 'text';
+    ref.text.textContent = waiting || row.text;
+    ref.cutNote.hidden = row.state !== 'cut';
+  }
+  function liveStatusFor(round) {
+    const a = round.answers[0]?.state, b = round.answers[1]?.state;
+    const isWorking = (s) => s === 'thinking' || s === 'writing';
+    if (isWorking(a)) return 'Working on Answer A. Both models answer one at a time.';
+    if (isWorking(b)) return 'Answer A is in. Working on Answer B.';
+    return 'The models answer one at a time.';
   }
 
   function paintRound(round) {
-    const fresh = !shown || shown.id !== round.id, turned = fresh || shown.phase !== round.phase;
+    const fresh = !shown || shown.id !== round.id;
+    const turned = fresh || shown.phase !== round.phase;
+    const prevSays = shown ? liveStatusFor(shown) : '';
     shown = round;
     $('setup').hidden = true;
     $('round').hidden = false;
-    $('asked').textContent = round.question;
-    $('answers').replaceChildren(...round.answers.map((row, i) => cardFor(row, i, round)));
+    if ($('asked').textContent !== round.question) $('asked').textContent = round.question;
+    ensureCardRefs(round);
+    round.answers.forEach((row, i) => updateCardInPlace(cardRefs[i], row, i, round));
+    paintElapsed(round.phase);
+    if (round.phase === 'answering') {
+      const msg = liveStatusFor(round);
+      if (turned || msg !== prevSays) $('says').textContent = msg;
+    }
     if (!turned) return;
-    const again = button('go', 'Ask another question', () => { load(true); });
+    const returnWith = (questionText, models) => {
+      prefillQuestion = questionText;
+      prefillModels = models || null;
+      load(true);
+    };
+    const again = button('go', 'Ask another question', () => returnWith('', null));
+    const retrySame = button('go', 'Ask this question again', () => returnWith(round.question, null));
     const vote = (pick) => async () => {
+      const mySeq = ++voteSeq;
+      const myRound = round.id;
       $('act').querySelectorAll('button').forEach((node) => { node.disabled = true; });
-      try { const data = await call('vote', { round: round.id, pick }); trouble(''); paintRound(data.round); paintScores(data.scores); $('asked').focus(); }
-      catch (error) { trouble(error.message); $('act').querySelectorAll('button').forEach((node) => { node.disabled = false; }); }
+      try {
+        const data = await call('vote', { round: myRound, pick });
+        if (pageGone || mySeq !== voteSeq || !shown || shown.id !== myRound) return;
+        trouble('');
+        lastData = data;
+        paintRound(data.round);
+        paintScores(data.scores);
+        $('asked').focus();
+      } catch (error) {
+        if (pageGone || mySeq !== voteSeq || !shown || shown.id !== myRound) return;
+        trouble(error.message);
+        $('act').querySelectorAll('button').forEach((node) => { node.disabled = false; });
+      }
     };
     if (round.phase === 'answering') {
-      $('says').textContent = 'The models answer one at a time. This can take a couple of minutes.';
-      $('act').replaceChildren(button('quiet', 'Stop this round', async (event) => { event.target.disabled = true; await call('stop', {}).catch((error) => trouble(error.message)); }));
+      $('act').replaceChildren(button('quiet', 'Stop this round', async (event) => { event.target.disabled = true; await call('stop', {}).catch((error) => { trouble(error.message); event.target.disabled = false; }); }));
     } else if (round.phase === 'ready') {
       $('says').textContent = 'Both answers are in. Which is better?';
       $('act').replaceChildren(button('go', 'A is better', vote('a')), button('go', 'B is better', vote('b')), button('quiet', 'Too close to call', vote('tie')));
@@ -100,7 +184,7 @@
       $('act').replaceChildren(again);
     } else {
       $('says').textContent = round.problem;
-      $('act').replaceChildren(again);
+      $('act').replaceChildren(retrySame, button('quiet', 'Ask another question', () => returnWith('', null)));
     }
   }
 
@@ -108,18 +192,37 @@
     clearTimeout(timer);
     try {
       const data = await call('');
+      if (pageGone) return;
+      lastData = data;
       paintScores(data.scores);
-      if (data.round && !asking && !(shown === null && ['voted', 'failed'].includes(data.round.phase))) {
+      if (data.round && !asking) {
         paintRound(data.round);
         trouble('');
         if (data.round.phase === 'answering') timer = setTimeout(load, 700);
         return;
       }
+      shown = null;
+      roundCardsId = '';
+      cardRefs = [];
+      stopTick();
       $('round').hidden = true;
       trouble('');
       paintSetup(data);
-      if (asking) { $('question').value = ''; $('question').focus(); }
+      if (asking) {
+        if (prefillModels && data.models) {
+          const tags = new Set(data.models.map((m) => m.tag));
+          if (tags.has(prefillModels[0]) && tags.has(prefillModels[1])) {
+            $('first').value = prefillModels[0];
+            $('second').value = prefillModels[1];
+          }
+        }
+        $('question').value = prefillQuestion !== null ? prefillQuestion : '';
+        prefillQuestion = null;
+        prefillModels = null;
+        $('question').focus();
+      }
     } catch (error) {
+      if (pageGone) return;
       trouble(error.message);
       timer = setTimeout(load, 4000);
     }
@@ -133,6 +236,9 @@
     try {
       const data = await call('start', { question: $('question').value, models: [$('first').value, $('second').value] });
       trouble('');
+      startedAt = Date.now();
+      startedHere = true;
+      lastData = data;
       paintRound(data.round);
       $('asked').focus();
       timer = setTimeout(load, 700);
