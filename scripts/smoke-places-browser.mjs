@@ -176,7 +176,10 @@ try {
     check(await mission.locator('h1:visible').count() === 1, 'desktop /#mission does not show one Guided missions heading');
     await fits(mission, 'desktop /#mission');
     const results = await open('desktop', '/tests');
-    await results.locator('#tests-last').getByText('Last test: Quick check with').waitFor();
+    // Another check may have a run going on this shared server, and the page looks again only every 30 seconds.
+    const lastTest = results.locator('#tests-last').getByText('Last test: Quick check with');
+    for (let tries = 0; tries < 8 && !await lastTest.waitFor({timeout: 5000}).then(() => true, () => false); tries++) await results.reload();
+    await lastTest.waitFor({timeout: 5000});
     // Default on desktop opens the first row of Room to improve (lowest score first: Quick check) without changing the URL.
     await results.locator('#sh-headline').getByText('Quick check: 13 of 20 on the latest run. The best run before it was 20.', {exact: true}).waitFor();
     check(!results.url().includes('test='), 'Desktop default selection changed the URL');
@@ -1591,6 +1594,15 @@ try {
     await phone.locator('#next-puzzle').waitFor();
     const pH = await phone.evaluate(() => document.documentElement.scrollHeight);
     check(pH < 1480, `Phone /play too tall at 390x740: ${pH}px (limit 1480px)`);
+    // Phones differ in how wide their letters are. The page stays short with a wide font too.
+    const wide = await phoneCtx.newPage();
+    await wide.goto(`http://127.0.0.1:${info.phone}/play`);
+    await wide.locator('#next-puzzle h2').waitFor();
+    await wide.evaluate(() => { const s = new CSSStyleSheet(); s.replaceSync(':root,body{--argos-sans:Verdana,"DejaVu Sans",sans-serif !important}'); document.adoptedStyleSheets = [s]; });
+    const wideH = await wide.evaluate(() => document.documentElement.scrollHeight);
+    check(wideH < 1480, `Phone /play too tall with a wide font: ${wideH}px (limit 1480px)`);
+    await fits(wide, 'phone /play 390 with a wide font');
+    await wide.close();
     await fits(phone, 'phone /play 390');
     await phone.setViewportSize({width: 360, height: 740});
     await fits(phone, 'phone /play 360');
