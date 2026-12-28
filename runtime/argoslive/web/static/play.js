@@ -18,6 +18,10 @@
   function writeStorage(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
   }
+  /* Writes back what is already there, so the page only promises to keep notes when this browser can. */
+  function canKeep() {
+    try { localStorage.setItem(WORK_STORE, localStorage.getItem(WORK_STORE) || '{}'); return true; } catch { return false; }
+  }
   function readWorkAll() {
     const raw = readStorage(WORK_STORE);
     if (!raw) return {};
@@ -101,17 +105,14 @@
   function saveDraft(puzzle, draft) {
     if (progress[puzzle.id]?.solved) return;
     const all = readWorkAll();
+    // Added last, so the newest entry is the one the start page offers.
+    delete all[puzzle.id];
     if (hasDraftContent(puzzle, draft)) all[puzzle.id] = draft;
-    else delete all[puzzle.id];
     writeStorage(WORK_STORE, all);
   }
   function clearDraft(puzzleId) {
     const all = readWorkAll();
     if (puzzleId in all) { delete all[puzzleId]; writeStorage(WORK_STORE, all); }
-  }
-  function hasWork(puzzle) {
-    if (progress[puzzle.id]?.solved) return false;
-    return hasDraftContent(puzzle, loadDraft(puzzle));
   }
   function snapshotDraft(puzzle, answer, clues, elim) {
     const out = {};
@@ -195,6 +196,7 @@
     }
     return clean;
   };
+  const unsaved = new Set();
   async function save(id, solved, hint) {
     if (argos.desktop) {
       const response = await fetch('/api/play', { method: 'POST', cache: 'no-store',
@@ -207,9 +209,10 @@
     const row = progress[id] || { tries: 0, solved: null, first: false, hint: false };
     if (!row.solved) {
       progress[id] = { tries: row.tries + 1, first: solved && !row.tries, hint: row.hint || hint, solved: solved ? new Date().toISOString() : null };
-      return writeStorage(STORE, { ...local(), [id]: progress[id] });
+      unsaved.add(id);
     }
-    return true;
+    if (unsaved.has(id) && writeStorage(STORE, { ...local(), [id]: progress[id] })) unsaved.delete(id);
+    return !unsaved.has(id);
   }
 
   const GROUP_ORDER = ['advanced_reasoning', 'resource_planning', 'multi_document_investigation'];
@@ -234,17 +237,17 @@
   function pickNextPuzzle() {
     const workAll = readWorkAll();
     const isStarted = (p) => !progress[p.id]?.solved && hasDraftContent(p, cleanDraft(p, workAll[p.id]));
-    const draft = puzzles.find(isStarted);
-    if (draft) return { puzzle: draft, kind: 'draft', reason: 'You started this one. Your entries and notes are saved in this browser.' };
+    const draft = Object.keys(workAll).reverse().map((id) => puzzles.find((p) => p.id === id)).find((p) => p && isStarted(p));
+    if (draft) return { puzzle: draft, kind: 'draft', kicker: 'In progress', act: 'Carry on', reason: 'Your entries and notes are saved in this browser.' };
     const tried = puzzles.find((p) => !progress[p.id]?.solved && (progress[p.id]?.tries || 0) > 0);
     if (tried) {
       const n = progress[tried.id].tries;
-      return { puzzle: tried, kind: 'tried', reason: 'You tried this one before (' + n + (n === 1 ? ' try' : ' tries') + ').' };
+      return { puzzle: tried, kind: 'tried', kicker: 'Not solved yet', act: 'Try again', reason: n + (n === 1 ? ' try' : ' tries') + ' so far.' };
     }
     const beat = puzzles.find((p) => !progress[p.id]?.solved && p.beat_all);
-    if (beat) return { puzzle: beat, kind: 'beat', reason: 'First unsolved puzzle that beat both models.' };
+    if (beat) return { puzzle: beat, kind: 'beat', kicker: 'Next puzzle: it beat both models', act: 'Open puzzle', reason: '' };
     const open = puzzles.find((p) => !progress[p.id]?.solved);
-    if (open) return { puzzle: open, kind: 'open', reason: 'First unsolved puzzle left.' };
+    if (open) return { puzzle: open, kind: 'open', kicker: 'Next puzzle', act: 'Open puzzle', reason: '' };
     return null;
   }
   function cardStatus(puzzle, workAll) {
@@ -267,13 +270,13 @@
     if (nextBox) {
       nextBox.replaceChildren();
       if (nextPick) {
-        const { puzzle, kind, reason } = nextPick;
-        const kicker = make('p', 'play-kicker', kind === 'draft' || kind === 'tried' ? 'In progress' : 'Next puzzle');
+        const { puzzle, kind, reason, act } = nextPick;
+        const kicker = make('p', 'play-kicker', nextPick.kicker);
         const title = make('h2', '', puzzle.title);
         title.id = 'next-puzzle-title';
         const copy = make('div', 'play-next-copy');
-        copy.append(kicker, title, make('p', 'play-next-why', reason + ' ' + puzzle.models.map((m) => m.name + ' got ' + m.right + ' of ' + puzzle.fields.length).join(' · ') + '.'));
-        const go = button('go', kind === 'draft' || kind === 'tried' ? 'Carry on' : 'Open puzzle', () => { location.hash = puzzle.id; });
+        copy.append(kicker, title, make('p', 'play-next-hook', puzzle.hook), make('p', 'play-next-why', (reason ? reason + ' ' : '') + puzzle.models.map((m) => m.name + ' got ' + m.right + ' of ' + puzzle.fields.length).join(' · ') + '.'));
+        const go = button('go', act, () => { location.hash = puzzle.id; });
         nextBox.dataset.kind = kind;
         nextBox.append(copy, go);
       } else {
@@ -300,6 +303,8 @@
       return node;
     }));
     const shown = puzzles.filter(filters[filter][1]);
+    $('row-key').textContent = 'Answers right: ' + puzzles[0].models.map((m) => m.name).join(' · ');
+    $('row-key').hidden = !shown.some((p) => !cardStatus(p, workAll));
     const container = $('cards');
     container.replaceChildren();
     if (!shown.length) {
@@ -330,7 +335,10 @@
           b.dataset.tone = status.tone;
           top.append(b);
         } else {
-          top.append(make('span', 'play-row-phone-score', modelShortCompact));
+          const short = make('span', 'play-row-phone-score', modelShortCompact);
+          short.setAttribute('role', 'img');
+          short.setAttribute('aria-label', modelShort);
+          top.append(short);
         }
         const meta = make('span', 'result play-row-meta',
           row?.solved ? (row.first ? 'Solved on your first try' : 'Solved in ' + row.tries + ' tries')
@@ -345,14 +353,15 @@
 
   function words(text) { const s = String(text).replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); }
 
-  function play(puzzle, restoreOverride) {
+  /* `redo` redraws the puzzle in place after Start again or Undo: { draft, undo, says, notes }. */
+  function play(puzzle, redo) {
     const isSolved = Boolean(progress[puzzle.id]?.solved);
-    const savedDraft = isSolved ? { answer: {}, clues: [], elim: {} } : (restoreOverride || loadDraft(puzzle));
+    const savedDraft = isSolved ? { answer: {}, clues: [], elim: {} } : (redo?.draft || loadDraft(puzzle));
     const board = $('board'), answer = {}, spots = {};
     const clues = new Set(savedDraft.clues || []);
     const elim = Object.fromEntries(Object.entries(savedDraft.elim || {}).map(([k, list]) => [k, [...list]]));
     let codeTouched = puzzle.kind === 'code' && Object.keys(savedDraft.answer || {}).length > 0;
-    let undoReset = null;
+    const place = redo ? scrollY : 0;
     document.title = puzzle.title + ' · Argos Live';
     $('shelf').hidden = true;
     board.hidden = false;
@@ -368,7 +377,6 @@
     let ruleIndex = 0;
     const persistMarks = () => {
       if (isSolved || progress[puzzle.id]?.solved) return;
-      undoReset = null;
       undoBtn.hidden = true;
       if (puzzle.kind === 'code' && !codeTouched && !clues.size) { clearDraft(puzzle.id); return; }
       saveDraft(puzzle, snapshotDraft(puzzle, answer, clues, elim));
@@ -398,28 +406,25 @@
         (puzzle.kind === 'code' ? board : cluesWrap).append(make('p', '', row.text));
       }
     }
-    if (ruleIndex > 0) {
-      const hintLine = make('p', 'clue-hint', 'Tap a clue to mark it as used. Your marks stay in this browser.');
+    if (ruleIndex > 0 && !isSolved) {
+      const hintLine = make('p', 'clue-hint', 'Tap a clue to mark it as used. ' + (canKeep() ? 'Your marks stay in this browser.' : 'This browser cannot keep your marks after you close the page.'));
       cluesWrap.prepend(hintLine);
     }
     rules.append(cluesWrap);
     const says = make('p', 'says');
     says.setAttribute('role', 'status');
     const undoBtn = button('quiet', 'Undo', () => {
-      if (!undoReset) return;
-      const prev = undoReset;
-      undoReset = null;
-      saveDraft(puzzle, prev);
-      play(puzzle, prev);
+      saveDraft(puzzle, redo.undo);
+      play(puzzle, { draft: redo.undo, says: 'Your entries are back.', notes: notesOpen() });
     });
-    undoBtn.hidden = true;
+    undoBtn.hidden = !redo?.undo;
+    const notesOpen = () => Boolean(board.querySelector('.elim-fold')?.open);
     const persist = () => {
       if (isSolved || progress[puzzle.id]?.solved) return;
       if (puzzle.kind === 'code' && !codeTouched && !clues.size) { clearDraft(puzzle.id); return; }
       saveDraft(puzzle, snapshotDraft(puzzle, answer, clues, elim));
     };
     const changed = () => {
-      undoReset = null;
       undoBtn.hidden = true;
       says.textContent = '';
       for (const node of Object.values(spots)) node.classList.remove('right', 'wrong');
@@ -496,6 +501,7 @@
       };
       paint();
       const elimFold = make('details', 'adv-details adv-fold elim-fold');
+      elimFold.open = Boolean(redo?.notes);
       const elimSummary = make('summary');
       const elimCount = make('span', 'adv-status elim-count');
       elimSummary.append(make('span', '', 'Notes: rule out names'), elimCount);
@@ -623,8 +629,10 @@
       let kept = true;
       try { kept = await save(puzzle.id, solved, false); } catch { kept = false; }
       go.disabled = false;
+      // A win that was not saved keeps its entries, so it can be checked again.
+      if (solved && kept) clearDraft(puzzle.id);
+      if (board.hidden || !board.contains(go)) { if (board.hidden) shelf(); return; }
       if (solved) {
-        clearDraft(puzzle.id);
         says.textContent = puzzle.kind === 'code' ? 'Click. It opens.' : 'All correct.';
         resetBtn.hidden = true;
         undoBtn.hidden = true;
@@ -645,20 +653,7 @@
       const had = hasDraftContent(puzzle, current) || (puzzle.kind === 'code' && codeTouched);
       clearDraft(puzzle.id);
       if (!had) { says.textContent = 'Nothing entered yet.'; return; }
-      undoReset = current;
-      codeTouched = false;
-      play(puzzle, { answer: {}, clues: [], elim: {} });
-      // Re-wire undo onto the freshly rendered board.
-      const freshUndo = board.querySelector('.play-undo');
-      const freshSays = board.querySelector('.says');
-      if (freshSays) freshSays.textContent = 'Cleared your entries. Your tries did not change.';
-      if (freshUndo) {
-        freshUndo.hidden = false;
-        freshUndo.onclick = () => {
-          saveDraft(puzzle, current);
-          play(puzzle, current);
-        };
-      }
+      play(puzzle, { draft: { answer: {}, clues: [], elim: {} }, undo: current, says: 'Cleared your entries. Your tries did not change.', notes: notesOpen() });
     });
     resetBtn.hidden = isSolved;
     undoBtn.classList.add('play-undo');
@@ -691,7 +686,6 @@
     }
     const midSection = rules.querySelector('.records, .tries');
     if (midSection) {
-      midSection.id = 'play-mid';
       const midHead = midSection.previousElementSibling?.previousElementSibling || midSection;
       jump.append(button('play-jump-btn', puzzle.kind === 'code' ? 'Earlier tries' : 'Records', () => goTo(midHead)));
     }
@@ -700,8 +694,12 @@
     table.append(rules, answerBox);
     board.append(jump, table);
     if (isSolved) win(puzzle, board, true, true);
-    scrollTo(0, 0);
-    heading.focus({ preventScroll: true });
+    scrollTo(0, place);
+    if (!redo) { heading.focus({ preventScroll: true }); return; }
+    says.textContent = redo.says;
+    (redo.undo ? undoBtn : resetBtn).focus({ preventScroll: true });
+    act.scrollIntoView({ block: 'nearest' });
+    says.scrollIntoView({ block: 'nearest' });
   }
 
   function readMilestones() {
@@ -742,7 +740,7 @@
     const title = make('h2', '', headingText);
     title.tabIndex = -1;
     const tries = progress[puzzle.id]?.tries || 1;
-    const leadLine = make('p', '', 'You: all ' + total + (tries === 1 ? ', first try.' : ' in ' + tries + ' tries.') + ' The models had one try each.' + (kept ? '' : ' This could not be saved.'));
+    const leadLine = make('p', '', 'You: all ' + total + (tries === 1 ? ', first try.' : ' in ' + tries + ' tries.') + ' The models had one try each.' + (kept ? '' : ' This could not be saved. Your answers are still here, so you can check them again.'));
     const solvedTotal = puzzles.filter((p) => progress[p.id]?.solved).length;
     const standings = make('dl', 'score play-score play-won-score');
     const standingRows = [['You', solvedTotal, 'you'], ...puzzle.models.map((m, i) => [m.name, puzzles.filter((p) => !p.models[i].missed.length).length, ''])];

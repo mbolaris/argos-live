@@ -1758,6 +1758,71 @@ try {
     await phoneCtx.close();
   };
   await playRound11();
+  const playKeeps = async () => {
+    const page = await open('phone', '/play');
+    await page.locator('#next-puzzle h2').waitFor();
+    const byId = Object.fromEntries((await page.evaluate(async () => (await (await fetch('/api/play')).json()).puzzles)).map(p => [p.id, p]));
+    const to = async (where, id) => { await where.evaluate(i => { location.hash = i; }, id); await where.locator(id ? '#board h1' : '#next-puzzle h2').getByText(id ? byId[id].title : '').first().waitFor(); };
+    check((await page.locator('#next-puzzle').innerText()).includes(byId['ex-ar-02'].hook), 'The next puzzle does not say what it is about');
+    check(await page.locator('#row-key').isVisible() && /Qwen3\.8 · Qwen4/.test(await page.locator('#row-key').textContent()), 'Phone scores do not name their models');
+    // Clearing a long puzzle on a phone leaves Undo and its message on screen, with the focus on Undo.
+    await to(page, 'ex-md-01');
+    await page.locator('.record').first().click();
+    await page.getByRole('button', {name: 'Start again'}).click();
+    const seen = await page.evaluate(() => ['.play-undo', '.says'].every(s => { const r = document.querySelector(s).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight - 66; }));
+    check(seen && await page.evaluate(() => document.activeElement.className.includes('play-undo')), 'Undo is off the screen after Start again');
+    await page.locator('.play-undo').click();
+    check(await page.locator('.record').first().getAttribute('aria-pressed') === 'true', 'Undo did not bring the record back');
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.locator('.play-jump').getByRole('button', {name: 'Records'}).click();
+    check(await page.evaluate(() => document.querySelector('.rules > h2').getBoundingClientRect().top >= document.querySelector('.play-jump').getBoundingClientRect().bottom), 'The records heading is hidden behind the jump bar');
+    // The puzzle touched last is the one offered.
+    await to(page, 'ex-rp-05');
+    await page.locator('.clue-btn').first().click();
+    await to(page, '');
+    await page.locator('#next-puzzle h2').getByText(byId['ex-rp-05'].title, {exact: true}).waitFor();
+    await page.context().close();
+
+    // A phone that cannot store anything never promises to keep marks.
+    const blocked = await browser.newContext({viewport: {width: 390, height: 740}, hasTouch: true, extraHTTPHeaders: login}), bare = await blocked.newPage();
+    await bare.addInitScript(() => Object.defineProperty(window, 'localStorage', {value: {getItem() { throw Error('blocked'); }, setItem() { throw Error('blocked'); }, removeItem() {}}}));
+    await bare.goto(`http://127.0.0.1:${info.phone}/play#ex-ar-01`);
+    await bare.locator('.clue-hint').first().getByText('This browser cannot keep your marks').waitFor();
+    await blocked.close();
+
+    const desk = await (await browser.newContext({viewport: {width: 1280, height: 860}})).newPage();
+    desk.on('pageerror', e => errors.push(`play keeps: ${e.message}`));
+    let release = null, fail = true;
+    await desk.route('**/api/play', async r => {
+      if (r.request().method() !== 'POST') return r.continue();
+      if (fail) return r.fulfill({status: 503, json: {}});
+      await new Promise(done => { release = done; });
+      return r.fulfill({json: {progress: {'ex-ar-02': {tries: 1, solved: '2026-12-27T16:00:00Z', first: true, hint: false}}}});
+    });
+    // A right answer that could not be saved keeps its entries.
+    await desk.goto(`http://127.0.0.1:${info.desktop}/play?token=${info.token}#ex-md-01`);
+    await desk.locator('.record').first().waitFor();
+    await enter(desk, byId['ex-md-01']);
+    const chosen = await desk.locator('.record[aria-pressed=true]').count();
+    await desk.locator('.act .go').click();
+    await desk.locator('.won').getByText('Your answers are still here').waitFor();
+    await desk.reload();
+    await desk.locator('.record').first().waitFor();
+    check(chosen > 0 && await desk.locator('.record[aria-pressed=true]').count() === chosen, 'A win that was not saved lost its entries');
+    // Leaving while an answer is being saved never shows its win on another puzzle.
+    fail = false;
+    await to(desk, 'ex-ar-02');
+    await enter(desk, byId['ex-ar-02']);
+    await desk.locator('.act .go').click();
+    await to(desk, 'ex-ar-04');
+    const saved = desk.waitForResponse(r => r.request().method() === 'POST');
+    release();
+    await saved;
+    await desk.waitForTimeout(200);
+    check(await desk.locator('.won').count() === 0, 'A win was shown on a different puzzle');
+    await desk.context().close();
+  };
+  await playKeeps();
   check(!errors.length, errors.join('\n'));
   console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off, tune-up kept and undone');
 } finally {

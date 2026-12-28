@@ -56,6 +56,8 @@
 .play-next-copy { flex: 1 1 220px; min-width: 0; }
 .play-kicker { margin: 0; color: #a9bac9; font-size: 13px; font-weight: 600; }
 .play-next h2 { margin: 2px 0 0; font-size: 22px; color: #edf4fa; }
+.play-next-hook { margin: 4px 0 0; color: #dce7f0; font-size: 15px; line-height: 1.4; }
+.play-row-key { display: none; }
 .play-next-why { margin: 4px 0 0; color: var(--soft); font-size: 14px; line-height: 1.4; }
 .play-next .go, .play-next .quiet { flex: none; min-height: 46px; }
 .play-score-card { display: grid; gap: 6px; padding: 12px 16px; border: 1px solid var(--rule); border-radius: 14px; background: #0d1824; align-content: center; }
@@ -120,7 +122,6 @@
 .elim-fold { margin-top: 16px; }
 .elim-grid { display: grid; gap: 8px; }
 .elim-row { display: grid; grid-template-columns: minmax(84px, 110px) minmax(0, 1fr); gap: 6px 8px; align-items: center; }
-.elim-head { display: none; }
 .elim-place { color: #dce7f0; font-size: 14px; font-weight: 600; }
 .elim-cells { display: flex; flex-wrap: wrap; gap: 6px; }
 .elim-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; min-width: 44px; padding: 6px 10px; border: 1px solid #456078; border-radius: 9px; background: #0d1824; color: #dce7f0; font-size: 13px; font-weight: 600; }
@@ -128,7 +129,8 @@
 .elim-btn.is-out { border-color: #7b3e37; background: #261413; color: #ffb4a8; }
 .elim-btn.is-out .elim-name-word { text-decoration: line-through; }
 .play-jump { display: none; }
-#play-clues, #play-mid, #play-answer { scroll-margin-top: 68px; }
+#play-clues, #play-answer, .rules > h2 { scroll-margin-top: 68px; }
+.act, .says { scroll-margin: 70px 0 90px; }
 .lock { justify-self: start; max-width: 100%; padding: 24px; border-radius: 22px; background: #221708; }
 .dials { display: flex; gap: 10px; }
 .lock .dials { display: flex; flex-direction: row; gap: 10px; }
@@ -425,6 +427,9 @@
   .play-hero { gap: 8px; margin: 8px 0; }
   .play-next { padding: 10px 12px; gap: 6px 10px; }
   .play-next h2 { font-size: 19px; }
+  .play-next-hook { margin-top: 2px; font-size: 14px; line-height: 1.3; }
+  .play-row-key { display: block; margin: 0 10px 4px; color: #a9bac9; font-size: 13px; line-height: 1.3; text-align: right; }
+  .play-row-key[hidden] { display: none; }
   .play-next-why { margin-top: 2px; font-size: 13px; line-height: 1.3; }
   .play-next .go, .play-next .quiet { width: 100%; min-height: 44px; }
   .play-score-card { padding: 8px 12px; gap: 4px; }

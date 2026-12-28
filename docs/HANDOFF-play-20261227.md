@@ -87,3 +87,19 @@ Note: Chromium `fullPage: true` places the fixed phone nav bar (and sticky `.pla
 ## Next ready item
 
 Claude review of `f0599a8..HEAD` on `ui/play` before merging or pushing; optional spot-check in Firefox and iPhone Safari.
+
+## Review and corrections (Claude, 2026-12-27)
+
+Each fault was reproduced in Chromium against the fixture servers before it was changed, and each now has a check in `scripts/smoke-places-browser.mjs` (`playKeeps`).
+
+- A right answer that could not be saved lost every entry on reload. The entries now stay until the win is saved, a phone retries the save, and the page says the answers are still there.
+- Leaving a puzzle while its answer was being saved showed that win on the next puzzle. The win is now shown only on its own puzzle.
+- `Start again` on a phone jumped to the top and left `Undo` and its message off the screen. Both stay in view, `Undo` has the focus, and the notes panel stays open.
+- `Records` in the phone jump bar scrolled its heading under the bar.
+- `Carry on` offered the first started puzzle in the list. It now offers the one touched last.
+- Phone rows showed two scores without saying whose they were. A line above the lists names the models, and screen readers hear them on each row.
+- The page promised to keep clue marks in a browser that blocks storage. It now says it cannot. The promise is also gone from puzzles already solved.
+- The featured puzzle says what it is about. The one-line descriptions had disappeared from the start page.
+- Removed an unused function and an unused style.
+
+Not checked: Firefox and a real iPhone.
