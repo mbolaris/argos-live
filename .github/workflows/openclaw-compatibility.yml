@@ -189,6 +189,7 @@ jobs:
           scripts/ci-annotate-failure.sh 'Exam room browser smoke' node scripts/smoke-exam-room-browser.mjs
           scripts/ci-annotate-failure.sh 'Journey browser smoke' node scripts/smoke-journey-browser.mjs
           scripts/ci-annotate-failure.sh 'Home, Play and Models browser smoke' node scripts/smoke-places-browser.mjs
+          scripts/ci-annotate-failure.sh 'Argos Library browser smoke' node scripts/smoke-library-browser.mjs
           scripts/ci-annotate-failure.sh 'Mission-first browser smoke' node scripts/smoke-mission-first.mjs
           scripts/ci-annotate-failure.sh 'Focused mission browser smoke' node scripts/smoke-mission-focus.mjs
           scripts/ci-annotate-failure.sh 'Everyday assistant trial browser smoke' node scripts/smoke-assistant-trial.mjs

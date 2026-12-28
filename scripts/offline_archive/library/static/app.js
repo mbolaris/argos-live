@@ -178,17 +178,22 @@ async function home() {
   const picks = h('div', {class: 'picks', 'aria-busy': 'true'}, Array.from({length: 6}, () => h('div', {class: 'pick waiting'})));
   const dayLink = h('span', {});
   const recent = app.state.trail.filter((item, i, all) => all.findIndex(x => same(x, item)) === i).slice(0, 5);
+  const bookCount = n => `${n} ${n === 1 ? 'book' : 'books'}`;
   const subtitle = hasProblems
     ? (hasShelves
-      ? `${app.library.books ? app.library.books + ' books and ' : ''}${big(app.library.pages)} entries available right now.`
+      ? `${app.library.books ? bookCount(app.library.books) + ' and ' : ''}${big(app.library.pages)} entries available right now.`
       : 'No books or guides can be reached right now.')
-    : `${app.library.books} books and ${big(app.library.pages)} entries, all on your own drives.`;
+    : (hasShelves
+      ? `${bookCount(app.library.books)} and ${big(app.library.pages)} entries, all on your own drives.`
+      : 'No books or guides are in this library yet.');
   const shelvesBlock = hasShelves
     ? bookcase()
     : h('div', {class: 'empty-missing'},
-      h('p', {class: 'empty'}, 'Reconnect the archive drive or start the book service, then reload this page.'),
+      h('p', {class: 'empty'}, hasProblems
+        ? 'Reconnect the archive drive or start the book service, then reload this page.'
+        : 'Add a book or guide to get started.'),
       app.state.saved.length ? h('p', {}, h('a', {class: 'button', href: '#/saved'}, 'Open your saved pages')) : '');
-  const showFinds = !hasProblems || app.library.books > 0 || app.shelf.kitchen;
+  const showFinds = hasShelves && app.library.books > 0;
   show('Shelves', h('section', {class: 'hello'}, h('h1', {}, 'Look anything up.'),
     h('p', {}, subtitle)),
   h('div', {class: 'homeparts'}, shelvesBlock,
