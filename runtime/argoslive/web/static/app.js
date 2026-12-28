@@ -494,6 +494,178 @@ function restoreSettingsDomState(saved) {
     try { window.scrollTo({top: saved.scrollY, behavior: 'instant'}); } catch (_) { window.scrollTo(0, saved.scrollY); }
   }
 }
+function knownModelDriveFreeBytes() {
+  if (lastStorageView?.state === 'available') {
+    const locs = Array.isArray(lastStorageView.locations) ? lastStorageView.locations : [];
+    const modelsRow = locs.find(r => r.key === 'models')
+      || (lastStorageView.configured?.path ? locs.find(r => r.path === lastStorageView.configured.path) : null);
+    if (modelsRow && typeof modelsRow.free_bytes === 'number' && Number.isFinite(modelsRow.free_bytes)) {
+      return modelsRow.free_bytes;
+    }
+  }
+  if (lastLiveStatus?.model_storage?.state === 'available' &&
+      typeof lastLiveStatus.model_storage.free_bytes === 'number' &&
+      Number.isFinite(lastLiveStatus.model_storage.free_bytes)) {
+    return lastLiveStatus.model_storage.free_bytes;
+  }
+  return null;
+}
+function driveFitBadgeInfo(neededBytes) {
+  const free = knownModelDriveFreeBytes();
+  if (free === null || !Number.isFinite(neededBytes)) return {text: 'Drive: unknown', tone: 'info'};
+  if (free < neededBytes) return {text: "Drive: won't fit", tone: 'fail'};
+  if (free < neededBytes * 1.1) return {text: 'Drive: tight', tone: 'warn'};
+  return {text: 'Drive: fits', tone: 'pass'};
+}
+function gpuFitBadgeInfo(gpuFit) {
+  const status = gpuFit?.status;
+  if (status === 'fits') return {text: 'GPU: fits', tone: 'pass'};
+  if (status === 'tight') return {text: 'GPU: tight', tone: 'warn'};
+  if (status === "won't fit") return {text: "GPU: won't fit", tone: 'fail'};
+  return {text: 'GPU: unknown', tone: 'info'};
+}
+function refreshSettingsDriveFitBadges() {
+  if (!isSettingsView()) return;
+  for (const el of document.querySelectorAll('[data-drive-fit-bytes]')) {
+    const needed = Number(el.dataset.driveFitBytes);
+    const info = driveFitBadgeInfo(Number.isFinite(needed) ? needed : NaN);
+    el.textContent = info.text;
+    el.dataset.tone = info.tone;
+  }
+}
+function renderSettingsDownloadCard(parent, model, storageState) {
+  const article = document.createElement('article');
+  article.className = 'card settings-dl-card';
+  article.dataset.itemKey = model.tag;
+  const head = document.createElement('div');
+  head.className = 'settings-dl-head';
+  const title = document.createElement('h3');
+  title.textContent = friendlyTag(model.tag) || model.tag;
+  head.append(title);
+  if (model.curated && (model.curated_label || model.role)) {
+    const role = document.createElement('span');
+    role.className = 'settings-role-tag';
+    role.textContent = model.curated_label || model.role;
+    head.append(role);
+  }
+  const purpose = document.createElement('p');
+  purpose.className = 'settings-dl-purpose';
+  purpose.textContent = model.rationale || model.description;
+  const facts = document.createElement('div');
+  facts.className = 'settings-dl-facts';
+  const sizePill = document.createElement('span');
+  sizePill.className = 'settings-fact-pill';
+  sizePill.textContent = `${formatSizeGB(model.total_download_bytes)} download`;
+  const gpuInfo = gpuFitBadgeInfo(model.gpu_fit);
+  const gpuPill = document.createElement('span');
+  gpuPill.className = 'settings-fact-pill';
+  gpuPill.dataset.tone = gpuInfo.tone;
+  gpuPill.textContent = gpuInfo.text;
+  const driveInfo = driveFitBadgeInfo(model.total_download_bytes);
+  const drivePill = document.createElement('span');
+  drivePill.className = 'settings-fact-pill';
+  drivePill.dataset.tone = driveInfo.tone;
+  drivePill.dataset.driveFitBytes = String(model.total_download_bytes);
+  drivePill.textContent = driveInfo.text;
+  facts.append(sizePill, gpuPill, drivePill);
+
+  const footer = document.createElement('div');
+  footer.className = 'settings-dl-actions';
+  if (downloadAvailable && model.downloadable !== false) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = storageState === 'available' ? 'Review download' : 'Choose storage & download';
+    button.disabled = downloadActive || selectionActive;
+    button.addEventListener('click', () => {
+      recordDialogTrigger(button, parent.id, model.tag);
+      reviewDownload({tag: model.tag}, model.tag);
+    });
+    footer.append(button);
+  }
+
+  const more = document.createElement('details');
+  more.className = 'settings-card-more';
+  more.dataset.foldKey = `more:${model.tag}`;
+  const moreSum = document.createElement('summary');
+  moreSum.textContent = 'Details';
+  const dl = document.createElement('dl');
+  dl.className = 'settings-card-dl';
+  const addRow = (k, v) => {
+    const wrap = document.createElement('div');
+    const dt = document.createElement('dt');
+    dt.textContent = k;
+    const dd = document.createElement('dd');
+    dd.textContent = v;
+    wrap.append(dt, dd);
+    dl.append(wrap);
+  };
+  addRow('Full tag', model.tag);
+  addRow('Exact size', `${model.total_download_bytes.toLocaleString()} bytes`);
+  addRow('License', model.license || 'Unknown');
+  addRow('Size and format', `${model.parameter_label} · ${model.quantization}`);
+  addRow('Context length', `${model.context_tokens.toLocaleString()} tokens`);
+  addRow('CPU fit (estimate)', model.cpu_fit?.status || 'unknown');
+  addRow('GPU fit (estimate)', model.gpu_fit?.status || 'unknown');
+  more.append(moreSum, dl);
+
+  article.append(head, purpose, facts, footer, more);
+  parent.append(article);
+}
+let settingsSwitchTargets = [];
+function syncSettingsModelActions() {
+  if (!isSettingsView()) return;
+  const select = document.getElementById('settings-switch-target');
+  const changeBtn = document.getElementById('settings-change-model');
+  const getBtn = document.getElementById('settings-get-model');
+  const note = document.getElementById('settings-models-action-note');
+  if (!changeBtn || !getBtn) return;
+
+  const targets = [];
+  if (lastModelsView && !lastModelsError && lastModelsView.storage_state !== 'needs-attention') {
+    const selected = lastModelsView.selected_model || null;
+    if (lastModelsView.bundled?.state === 'available') {
+      const bTag = lastModelsView.bundled.models?.[0]?.tag;
+      if (bTag && bTag !== selected) targets.push({tag: bTag, source: 'bundled'});
+    }
+    const distinct = (lastModelsView.installed || []).filter(m => !sameBundledModel(m, lastModelsView.bundled));
+    for (const m of distinct) {
+      if (m.files_present && m.catalog_manifest_match && m.tag !== selected) {
+        targets.push({tag: m.tag, source: 'managed'});
+      }
+    }
+  }
+  settingsSwitchTargets = targets;
+
+  if (select) {
+    const prev = select.value;
+    select.replaceChildren();
+    for (const t of targets) {
+      const opt = document.createElement('option');
+      opt.value = t.tag;
+      const friendly = friendlyTag(t.tag);
+      opt.textContent = friendly && friendly !== t.tag ? `${friendly} (${t.tag})` : t.tag;
+      select.append(opt);
+    }
+    if (prev && targets.some(t => t.tag === prev)) select.value = prev;
+    select.hidden = targets.length < 2;
+  }
+
+  const canSwitch = selectionAvailable && !downloadActive && !selectionActive && targets.length > 0 && !lastModelsError;
+  changeBtn.disabled = !canSwitch;
+  if (note) {
+    let reason = '';
+    if (lastModelsError) reason = 'Could not check installed models right now.';
+    else if (downloadActive) reason = 'Wait for the active download to finish before switching models.';
+    else if (selectionActive) reason = 'A model switch is already running.';
+    else if (!selectionAvailable) reason = 'Model switching is unavailable right now.';
+    else if (targets.length === 0) {
+      reason = 'Only one local model is ready to switch to. Get a new model first.';
+    }
+    note.textContent = reason;
+    note.hidden = !reason;
+  }
+  getBtn.disabled = false;
+}
 function publishSettingsData() {
   if (!isSettingsView()) return;
   window.argosSettingsState = {
@@ -519,6 +691,8 @@ function publishSettingsData() {
   };
   syncSettingsActiveJobs();
   syncSettingsModelHeadings();
+  if (typeof syncSettingsModelActions === 'function') syncSettingsModelActions();
+  if (typeof refreshSettingsDriveFitBadges === 'function') refreshSettingsDriveFitBadges();
   window.dispatchEvent(new CustomEvent('argos-settings-state', {detail: window.argosSettingsState}));
 }
 function syncSettingsModelHeadings() {
@@ -1139,31 +1313,39 @@ async function refreshModels() {
     for (const model of result.catalog) {
       const isCurated = model.curated === true;
       if (catalog) {
-        modelCard(catalog, model.tag, isCurated ? (model.curated_label || model.role) : '',
-          `${model.rationale || model.description} · ${model.parameter_label} · ${model.quantization} · ` +
-          `${gib(model.total_download_bytes)} download (${model.total_download_bytes.toLocaleString()} bytes) · ${model.license} · ` +
-          `${model.context_tokens.toLocaleString()} context · CPU: ${model.cpu_fit.status} · GPU: ${model.gpu_fit.status} (estimates)`);
-        if (catalog.lastElementChild?.dataset) catalog.lastElementChild.dataset.itemKey = model.tag;
-        if (downloadAvailable && model.downloadable !== false) {
-          const button = document.createElement('button'); button.type = 'button';
-          button.textContent = result.storage_state === 'available' ? 'Review download' : 'Choose storage & download';
-          button.disabled = downloadActive || selectionActive;
-          button.addEventListener('click', () => { recordDialogTrigger(button, 'model-catalog', model.tag); reviewDownload({tag: model.tag}, model.tag); });
-          catalog.lastElementChild.append(button);
+        if (typeof isSettingsView === 'function' && isSettingsView() && typeof renderSettingsDownloadCard === 'function') {
+          renderSettingsDownloadCard(catalog, model, result.storage_state);
+        } else {
+          modelCard(catalog, model.tag, isCurated ? (model.curated_label || model.role) : '',
+            `${model.rationale || model.description} · ${model.parameter_label} · ${model.quantization} · ` +
+            `${gib(model.total_download_bytes)} download (${model.total_download_bytes.toLocaleString()} bytes) · ${model.license} · ` +
+            `${model.context_tokens.toLocaleString()} context · CPU: ${model.cpu_fit.status} · GPU: ${model.gpu_fit.status} (estimates)`);
+          if (catalog.lastElementChild?.dataset) catalog.lastElementChild.dataset.itemKey = model.tag;
+          if (downloadAvailable && model.downloadable !== false) {
+            const button = document.createElement('button'); button.type = 'button';
+            button.textContent = result.storage_state === 'available' ? 'Review download' : 'Choose storage & download';
+            button.disabled = downloadActive || selectionActive;
+            button.addEventListener('click', () => { recordDialogTrigger(button, 'model-catalog', model.tag); reviewDownload({tag: model.tag}, model.tag); });
+            catalog.lastElementChild.append(button);
+          }
         }
       }
       if (curatedEl && isCurated && model.downloadable !== false) {
-        modelCard(curatedEl, model.tag, model.curated_label || model.role,
-          `${model.rationale || model.description} · ${model.parameter_label} · ${model.quantization} · ` +
-          `${gib(model.total_download_bytes)} download (${model.total_download_bytes.toLocaleString()} bytes) · ${model.license} · ` +
-          `${model.context_tokens.toLocaleString()} context · CPU: ${model.cpu_fit.status} · GPU: ${model.gpu_fit.status} (estimates)`);
-        if (curatedEl.lastElementChild?.dataset) curatedEl.lastElementChild.dataset.itemKey = model.tag;
-        if (downloadAvailable) {
-          const button = document.createElement('button'); button.type = 'button';
-          button.textContent = result.storage_state === 'available' ? 'Review download' : 'Choose storage & download';
-          button.disabled = downloadActive || selectionActive;
-          button.addEventListener('click', () => { recordDialogTrigger(button, 'model-curated', model.tag); reviewDownload({tag: model.tag}, model.tag); });
-          curatedEl.lastElementChild.append(button);
+        if (typeof isSettingsView === 'function' && isSettingsView() && typeof renderSettingsDownloadCard === 'function') {
+          renderSettingsDownloadCard(curatedEl, model, result.storage_state);
+        } else {
+          modelCard(curatedEl, model.tag, model.curated_label || model.role,
+            `${model.rationale || model.description} · ${model.parameter_label} · ${model.quantization} · ` +
+            `${gib(model.total_download_bytes)} download (${model.total_download_bytes.toLocaleString()} bytes) · ${model.license} · ` +
+            `${model.context_tokens.toLocaleString()} context · CPU: ${model.cpu_fit.status} · GPU: ${model.gpu_fit.status} (estimates)`);
+          if (curatedEl.lastElementChild?.dataset) curatedEl.lastElementChild.dataset.itemKey = model.tag;
+          if (downloadAvailable) {
+            const button = document.createElement('button'); button.type = 'button';
+            button.textContent = result.storage_state === 'available' ? 'Review download' : 'Choose storage & download';
+            button.disabled = downloadActive || selectionActive;
+            button.addEventListener('click', () => { recordDialogTrigger(button, 'model-curated', model.tag); reviewDownload({tag: model.tag}, model.tag); });
+            curatedEl.lastElementChild.append(button);
+          }
         }
       }
     }
@@ -1247,6 +1429,38 @@ async function openChat() {
 }
 document.getElementById('chat').addEventListener('click', openChat);
 document.getElementById('chat-fallback').addEventListener('click', openChat);
+document.getElementById('settings-change-model')?.addEventListener('click', event => {
+  if (!settingsSwitchTargets.length) return;
+  const select = document.getElementById('settings-switch-target');
+  const pickedTag = settingsSwitchTargets.length === 1
+    ? settingsSwitchTargets[0].tag
+    : (select?.value || settingsSwitchTargets[0].tag);
+  const target = settingsSwitchTargets.find(t => t.tag === pickedTag) || settingsSwitchTargets[0];
+  recordDialogTrigger(event.currentTarget, 'settings-models-actions', target.tag);
+  const unavailable = lastModelsError || !lastModelsView || lastModelsView.storage_state === 'needs-attention';
+  const freshTag = !unavailable && typeof lastModelsView?.selected_model === 'string' && lastModelsView.selected_model.trim()
+    ? lastModelsView.selected_model : null;
+  const freshSource = freshTag ? (lastModelsView?.selected_source || null) : null;
+  openSelectionReview({
+    currentTag: freshTag,
+    currentSource: freshSource,
+    currentUnavailable: unavailable,
+    proposedTag: target.tag,
+    proposedSource: target.source,
+    isRestore: false,
+  });
+});
+document.getElementById('settings-get-model')?.addEventListener('click', () => {
+  const outer = document.getElementById('settings-models-section');
+  const curated = document.getElementById('settings-curated-details');
+  if (outer) outer.open = true;
+  if (curated) {
+    curated.open = true;
+    curated.scrollIntoView({behavior: 'smooth', block: 'start'});
+    const focusEl = curated.querySelector('#model-curated button:not(:disabled)') || curated.querySelector('summary');
+    if (focusEl) focusEl.focus({preventScroll: true});
+  }
+});
 document.getElementById('refresh').addEventListener('click', refresh);
 for (const action of ['start', 'stop']) document.getElementById(action + '-assistant').addEventListener('click', async () => {
   try { await startupAction(action); await refreshStartup(); }

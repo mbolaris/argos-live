@@ -808,6 +808,16 @@
       <div class="settings-section-body">
     <section aria-labelledby="models-title" class="settings-models">
       <h2 id="models-title" tabindex="-1">Models</h2>
+      <div id="settings-models-actions" class="settings-models-actions">
+        <div class="settings-switch-action">
+          <label for="settings-switch-target" class="settings-sr-only">Model to switch to</label>
+          <select id="settings-switch-target" hidden></select>
+          <button id="settings-change-model" type="button" class="settings-main-btn">Change the chat model</button>
+        </div>
+        <button id="settings-get-model" type="button">Get a new model</button>
+        <a id="settings-all-models-link" href="/models?token=__SESSION_TOKEN__" class="assistant-route-link">All installed models →</a>
+      </div>
+      <p id="settings-models-action-note" class="settings-action-why" hidden></p>
       <a href="#assistant-status" class="assistant-route-link models-back-link" data-focus-target="assistant-status">← Back to chat &amp; assistant status</a>
       <p id="settings-models-baseline-note">Save a baseline first. After changing the configured model, run the same tests to compare responsiveness and tested ability. A bigger model is not automatically better at every task.</p>
       <p id="models-status" role="status">Checking selected model storage…</p>

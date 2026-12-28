@@ -797,6 +797,11 @@ body[data-view="settings"] #workbench button.settings-main-btn {
   margin: 0;
 }
 body[data-view="settings"] #workbench button.settings-main-btn:hover:not(:disabled) { background: #ffc978; }
+body[data-view="settings"] #workbench button.settings-main-btn:disabled {
+  border: 1px solid #56708a;
+  background: none;
+  color: #a9bac9;
+}
 body[data-view="settings"] #workbench button.settings-secondary-btn {
   margin: 0;
   border-color: #56708a;
@@ -893,6 +898,121 @@ body[data-view="settings"] #chat-fallback:disabled,
 body[data-view="settings"] #start-assistant:disabled,
 body[data-view="settings"] #stop-assistant:disabled {
   display: none;
+}
+body[data-view="settings"] .settings-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+body[data-view="settings"] .settings-models-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin: 12px 0 6px;
+}
+body[data-view="settings"] .settings-switch-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+body[data-view="settings"] #settings-switch-target {
+  display: inline-block;
+  width: auto;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 12px;
+  font: 500 15px/1.2 var(--argos-sans);
+  color: #edf4fa;
+  background: #0a1420;
+  border: 1px solid #56708a;
+  border-radius: 10px;
+}
+body[data-view="settings"] .settings-models-actions > button,
+body[data-view="settings"] .settings-switch-action > button {
+  margin: 0;
+}
+body[data-view="settings"] .settings-dl-card .settings-dl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+body[data-view="settings"] .settings-dl-card .settings-dl-head h3 {
+  margin: 0;
+}
+body[data-view="settings"] .settings-role-tag {
+  color: #a9bac9;
+  font: 500 13px/1.3 var(--argos-sans);
+}
+body[data-view="settings"] .settings-dl-purpose {
+  margin: 6px 0 0;
+  color: var(--soft);
+}
+body[data-view="settings"] .settings-dl-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+body[data-view="settings"] .settings-fact-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid #355066;
+  border-radius: 999px;
+  background: #142436;
+  color: #dce7f0;
+  font: 600 13px/1.25 var(--argos-sans);
+  white-space: nowrap;
+}
+body[data-view="settings"] .settings-fact-pill[data-tone="pass"] { border-color: #2c6f67; background: #0f2f2c; color: #9fe9de; }
+body[data-view="settings"] .settings-fact-pill[data-tone="warn"] { border-color: #6f5527; background: #2b2112; color: #ffd082; }
+body[data-view="settings"] .settings-fact-pill[data-tone="fail"] { border-color: #7b3e37; background: #3a1c1a; color: #ffb4a8; }
+body[data-view="settings"] .settings-dl-actions {
+  margin-top: 10px;
+}
+body[data-view="settings"] .settings-dl-actions button {
+  margin: 0;
+}
+body[data-view="settings"] .settings-card-more {
+  margin-top: 10px;
+  border-top: 1px solid var(--rule);
+  padding-top: 4px;
+}
+body[data-view="settings"] .settings-card-more > summary {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--amber);
+  font: 600 14px/1.2 var(--argos-sans);
+  cursor: pointer;
+}
+body[data-view="settings"] .settings-card-dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 14px;
+  margin: 6px 0 4px;
+}
+body[data-view="settings"] .settings-card-dl dt {
+  color: #a9bac9;
+  font-size: 12px;
+  font-weight: 600;
+}
+body[data-view="settings"] .settings-card-dl dd {
+  margin: 2px 0 0;
+  color: #edf4fa;
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 body[data-view="settings"] .models-back-link { display: none; }
 body[data-view="settings"] .notice {
