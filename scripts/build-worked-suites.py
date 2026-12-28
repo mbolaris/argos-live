@@ -7,6 +7,7 @@ The same seed always gives the same question. tests/test_worked_suites.py solves
 saved question again from its text alone, with code that shares nothing with this file.
 """
 import argparse
+from fractions import Fraction
 import ipaddress
 from itertools import product
 import json
@@ -14,9 +15,9 @@ from pathlib import Path
 import random
 
 OUT = Path(__file__).resolve().parents[1] / 'runtime/argoslive/data/ability'
-VERSIONS = {'long-jobs': '1.1.0', 'pc-admin': '1.2.0'}
-# pc-admin 1.2.0 is 1.1.0 without the last held-out question of each type, so both keep this seed.
-SEED = '1.1.0'
+VERSIONS = {'long-jobs': '1.2.0', 'pc-admin': '1.2.0'}
+# pc-admin 1.2.0 is 1.1.0 without the last held-out question of each type, so both keep that seed.
+SEEDS = {'long-jobs': '1.2.0', 'pc-admin': '1.1.0'}
 # Practice and held-out questions use different names, so a remembered name helps nobody.
 NAMES = {
     'practice': dict(
@@ -38,69 +39,101 @@ def keys(**wanted):
 
 
 # ---- long-jobs -------------------------------------------------------------------------------
+# On 1.1.0, qwen3.8:27b with 16,384-token answers did the arithmetic almost perfectly. Its wrong
+# runbook answers were the exact result of misreading one rule, on the few questions where that
+# misreading matters. So from 1.2.0 a question is only used if every listed slip changes its answer.
+
+def matters(work, slips):
+    """The right answer, or None if some slip would give the same answer."""
+    right = work('')
+    return right if right is not None and all(work(slip) != right for slip in slips) else None
+
 
 def dossier(rng, level, names):
-    """Combine scattered, corrected notes about several sites."""
+    """Combine scattered notes about several sites, some of them corrected, withdrawn or written late."""
+    last, sites = 8 + level, rng.sample(names['sites'], min(8, 3 + level // 2))
+    slips = ('last one listed is right', 'withdrawn note counts', 'late note keeps its day', 'new use starts next day', 'recount before use')
     while True:
-        last, sites = 8 + level, rng.sample(names['sites'], min(8, 3 + level // 2))
         use = {s: rng.randint(14, 39) for s in sites}
         start = {s: rng.randint(330, 620) for s in sites}
         events = []
         for s in sites:
             events.append(dict(site=s, day=rng.randint(2, last - 2), kind='recount', n=rng.randint(180, 420)))
             events.append(dict(site=s, day=rng.randint(1, last), kind='delivery', n=rng.randint(40, 160)))
-        for _ in range(1 + level // 2):
+        for _ in range(2 + level // 2):
             a, b = rng.sample(sites, 2)
-            events.append(dict(site=a, to=b, day=rng.randint(2, last), kind='transfer', n=rng.randint(40, 90)))
-        changed = rng.sample(sites, 1 + level // 3)
-        for s in changed:
+            events.append(dict(site=a, to=b, day=rng.randint(2, last), kind='transfer', n=rng.randint(50, 90)))
+        for s in rng.sample(sites, 1 + level // 3):
             events.append(dict(site=s, day=rng.randint(3, last - 1), kind='use', n=rng.randint(14, 45)))
         rng.shuffle(events)
         for i, e in enumerate(events, 1):
-            e['id'] = i
-        fixes = {e['id']: e['n'] + rng.choice((-30, -20, 20, 30)) for e in
-                 rng.sample([e for e in events if e['kind'] != 'use'], 2 + level // 3)}
-        if len({(e['site'], e['day']) for e in events if e['kind'] == 'recount'} &
-               {(e['site'], e['day']) for e in events if e['kind'] != 'recount'}):
+            e['id'], e['written'] = i, e['day']
+        early = [e for e in events if e['day'] < last and e['kind'] != 'use']
+        moving = [e for e in early if e['kind'] != 'recount']
+        if len(moving) < 3 or {(e['site'], e['day']) for e in events if e['kind'] == 'recount'} & {
+                (place, e['day']) for e in events if e['kind'] != 'recount' for place in (e['site'], e.get('to'))}:
             continue
-        stock, daily, ok = dict(start), dict(use), True
-        for day in range(1, last + 1):
-            today = [e | {'n': fixes.get(e['id'], e['n'])} for e in events if e['day'] == day]
-            for e in today:
-                if e['kind'] == 'use':
-                    daily[e['site']] = e['n']
-            for e in today:
-                if e['kind'] == 'delivery':
-                    stock[e['site']] += e['n']
-                elif e['kind'] == 'transfer':
-                    stock[e['site']] -= e['n']
-                    stock[e['to']] += e['n']
-            for s in sites:
-                stock[s] -= daily[s]
-            for e in today:
-                if e['kind'] == 'recount':
-                    stock[e['site']] = e['n']
-            ok = ok and min(stock.values()) >= 0
-        days = {s: stock[s] // daily[s] for s in sites}
-        order = sorted(days.values())
-        if ok and order[0] < order[1]:
+        out, *late = rng.sample(moving, 2 + (level > 5))
+        fixed = rng.sample([e for e in early if e is not out and e not in late], min(2 + level // 3, len(early) - 1 - len(late)))
+        for e in late:
+            e['written'] = rng.randint(e['day'] + 1, last)
+        # Each correction: the day it was written, the note it names, what it says, and the number if it gives one.
+        fixes = [(rng.randint(out['day'], last), out['id'], f"Note {out['id']} was written by mistake. Nothing in it happened.", None)]
+        fixes += [(rng.randint(e['written'], last), e['id'], f"What note {e['id']} describes happened on day {e['day']}, not day {e['written']}.", None) for e in late]
+        for n, e in enumerate(fixed):
+            days = sorted(rng.sample(range(e['day'], last + 1), 2 if n % 2 == 0 else 1))
+            for day, change in zip(days, rng.sample((-40, -30, -20, -10, 10, 20, 30, 40), len(days))):
+                fixes.append((day, e['id'], f"The number of litres in note {e['id']} should be {e['n'] + change}.", e['n'] + change))
+        rng.shuffle(fixes)
+
+        def work(slip):
+            stock, daily, coming = dict(start), dict(use), {}
+            for day in range(1, last + 1):
+                today = []
+                for e in events:
+                    if e is out and slip != 'withdrawn note counts' or day != e['written' if slip == 'late note keeps its day' else 'day']:
+                        continue
+                    given = [(when, n) for when, k, _, n in fixes if k == e['id'] and n is not None]
+                    if given:
+                        e = e | {'n': given[-1][1] if slip == 'last one listed is right' else max(given)[1]}
+                    today.append(e)
+                daily.update(coming)
+                coming = {e['site']: e['n'] for e in today if e['kind'] == 'use'}
+                if slip != 'new use starts next day':
+                    daily.update(coming)
+                for e in today:
+                    if e['kind'] in ('delivery', 'transfer'):
+                        stock[e['site']] += e['n'] if e['kind'] == 'delivery' else -e['n']
+                    if e['kind'] == 'transfer':
+                        stock[e['to']] += e['n']
+                for s in sites:
+                    counted = [e['n'] for e in today if e['kind'] == 'recount' and e['site'] == s]
+                    stock[s] = (counted[0] - (daily[s] if slip == 'recount before use' else 0)) if counted else stock[s] - daily[s]
+                if not slip and min(stock.values()) < 0:
+                    return None
+            days = {s: stock[s] // daily[s] for s in sites}
+            worst = min(days, key=days.get)
+            if not slip and list(days.values()).count(days[worst]) > 1:
+                return None
+            return dict(site=worst, litres=stock[worst], full_days=days[worst], total=sum(stock.values()))
+        answer = matters(work, slips)
+        if answer:
             break
     say = {'recount': 'Recount at {site}: {n} litres.', 'delivery': 'Delivery to {site}: {n} litres.',
            'transfer': '{n} litres moved from {site} to {to}.', 'use': '{site} now uses {n} litres a day, starting today.'}
-    lines = [f"Note {e['id']} (day {e['day']}): " + say[e['kind']].format(**e) for e in events]
-    lines += [f'Note {len(events) + i} (day {last}): Correction. The number of litres in note {k} should be {v}.'
-              for i, (k, v) in enumerate(fixes.items(), 1)]
-    worst = min(days, key=days.get)
+    lines = [f"Note {e['id']} (day {e['written']}): " + say[e['kind']].format(**e) for e in events]
+    lines += [f'Note {len(events) + i} (day {day}): Correction. {what}' for i, (day, _, what, _) in enumerate(fixes, 1)]
     text = ('Water notes from several sites, in no particular order.\n'
             + ' '.join(f'{s} began day 1 with {start[s]} litres and uses {use[s]} litres a day.' for s in sites) + '\n'
             + '\n'.join(lines)
             + '\nHow to read them: every site uses its daily amount on every day, day 1 included. Deliveries and transfers happen '
               "during the day. A recount is made in the evening, after that day's use, and replaces everything known about that "
-              'site until then. A correction only changes the number in the note it names; that note keeps its own day.\n'
+              'site until then. A correction changes only what it says about the note it names, and applies on the day of that note, not on '
+              'the day of the correction. If two corrections give different numbers for the same note, the one from the later day is right.\n'
             f'On the evening of day {last}, which site has the fewest full days of water left, counting litres left divided by its '
-            'daily use at that time and rounded down?')
-    return (text + keys(site='the site name', litres='integer, litres left there that evening', full_days='integer'),
-            dict(site=worst, litres=stock[worst], full_days=days[worst]))
+            'daily use at that time and rounded down? And how much water do all sites hold together?')
+    return (text + keys(site='the site name', litres='integer, litres left there that evening', full_days='integer',
+                        total='integer, litres left at all sites together that evening'), answer)
 
 
 def plan(rng, level, names):
@@ -110,83 +143,85 @@ def plan(rng, level, names):
     while True:
         jobs = {k: dict(h=rng.randint(2, 7), p=rng.randint(5, 30), v=rng.randint(10, 60)) for k in labels}
         needs = {}
-        for k in rng.sample(labels[1:], 1 + level // 3):
+        for k in rng.sample(labels[1:], 2 + level // 6):
             needs[k] = rng.choice(labels[:labels.index(k)])
         hours = [rng.randint(8, 11) for _ in range(2)]
         power = [rng.randint(35, 50) for _ in range(2)]
-        best = []
-        for days in product((0, 1, 2), repeat=count):
-            at = dict(zip(labels, days))
-            if any(at[k] and not 0 < at[n] <= at[k] for k, n in needs.items()):
-                continue
-            if any(sum(jobs[k]['h'] for k in labels if at[k] == d) > hours[d - 1] or
-                   sum(jobs[k]['p'] for k in labels if at[k] == d) > power[d - 1] for d in (1, 2)):
-                continue
-            best.append((sum(jobs[k]['v'] for k in labels if at[k]), at))
-        best.sort(key=lambda row: -row[0])
-        if best[0][0] > best[1][0]:
+
+        def work(slip):
+            best = []
+            for days in product((0, 1, 2), repeat=count):
+                at = dict(zip(labels, days))
+                if any(at[k] and not 0 < at[n] <= at[k] - (slip == 'only an earlier day') for k, n in needs.items()):
+                    continue
+                spent = [[sum(jobs[k][x] for k in labels if at[k] == d) for d in (1, 2)] for x in 'hp']
+                if any(a > limit[0] or a + b > sum(limit) or b > limit[1] and slip != 'leftovers carry over'
+                       for (a, b), limit in zip(spent, (hours, power))):
+                    continue
+                best.append((sum(jobs[k]['v'] for k in labels if at[k]), at))
+            best.sort(key=lambda row: -row[0])
+            if not slip and best[0][0] == best[1][0]:
+                return None
+            return dict(worth=best[0][0], **({f'day{d}': ','.join(k for k in labels if best[0][1][k] == d) for d in (1, 2)} if not slip else {}))
+        answer = work('')
+        if answer and all(work(slip)['worth'] != answer['worth'] for slip in ('only an earlier day', 'leftovers carry over')):
             break
-    value, at = best[0]
     text = (f'One crew has two days. Day 1 allows {hours[0]} hours of work and {power[0]} units of battery. Day 2 allows {hours[1]} '
             f'hours and {power[1]} units. Nothing left over carries to the next day.\nJobs:\n'
             + '\n'.join(f"{k}: {j['h']} hours, {j['p']} battery, worth {j['v']}" for k, j in jobs.items()) + '\n'
             + ' '.join(f'{k} may only be done if {n} is done on the same day or an earlier day.' for k, n in sorted(needs.items()))
             + '\nEach job is done once, whole and on one day, or not at all. Find the plan with the highest total worth. There is exactly one.')
-    chosen = lambda d: ','.join(k for k in labels if at[k] == d)
     return (text + keys(worth='integer', day1='job letters in alphabetical order, joined by commas with no spaces, or an empty string',
-                        day2='the same for day 2'), dict(worth=value, day1=chosen(1), day2=chosen(2)))
+                        day2='the same for day 2'), answer)
 
 
 def recover(rng, level, names):
     """Follow a runbook while tools fail."""
+    limit = 2 + (level > 14)
+    slips = ('list restarts', 'full time again', 'busy never ends a try', 'spare takes the listed time', 'save point must be earlier')
     while True:
         steps = [dict(name=n, minutes=rng.randint(3, 12), undo=rng.randint(1, 6)) for n in rng.sample(names['tools'], min(8, 5 + level // 2))]
         for s in steps:
-            s['results'] = [rng.choices(('ok', 'timeout', 'busy'), (3, 3 + level // 4, 2))[0] for _ in range(6 + level // 2)]
+            s['results'] = [rng.choices(('ok', 'timeout', 'busy'), (3, 3 + min(level, 12) // 4, 2))[0] for _ in range(min(16, 6 + level // 2))]
             s['spare'] = rng.choice((None, 'ok', 'ok', 'timeout'))
-        saves = sorted(rng.sample(range(1, len(steps)), 1 + level // 4))
-        clock, calls, done, restarts, i, log = 0, 0, [], 0, 0, {s['name']: 0 for s in steps}
-        stopped = False
-        while i < len(steps):
-            s, late, result = steps[i], 0, None
-            while True:
-                if log[s['name']] >= len(s['results']):
-                    result = 'short'
-                    break
-                got = s['results'][log[s['name']]]
-                log[s['name']] += 1
-                calls += 1
-                if got == 'ok':
-                    clock += s['minutes']
-                    result = 'ok'
-                    break
-                if got == 'busy':
-                    clock += 5
+        saves = sorted(rng.sample(range(1, len(steps)), min(4, 1 + level // 4)))
+
+        def work(slip):
+            clock, calls, failures, done, undone, used, i = 0, 0, 0, [], set(), [0] * len(steps), 0
+            while i < len(steps) and failures < limit:
+                s, late, busy, won = steps[i], 0, 0, False
+                less = 2 if i in undone and slip != 'full time again' else 0
+                used[i] = 0 if slip == 'list restarts' else used[i]
+                while late < 2 and not won:
+                    if used[i] >= len(s['results']):
+                        return None
+                    got = s['results'][used[i]]
+                    used[i] += 1
+                    calls += 1
+                    won = got == 'ok'
+                    clock += {'ok': s['minutes'] - less, 'busy': 5, 'timeout': 10}[got]
+                    busy = busy + 1 if got == 'busy' else 0
+                    if got == 'timeout' or busy == 2 and slip != 'busy never ends a try':
+                        late, busy = late + 1, 0
+                if not won and s['spare']:
+                    won = s['spare'] == 'ok'
+                    calls += 1
+                    clock += s['minutes'] * (1 if slip == 'spare takes the listed time' else 2) - less if won else 10
+                if won:
+                    done.append(i)
+                    i += 1
                     continue
-                clock += 10
-                late += 1
-                if late == 2:
-                    result = 'late'
-                    break
-            if result == 'short':
-                break
-            if result == 'late' and s['spare']:
-                calls += 1
-                clock += 2 * s['minutes'] if s['spare'] == 'ok' else 10
-                result = s['spare']
-            if result == 'ok':
-                done.append(i)
-                i += 1
-                continue
-            floor = max([x for x in saves if x <= i], default=0)
-            while done and done[-1] >= floor:
-                clock += steps[done.pop()]['undo']
-            restarts += 1
-            if restarts == 2:
-                stopped = True
-                break
-            i = floor
-        if result != 'short' and restarts >= 1 + (level > 5) and calls >= 8 + level:
+                failures += 1
+                floor = max([x for x in saves if x < i or x == i and slip != 'save point must be earlier'], default=0)
+                while done and done[-1] >= floor:
+                    undone.add(done[-1])
+                    clock += steps[done.pop()]['undo']
+                i = floor
+            if not slip and calls < 8 + min(level, 12):
+                return None
+            return dict(state='stopped' if failures == limit else 'finished', steps_done=len(done), minutes=clock, calls=calls)
+        answer = matters(work, slips)
+        if answer:
             break
     table = '\n'.join(f"{n}. {s['name']}: {s['minutes']} min, undo {s['undo']} min, main tool results in order: {', '.join(s['results'])}. "
                       + (f"Spare tool: {s['spare']}." if s['spare'] else 'No spare tool.') for n, s in enumerate(steps, 1))
@@ -194,65 +229,228 @@ def recover(rng, level, names):
             'The list keeps its place if the step is run again later.\n' + table + '\nRules:\n'
             '- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n'
             '- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n'
+            '- Two busy answers in a row in the same try count as one timeout towards ending the try, but cost only their own 5 minutes each. '
+            'A third busy answer in a row starts a new pair.\n'
             '- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its '
             'listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. '
             'A spare tool gives the same answer every time.\n'
+            '- A step that was done and later undone takes 2 minutes less than it otherwise would when it is done again, with either tool.\n'
             f"- There is a save point just before step {' and just before step '.join(str(x + 1) for x in saves)}.\n"
-            '- When a step fails, undo the finished steps back to the latest save point that is at or before the failed step, newest first, each costing its undo '
-            'minutes. With no such save point, undo all finished steps. Then carry on from there. At the second failure of the whole run, undo in the '
+            '- When a step fails, go back to the nearest save point. A save point just before the failed step itself counts, and then nothing is undone. '
+            'Otherwise undo the finished steps back to that save point, newest first, each costing its undo minutes. With no save point that '
+            'early, undo all finished steps. Then carry on from there. '
+            f"At the {'third' if limit == 3 else 'second'} failure of the whole run, undo in the "
             'same way and then stop for good.\nWork out how the run ends.')
     return (text + keys(state='"finished" if every step was done, otherwise "stopped"', steps_done='integer, steps still done at the end',
-                        minutes='integer, total minutes', calls='integer, calls to main and spare tools together'),
-            dict(state='stopped' if stopped else 'finished', steps_done=len(done), minutes=clock, calls=calls))
+                        minutes='integer, total minutes', calls='integer, calls to main and spare tools together'), answer)
+
+
+def settled(facts, goal):
+    """The exact value of goal if the facts settle it, else None. Each row is coefficients and then a constant."""
+    rows = [[Fraction(x) for x in row] for row in facts]
+    goal, used = [Fraction(x) for x in goal], []
+    for column in range(len(goal) - 1):
+        pivot = next((r for r in rows if r[column] and not any(r is u for u in used)), None)
+        if pivot is None:
+            continue
+        used.append(pivot)
+        for row in [r for r in rows if r is not pivot] + [goal]:
+            scale = row[column] / pivot[column]
+            row[:] = [a - scale * b for a, b in zip(row, pivot)]
+    return None if any(goal[:-1]) else int(goal[-1])
+
+
+def gaps(rng, level, names):
+    """Work out what a log with unreadable numbers does settle, and say what it does not."""
+    while True:
+        sites = rng.sample(names['sites'], min(8, 4 + level // 4))
+        hidden = 3 + level // 4
+        zero = [0] * hidden
+        lines, facts, amounts, last_note = [], [], [], {}
+        true, form = {}, {}
+        for s in sites:
+            true[s] = rng.randint(200, 600)
+            form[s] = zero + [true[s]]
+        opening, least = dict(true), 0
+        count, unread = 9 + level, set(rng.sample(range(8 + level), hidden))
+        simple = dict(true)                     # What a reader gets who never works backwards.
+        for i in range(count):
+            kind = rng.choice(('delivery', 'use', 'transfer', 'transfer', 'recount')) if i not in unread else rng.choice(('delivery', 'use', 'transfer', 'transfer'))
+            site, other = rng.sample(sites, 2)
+            if kind == 'recount':
+                facts.append(form[site][:-1] + [true[site] - form[site][-1]])
+                simple[site] = true[site]
+                lines.append(f'Recount at {site}: {true[site]} litres.')
+                continue
+            earlier = [n for n in last_note if last_note[n][1]]
+            copy = rng.choice(earlier) if i not in unread and earlier and rng.random() < .35 else None
+            if copy:
+                n, part = last_note[copy][0], last_note[copy][2]
+                words = f'the same number of litres as in note {copy}'
+            else:
+                n = rng.randint(20, 90)
+                part = zero + [n]
+                words = f'{n} litres'
+                if i in unread:
+                    part = [int(j == len(amounts)) for j in range(hidden)] + [0]
+                    amounts.append(n)
+                    words = 'an unreadable number of litres'
+            last_note[len(lines) + 1] = (n, i in unread, part)
+            clear = not any(part[:-1])
+            for place, sign in {'delivery': [(site, 1)], 'use': [(site, -1)], 'transfer': [(site, -1), (other, 1)]}[kind]:
+                true[place] += sign * n
+                least = min(least, true[place])
+                form[place] = [a + sign * b for a, b in zip(form[place], part)]
+                simple[place] = simple[place] + sign * n if clear and simple[place] is not None else None
+            lines.append({'delivery': f'{site} received {words} from outside.', 'use': f'{words[0].upper() + words[1:]} left {site} for use outside.',
+                          'transfer': f'{words[0].upper() + words[1:]} moved from {site} to {other}.'}[kind])
+        if least < 0:
+            continue
+        # A form's constant is what is known already, so the facts give the rest of the value.
+        value = {s: settled(facts, form[s][:-1] + [0]) for s in sites}
+        answer = {s: 'unknown' if value[s] is None else form[s][-1] - value[s] for s in sites}
+        together = [sum(form[s][j] for s in sites) for j in range(hidden + 1)]
+        total = settled(facts, together[:-1] + [0])
+        lost = [s for s in sites if answer[s] == 'unknown']
+        worked = [s for s in sites if answer[s] != 'unknown' and simple[s] is None]
+        assert all(answer[s] in ('unknown', true[s]) for s in sites)
+        if len(worked) < 1 + level // 8 or not 1 + level // 8 <= len(lost) < len(sites) or (total is None) != (level % 2 == 1 and rng.random() < .5):
+            continue
+        break
+    answer['total'] = 'unknown' if total is None else together[-1] - total
+    text = ('A log of water stores. Some numbers can no longer be read.\nAt the start: '
+            + ', '.join(f'{s} {opening[s]} litres' for s in sites) + '.\n'
+            + '\n'.join(f'Note {i}: {line}' for i, line in enumerate(lines, 1))
+            + '\nThe notes are in the order things happened. Every movement of water is in a note, nothing leaks, and every recount is exact. '
+              'An unreadable number can sometimes be worked out from later notes, and then it also counts for what happened before.\n'
+              'How many litres does each store hold after the last note, and how many do they all hold together? Give a number only if the log '
+              'settles it exactly. Otherwise write "unknown".')
+    return (text + keys(**{s: 'integer or "unknown"' for s in sites}, total='integer or "unknown", litres in all stores together'), answer)
+
+
+def queue(rng, level, names):
+    """Run two benches with priorities, one shared tool, interruptions and a closing time."""
+    slips = ('no extra minutes', 'waiting changes nothing', 'both benches have the tool', 'bench 2 never closes', 'any earlier job may be interrupted')
+    count = min(12, 6 + level // 3)
+    labels = 'ABCDEFGHIJKL'[:count]
+    while True:
+        came = [0, *sorted(rng.sample(range(3, 14 * count), count - 1))]
+        jobs = {k: dict(at=t, long=rng.randint(12, 45), rank=rng.choices((1, 2, 3), (2, 3, 4))[0]) for k, t in zip(labels, came)}
+        for k in labels:
+            jobs[k]['press'] = jobs[k]['rank'] > 1 and rng.random() < .5
+        shut = rng.randint(30, 9 * count)
+        back = shut + rng.randint(30, 70)
+        patience = rng.choice((30, 40, 50))
+
+        def work(slip):
+            left, running, waiting, order, breaks, now = {k: j['long'] for k, j in jobs.items()}, {}, [], [], 0, 0
+            while len(order) < count:
+                ended = [b for b, k in running.items() if left[k] == 0]
+                if len(ended) > 1 and not slip:
+                    return None
+                order += [running.pop(b) for b in sorted(ended)]
+                fresh = [k for k in labels if jobs[k]['at'] == now]
+                waiting += fresh
+                opened = [1] if shut <= now < back and slip != 'bench 2 never closes' else [1, 2]
+
+                def rank(k):
+                    late = now - jobs[k]['at'] >= patience and slip != 'waiting changes nothing'
+                    return max(1, jobs[k]['rank'] - late), jobs[k]['at']
+                for bench in opened:
+                    busy = any(jobs[k]['press'] for k in running.values()) and slip != 'both benches have the tool'
+                    able = [k for k in waiting if not (busy and jobs[k]['press'])]
+                    if bench not in running and able:
+                        running[bench] = min(able, key=rank)
+                        waiting.remove(running[bench])
+                for k in fresh:
+                    able = [b for b in opened if b in running and jobs[running[b]]['rank'] > 1]
+                    if k in waiting and jobs[k]['rank'] == 1 and able:
+                        bench = max(able, key=lambda b: (jobs[running[b]]['rank'] if slip != 'any earlier job may be interrupted' else 0, b))
+                        left[running[bench]] += 5 if slip != 'no extra minutes' else 0
+                        waiting.append(running[bench])
+                        waiting.remove(k)
+                        running[bench] = k
+                        breaks += 1
+                for k in running.values():
+                    left[k] -= 1
+                now += 1
+            return dict(order=','.join(order), minute=now - 1, interruptions=breaks)
+        answer = matters(work, slips)
+        if answer and answer['interruptions'] >= 1 + level // 6:
+            break
+    text = (f'A workshop has two benches and one press. {count} jobs arrive during the day. Minutes are counted from opening.\n'
+            + '\n'.join(f"{k}: arrives at minute {j['at']}, {j['long']} minutes of work, priority {j['rank']}" + (', needs the press' if j['press'] else '')
+                        for k, j in jobs.items())
+            + '\nRules:\n- Priority 1 is the most urgent, then 2, then 3.\n'
+            '- In any minute things happen in this order: finished jobs leave, new jobs arrive, free open benches choose a job (bench 1 before bench 2), and then a '
+            'priority 1 job may interrupt.\n'
+            '- A free open bench takes the waiting job with the most urgent priority, and among equals the one that arrived first. A job that needs the press '
+            'is passed over while a job that needs the press is on the other bench.\n'
+            f'- When a bench chooses, a job that arrived {patience} or more minutes ago counts as one priority more urgent than listed, but never more urgent than 1.\n'
+            '- If a priority 1 job has just arrived and no bench took it in that minute, it interrupts a job on an open bench at once. It interrupts the job with the '
+            'least urgent listed priority, or the one on bench 2 if both are equal. A job with listed priority 1 is never interrupted.\n'
+            '- An interrupted job waits again, with its old arrival time. It keeps the work already done, but needs 5 more minutes in all for each interruption. '
+            'It needs the press again when it goes on.\n'
+            f'- Bench 2 is closed from minute {shut} until minute {back}, when it opens again. A job already on it goes on there and cannot be interrupted while the bench is '
+            'closed, but no job may start there.\nIn which order do the jobs finish, when does the last one finish, and how many interruptions were there?')
+    return (text + keys(order='all job letters in the order they finish, joined by commas with no spaces', minute='integer, minute the last job finishes',
+                        interruptions='integer'), answer)
 
 
 def repair(rng, level, names):
-    """Find the line that breaks the rules, then say what the fixed program returns."""
+    """Find every line that breaks the rules, if any, then say what the fixed program returns."""
     kinds = names['kinds']
     while True:
         skip, weights = rng.choice(kinds), {k: rng.randint(2, 5) for k in kinds}
         cap, long, line, fee, every, bonus = (rng.randint(12, 18), rng.randint(2, 3), rng.randint(60, 120), rng.randint(5, 25),
                                               rng.randint(3, 5), rng.randint(10, 40))
+        # Each rule: its text, lines that follow it (some written in an unusual way), and lines that break it.
         rules = [
-            (f'Rows of kind {skip} are ignored completely.', f"if kind == '{skip}': continue", None),
-            (f'An amount above {cap} counts as {cap}.', f'amount = min(amount, {cap})', f'amount = max(amount, {cap})'),
+            (f'Rows of kind {skip} are ignored completely.', [f"if kind == '{skip}': continue"], []),
+            (f'An amount above {cap} counts as {cap}.', [f'amount = min(amount, {cap})', f'if amount >= {cap}: amount = {cap}'],
+             [f'amount = min(amount, {cap + 1})', f'if amount > {cap}: amount = {cap - 1}']),
             ('The run length is 1 for a row whose kind differs from the kind of the row counted before it, and otherwise 1 more than before.',
-             'run = run + 1 if kind == last else 1', 'run = run + 1 if kind == last else 0'),
-            (f'When the run length is {long} or more, the amount is halved, rounded down.', f'if run >= {long}: amount = amount // 2',
-             f'if run > {long}: amount = amount // 2'),
+             ['run = run + 1 if kind == last else 1', 'run = 1 if kind != last else 1 + run'],
+             ['run = run + 1 if kind == last else 0', 'run = run + 1 if kind != last else 1']),
+            (f'When the run length is {long} or more, the amount is halved, rounded down.',
+             [f'if run >= {long}: amount = amount // 2', f'if run > {long - 1}: amount = amount - (amount + 1) // 2'],
+             [f'if run > {long}: amount = amount // 2', f'if run >= {long}: amount = (amount + 1) // 2']),
             (f'If the total is {line} or more before the row is added, {fee} is taken off the total first.',
-             f'if total >= {line}: total = total - {fee}', f'if total >= {line}: total = total + {fee}'),
-            ('The amount times the weight of its kind is added to the total.', 'total = total + amount * weight[kind]',
-             'total = total + amount + weight[kind]'),
-            (f'After every {every}th counted row, {bonus} is added to the total.', f'if count % {every} == 0: total = total + {bonus}',
-             f'if count % {every} == 1: total = total + {bonus}')]
-        broken = rng.randrange(1, len(rules))
+             [f'if total >= {line}: total = total - {fee}', f'if not total < {line}: total = total - {fee}'],
+             [f'if total + amount >= {line}: total = total - {fee}', f'if total >= {line}: total = {line} - {fee}']),
+            ('The amount times the weight of its kind is added to the total.',
+             ['total = total + amount * weight[kind]', 'total = weight[kind] * amount + total'],
+             ['total = total + amount * weight[last]', 'total = total + amount + weight[kind]']),
+            (f'After every {every}th counted row, {bonus} is added to the total.',
+             [f'if count % {every} == 0: total = total + {bonus}', f'if count % {every} < 1: total = total + {bonus}'],
+             [f'if count % {every} == 1: total = total + {bonus}', f'if count >= {every}: total = total + {bonus}'])]
+        broken = set(rng.sample(range(1, len(rules)), rng.choice((0, 1, 2, 2, 3))))
         rows = [(rng.choice(kinds), rng.randint(3, 25)) for _ in range(6 + 2 * level)]
+        good, bad = [rng.choice(r[1]) for r in rules], [rng.choice(r[2] or r[1]) for r in rules]
 
-        def source(bad):
-            body = [rules[0][1], 'count = count + 1']
-            for i, (_, good, wrong) in enumerate(rules[1:], 1):
-                body.append(wrong if i == bad else good)
-                if i == 3:
-                    body.append('last = kind')
-            return ['def settle(rows):', f'    weight = {weights!r}', '    total = count = run = 0', '    last = None',
-                    '    for kind, amount in rows:', *('        ' + x for x in body), '    return total']
+        def source(wrong):
+            body = [bad[i] if i in wrong else good[i] for i in range(len(rules))]
+            body = [body[0], 'count = count + 1', *body[1:4], *body[4:]]
+            return ['def settle(rows):', f'    weight = {weights!r}', '    total = count = run = 0', f"    last = '{skip}'",
+                    '    for kind, amount in rows:', *('        ' + x for x in [*body, 'last = kind']), '    return total']
 
-        def run(lines):
+        def run(wrong):
             space = {}
-            exec('\n'.join(lines), space)
+            exec('\n'.join(source(wrong)), space)
             return space['settle'](rows)
-        shown, right = source(broken), source(None)
-        good = run(right)
-        # Every rule has to matter on these rows, so guessing a line cannot be saved by luck.
-        if all(run(source(i)) != good for i in range(1, len(rules))):
+        result = run(())
+        # Every wrong line has to matter on these rows, so guessing cannot be saved by luck.
+        if all(run({i}) != result for i in range(1, len(rules))):
             break
-    at = next(i for i, (a, b) in enumerate(zip(shown, right), 1) if a != b)
-    text = ('This program should follow the rules below, which are applied to each row from top to bottom. Exactly one line breaks a rule.\n'
+    shown = source(broken)
+    at = [i for i, (a, b) in enumerate(zip(shown, source(())), 1) if a != b]
+    text = ('This program should follow the rules below, which are applied to each row from top to bottom. Some lines may break a rule: '
+            'there can be none, one or several. A line that is written in an unusual way but always does what its rule says is not wrong.\n'
             + '\n'.join(f'{i:2} {x}' for i, x in enumerate(shown, 1)) + '\nRules:\n' + '\n'.join('- ' + r[0] for r in rules)
             + '\nThe weights, the starting values, and the lines that count rows and remember the last kind are correct.\nInput rows: '
-            + ', '.join(f'({k}, {n})' for k, n in rows) + '\nFind the wrong line. Then work out what the program returns for these rows once that line is fixed.')
-    return text + keys(line='integer, the line number shown at the left', result='integer, returned by the fixed program'), dict(line=at, result=good)
+            + ', '.join(f'({k}, {n})' for k, n in rows) + '\nFind every wrong line. Then work out what the program returns for these rows once all of them are fixed.')
+    return (text + keys(lines='the wrong line numbers shown at the left, smallest first, joined by commas with no spaces, or "none"',
+                        result='integer, returned by the fixed program'), dict(lines=','.join(map(str, at)) or 'none', result=result))
 
 
 # ---- pc-admin --------------------------------------------------------------------------------
@@ -524,19 +722,20 @@ def incident(rng, level, names):
             dict(cause=root, restart_order=','.join(sequence), outage_seconds=clock - true[root]))
 
 
-SUITES = {'long-jobs': dict(dossier=dossier, plan=plan, recover=recover, repair=repair),
+SUITES = {'long-jobs': dict(dossier=dossier, plan=plan, recover=recover, repair=repair, gaps=gaps, queue=queue),
           'pc-admin': dict(storage=storage, access=access, network=network, backup=backup, incident=incident)}
 # Set on 2026-12-26 from separate trial questions on qwen3.8:27b with 8,192-token answers. Larger
 # dossier, plan, repair and network questions mostly run out of tokens instead of being answered
 # wrongly, so those stay small. The levels are used in turn within each half.
-LEVELS = dict(dossier=(6, 9), plan=(3,), recover=(12,), repair=(9, 12), storage=(16,), access=(9,), network=(4,), backup=(16,), incident=(12,))
+LEVELS = dict(gaps=(6,), queue=(6,), dossier=(6, 9), plan=(3,), recover=(12,), repair=(9, 12), storage=(16,), access=(9,), network=(4,), backup=(16,), incident=(12,))
 # A campaign gave one run 30 minutes and four runs two hours when these sizes were set (45 minutes
 # and three hours since 2026-12-27), and these questions take about a minute each. All 30 pc-admin questions took 1,799 and 1,821 seconds.
 HALF = 3
 HELD_OUT = {'long-jobs': 3, 'pc-admin': 2}
 
 
-def make(suite, family, number, partition, level, seed=SEED):
+def make(suite, family, number, partition, level, seed=None):
+    seed = seed or SEEDS[suite]
     rng = random.Random(f'argos/{suite}/{seed}/{family}/{level}/{partition}/{number}')
     maker = SUITES[suite][family]
     prompt, answer = maker(rng, level, NAMES[partition], number) if family == 'access' else maker(rng, level, NAMES[partition])

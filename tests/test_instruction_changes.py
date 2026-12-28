@@ -288,7 +288,7 @@ class InstructionChangeTests(unittest.TestCase):
                 self.assertEqual(kept['status'], 'kept', kept)
                 self.assertEqual(kept['minimum_correct_gain'], expected_delta)
                 self.assertTrue(kept['heldout_validation']['nonregression_met'])
-                self.assertEqual(kept['policy']['id'], 'argos-practice-keep/7')
+                self.assertEqual(kept['policy']['id'], 'argos-practice-keep/8')
 
     def test_ev2_practice_gain_cannot_keep_a_heldout_regression(self):
         for suite in ('challenge-hard', 'pc-admin'):

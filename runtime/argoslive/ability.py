@@ -445,6 +445,7 @@ ARCHIVED_SUITE_FILES = {('mission-ops', '1.0.0'): 'archive/mission-ops-1.0.0.jso
                         ('tool-plan', '1.0.0'): 'archive/tool-plan-1.0.0.json',
                         ('mission-budget', '1.0.0'): 'archive/mission-budget-1.0.0.json',
                         ('long-jobs', '1.0.0'): 'archive/long-jobs-1.0.0.json',
+                        ('long-jobs', '1.1.0'): 'archive/long-jobs-1.1.0.json',
                         ('pc-admin', '1.0.0'): 'archive/pc-admin-1.0.0.json',
                         ('pc-admin', '1.1.0'): 'archive/pc-admin-1.1.0.json'}
 

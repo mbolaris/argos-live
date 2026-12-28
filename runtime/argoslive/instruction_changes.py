@@ -116,9 +116,14 @@ _POLICY_V7['partition_keep_rules'].update({
                                                'heldout_nonregression': True,
                                                'partition_totals': {'practice': 15, 'heldout': 10}},
 })
-POLICY = _POLICY_V7
+_POLICY_V8 = copy.deepcopy(_POLICY_V7)
+_POLICY_V8['id'] = 'argos-practice-keep/8'
+# long-jobs 1.2.0 replaces 1.1.0, which had no room for a gain of 2 at 16,384 answer tokens.
+_POLICY_V8['partition_keep_rules']['argos-openclaw-ability/long-jobs/1.2.0'] = (
+    _POLICY_V8['partition_keep_rules'].pop('argos-openclaw-ability/long-jobs/1.1.0'))
+POLICY = _POLICY_V8
 KEEP_POLICIES = {policy['id']: policy for policy in
-                 (_POLICY_V1, _POLICY_V2, _POLICY_V3, _POLICY_V4, _POLICY_V5, _POLICY_V6, POLICY)}
+                 (_POLICY_V1, _POLICY_V2, _POLICY_V3, _POLICY_V4, _POLICY_V5, _POLICY_V6, _POLICY_V7, POLICY)}
 
 
 class Refused(ValueError):
