@@ -67,7 +67,7 @@
       card.append(make('p', 'facts', facts.join(' · ')));
       if (round.pick === 'ab'[i]) card.classList.add('winner');
     }
-    const waiting = { waiting: 'Waiting for its turn.', thinking: 'Loading and thinking…',
+    const waiting = { waiting: 'Waiting for its turn.', thinking: 'Loading and thinking…', writing: 'Writing its answer…',
       empty: 'This model used all its room thinking and never answered.' }[row.state];
     card.append(make('p', waiting ? 'text pending' : 'text', waiting || row.text));
     if (row.state === 'cut') card.append(make('p', 'pending', 'It ran out of room here.'));

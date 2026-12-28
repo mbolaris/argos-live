@@ -148,6 +148,8 @@ try {
     await fits(page, 'Face-off');
     await page.locator('#act').getByRole('button', {name: 'B is better'}).click();
     await page.locator('#says').getByText('You picked').waitFor();
+    const history = await page.evaluate(async token => (await (await fetch('/api/faceoff', {headers: {'X-Argos-Token': token}})).json()), info.token);
+    check(history.matches.length === 1 && history.recent.length === 1 && !JSON.stringify(history.recent).includes('safe'), 'The vote is not in the head-to-head record');
     check(await page.locator('.answer.winner').count() === 1 && await page.locator('#scores tr').count() === 2, 'The vote was not shown');
     await fits(page, 'Face-off result');
     await page.getByRole('button', {name: 'Ask another question'}).click();
@@ -176,7 +178,10 @@ try {
     check(await mission.locator('h1:visible').count() === 1, 'desktop /#mission does not show one Guided missions heading');
     await fits(mission, 'desktop /#mission');
     const results = await open('desktop', '/tests');
-    await results.locator('#tests-last').getByText('Last test: Quick check with').waitFor();
+    // Another check may have a run going on this shared server, and the page looks again only every 30 seconds.
+    const lastTest = results.locator('#tests-last').getByText('Last test: Quick check with');
+    for (let tries = 0; tries < 8 && !await lastTest.waitFor({timeout: 5000}).then(() => true, () => false); tries++) await results.reload();
+    await lastTest.waitFor({timeout: 5000});
     // Default on desktop opens the first row of Room to improve (lowest score first: Quick check) without changing the URL.
     await results.locator('#sh-headline').getByText('Quick check: 13 of 20 on the latest run. The best run before it was 20.', {exact: true}).waitFor();
     check(!results.url().includes('test='), 'Desktop default selection changed the URL');

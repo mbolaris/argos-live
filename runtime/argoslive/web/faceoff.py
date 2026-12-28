@@ -1,7 +1,8 @@
 """Face-off: two local models answer one question and the owner picks blind.
 
 Until the vote, nothing sent to the page says which model wrote which answer:
-not the names, the speed, or an error. Questions and answers stay in memory;
+not the names, the speed, or an error. An answer is sent only when it is
+complete, because watching it appear would show how fast its model is. Questions and answers stay in memory;
 only the result of each vote is saved.
 """
 from datetime import datetime, timezone
@@ -20,8 +21,10 @@ SAVED = '.local/state/argos-live/face-off.json'
 PICKS = ('a', 'b', 'tie')
 QUESTION_LIMIT = 2000
 KEPT = 1000
-# The same room to think and answer that chat gives. Some models always think.
+# The least room to think and answer. Some models always think.
 ANSWER_TOKENS = 4096
+RECENT = 10
+COMPLETE = ('done', 'cut', 'empty')
 SYSTEM = 'Answer in plain text without Markdown, in at most 150 words.'
 
 
@@ -36,13 +39,19 @@ def choices(home):
         rows = config['models']['providers']['ollama']['models']
     except (OSError, ValueError, KeyError, TypeError):
         return {}
+    from argoslive.web import tuneup  # It imports Refused from here.
+    try:
+        chat = tuneup.models(config)
+    except (KeyError, TypeError, AttributeError, ValueError):
+        chat = {}
     found = {}
     for row in rows if isinstance(rows, list) else ():
         if isinstance(row, dict) and isinstance(row.get('id'), str) and 0 < len(row['id']) <= 200:
             params = row.get('params') if isinstance(row.get('params'), dict) else {}
             context = params.get('num_ctx') or row.get('contextWindow')
             found[row['id']] = dict(context=context if type(context) is int and context > 0 else 32768,
-                                    think=True if row.get('reasoning') is True else None)
+                                    think=True if row.get('reasoning') is True else None,
+                                    room=max(ANSWER_TOKENS, chat[row['id']]['now']['room'] if row['id'] in chat else 0))
     return found
 
 
@@ -62,6 +71,31 @@ def scores(rows):
             line = table.setdefault(row[side], dict(model=row[side], won=0, lost=0, tied=0))
             line['tied' if row['pick'] == 'tie' else 'won' if row['pick'] == side else 'lost'] += 1
     return sorted(table.values(), key=lambda line: (-line['won'], line['lost'], line['model']))
+
+
+def matches(rows):
+    """Each pair of models on its own. A score mixed over different opponents says little."""
+    table = {}
+    for row in rows:
+        first, second = sorted((row['a'], row['b']))
+        line = table.setdefault((first, second), dict(models=[first, second], won=[0, 0], tied=0, last=None))
+        if row['pick'] == 'tie':
+            line['tied'] += 1
+        else:
+            line['won'][line['models'].index(row[row['pick']])] += 1
+        line['last'] = row['when'] if isinstance(row.get('when'), str) else line['last']
+    return sorted(table.values(), key=lambda line: (-sum(line['won']) - line['tied'], line['models']))
+
+
+def recent(rows):
+    """The newest votes first. Questions are never saved, so there is none to show."""
+    return [dict(models=[row['a'], row['b']], winner=None if row['pick'] == 'tie' else row[row['pick']],
+                 when=row['when'] if isinstance(row.get('when'), str) else None) for row in rows[:-RECENT - 1:-1]]
+
+
+def history(home):
+    rows = results(home)
+    return dict(scores=scores(rows), matches=matches(rows), recent=recent(rows))
 
 
 class FaceOff:
@@ -84,7 +118,7 @@ class FaceOff:
         with self.lock:
             current = self._public()
         models = self.installed() if current is None or current['phase'] in ('voted', 'failed') else None
-        value = dict(round=current, scores=scores(results(self.home)))
+        value = dict(round=current, **history(self.home))
         if models is not None:
             chat, test = evaluation_context.chat_model(self.home), None
             try:
@@ -103,7 +137,8 @@ class FaceOff:
         if self.round is None:
             return None
         shown = {key: self.round[key] for key in ('id', 'question', 'phase')}
-        shown['answers'] = [dict(text=row['text'], state=row['state']) for row in self.round['answers']]
+        shown['answers'] = [dict(text=row['text'] if row['state'] in COMPLETE else '', state=row['state'])
+                            for row in self.round['answers']]
         if self.round['phase'] == 'failed':
             shown['problem'] = self.round['problem']
         if self.round['phase'] == 'voted':
@@ -128,9 +163,12 @@ class FaceOff:
                 raise Refused('The last round is still finishing. Try again in a moment.')
             self._require_no_test()
             order = list(reversed(models)) if self.flip() else list(models)
+            # Both get the same room: as much as the roomier of the two has in chat.
+            room = max(available[tag]['room'] for tag in models)
             self.cancel = threading.Event()
             self.round = dict(id=secrets.token_hex(8), question=question.strip(), phase='answering', answers=[
-                dict(model=tag, text='', state='waiting', seconds=None, tokens=None, rate=None, **available[tag])
+                dict(model=tag, text='', state='waiting', seconds=None, tokens=None, rate=None,
+                     **{**available[tag], 'room': room})
                 for tag in order])
             self.worker = threading.Thread(target=self._run, args=(self.round, self.cancel), daemon=True,
                                            name='argos-face-off')
@@ -169,7 +207,7 @@ class FaceOff:
         started = self.clock()
         reply = self.client.chat(row['model'], [{'role': 'user', 'content': question}], system=SYSTEM,
                                  think=row['think'], keep_alive='2m', callback=heard, cancel=cancel,
-                                 options={'num_ctx': row['context'], 'num_predict': ANSWER_TOKENS})
+                                 options={'num_ctx': row['context'], 'num_predict': row['room']})
         final = reply['final']
         tokens, spent = final.get('eval_count'), final.get('eval_duration')
         with self.lock:
