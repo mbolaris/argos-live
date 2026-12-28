@@ -15,12 +15,22 @@
 <body class="place">
 <main>
   <div id="shelf">
-    <h1>Can you beat the models?</h1>
-    <p class="lead">The same 30 puzzles Argos’s models had to solve. They got one try each. You get as many as you like.</p>
-    <p id="to-faceoff" hidden><a>Face-off: let two models answer your own question, and judge them blind</a></p>
-    <dl id="score" class="score"></dl>
-    <div id="filters" class="filters" role="group" aria-label="Show puzzles"></div>
-    <div id="cards" class="cards"></div>
+    <div class="play-top">
+      <div>
+        <h1>Can you beat the models?</h1>
+        <p class="lead">The same 30 puzzles Argos’s models had to solve. They got one try each. You get as many as you like.</p>
+      </div>
+      <p id="to-faceoff" class="play-faceoff-link" hidden><a>Face-off: let two models answer your own question, and judge them blind</a></p>
+    </div>
+    <div class="play-hero">
+      <section id="next-puzzle" class="play-next" aria-labelledby="next-puzzle-title"></section>
+      <section class="play-score-card" aria-label="Scores">
+        <dl id="score" class="score play-score"></dl>
+        <p class="play-score-note">Models had one try each. You get as many as you like.</p>
+      </section>
+    </div>
+    <div id="filters" class="filters play-filters" role="group" aria-label="Show puzzles"></div>
+    <div id="cards" class="play-groups"></div>
   </div>
   <article id="board" hidden></article>
   <p id="trouble" role="alert" hidden></p>

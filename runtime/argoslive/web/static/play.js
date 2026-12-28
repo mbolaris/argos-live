@@ -211,17 +211,86 @@
     return true;
   }
 
+  const GROUP_ORDER = ['advanced_reasoning', 'resource_planning', 'multi_document_investigation'];
+  const GROUP_NAMES = {
+    advanced_reasoning: 'Reasoning',
+    resource_planning: 'Planning',
+    multi_document_investigation: 'Documents'
+  };
+  const groupName = (cat) => GROUP_NAMES[cat] || words(cat || 'Other');
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+    return el;
+  }
+  function scoreBarSvg(count, total, isYou) {
+    const w = total > 0 ? Math.max(0, Math.min(120, Math.round((count / total) * 120))) : 0;
+    const svg = svgEl('svg', { class: 'play-bar-svg', viewBox: '0 0 120 10', width: 120, height: 10, 'aria-hidden': 'true' });
+    svg.append(svgEl('rect', { x: 0, y: 0, width: 120, height: 10, rx: 5, fill: '#182a3b' }));
+    if (w > 0) svg.append(svgEl('rect', { x: 0, y: 0, width: w, height: 10, rx: 5, fill: isYou ? '#f2b45a' : '#65d3c5' }));
+    return svg;
+  }
+  function pickNextPuzzle() {
+    const workAll = readWorkAll();
+    const isStarted = (p) => !progress[p.id]?.solved && hasDraftContent(p, cleanDraft(p, workAll[p.id]));
+    const draft = puzzles.find(isStarted);
+    if (draft) return { puzzle: draft, kind: 'draft', reason: 'You started this one. Your entries and notes are saved in this browser.' };
+    const tried = puzzles.find((p) => !progress[p.id]?.solved && (progress[p.id]?.tries || 0) > 0);
+    if (tried) {
+      const n = progress[tried.id].tries;
+      return { puzzle: tried, kind: 'tried', reason: 'You tried this one before (' + n + (n === 1 ? ' try' : ' tries') + ').' };
+    }
+    const beat = puzzles.find((p) => !progress[p.id]?.solved && p.beat_all);
+    if (beat) return { puzzle: beat, kind: 'beat', reason: 'First unsolved puzzle that beat both models.' };
+    const open = puzzles.find((p) => !progress[p.id]?.solved);
+    if (open) return { puzzle: open, kind: 'open', reason: 'First unsolved puzzle left.' };
+    return null;
+  }
+  function cardStatus(puzzle, workAll) {
+    const row = progress[puzzle.id];
+    if (row?.solved) return { badge: row.first ? 'Solved · 1st try' : 'Solved · ' + row.tries + ' tries', short: 'Solved', tone: 'pass' };
+    if (hasDraftContent(puzzle, cleanDraft(puzzle, workAll[puzzle.id]))) return { badge: 'Started', short: 'Started', tone: 'warn' };
+    if (row?.tries) return { badge: row.tries + (row.tries === 1 ? ' try' : ' tries'), short: row.tries + (row.tries === 1 ? ' try' : ' tries'), tone: 'info' };
+    return null;
+  }
   const filters = { beat: ['Beat both models', (p) => p.beat_all], open: ['Not solved yet', (p) => !progress[p.id]?.solved],
     done: ['Solved', (p) => progress[p.id]?.solved], all: ['All 30', () => true] };
   function shelf() {
     document.title = 'Play · Argos Live';
     $('board').hidden = true;
     $('shelf').hidden = false;
+    const workAll = readWorkAll();
     const solved = puzzles.filter((p) => progress[p.id]?.solved);
+    const nextPick = pickNextPuzzle();
+    const nextBox = $('next-puzzle');
+    if (nextBox) {
+      nextBox.replaceChildren();
+      if (nextPick) {
+        const { puzzle, kind, reason } = nextPick;
+        const kicker = make('p', 'play-kicker', kind === 'draft' || kind === 'tried' ? 'Carry on' : 'Next puzzle');
+        const title = make('h2', '', puzzle.title);
+        title.id = 'next-puzzle-title';
+        const copy = make('div', 'play-next-copy');
+        copy.append(kicker, title, make('p', 'play-next-why', reason + ' ' + puzzle.models.map((m) => m.name + ' got ' + m.right + ' of ' + puzzle.fields.length).join(' · ') + '.'));
+        const go = button('go', kind === 'draft' || kind === 'tried' ? 'Carry on' : 'Open puzzle', () => { location.hash = puzzle.id; });
+        nextBox.dataset.kind = kind;
+        nextBox.append(copy, go);
+      } else {
+        const title = make('h2', '', 'All 30 puzzles solved');
+        title.id = 'next-puzzle-title';
+        const copy = make('div', 'play-next-copy');
+        copy.append(make('p', 'play-kicker', 'Finished'), title, make('p', 'play-next-why', 'You solved every puzzle in this set.'));
+        const act = button('quiet', 'Look over solved puzzles', () => { filter = 'done'; shelf(); $('filters').querySelector('[aria-pressed="true"]').focus(); });
+        nextBox.dataset.kind = 'done';
+        nextBox.append(copy, act);
+      }
+    }
     const rows = [['You', solved.length, 'you'], ...puzzles[0].models.map((m, i) => [m.name, puzzles.filter((p) => !p.models[i].missed.length).length, ''])];
     $('score').replaceChildren(...rows.map(([name, count, kind]) => {
-      const row = make('div', kind);
-      row.append(make('dt', '', name), make('dd', '', count + ' of ' + puzzles.length));
+      const row = make('div', 'play-score-row' + (kind ? ' ' + kind : ''));
+      const text = make('div', 'play-score-text');
+      text.append(make('dt', '', name), make('dd', '', count + ' of ' + puzzles.length));
+      row.append(text, scoreBarSvg(count, puzzles.length, kind === 'you'));
       return row;
     }));
     $('filters').replaceChildren(...Object.entries(filters).map(([key, [label, test]]) => {
@@ -230,15 +299,47 @@
       return node;
     }));
     const shown = puzzles.filter(filters[filter][1]);
-    $('cards').replaceChildren(...shown.map((puzzle) => {
-      const row = progress[puzzle.id];
-      const card = button('card' + (row?.solved ? ' solved' : ''), undefined, () => { location.hash = puzzle.id; });
-      card.append(make('strong', '', puzzle.title), make('span', '', puzzle.hook), make('span', 'result',
-        row?.solved ? (row.first ? 'Solved on your first try' : 'Solved in ' + row.tries + ' tries')
-          : puzzle.models.map((m) => m.name + ' ' + m.right + ' of ' + puzzle.fields.length).join(' · ') + (row?.tries ? ' · You: ' + row.tries + (row.tries === 1 ? ' try' : ' tries') : '')));
-      return card;
-    }));
-    if (!shown.length) $('cards').append(make('p', 'lead', filter === 'done' ? 'Nothing yet. Pick one and have a go.' : 'You solved them all.'));
+    const container = $('cards');
+    container.replaceChildren();
+    if (!shown.length) {
+      container.append(make('p', 'lead', filter === 'done' ? 'Nothing yet. Pick one and have a go.' : 'You solved them all.'));
+      return;
+    }
+    const cats = [...new Set([...GROUP_ORDER, ...shown.map((p) => p.category)])];
+    for (const cat of cats) {
+      const items = shown.filter((p) => p.category === cat);
+      if (!items.length) continue;
+      const allInCat = puzzles.filter((p) => p.category === cat);
+      const solvedInCat = allInCat.filter((p) => progress[p.id]?.solved).length;
+      const section = make('section', 'play-group');
+      const head = make('div', 'play-group-head');
+      head.append(make('h2', 'play-group-title', groupName(cat)),
+        make('span', 'adv-status', solvedInCat + ' of ' + allInCat.length + ' solved'));
+      const listEl = make('div', 'cards play-group-list');
+      for (const puzzle of items) {
+        const row = progress[puzzle.id];
+        const status = cardStatus(puzzle, workAll);
+        const card = button('card play-row' + (row?.solved ? ' solved' : status?.tone === 'warn' ? ' started' : ''), undefined, () => { location.hash = puzzle.id; });
+        const top = make('div', 'play-row-top');
+        top.append(make('strong', 'play-row-title', puzzle.title));
+        const modelShort = puzzle.models.map((m) => m.name + ' ' + m.right + '/' + puzzle.fields.length).join(' · ');
+        const modelShortCompact = puzzle.models.map((m) => m.right + '/' + puzzle.fields.length).join(' · ');
+        if (status) {
+          const b = make('span', 'adv-badge play-row-badge', status.short);
+          b.dataset.tone = status.tone;
+          top.append(b);
+        } else {
+          top.append(make('span', 'play-row-phone-score', modelShortCompact));
+        }
+        const meta = make('span', 'result play-row-meta',
+          row?.solved ? (row.first ? 'Solved on your first try' : 'Solved in ' + row.tries + ' tries')
+            : modelShort + (row?.tries ? ' · You: ' + row.tries + (row.tries === 1 ? ' try' : ' tries') : ''));
+        card.append(top, make('span', 'play-row-hook', puzzle.hook), meta);
+        listEl.append(card);
+      }
+      section.append(head, listEl);
+      container.append(section);
+    }
   }
 
   function words(text) { const s = String(text).replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); }
