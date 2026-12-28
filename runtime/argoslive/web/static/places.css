@@ -435,8 +435,9 @@
   .play-score-card { padding: 8px 12px; gap: 4px; }
   .score.play-score { gap: 4px; }
   .score.play-score .play-score-row { grid-template-columns: minmax(0, 1fr) 96px; }
-  .play-filters { gap: 6px; margin-bottom: 8px; }
-  .play-filters button { padding: 0 11px; font-size: 13px; }
+  /* Two even rows whatever the font: wide letters used to push a button onto a third row. */
+  .play-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+  .filters.play-filters button { padding: 0 6px; font-size: 14px; line-height: 1.25; }
   .play-groups { gap: 8px; }
   .play-group { padding: 6px 8px; }
   .play-group-head { padding: 0 2px 4px; }
