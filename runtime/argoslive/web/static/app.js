@@ -381,7 +381,10 @@ const STARTUP_ACTIVE_PHASES = new Set(['setup', 'select-storage', 'write-configu
 function friendlyTag(rawTag) {
   const clean = typeof rawTag === 'string' ? rawTag.replace(/^ollama\//i, '').trim() : '';
   if (!clean) return '';
-  return window.argosWorkspace?.friendlyModel?.(clean) || clean;
+  const name = window.argosWorkspace?.friendlyModel?.(clean) || clean;
+  if (!clean.includes(':')) return name;
+  const suffix = clean.split(':').pop();
+  return name.includes(suffix) ? name : `${name} (${suffix})`;
 }
 let lastStorageView = null;
 let lastStorageError = false;
@@ -720,8 +723,7 @@ function syncSettingsModelActions() {
     for (const t of targets) {
       const opt = document.createElement('option');
       opt.value = t.tag;
-      const friendly = friendlyTag(t.tag);
-      opt.textContent = friendly && friendly !== t.tag ? `${friendly} (${t.tag})` : t.tag;
+      opt.textContent = friendlyTag(t.tag) || t.tag;
       select.append(opt);
     }
     if (prev && targets.some(t => t.tag === prev)) select.value = prev;
@@ -895,7 +897,7 @@ function deriveSettingsAssistantState(view) {
     stateWord = 'Starting';
     headline = 'Assistant is starting';
   } else if (failed) {
-    badge = 'Needs setup';
+    badge = 'Startup failed';
     tone = 'fail';
     stateWord = 'Startup failed';
     headline = 'Assistant failed to start';
@@ -920,9 +922,9 @@ function deriveSettingsAssistantState(view) {
   if (switching) {
     const targetTag = lastSelectionState?.model || null;
     modelsLine = targetTag ? `Switching to ${friendlyTag(targetTag)}.` : 'Model switch in progress.';
-  } else if (lastLiveError && !modelKnown) {
+  } else if (lastLiveError) {
     modelsLine = 'Chat and test models are unknown while Argos is not answering.';
-  } else if (notConfigured && !chatTag && !view.selectedTag) {
+  } else if (notConfigured && (!view.selectedTag || lastModelsView?.storage_state === 'not-configured')) {
     modelsLine = 'No model chosen yet.';
   } else if (chatTag && testTag) {
     modelsLine = chatTag === testTag
