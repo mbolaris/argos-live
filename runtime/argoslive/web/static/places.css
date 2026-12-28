@@ -64,6 +64,8 @@
 .tries b { font: 600 28px/1.2 var(--serif); letter-spacing: .16em; }
 .tries span { flex: 1 1 200px; color: var(--soft); }
 .agrees { color: #7fe3d5; font-weight: 600; } .clashes { color: #f5ab96; font-weight: 600; }
+.try-mark { font-style: normal; }
+.board-tray { margin: 14px 0; }
 .lock { justify-self: start; max-width: 100%; padding: 24px; border-radius: 22px; background: #221708; }
 .dials { display: flex; gap: 10px; }
 .dial { display: grid; flex: 1 1 82px; width: 82px; min-width: 0; overflow: hidden; border-radius: 14px; background: #0f0b06; }

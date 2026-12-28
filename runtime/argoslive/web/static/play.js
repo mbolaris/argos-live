@@ -3,7 +3,125 @@
   const $ = (id) => document.getElementById(id);
   const argos = window.argosWorkspace;
   const STORE = 'argos.play';
+  const WORK_STORE = 'argos.play.work';
   let puzzles = [], progress = {}, filter = 'beat';
+
+  function readStorage(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch { return null; }
+  }
+  function writeStorage(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
+  }
+  function readWorkAll() {
+    const raw = readStorage(WORK_STORE);
+    if (!raw) return {};
+    const known = new Set(puzzles.map((p) => p.id));
+    const clean = {};
+    for (const [id, entry] of Object.entries(raw)) {
+      if (known.size && !known.has(id)) continue;
+      if (entry && typeof entry === 'object' && !Array.isArray(entry)) clean[id] = entry;
+    }
+    return clean;
+  }
+  function cleanDraft(puzzle, raw) {
+    const draft = { answer: {}, clues: [], elim: {} };
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return draft;
+    if (raw.answer && typeof raw.answer === 'object' && !Array.isArray(raw.answer)) {
+      if (puzzle.kind === 'code') {
+        const syms = [...(puzzle.symbols || [])];
+        for (const f of puzzle.fields) {
+          if (!(f.key in raw.answer)) continue;
+          const s = String(raw.answer[f.key]);
+          if (syms.includes(s)) draft.answer[f.key] = f.type === 'int' ? Number(s) : s;
+        }
+      } else if (puzzle.kind === 'board') {
+        const allowed = new Set(puzzle.fields[0]?.options || []);
+        const used = new Set();
+        for (const f of puzzle.fields) {
+          const val = raw.answer[f.key];
+          if (typeof val === 'string' && allowed.has(val) && !used.has(val)) {
+            draft.answer[f.key] = val;
+            used.add(val);
+          }
+        }
+      } else {
+        const docIds = new Set((puzzle.docs || []).map((d) => d.id));
+        for (const f of puzzle.fields) {
+          const val = raw.answer[f.key];
+          if (f.type === 'str_set') {
+            if (Array.isArray(val)) draft.answer[f.key] = [...new Set(val.filter((id) => typeof id === 'string' && docIds.has(id)))];
+          } else if (f.type === 'bool') {
+            if (typeof val === 'boolean') draft.answer[f.key] = val;
+          } else if (Array.isArray(f.options) && f.options.length) {
+            if (f.options.includes(val)) draft.answer[f.key] = val;
+          } else if (f.type === 'int') {
+            if (typeof val === 'number' && Number.isInteger(val) && Math.abs(val) <= 1e9) draft.answer[f.key] = val;
+          } else if (typeof val === 'string' && val.length > 0 && val.length <= 200) {
+            draft.answer[f.key] = val;
+          }
+        }
+      }
+    }
+    const ruleCount = puzzle.text.filter((row) => row.rule).length;
+    if (Array.isArray(raw.clues)) {
+      draft.clues = [...new Set(raw.clues.filter((i) => Number.isInteger(i) && i >= 0 && i < ruleCount))].sort((a, b) => a - b);
+    }
+    if (puzzle.kind === 'board' && raw.elim && typeof raw.elim === 'object' && !Array.isArray(raw.elim)) {
+      const fieldKeys = new Set(puzzle.fields.map((f) => f.key));
+      const allowed = new Set(puzzle.fields[0]?.options || []);
+      for (const [k, list] of Object.entries(raw.elim)) {
+        if (!fieldKeys.has(k) || !Array.isArray(list)) continue;
+        const cleanList = [...new Set(list.filter((n) => typeof n === 'string' && allowed.has(n)))];
+        if (cleanList.length) draft.elim[k] = cleanList;
+      }
+    }
+    return draft;
+  }
+  function hasDraftContent(puzzle, draft) {
+    if (!draft) return false;
+    if (draft.clues && draft.clues.length) return true;
+    if (draft.elim && Object.values(draft.elim).some((list) => list.length)) return true;
+    for (const f of puzzle.fields) {
+      const v = draft.answer?.[f.key];
+      if (f.type === 'str_set') {
+        if (Array.isArray(v) && v.length) return true;
+      } else if (v !== undefined && v !== null && v !== '') return true;
+    }
+    return false;
+  }
+  function loadDraft(puzzle) {
+    return cleanDraft(puzzle, readWorkAll()[puzzle.id]);
+  }
+  function saveDraft(puzzle, draft) {
+    if (progress[puzzle.id]?.solved) return;
+    const all = readWorkAll();
+    if (hasDraftContent(puzzle, draft)) all[puzzle.id] = draft;
+    else delete all[puzzle.id];
+    writeStorage(WORK_STORE, all);
+  }
+  function clearDraft(puzzleId) {
+    const all = readWorkAll();
+    if (puzzleId in all) { delete all[puzzleId]; writeStorage(WORK_STORE, all); }
+  }
+  function hasWork(puzzle) {
+    if (progress[puzzle.id]?.solved) return false;
+    return hasDraftContent(puzzle, loadDraft(puzzle));
+  }
+  function snapshotDraft(puzzle, answer, clues, elim) {
+    const out = {};
+    for (const f of puzzle.fields) {
+      const v = answer[f.key];
+      if (f.type === 'str_set') {
+        if (v instanceof Set && v.size) out[f.key] = [...v].sort();
+      } else if (v !== undefined && v !== null && v !== '') out[f.key] = v;
+    }
+    return { answer: out, clues: [...clues].sort((a, b) => a - b), elim: Object.fromEntries(Object.entries(elim).filter(([, list]) => list.length).map(([k, list]) => [k, [...list]])) };
+  }
 
   function make(tag, className, text) {
     const node = document.createElement(tag);
@@ -61,21 +179,36 @@
     return [right, near];
   }
 
-  const local = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
+  const local = () => {
+    const raw = readStorage(STORE);
+    if (!raw) return {};
+    const known = new Set(puzzles.map((p) => p.id));
+    const clean = {};
+    for (const [id, row] of Object.entries(raw)) {
+      if (known.size && !known.has(id)) continue;
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const { tries, solved } = row;
+      if (typeof tries !== 'number' || !Number.isInteger(tries) || tries < 0 || tries > 9999) continue;
+      if (solved !== null && solved !== undefined && Number.isNaN(Date.parse(String(solved)))) continue;
+      clean[id] = { tries, solved: solved || null, first: row.first === true, hint: row.hint === true };
+    }
+    return clean;
+  };
   async function save(id, solved, hint) {
     if (argos.desktop) {
       const response = await fetch('/api/play', { method: 'POST', cache: 'no-store',
         headers: { 'Content-Type': 'application/json', 'X-Argos-Token': argos.token }, body: JSON.stringify({ task: id, solved, hint }) });
       if (!response.ok) throw Error();
       progress = (await response.json()).progress;
-      return;
+      return true;
     }
     // The phone site takes no writes, so a phone keeps its own record.
     const row = progress[id] || { tries: 0, solved: null, first: false, hint: false };
     if (!row.solved) {
       progress[id] = { tries: row.tries + 1, first: solved && !row.tries, hint: row.hint || hint, solved: solved ? new Date().toISOString() : null };
-      localStorage.setItem(STORE, JSON.stringify({ ...local(), [id]: progress[id] }));
+      return writeStorage(STORE, { ...local(), [id]: progress[id] });
     }
+    return true;
   }
 
   const filters = { beat: ['Beat both models', (p) => p.beat_all], open: ['Not solved yet', (p) => !progress[p.id]?.solved],
@@ -110,8 +243,14 @@
 
   function words(text) { const s = String(text).replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); }
 
-  function play(puzzle) {
+  function play(puzzle, restoreOverride) {
+    const isSolved = Boolean(progress[puzzle.id]?.solved);
+    const savedDraft = isSolved ? { answer: {}, clues: [], elim: {} } : (restoreOverride || loadDraft(puzzle));
     const board = $('board'), answer = {}, spots = {};
+    const clues = new Set(savedDraft.clues || []);
+    const elim = Object.fromEntries(Object.entries(savedDraft.elim || {}).map(([k, list]) => [k, [...list]]));
+    let codeTouched = puzzle.kind === 'code' && Object.keys(savedDraft.answer || {}).length > 0;
+    let undoReset = null;
     document.title = puzzle.title + ' · Argos Live';
     $('shelf').hidden = true;
     board.hidden = false;
@@ -130,11 +269,33 @@
     }
     const says = make('p', 'says');
     says.setAttribute('role', 'status');
-    const changed = () => { says.textContent = ''; for (const node of Object.values(spots)) node.classList.remove('right', 'wrong'); };
+    const undoBtn = button('quiet', 'Undo', () => {
+      if (!undoReset) return;
+      const prev = undoReset;
+      undoReset = null;
+      saveDraft(puzzle, prev);
+      play(puzzle, prev);
+    });
+    undoBtn.hidden = true;
+    const persist = () => {
+      if (isSolved || progress[puzzle.id]?.solved) return;
+      if (puzzle.kind === 'code' && !codeTouched && !clues.size) { clearDraft(puzzle.id); return; }
+      saveDraft(puzzle, snapshotDraft(puzzle, answer, clues, elim));
+    };
+    const changed = () => {
+      undoReset = null;
+      undoBtn.hidden = true;
+      says.textContent = '';
+      for (const node of Object.values(spots)) node.classList.remove('right', 'wrong');
+      persist();
+    };
 
     if (puzzle.kind === 'code') {
       const symbols = [...puzzle.symbols], lock = make('div', 'lock'), dials = make('div', 'dials');
-      const code = puzzle.fields.map((_, i) => symbols[i]);
+      const code = puzzle.fields.map((f, i) => {
+        const savedVal = savedDraft.answer[f.key];
+        return savedVal !== undefined && symbols.includes(String(savedVal)) ? String(savedVal) : symbols[i];
+      });
       const marks = [];
       const paint = () => {
         puzzle.fields.forEach((f, i) => { answer[f.key] = f.type === 'int' ? Number(code[i]) : code[i]; });
@@ -153,7 +314,7 @@
           out.textContent = code[i]; up.textContent = at(-1); down.textContent = at(1);
           up.setAttribute('aria-label', field.label + ': turn to ' + at(-1)); down.setAttribute('aria-label', field.label + ': turn to ' + at(1));
         };
-        function spin(by) { code[i] = at(by); show(); changed(); paint(); }
+        function spin(by) { code[i] = at(by); codeTouched = true; show(); paint(); changed(); }
         dial.append(up, out, down);
         spots[field.key] = dial;
         dials.append(dial);
@@ -161,8 +322,7 @@
       });
       const tries = make('ul', 'tries');
       puzzle.guesses.forEach((g) => {
-        const row = make('li'), mark = make('em');
-        mark.style.fontStyle = 'normal';
+        const row = make('li'), mark = make('em', 'try-mark');
         marks.push(mark);
         row.append(make('b', '', g.guess), make('span', '', (g.right || 'None') + ' in the right place, ' + (g.near || 'none') + ' in the wrong place'), mark);
         tries.append(row);
@@ -172,8 +332,11 @@
       side.append(lock);
       paint();
     } else if (puzzle.kind === 'board') {
-      let chosen = puzzle.fields[0].key;
-      const slots = make('div', 'slots'), tray = make('div', 'chips');
+      for (const f of puzzle.fields) {
+        if (typeof savedDraft.answer[f.key] === 'string') answer[f.key] = savedDraft.answer[f.key];
+      }
+      let chosen = puzzle.fields.find((f) => !answer[f.key])?.key || puzzle.fields[0].key;
+      const slots = make('div', 'slots'), tray = make('div', 'chips board-tray');
       const paint = (focus) => {
         slots.replaceChildren(...puzzle.fields.map((field) => {
           const value = answer[field.key];
@@ -197,39 +360,39 @@
       };
       paint();
       side.append(make('p', 'lead', 'Tap a name to place it. Tap a filled place to take it out.'), tray, slots);
-      tray.style.margin = '14px 0';
     } else {
       const form = make('div', 'answers');
       for (const field of puzzle.fields) {
         const group = make('fieldset'), legend = make('legend', '', field.label);
         const options = field.type === 'bool' ? [[true, 'Yes'], [false, 'No']] : (field.options || []).map((o) => [o, words(o) + (field.unit ? ' ' + field.unit : '')]);
         if (field.type === 'str_set') {
-          answer[field.key] = new Set();
+          answer[field.key] = new Set(Array.isArray(savedDraft.answer[field.key]) ? savedDraft.answer[field.key] : []);
           const records = make('div', 'records');
           for (const doc of puzzle.docs) {
             const node = button('record', undefined, () => {
               const picked = answer[field.key];
               if (!picked.delete(doc.id)) picked.add(doc.id);
               node.setAttribute('aria-pressed', String(picked.has(doc.id)));
-              changed();
               count.textContent = picked.size + ' chosen';
+              changed();
             });
-            node.setAttribute('aria-pressed', 'false');
+            node.setAttribute('aria-pressed', String(answer[field.key].has(doc.id)));
             node.append(make('small', '', doc.id.replace('DOC-0', 'Record ').replace('DOC-', 'Record ') + ' · ' + doc.when), doc.text);
             records.append(node);
           }
           rules.append(make('h2', '', 'The records'), make('p', 'lead', 'Tap each one that counts as evidence.'), records);
-          const count = make('p', 'lead', '0 chosen');
+          const count = make('p', 'lead', answer[field.key].size + ' chosen');
           group.append(legend, count);
         } else if (options.length) {
           const chips = make('div', 'chips');
+          if (field.key in savedDraft.answer) answer[field.key] = savedDraft.answer[field.key];
           for (const [value, text] of options) {
             const chip = button('', text, () => {
               answer[field.key] = value;
-              changed();
               for (const other of chips.children) other.setAttribute('aria-pressed', String(other === chip));
+              changed();
             });
-            chip.setAttribute('aria-pressed', 'false');
+            chip.setAttribute('aria-pressed', String(answer[field.key] === value));
             chips.append(chip);
           }
           group.append(legend, chips);
@@ -239,6 +402,10 @@
           input.autocomplete = 'off';
           label.htmlFor = input.id;
           if (field.hint) label.append(make('span', 'hint', field.hint));
+          if (field.key in savedDraft.answer) {
+            answer[field.key] = savedDraft.answer[field.key];
+            input.value = String(savedDraft.answer[field.key]);
+          }
           const read = () => {
             const text = input.value.trim().replace(/[−–]/, '-').replace(/,/g, '');
             answer[field.key] = field.type !== 'int' ? text : /^-?\d{1,9}$/.test(text) ? Number(text) : undefined;
@@ -270,9 +437,16 @@
       const right = Object.values(last).filter(Boolean).length, solved = right === puzzle.fields.length;
       go.disabled = true;
       let kept = true;
-      try { await save(puzzle.id, solved, false); } catch { kept = false; }
+      try { kept = await save(puzzle.id, solved, false); } catch { kept = false; }
       go.disabled = false;
-      if (solved) { says.textContent = puzzle.kind === 'code' ? 'Click. It opens.' : 'All correct.'; win(puzzle, board, kept); return; }
+      if (solved) {
+        clearDraft(puzzle.id);
+        says.textContent = puzzle.kind === 'code' ? 'Click. It opens.' : 'All correct.';
+        resetBtn.hidden = true;
+        undoBtn.hidden = true;
+        win(puzzle, board, kept);
+        return;
+      }
       says.textContent = (puzzle.kind === 'code' ? 'Stuck. ' : 'Not yet. ') + right + ' of ' + puzzle.fields.length + ' right.' + (kept ? '' : ' That try could not be saved.');
       hint.hidden = false;
     });
@@ -282,13 +456,35 @@
       says.textContent = 'Not right yet: ' + wrong.join(', ') + '.';
     });
     hint.hidden = true;
+    const resetBtn = button('quiet', 'Start again', () => {
+      const current = snapshotDraft(puzzle, answer, clues, elim);
+      const had = hasDraftContent(puzzle, current) || (puzzle.kind === 'code' && codeTouched);
+      clearDraft(puzzle.id);
+      if (!had) { says.textContent = 'Nothing entered yet.'; return; }
+      undoReset = current;
+      codeTouched = false;
+      play(puzzle, { answer: {}, clues: [], elim: {} });
+      // Re-wire undo onto the freshly rendered board.
+      const freshUndo = board.querySelector('.play-undo');
+      const freshSays = board.querySelector('.says');
+      if (freshSays) freshSays.textContent = 'Cleared your entries. Your tries did not change.';
+      if (freshUndo) {
+        freshUndo.hidden = false;
+        freshUndo.onclick = () => {
+          saveDraft(puzzle, current);
+          play(puzzle, current);
+        };
+      }
+    });
+    resetBtn.hidden = isSolved;
+    undoBtn.classList.add('play-undo');
     const act = make('div', 'act');
-    act.append(go, hint);
+    act.append(go, hint, resetBtn, undoBtn);
     const lock = side.querySelector('.lock');
     (lock || side).append(act, says);
     table.append(rules, lock || side);
     board.append(table);
-    if (progress[puzzle.id]?.solved) win(puzzle, board, true, true);
+    if (isSolved) win(puzzle, board, true, true);
     scrollTo(0, 0);
     heading.focus({ preventScroll: true });
   }
