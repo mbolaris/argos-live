@@ -394,7 +394,7 @@ def validate(data):
 
 def _validate_worked(items, families):
     """The same number of practice items for every family, the rest held out evenly, and prompts that name each output key."""
-    practice = 6 if len(families) == 2 else 3
+    practice = 8 if len(families) == 2 else 3
     counts = {}
     for item in items:
         family, rule = item.get('category'), item['scorer']

@@ -465,8 +465,10 @@ SUITES = {'long-jobs': dict(queue=queue, recover=recover),
 LEVELS = dict(queue=(8, 11), recover=(16, 20, 24), storage=(16,), access=(9,), network=(4,), backup=(16,), incident=(12,))
 # A campaign gave one run 30 minutes and four runs two hours when these sizes were set (45 minutes
 # and three hours since 2026-12-27), and these questions take about a minute each. All 30 pc-admin questions took 1,799 and 1,821 seconds.
-HALF = {'long-jobs': 6, 'pc-admin': 3}
-HELD_OUT = {'long-jobs': 6, 'pc-admin': 2}
+# Two long-jobs rounds on 2026-12-28 with 6 and 6 changed 5 of 12 practice answers and got none wrong
+# twice, so scores move by luck. More practice questions leave more room to show a gain in the same time.
+HALF = {'long-jobs': 8, 'pc-admin': 3}
+HELD_OUT = {'long-jobs': 4, 'pc-admin': 2}
 
 
 def make(suite, family, number, partition, level, seed=None):

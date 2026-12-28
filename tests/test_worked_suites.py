@@ -368,7 +368,7 @@ class WorkedSuiteTests(unittest.TestCase):
         for suite, families in FAMILIES.items():
             items = ability.load(suite)['items']
             self.assertEqual(Counter((i['category'], i['scorer']['partition']) for i in items),
-                             {(f, p): 6 if suite == 'long-jobs' else 3 if p == 'practice' else 2
+                             {(f, p): dict(practice=8, heldout=4)[p] if suite == 'long-jobs' else dict(practice=3, heldout=2)[p]
                               for f in families for p in ('practice', 'heldout')})
             self.assertEqual(len({i['prompt'] for i in items}), len(items))
         names = generator().NAMES

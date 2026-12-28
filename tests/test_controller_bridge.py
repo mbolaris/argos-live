@@ -1859,8 +1859,8 @@ class ControllerBridgeTests(unittest.TestCase):
                 'coverage': {'completed': 24, 'total': 24, 'complete': True},
                 'prompt_fingerprint': {'workspace_agents_sha256':
                                        controller_bridge.instruction_changes.digest(agents.read_bytes())},
-                'summary': {'correct': score + 9, 'total': 24, 'format_errors': 0, 'partitions': {
-                    'practice': {'correct': score, 'total': 12}, 'heldout': {'correct': 9, 'total': 12}}}}}}
+                'summary': {'correct': score + 6, 'total': 24, 'format_errors': 0, 'partitions': {
+                    'practice': {'correct': score, 'total': 16}, 'heldout': {'correct': 6, 'total': 8}}}}}}
 
         bridge.run_child = child
         _request, turn = self.begin(bridge)
@@ -1876,10 +1876,10 @@ class ControllerBridgeTests(unittest.TestCase):
 
     def test_one_baseline_above_the_reachable_bar_stops_baselines_and_edits(self):
         with workload.reserve(self.home, 'controller') as parent:
-            bridge, call, started = self.campaign_with_scores(parent, [11])
+            bridge, call, started = self.campaign_with_scores(parent, [15])
             value = call('evaluation')['value']
             self.assertEqual(value['change_room'], {'possible': False, 'scored': 'practice',
-                                                    'best': 11, 'needed': 13, 'total': 12})
+                                                    'best': 15, 'needed': 17, 'total': 16})
             self.assertEqual(bridge.outcomes[0]['change_room'], value['change_room'])
             with patch.object(bridge, '_validate_task_scope'):
                 for kind, params in (('evaluation', {}), ('edit', self.EDIT)):
@@ -1895,7 +1895,7 @@ class ControllerBridgeTests(unittest.TestCase):
 
     def test_a_measured_change_is_never_cut_short(self):
         with workload.reserve(self.home, 'controller') as parent:
-            bridge, call, started = self.campaign_with_scores(parent, [9, 10, 12, 12])
+            bridge, call, started = self.campaign_with_scores(parent, [13, 14, 16, 16])
             self.assertTrue(call('evaluation')['value']['change_room']['possible'])
             self.assertTrue(call('evaluation')['value']['change_room']['possible'])
             with patch.object(bridge, '_validate_task_scope'):
@@ -1909,13 +1909,13 @@ class ControllerBridgeTests(unittest.TestCase):
                                                   'expected_sha256': '2' * 64})['status'], 'completed')
             # The restored instructions are judged by their own two baselines, not by the candidate runs.
             sha256 = self.EDIT['expected_sha256']
-            self.assertEqual(bridge._change_room(sha256)['best'], 10)
+            self.assertEqual(bridge._change_room(sha256)['best'], 14)
             self.assertEqual(started, ['evaluation'] * 2 + ['edit'] + ['evaluation'] * 2 + ['resolve'])
             parent.complete()
 
     def test_health_checks_are_not_judged_for_room(self):
         with workload.reserve(self.home, 'controller') as parent:
-            bridge, call, _started = self.campaign_with_scores(parent, [12], evaluation_limit=1, runtime_health=True)
+            bridge, call, _started = self.campaign_with_scores(parent, [16], evaluation_limit=1, runtime_health=True)
             self.assertNotIn('change_room', call('evaluation')['value'])
             self.assertNotIn('change_room', bridge.outcomes[0])
             parent.complete()
