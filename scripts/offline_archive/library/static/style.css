@@ -25,10 +25,11 @@ input, textarea { background: #0a1219; border: 1px solid #3d5361; border-radius:
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .skip { position: absolute; left: -999px; } .skip:focus { left: 12px; top: 12px; z-index: 20; background: var(--ink); padding: 8px; }
 
-.bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 22px; padding: 12px max(20px, calc((100vw - 1320px) / 2)); background: var(--ink); border-bottom: 1px solid var(--line); }
+.bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 16px; padding: 12px max(20px, calc((100vw - 1320px) / 2)); background: var(--ink); border-bottom: 1px solid var(--line); }
 .name { display: flex; gap: 10px; align-items: center; color: var(--text); text-decoration: none; font: 600 19px var(--serif); white-space: nowrap; }
-.find { position: relative; flex: 1; max-width: 640px; }
-.bar nav { display: flex; align-items: center; gap: 18px; margin-left: auto; }
+.find { position: relative; flex: 1; min-width: 160px; max-width: 640px; }
+.find input { min-height: 44px; }
+.bar nav { display: flex; align-items: center; gap: 14px; margin-left: auto; }
 .bar nav a { color: var(--soft); text-decoration: none; } .bar nav a:hover, .bar nav a[aria-current] { color: var(--text); }
 .bar nav a[aria-current] { text-decoration: underline; text-decoration-color: var(--lamp); text-decoration-thickness: 2px; text-underline-offset: 7px; }
 /* Shown only behind the phone relay, where Argos answers at / on the same address. */
@@ -85,7 +86,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 34px 20px 80px; outline: none
 .empty-shelves { margin-top: 18px; }
 .results { list-style: none; margin: 8px 0 0; padding: 0; }
 .results li { border-top: 1px solid var(--line); }
-.result { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; color: var(--text); text-decoration: none; }
+.result { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 44px; padding: 12px 0; color: var(--text); text-decoration: none; }
 .result b { font: 600 18px/1.3 var(--serif); overflow-wrap: anywhere; } .result:hover b { text-decoration: underline; text-decoration-color: var(--lamp); }
 .result .lead { -webkit-line-clamp: 2; } mark { background: none; color: var(--lamp); }
 .kept { display: flex; align-items: center; gap: 10px; } .kept .result { flex: 1; } .note { white-space: pre-wrap; color: var(--lamp); overflow-wrap: anywhere; }
@@ -150,11 +151,18 @@ dialog { background: var(--panel); color: var(--text); border: 1px solid #3d5361
   .bar nav :is(a:not(.desktop), button) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; flex: 1; min-height: 54px; padding: 0; font-size: 12px; font-weight: 400; color: var(--soft); background: none; border: 0; border-radius: 10px; }
   .bar nav svg { display: block; width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
   .bar nav a[aria-current] { color: var(--lamp); text-decoration: none; } .bar nav #surprise { color: var(--text); background: none; }
-  #hints { max-height: 55dvh; scrollbar-color: var(--line) transparent; } #hints a { padding: 11px 10px; }
-  main { padding: 12px calc(16px + env(safe-area-inset-right)) 30px calc(16px + env(safe-area-inset-left)); }
+  #hints { max-height: 55dvh; scrollbar-color: var(--line) transparent; } #hints a { min-height: 44px; align-items: center; padding: 10px; }
+  main { padding: 10px calc(16px + env(safe-area-inset-right)) 30px calc(16px + env(safe-area-inset-left)); }
   h1 { font-size: 31px; } .hello p { font-size: 15px; } .block { margin-top: 30px; }
-  button, .button, .chip { min-height: 44px; } .chip { line-height: 32px; }
-  .chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding-inline: 16px; scrollbar-width: none; } .chip { flex: none; }
+  button, .button, .chip { min-height: 44px; }
+  .chip { display: inline-flex; align-items: center; padding: 0 14px; line-height: 1.2; }
+  .row a { display: inline-flex; align-items: center; min-height: 44px; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; margin: 10px -16px; padding-inline: 16px; scrollbar-width: none; } .chip { flex: none; }
+  .top-group { padding-top: 6px; }
+  .search-status { margin: 4px 0 6px; }
+  .result { padding: 10px 0; }
+  .trail a { display: inline-flex; align-items: center; min-height: 44px; }
+  .book { min-height: 44px; justify-content: center; }
 
   .homeparts { display: flex; flex-direction: column; } .finds { order: -1; margin-top: 20px; }
   .finds .picks { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 16px; margin-inline: -16px; padding-inline: 16px; scrollbar-width: none; }
