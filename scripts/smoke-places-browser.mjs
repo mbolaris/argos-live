@@ -148,9 +148,11 @@ try {
     await fits(page, 'Face-off');
     await page.locator('#act').getByRole('button', {name: 'B is better'}).click();
     await page.locator('#says').getByText('You picked').waitFor();
+    const history = await page.evaluate(async token => (await (await fetch('/api/faceoff', {headers: {'X-Argos-Token': token}})).json()), info.token);
+    check(history.matches.length === 1 && history.recent.length === 1 && !JSON.stringify(history.recent).includes('safe'), 'The vote is not in the head-to-head record');
     check(await page.locator('.answer.winner').count() === 1 && await page.locator('#scores tr').count() === 2, 'The vote was not shown');
     await fits(page, 'Face-off result');
-    await page.getByRole('button', {name: 'Ask another question'}).click();
+    await page.getByRole('button', {name: 'Ask these two again'}).click();
     await page.locator('#question').fill('Stop me');
     await page.locator('#setup .go').click();
     await page.getByRole('button', {name: 'Stop this round'}).click();
@@ -1835,6 +1837,248 @@ try {
     await desk.context().close();
   };
   await playKeeps();
+  const faceOffRound12 = async () => {
+    const models3 = [
+      {tag: 'chat-model:30b', size: 18e9},
+      {tag: 'qwen3.8:27b', size: 17e9},
+      {tag: 'slow-model:70b', size: 42e9},
+    ];
+    // Aggregate raw {a, b, pick, when} rows using the exact rules in faceoff.py.
+    const buildHistory = (rows) => {
+      const sMap = new Map();
+      const mMap = new Map();
+      for (const r of rows) {
+        for (const side of ['a', 'b']) {
+          const line = sMap.get(r[side]) || {model: r[side], won: 0, lost: 0, tied: 0};
+          line[r.pick === 'tie' ? 'tied' : r.pick === side ? 'won' : 'lost'] += 1;
+          sMap.set(r[side], line);
+        }
+        const pair = [r.a, r.b].sort();
+        const key = pair.join('\0');
+        const m = mMap.get(key) || {models: pair, won: [0, 0], tied: 0, last: null};
+        if (r.pick === 'tie') m.tied += 1;
+        else m.won[pair.indexOf(r[r.pick])] += 1;
+        m.last = r.when;
+        mMap.set(key, m);
+      }
+      return {
+        scores: [...sMap.values()].sort((a, b) => b.won - a.won || a.lost - b.lost || a.model.localeCompare(b.model)),
+        matches: [...mMap.values()].sort((a, b) => (b.won[0] + b.won[1] + b.tied) - (a.won[0] + a.won[1] + a.tied) || String(a.models).localeCompare(String(b.models))),
+        recent: rows.slice(-10).reverse().map(r => ({models: [r.a, r.b], winner: r.pick === 'tie' ? null : r[r.pick], when: r.when})),
+      };
+    };
+    const mkRows = (n, a = 'chat-model:30b', b = 'qwen3.8:27b') => Array.from({length: n}, (_, i) => ({
+      a, b, pick: i % 5 === 0 ? 'tie' : i % 2 === 0 ? 'a' : 'b',
+      when: `2026-12-${String(Math.max(1, 27 - Math.floor(i / 2))).padStart(2, '0')}T12:00:00+00:00`
+    }));
+    const ctx = await browser.newContext({viewport: {width: 1280, height: 860}});
+    const page = await ctx.newPage();
+    page.on('pageerror', e => errors.push(`faceOffRound12: ${e.message}`));
+    let state = {round: null, ...buildHistory([]), models: models3, suggested: ['chat-model:30b', 'qwen3.8:27b']};
+    let startRefuse = '';
+    let voteFail = false;
+    let voteDelay = 0;
+    await page.route('**/api/faceoff', r => r.fulfill({json: state}));
+    await page.route('**/api/faceoff/start', r => {
+      if (startRefuse) return r.fulfill({status: 409, json: {error: startRefuse}});
+      const body = JSON.parse(r.request().postData() || '{}');
+      state = {...state, round: {id: 'f1', question: body.question, elapsed: 65, phase: 'answering',
+        answers: [{text: '', state: 'thinking'}, {text: '', state: 'waiting'}]}, models: undefined, suggested: undefined};
+      return r.fulfill({json: state});
+    });
+    await page.route('**/api/faceoff/vote', async r => {
+      if (voteDelay) await new Promise(res => setTimeout(res, voteDelay));
+      if (voteFail) return r.fulfill({status: 503, json: {error: 'Vote could not be saved.'}});
+      const body = JSON.parse(r.request().postData() || '{}');
+      const m0 = 'chat-model:30b', m1 = 'qwen3.8:27b';
+      const rows = [{a: m0, b: m1, pick: body.pick, when: '2026-12-27T16:00:00+00:00'}];
+      state = {
+        ...buildHistory(rows),
+        models: models3, suggested: [m0, m1],
+        round: {id: body.round, question: state.round.question, phase: 'voted', pick: body.pick, answers: [
+          {model: m0, text: state.round.answers[0].text, state: state.round.answers[0].state, seconds: 6.1, tokens: 12, rate: 25.0},
+          {model: m1, text: state.round.answers[1].text, state: state.round.answers[1].state, seconds: 9.4, tokens: 14, rate: 29.0},
+        ]}
+      };
+      return r.fulfill({json: state});
+    });
+    await page.route('**/api/faceoff/stop', r => {
+      state = {...state, models: models3, suggested: ['chat-model:30b', 'qwen3.8:27b'],
+        round: {...state.round, phase: 'failed', problem: 'You stopped this round.'}};
+      return r.fulfill({json: state});
+    });
+
+    // 1. Empty state, above-the-fold button, localStorage untouched, examples fill without starting.
+    await page.goto(`http://127.0.0.1:${info.desktop}/faceoff?token=${info.token}`, {waitUntil: 'networkidle'});
+    await page.locator('#record-empty').waitFor({state: 'visible'});
+    const btnBottom = await page.locator('#setup .go').evaluate(el => el.getBoundingClientRect().bottom);
+    check(btnBottom < 860, `Start button below 860px fold: ${btnBottom}px`);
+    await page.locator('.fo-idea').first().click();
+    check((await page.locator('#question').inputValue()).includes('echo') && await page.locator('#round').isHidden(), 'Example did not fill without starting');
+    // Same model chosen twice is prevented in words.
+    await page.locator('#second').selectOption('chat-model:30b');
+    check(await page.locator('#setup .go').isDisabled() && (await page.locator('#start-note').textContent()).includes('two different models'), 'Same model was not prevented');
+    // 3 models: picking slow model warns before start.
+    await page.locator('#second').selectOption('slow-model:70b');
+    check((await page.locator('#slow-note').textContent()).includes('bigger than the graphics card'), 'Missing slow model warning');
+    // Server refusal shows verbatim next to button and keeps question.
+    startRefuse = 'A test is running, and Face-off would disturb it. Try again when it finishes.';
+    await page.locator('#setup .go').click();
+    await page.locator('#start-note').getByText(startRefuse).waitFor();
+    check((await page.locator('#question').inputValue()).includes('echo'), 'Refusal cleared the question');
+    startRefuse = '';
+
+    // 2. Answering: text selected in Answer A survives work on Answer B + blind check + reload keeps round.
+    await page.locator('#second').selectOption('qwen3.8:27b');
+    await page.locator('#setup .go').click();
+    await page.locator('#answers .answer').first().waitFor();
+    state = {...state, round: {...state.round, answers: [
+      {text: 'Answer A complete text that stays selectable.', state: 'done'},
+      {text: '', state: 'thinking'}
+    ]}};
+    await page.waitForTimeout(850);
+    await page.evaluate(() => {
+      const p = document.querySelector('#answers .answer .text');
+      const r = document.createRange();
+      r.selectNodeContents(p);
+      const s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+      window.__foNodeA = p;
+    });
+    state = {...state, round: {...state.round, answers: [
+      {text: 'Answer A complete text that stays selectable.', state: 'done'},
+      {text: '', state: 'writing'}
+    ]}};
+    await page.waitForTimeout(850);
+    const keptSel = await page.evaluate(() => ({
+      sameNode: window.__foNodeA === document.querySelector('#answers .answer .text'),
+      sel: window.getSelection().toString(),
+    }));
+    check(keptSel.sameNode && keptSel.sel.includes('Answer A complete text'), 'Polling replaced Answer A or lost text selection');
+    check(!/(Chat Model|Qwen|chat-model|qwen|slow-model|seconds)/i.test(await page.locator('#round').innerText()), 'Blind leak while answering');
+    // Reload during answering brings back same round.
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#answers').waitFor({state: 'visible'});
+    check(/^Time so far 1:0[5-9]$/.test(await page.locator('#elapsed').textContent()), 'Reload mid-round lost the time so far');
+
+    // 3. Stop keeps question -> Ask this question again refills it!
+    await page.getByRole('button', {name: 'Stop this round'}).click();
+    await page.locator('#says').getByText('You stopped this round.').waitFor();
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#says').getByText('You stopped this round.').waitFor();
+    await page.getByRole('button', {name: 'Ask this question again'}).click();
+    await page.locator('#setup').waitFor({state: 'visible'});
+    check((await page.locator('#question').inputValue()).includes('echo'), 'Stopped round lost question on retry');
+
+    // 4. Ready: cut + empty + very long answers fit at 390px, reload brings back ready, vote fail keeps buttons, vote succeeds, reload brings back voted!
+    state = {...state, models: undefined, suggested: undefined, round: {
+      id: 'f2', question: 'Test edge answers.', phase: 'ready',
+      answers: [{text: 'Long cut line. '.repeat(90), state: 'cut'}, {text: '', state: 'empty'}]
+    }};
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#answers .answer').first().getByText('It ran out of room here.').waitFor();
+    check(await page.locator('#answers .answer').nth(1).locator('.fo-cut-note').isHidden(), 'Empty answer wrongly showed cut note');
+    await page.locator('#answers .answer').nth(1).getByText('used all its room thinking').waitFor();
+    await page.setViewportSize({width: 390, height: 740});
+    await fits(page, 'narrow /faceoff ready long');
+    await page.setViewportSize({width: 1280, height: 860});
+    voteFail = true;
+    await page.getByRole('button', {name: 'A is better'}).click();
+    await page.locator('#trouble').getByText('Vote could not be saved.').waitFor();
+    check(await page.getByRole('button', {name: 'A is better'}).isEnabled() && await page.locator('#answers').isVisible(), 'Failed vote hid answers or buttons');
+    voteFail = false;
+    await page.getByRole('button', {name: 'A is better'}).click();
+    await page.locator('#says').getByText('You picked Chat Model (30b).').waitFor();
+    check(!/\bfaster\b|\bslower\b/i.test(await page.locator('#round').innerText()), 'Reveal called one model faster/slower from time');
+    // Reload after vote brings back the exact same voted round!
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#says').getByText('You picked Chat Model (30b).').waitFor();
+    check(await page.evaluate(() => localStorage.length === 0), 'Face-off saved data to localStorage');
+
+    // 5. Tie vote + leave while vote is pending causes no error.
+    state = {...state, models: undefined, suggested: undefined, round: {
+      id: 'f3', question: 'Tie test.', phase: 'ready', answers: [{text: 'One.', state: 'done'}, {text: 'Two.', state: 'done'}]
+    }};
+    await page.reload({waitUntil: 'networkidle'});
+    await page.getByRole('button', {name: 'Too close to call'}).click();
+    await page.locator('#says').getByText('You called it a tie.').waitFor();
+    check(await page.locator('.fo-card-badge', {hasText: 'Tie'}).count() === 2 && await page.locator('.answer.winner').count() === 0, 'Tie did not mark both cards as Tie');
+    state = {...state, models: undefined, suggested: undefined, round: {
+      id: 'f4', question: 'Leave mid-vote.', phase: 'ready', answers: [{text: 'One.', state: 'done'}, {text: 'Two.', state: 'done'}]
+    }};
+    await page.reload({waitUntil: 'networkidle'});
+    voteDelay = 250;
+    await page.getByRole('button', {name: 'B is better'}).click();
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await page.waitForTimeout(350);
+    voteDelay = 0;
+
+    // 6. Vote count thresholds (1, 9, 10, 40) + head-to-head follows 3-model dropdown choice.
+    const checkCount = async (rows, expectedNote, expectedRecent) => {
+      const p2 = await (await browser.newContext({viewport: {width: 1280, height: 860}})).newPage();
+      p2.on('pageerror', e => errors.push(`faceOff counts: ${e.message}`));
+      await p2.route('**/api/faceoff', r => r.fulfill({json: {round: null, ...buildHistory(rows), models: models3, suggested: ['chat-model:30b', 'qwen3.8:27b']}}));
+      await p2.goto(`http://127.0.0.1:${info.desktop}/faceoff?token=${info.token}`, {waitUntil: 'networkidle'});
+      check((await p2.locator('#h2h').textContent()).includes(expectedNote), 'Wrong h2h note: ' + await p2.locator('#h2h').textContent());
+      check(await p2.locator('#recent-votes li').count() === expectedRecent, `Expected ${expectedRecent} recent votes`);
+      check(!/better model/i.test(await p2.locator('#standings').innerText()), 'Standings called one model the better model');
+      if (rows.length >= 1) {
+        await p2.locator('#second').selectOption('slow-model:70b');
+        check((await p2.locator('#h2h').textContent()).includes('No votes for these two yet'), 'Head-to-head did not follow model choice');
+      }
+      await p2.context().close();
+    };
+    await checkCount(mkRows(1), 'Only 1 round so far', 1);
+    await checkCount(mkRows(9), 'Only 9 rounds so far', 9);
+    await checkCount(mkRows(10), 'Based on your picks over 10 rounds.', 10);
+    await checkCount(mkRows(40), 'Based on your picks over 40 rounds.', 10);
+
+    // 7. Offline server & single model installed.
+    for (const [mock, msg] of [
+      [{round: null, offline: true, scores: [], matches: [], recent: []}, 'The model server is not answering.'],
+      [{round: null, models: [models3[0]], suggested: [models3[0].tag], scores: [], matches: [], recent: []}, 'Face-off needs two installed models, and Argos found 1.']
+    ]) {
+      const p3 = await (await browser.newContext({viewport: {width: 1280, height: 860}})).newPage();
+      p3.on('pageerror', e => errors.push(`faceOff err: ${e.message}`));
+      await p3.route('**/api/faceoff', r => r.fulfill({json: mock}));
+      await p3.goto(`http://127.0.0.1:${info.desktop}/faceoff?token=${info.token}`, {waitUntil: 'networkidle'});
+      await p3.locator('#trouble').getByText(msg).waitFor();
+      check(await p3.locator('#setup').isHidden(), 'Setup showed when unavailable');
+      await p3.context().close();
+    }
+    await ctx.close();
+  };
+  await faceOffRound12();
+  const faceOffHolds = async () => {
+  // A pretend server that follows faceoff.py's shapes, so each reply can be delayed or refused.
+  const M = ['chat-model:30b', 'qwen3.8:27b', 'other:9b'], models = M.map(tag => ({tag, size: 18e9}));
+  const board = async (state) => {
+    const c = await browser.newContext({viewport: {width: 1280, height: 860}}), q = await c.newPage(); q.setDefaultTimeout(6000);
+    q.on('pageerror', e => errors.push(e.message));
+    await q.route('**/api/faceoff**', async r => {
+      const path = new URL(r.request().url()).pathname, act = path.split('/')[3] || '', body = r.request().postDataJSON?.() ?? {};
+      state.calls.push(act + (act === 'start' ? ' ' + body.models.join('+') : ''));
+      const reply = state.on?.(act, body); if (reply) return reply.wait ? (await new Promise(x => setTimeout(x, reply.wait)), r.fulfill({status: reply.status || 200, json: reply.json})) : r.fulfill({status: reply.status || 200, json: reply.json});
+      const done = !state.round || ['voted', 'failed'].includes(state.round.phase);
+      return r.fulfill({json: {round: state.round, scores: [], matches: [], recent: [], ...(done && !act ? {models, suggested: M.slice(0, 2)} : {})}});
+    });
+    await q.goto(`http://127.0.0.1:${info.desktop}/faceoff?token=${info.token}`); return q;
+  };
+  const rd = (phase, extra = {}) => ({id: 'r1', question: 'Why?', phase, answers: [0, 1].map(i => ({text: phase === 'answering' ? '' : 'text ' + i, state: phase === 'answering' ? (i ? 'waiting' : 'thinking') : 'done', ...(phase === 'voted' ? {model: M[i ? 2 : 0], seconds: 3, tokens: 5, rate: 9} : {})})), ...(phase === 'voted' ? {pick: 'a'} : {}), ...(phase === 'failed' ? {problem: 'You stopped this round.'} : {}), ...extra});
+    const jobs = {
+    async double() { const s = {round: null, calls: [], on: a => a === 'start' ? {wait: 700, json: {round: rd('answering'), scores: [], matches: [], recent: []}} : null}; const q = await board(s); await q.locator('#question').fill('x'); await q.locator('.go').click(); await q.waitForTimeout(100); check(await q.locator('#setup .go').isDisabled(), 'Face-off can be started twice at once'); },
+    async models() { const s = {round: null, calls: []}; const q = await board(s); await q.locator('#second').selectOption(M[2]); s.on = a => { if (a === 'start') { s.round = rd('failed'); return {json: {round: s.round, scores: [], matches: [], recent: []}}; } }; await q.locator('#question').fill('x'); await q.locator('.go').click(); await q.getByRole('button', {name: 'Ask this question again'}).click(); await q.locator('#setup').waitFor(); check(await q.locator('#second').inputValue() === M[2], 'A stopped round forgot the chosen models'); },
+    async change() { const s = {round: rd('voted'), calls: []}; const q = await board(s); await q.getByRole('button', {name: 'Change models'}).click(); await q.locator('#setup').waitFor(); check(await q.locator('#second').inputValue() === M[2], 'Change models did not start from the last pair'); },
+    async retry() { const s = {round: rd('voted'), calls: []}; const q = await board(s); await q.locator('#says').getByText('You picked').waitFor(); let n = 0; s.on = a => !a && n++ === 0 ? {status: 503, json: {}} : null; await q.getByRole('button', {name: 'Ask this question again'}).click(); await q.locator('#setup').waitFor(); check(await q.locator('#question').inputValue() === 'Why?', 'The question was lost when a load failed'); },
+    async lost() { const s = {round: rd('ready'), calls: []}; s.on = a => { if (a !== 'vote') return null; if (s.round.phase === 'voted') return {status: 409, json: {error: 'That round is not waiting for a vote.'}}; s.round = rd('voted'); return {status: 502, json: {}}; }; const q = await board(s); await q.getByRole('button', {name: 'A is better'}).click(); await q.locator('#says').getByText('You picked').waitFor(); check(!await q.locator('#trouble').isVisible(), 'A counted vote is still reported as a problem'); },
+    async other() { const s = {round: rd('voted'), calls: []}; const q = await board(s); await q.locator('#says').getByText('You picked').waitFor(); s.round = rd('answering', {id: 'r2'}); await q.getByRole('button', {name: 'Ask these two again'}).click(); await q.locator('#says').getByText('Working on Answer A').waitFor(); check(await q.locator('#round').isVisible(), 'A round from another tab left the page empty'); },
+    async back() { const s = {round: rd('answering'), calls: []}; const q = await board(s); await q.locator('#says').waitFor(); await q.evaluate(() => { dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true})); dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})); }); const n = s.calls.length; await q.waitForTimeout(1800); check(s.calls.length > n + 1, 'Face-off stopped updating after Back'); },
+    async record() { const s = {round: rd('ready'), calls: []}; const q = await board(s); await q.locator('#says').getByText('Both').waitFor(); check(!await q.locator('#standings').isVisible(), 'The record is shown while the choice is blind'); },
+  };
+    await Promise.all(Object.values(jobs).map(job => job()));
+  };
+  await faceOffHolds();
   check(!errors.length, errors.join('\n'));
   console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off, tune-up kept and undone');
 } finally {

@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / 'runtime'))
 from argoslive.ollama import Cancelled, NotRunning
 from argoslive.web import faceoff, server
 
-SECRETS = ('model', 'seconds', 'tokens', 'rate', 'size', 'context')
+SECRETS = ('model', 'seconds', 'tokens', 'rate', 'size', 'context', 'room')
 
 
 class Models:
@@ -65,6 +65,8 @@ class FaceOffTests(unittest.TestCase):
         self.models.gate.set()
         game.worker.join(10)
         ready = game.snapshot()
+        self.assertGreaterEqual(during['round']['elapsed'], 0)
+        self.assertNotIn('elapsed', ready['round'])
         for view in (dict(round=started), during, ready):
             self.assertNotIn('one:7b', json.dumps(view))
             self.assertNotIn('two:7b', json.dumps(view))
@@ -83,6 +85,43 @@ class FaceOffTests(unittest.TestCase):
         self.assertEqual((two['think'], two['options']['num_ctx']), (True, 4096))
         self.assertEqual((one['think'], one['options']['num_ctx']), (None, 8192))
         self.assertEqual(two['options']['num_predict'], one['options']['num_predict'])
+
+    def test_both_models_get_the_room_the_roomier_one_has_in_chat(self):
+        path = self.home / '.openclaw/openclaw.json'
+        config = json.loads(path.read_text(encoding='utf-8'))
+        config['agents']['defaults']['models'] = {'ollama/one:7b': {'params': {'maxTokens': 16384}}, 'ollama/two:7b': {'params': {'maxTokens': 512}}}
+        path.write_text(json.dumps(config), encoding='utf-8')
+        self.finish(self.game())
+        self.assertEqual([row[2]['options']['num_predict'] for row in self.models.asked], [16384, 16384])
+
+    def test_an_answer_is_sent_only_when_it_is_complete(self):
+        game = self.game()
+        real = self.models.chat
+
+        def slow(model, messages, *, callback, cancel, **options):
+            callback({'message': {'content': 'half a'}})
+            return real(model, messages, callback=callback, cancel=cancel, **options)
+        self.models.chat = slow
+        self.models.gate.clear()
+        game.start('Why?', ['one:7b', 'two:7b'])
+        for _ in range(200):
+            first = game.snapshot()['round']['answers'][0]
+            if first['state'] == 'writing':
+                break
+            threading.Event().wait(.005)
+        self.assertEqual(first, dict(text='', state='writing'))
+        self.models.gate.set()
+        game.worker.join(10)
+        self.assertEqual(game.snapshot()['round']['answers'][0]['text'], 'hello from it')
+
+    def test_each_pair_is_counted_on_its_own(self):
+        rows = [dict(a='x', b='y', pick='a', when='2026-12-01'), dict(a='y', b='x', pick='b', when='2026-12-02'),
+                dict(a='x', b='y', pick='tie', when='2026-12-03'), dict(a='z', b='x', pick='a')]
+        self.assertEqual(faceoff.matches(rows), [dict(models=['x', 'y'], won=[2, 0], tied=1, last='2026-12-03'),
+                                                 dict(models=['x', 'z'], won=[0, 1], tied=0, last=None)])
+        self.assertEqual([row['winner'] for row in faceoff.recent(rows)], ['z', None, 'x', 'x'])
+        self.assertEqual(len(faceoff.recent(rows * 5)), faceoff.RECENT)
+        self.assertEqual(faceoff.recent([]), [])
 
     def test_votes_are_counted_once_and_no_question_is_saved(self):
         game = self.game()

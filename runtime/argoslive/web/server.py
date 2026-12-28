@@ -729,7 +729,7 @@ class Handler(BaseHTTPRequestHandler):
                 current = act(body)
                 self.reply(200, current if path == '/api/game-mode' else
                            tune.snapshot() if path.startswith('/api/tuneup/') else
-                           {'round': current, 'scores': faceoff.scores(faceoff.results(game.home))})
+                           {'round': current, **faceoff.history(game.home)})
             except faceoff.Refused as error:
                 self.reply(409, {'error': str(error)})
             except (ValueError, TypeError):
