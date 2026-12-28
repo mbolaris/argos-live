@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'runtime'), str(ROOT / 'scripts')]
-from argoslive import results  # noqa: E402
+from argoslive import ability, results  # noqa: E402
 from argoslive.bench_ability import summaries  # noqa: E402
 from argoslive.web import benchmarks, faceoff, phone_workspace, tuneup, remote_monitor, server, workspace  # noqa: E402
 from argoslive.ollama import Cancelled  # noqa: E402
@@ -92,11 +92,13 @@ def seed_score_history(home):
             'summary': summaries(items), 'restoration': {'succeeded': True}, 'omitted_categories': []
         })
 
+    # Only the current version of a test can be run again from Score history.
+    current = ability.load('long-jobs')['version']
     for day, passed in [(10, 13), (11, 14), (12, 15), (13, 14)]:
-        save('long-jobs', '1.1.0', 24, passed, day, limit=8192, think=True, instructions='a')
+        save('long-jobs', current, 24, passed, day, limit=8192, think=True, instructions='a')
     for day, passed in [(14, 16), (15, 17)]:
-        save('long-jobs', '1.1.0', 24, passed, day, limit=8192, think=True, instructions='b')
-    save('long-jobs', '1.1.0', 24, 20, 26, limit=16384, think=True, instructions='a')
+        save('long-jobs', current, 24, passed, day, limit=8192, think=True, instructions='b')
+    save('long-jobs', current, 24, 20, 26, limit=16384, think=True, instructions='a')
 
     for day, passed in [(16, 18), (17, 19)]:
         save('quick', '1.0.0', 20, passed, day, limit=4096, think=True, instructions='a')
