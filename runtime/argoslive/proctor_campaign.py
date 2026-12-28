@@ -35,7 +35,7 @@ _STEP_SUITES = MEASUREMENT_SUITES
 # Mirrors controller_bridge.TOOL_REFUSAL_CODES; anything else is dropped.
 _STEP_REFUSAL_CODES = frozenset({
     'campaign-stop-requested', 'unsupported-evaluation-request', 'evaluation-limit-reached',
-    'no-owner-suite', 'owner-suite-mismatch', 'runs-outside-owner-suite'})
+    'no-owner-suite', 'owner-suite-mismatch', 'runs-outside-owner-suite', 'no-room-for-a-gain'})
 
 
 def validate_owner_task(owner_task, success_criteria):
@@ -206,6 +206,17 @@ def _public_host_observation(value):
     return {key: value[key] for key in fields}
 
 
+def _public_change_room(value):
+    """Keep only the counts that say whether a change could still have been kept."""
+    if not isinstance(value, dict) or type(value.get('possible')) is not bool:
+        return None
+    counts = {key: value.get(key) for key in ('best', 'needed', 'total')}
+    if any(type(count) is not int or not 0 <= count <= 1000 for count in counts.values()):
+        return None
+    scored = value.get('scored') if value.get('scored') in {'practice', 'summary', 'all'} else 'all'
+    return {'possible': value['possible'], 'scored': scored, **counts}
+
+
 class Controller:
     """Reserve shared assistant resources until Proctor is finished and Argos is verified again."""
 
@@ -298,6 +309,7 @@ class Controller:
         if type(evaluation_limit) is not int or not 1 <= evaluation_limit <= 8:
             evaluation_limit = None
         host_observation = _public_host_observation(campaign.get('host_observation'))
+        change_room = _public_change_room(campaign.get('change_room'))
         public_campaign = {
             'status': campaign.get('status'),
             'outcome': campaign.get('outcome'),
@@ -312,6 +324,8 @@ class Controller:
             public_campaign['evaluation_limit'] = evaluation_limit
         if host_observation is not None:
             public_campaign['host_observation'] = host_observation
+        if change_room is not None:
+            public_campaign['change_room'] = change_room
         return {
             'status': value.get('status') if value.get('status') in {'completed', 'incomplete'} else 'incomplete',
             'owner_task': owner_task,
@@ -454,6 +468,14 @@ class Controller:
                 message = MESSAGES['idle']
         elif phase == 'idle':
             message = 'Ready. Starting pauses everyday chat; Argos resumes after the model reply is verified.'
+        if phase == 'completed' and isinstance(result, dict):
+            campaign_result = result.get('campaign')
+            room = campaign_result.get('change_room') if isinstance(campaign_result, dict) else None
+            if room and campaign_result.get('outcome') == 'no_room_for_a_gain':
+                part = 'practice questions' if room['scored'] == 'practice' else 'test'
+                message = (f"Argos stopped early to save time. It already scores {room['best']} of "
+                           f"{room['total']} on the {part}, and keeping a change would take {room['needed']}, so no change "
+                           'could have been kept. Choose a harder test.')
         if phase == 'incomplete' and isinstance(result, dict):
             campaign_result = result.get('campaign')
             if (isinstance(campaign_result, dict) and

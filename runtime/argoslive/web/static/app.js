@@ -6719,6 +6719,9 @@ function renderProctorCampaignResult(result) {
     parts.push(`Diagnostic: ${stage} stopped · ${result.failure_code}`);
   }
   if (campaign.outcome) parts.push(`Campaign: ${campaign.outcome} · audit ${campaign.audit_status || 'not verified'} · ${campaign.controller_turns ?? '?'} turns`);
+  const room = campaign.change_room;
+  if (campaign.outcome === 'no_room_for_a_gain' && room)
+    parts.push(`No room for a gain: best baseline ${room.best} of ${room.total}, but keeping a change would take ${room.needed}.`);
   if (ids.length) parts.push(`Saved evaluation IDs: ${ids.join(', ')}`);
   const hostObservation = campaign.host_observation;
   if (hostObservation?.schema === 'argos-host-observation/1' && hostObservation.system === 'paired-ssh') {

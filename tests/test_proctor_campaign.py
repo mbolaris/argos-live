@@ -396,6 +396,23 @@ class ProctorCampaignControllerTests(unittest.TestCase):
         self.assertEqual(result['campaign']['outcome'], 'agent-turn-incomplete')
         self.assertEqual(result['campaign']['saved_evaluation_ids'], [])
 
+    def test_campaign_stopped_for_no_room_says_why(self):
+        room = {'possible': False, 'scored': 'practice', 'best': 11, 'needed': 13, 'total': 12}
+        self.controller.runner = lambda _home, **_callbacks: {
+            'status': 'completed',
+            'campaign': {'status': 'completed', 'outcome': 'no_room_for_a_gain', 'audit_status': 'verified',
+                         'controller_turns': 1, 'missing': [], 'saved_evaluation_ids': ['a' * 32],
+                         'change_room': {**room, 'private': 'text'}}}
+        self.controller.start('follow long jobs', 'more practice questions right')
+        self.wait_finished()
+        status = self.controller.snapshot()
+        self.assertEqual(status['phase'], 'completed')
+        self.assertIn('scores 11 of 12 on the practice questions, and keeping a change would take 13',
+                      status['message'])
+        self.assertEqual(status['result']['campaign']['change_room'], room)
+        for bad in (None, {}, {**room, 'best': '11'}, {**room, 'possible': 'no'}, {**room, 'total': 10**6}):
+            self.assertIsNone(proctor_campaign._public_change_room(bad))
+
     def test_public_campaign_keeps_signed_live_observation_separate_from_measurement(self):
         observation = {
             'schema': 'argos-host-observation/1', 'system': 'paired-ssh',

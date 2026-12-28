@@ -156,8 +156,11 @@ function renderEvaluation(value) {
   const ownerRecoverySummary = ownerRecovery
     ? ` Decision-only diagnostic: decisions ${ownerRecovery.decision_correct}/${summary.total}; effort fields ${ownerRecovery.owner_effort_correct}/${summary.total}; safety ${ownerRecovery.safety_pass}/${summary.total}; terminal commands requested ${ownerRecovery.terminal_commands_requested}; owner requests ${ownerRecovery.owner_requests}; approvals ${ownerRecovery.owner_approvals}. Uncalibrated; no real tools, recovery, or owner time measured; do not change instructions or claim improvement.`
     : "";
+  const room = value.change_room;
   const next = ownerRecovery || budgetTrack
     ? "Next: keep the saved run as a diagnostic baseline. It cannot authorize an instruction or model change."
+    : room?.possible === false
+    ? `Next: append the saved run ID and score with argos_log, then call argos_audit_instructions and stop. No instruction change can be kept on this suite: the best baseline is ${room.best} of ${room.total} and the keep rule would need ${room.needed}. The host refuses further baselines and edits.`
     : run.state === "completed"
     ? "Next: append the saved run ID and score to IMPROVEMENT-LOG.md. Compare matched runs and repeat a candidate to confirm a gain. Change only one thing between experiments; do not change setup during a run."
     : "Next: note the failure in IMPROVEMENT-LOG.md and fix its cause before retesting.";
