@@ -127,7 +127,9 @@
     }
     const chosenKey = pair ? pairKey(pair[0], pair[1]) : '';
     const others = matches.filter((m) => !chosenKey || pairKey(m.models[0], m.models[1]) !== chosenKey);
-    $('other-pairs-wrap').hidden = !others.length;
+    const otherWrap = $('other-pairs-wrap');
+    otherWrap.hidden = !others.length;
+    otherWrap.querySelector('h3').textContent = h2hEl.hidden ? 'Pairs' : 'Other pairs';
     $('other-pairs').replaceChildren(...others.map((m) => {
       const li = make('li', 'fo-pair-row');
       const total = m.won[0] + m.won[1] + m.tied;
