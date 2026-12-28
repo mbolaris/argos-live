@@ -1,5 +1,5 @@
 """The Toronado runtime installer: apply, rollback and its refusals, on a throwaway tree."""
-import hashlib, importlib.util, io, json, os, pathlib, sys, tarfile, tempfile, unittest
+import hashlib, importlib.util, io, json, os, pathlib, sys, tarfile, tempfile, types, unittest
 
 HERE = pathlib.Path(__file__).resolve().parents[1] / 'scripts' / 'hands-off'
 os.environ.setdefault('ARGOS_HANDS_OFF_DIR', tempfile.mkdtemp())
@@ -165,6 +165,32 @@ class PreflightTests(unittest.TestCase):
             exec(compile(body, 'apply', 'exec'), ns)
         self.assertIn('refused before any change', str(stop.exception))
         self.assertEqual([c for c in calls if c[0] == 'installer'], [])
+
+    def health(self, **campaign):
+        """Run the whole health step against a finished campaign; return its verdict and installer calls."""
+        result = {'outcome': 'no_change_audited', 'audit_status': 'verified', 'missing': [],
+                  'saved_evaluation_ids': ['a' * 32], **campaign}
+        ns, calls, body = self.remote('health', current=self.RECEIPT['expect_after'], campaign_extra={
+            'assistant_ready': True, 'phase': 'completed', 'result': {'status': 'completed', 'campaign': result}})
+        ns['api'] = lambda *args, **kwargs: (200, b'{}')
+        ns['time'] = types.SimpleNamespace(time=lambda: 0, sleep=lambda seconds: None)
+        try:
+            exec(compile(body, 'health', 'exec'), ns)
+            failed = False
+        except SystemExit:
+            failed = True
+        return failed, [c[1] for c in calls if c[0] == 'installer']
+
+    def test_health_accepts_a_logged_and_audited_run_however_the_campaign_ends(self):
+        for outcome in ('no_change_audited', 'no_room_for_a_gain'):
+            with self.subTest(outcome=outcome):
+                self.assertEqual(self.health(outcome=outcome), (False, ['state', 'finalize']))
+
+    def test_health_still_refuses_incomplete_evidence_after_an_early_stop(self):
+        for change in ({'audit_status': None}, {'saved_evaluation_ids': []}, {'saved_evaluation_ids': ['a' * 32, 'b' * 32]},
+                       {'missing': ['host-verified log receipts for every saved evaluation']}, {'outcome': 'kept'}):
+            with self.subTest(change=change):
+                self.assertEqual(self.health(**{'outcome': 'no_room_for_a_gain', **change}), (True, ['state']))
 
     def test_local_refusals_need_no_toronado_contact(self):
         with self.assertRaises(SystemExit):

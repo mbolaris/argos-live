@@ -297,12 +297,15 @@ health_only_missing = {
 ok = (
     bool(result) and c.get('assistant_ready') is True and not c.get('active') and
     not c.get('failure_code') and len(ids) == 1 and
-    campaign_result.get('outcome') == 'no_change_audited' and
+    # A near-perfect quick score leaves no room for a gain, so the runtime ends the campaign early.
+    # On December 28, 2026 that healthy ending failed this check and the update was rolled back.
+    campaign_result.get('outcome') in {'no_change_audited', 'no_room_for_a_gain'} and
     campaign_result.get('audit_status') == 'verified' and
     set(missing).issubset(health_only_missing) and
     result.get('status') in {'completed', 'incomplete'}
 )
 say(stage='health', ok=bool(ok), saved_evaluations=len(ids), status=result.get('status'),
+    outcome=campaign_result.get('outcome'),
     audit_status=campaign_result.get('audit_status'), missing=missing)
 if not ok:
     raise SystemExit('health check failed')
