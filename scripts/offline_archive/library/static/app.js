@@ -150,7 +150,10 @@ function describeProblems(problems, shelves) {
     if (low.includes('guide index cannot be read')) return 'Field guides and recipes could not be read from the archive drive.';
     return String(msg);
   });
-  const liveNames = Array.isArray(shelves) ? shelves.map(s => s.name).filter(Boolean) : [];
+  // The Kitchen holds two things: Argos's own recipes, from the drive's index, and cooking books.
+  const noIndex = problems.some(msg => /not mounted|guide index/i.test(msg)), noBooks = problems.some(msg => /book server/i.test(msg));
+  const liveNames = (Array.isArray(shelves) ? shelves : []).filter(s => s.name).map(s =>
+    s.id === 'kitchen' && noIndex ? `${s.name} (books only)` : s.id === 'kitchen' && noBooks ? `${s.name} (recipes only)` : s.name);
   const working = liveNames.length
     ? `Still working: ${liveNames.join(', ')}. Search checks what is available.`
     : 'No books or guides can be reached right now. Your saved pages and notes are still safe.';
@@ -215,8 +218,11 @@ async function home() {
 }
 
 // --- search ----------------------------------------------------------------
-const KIND = {local: 'Guide', recipe: 'Recipe', reference: 'Guide', historical: 'Recipe', guide: 'Guide', document: 'Guide'};
-const SOURCE_LABEL = {local: 'Your area', recipe: 'Kitchen', reference: 'Kitchen', historical: 'Old cookbook', guide: 'Field guides', document: 'Source documents'};
+const KIND = {local: 'Guide', recipe: 'Recipe', reference: 'Cooking reference', historical: 'Historical cookbook', guide: 'Guide', document: 'Source document'};
+const SOURCE_LABEL = {local: 'Your area', recipe: 'Kitchen', reference: 'Kitchen', historical: 'Kitchen', guide: 'Field guides', document: 'Field guides'};
+// What a page is, from the name of the book it is in.
+const PAGE_KIND = [[/^maps_/, 'Map'], [/^phet/, 'Simulation'], [/stackexchange|^stackoverflow|^superuser|^serverfault|^askubuntu/, 'Question'],
+  [/^(khanacademy|crashcourse|ted_)/, 'Video'], [/^wiktionary/, 'Dictionary'], [/^(gutenberg|survivorlibrary)/, 'Book']];
 let searchView = null;
 function resultMeta(row) {
   if (row.kind !== undefined) {
@@ -226,23 +232,31 @@ function resultMeta(row) {
     if (row.at) bits.push(`Section: ${row.at}`);
     return bits.filter(Boolean).join(' · ');
   }
-  const book = app.books[row.book];
-  const type = book?.shelf === 'watch' ? 'Video' : (book?.name?.startsWith('maps_') ? 'Map' : 'Article');
+  const name = app.books[row.book]?.name || '';
+  const type = PAGE_KIND.find(([pattern]) => pattern.test(name))?.[1] || 'Article';
   return `${type} · ${bookName(row.book)}`;
 }
-function readableSnippet(raw) {
-  const text = String(raw || '').trim();
-  if (!text) return '';
-  // Tables flattened by the server join cells with " · " and ";", and checklists carry "[ ]" or "[x]".
-  // Omit those snippets rather than risking pairing an amount with the wrong words.
-  if (text.includes('|') || /\[\s*[xX]?\s*\]/.test(text) || /[☐☑]/.test(text)) return '';
-  if ((text.includes(' · ') && text.includes(';')) || (text.match(/ · /g) || []).length >= 2) return '';
-  if (/^(?:…\s*)?[-*+•]\s+/.test(text)) return '';
-  return text;
+function readableSnippet(row) {
+  // The server flattens a guide's table into "cell · cell; cell · cell" and keeps a checklist's boxes.
+  // Leave those out rather than set an amount beside the wrong words. Pages from books arrive as sentences.
+  const text = String((row.kind === undefined ? row.text : row.summary) || '').trim();
+  if (row.kind === undefined) return text;
+  if (text.includes('|') || /\[\s*x?\s*\]|[☐☑]/i.test(text) || /^(?:…\s*)?[-*+•]\s/.test(text)) return '';
+  return row.kind === 'local' && text.includes(' · ') ? '' : text;
+}
+const plainWords = text => String(text).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+const SMALL_WORDS = new Set('a an and are at by can do does for from how i in is it my of on or the to what when where which who why with'.split(' '));
+function titleFit(title, query) {
+  // How closely a title fits the words typed: 0 is the same, 1 starts with them, 2 has them all. Otherwise null.
+  const typed = plainWords(query), have = plainWords(title), key = typed.filter(w => !SMALL_WORDS.has(w));
+  const wanted = key.length ? key : typed, near = (a, b) => a === b || a === b + 's' || b === a + 's';
+  if (!wanted.length || !wanted.every(w => have.some(x => near(x, w)))) return null;
+  if (have.length === typed.length && typed.every((w, i) => near(have[i], w))) return 0;
+  return typed.every((w, i) => have[i] && near(have[i], w)) ? 1 : 2;
 }
 function resultRow(row, query) {
   const guide = row.kind !== undefined;
-  const snippet = readableSnippet(guide ? row.summary : row.text);
+  const snippet = readableSnippet(row);
   const showSnippet = snippet && snippet.toLowerCase() !== String(row.title || '').trim().toLowerCase();
   const markFromSearch = () => {
     if (query && location.hash.startsWith('#/search?')) {
@@ -271,7 +285,8 @@ async function results(params) {
     h('nav', {class: 'chips', 'aria-label': 'Limit to a shelf'}, chip('Everything', searchLink({q: query}), !only),
       shelves.map(id => chip(shelfName(id), searchLink({q: query, shelf: id}), only === id, tint(id))));
 
-  // Keep the old results on screen while a new search runs, and swap only if this search is still the newest.
+  const began = performance.now();
+  // Keep the old results on screen until the new search has something to show.
   const reuse = searchView && main.contains(searchView.root);
   let root, heading, filterHost, best, status, topHost, lists, emptyHost;
   if (reuse) {
@@ -298,96 +313,79 @@ async function results(params) {
   }
 
   const jobs = book ? [{book}] : (only ? [only] : shelves).map(shelf => ({shelf}));
-  const bestDone = (!only && !book) ? bestMatch(query, run) : Promise.resolve(null);
-
-  const answers = await Promise.all(jobs.map(async job => {
-    const limit = only || book ? 40 : 4;
+  const wide = !only && !book, limit = wide ? 4 : 40;
+  const hits = [], errors = [], shown = new Set(), topRows = [];
+  let left = jobs.length, painted = false, topList = null, exact = null;
+  const group = ({job, answer, rows}) => h('section', {class: 'group', style: tint(job.shelf)},
+    h('div', {class: 'row'}, h('h2', {}, job.book ? bookName(job.book) : shelfName(job.shelf)),
+      wide && rows.length >= 4 ? h('a', {href: searchLink({q: query, shelf: job.shelf}), 'aria-label': `More from ${shelfName(job.shelf)}`}, 'See more') : ''),
+    answer.ignored?.length ? h('p', {class: 'quiet'}, `Few pages had every word, so some of these leave out: ${answer.ignored.join(', ')}.`) : '',
+    h('ul', {class: 'results'}, rows.map(row => resultRow(row, query))));
+  // Shelves answer at very different speeds. Show the first answers soon, then only add below them,
+  // so nothing moves under a finger and one slow shelf does not hold up the rest.
+  const paint = () => {
+    if (run !== app.run || !hits.length && left) return;
+    if (!painted) {
+      painted = true;
+      root.classList.remove('is-searching');
+      for (const host of [best, topHost, lists, emptyHost]) host.replaceChildren();
+      lists.className = wide ? 'lists' : '';
+      if (exact) best.append(exact);
+      if (scrollY > 5 && reuse) scrollTo(0, 0);
+    }
+    if (wide) {
+      const fits = hits.flatMap(({job, rows}) => rows.map((row, place) => ({row, place, fit: titleFit(row.title, query), shelf: ORDER.indexOf(job.shelf)})))
+        .filter(item => item.fit !== null && !topRows.includes(item.row) && link(item.row) !== exact?.querySelector('a')?.getAttribute('href'))
+        .sort((a, b) => a.fit - b.fit || a.place - b.place || a.shelf - b.shelf);
+      const added = scrollY > 5 ? [] : fits.slice(0, 4 - topRows.length).map(item => item.row);
+      if (added.length && !topList) {
+        topList = h('ul', {class: 'results'});
+        topHost.append(h('section', {class: 'group top-group'}, h('div', {class: 'row'}, h('h2', {}, 'Closest titles')), topList),
+          h('h2', {class: 'by-shelf-head'}, 'By shelf'));
+      }
+      topRows.push(...added);
+      if (added.length) topList.append(...added.map(row => resultRow(row, query)));
+    }
+    const fresh = hits.filter(hit => !shown.has(hit)).sort((a, b) => ORDER.indexOf(a.job.shelf) - ORDER.indexOf(b.job.shelf));
+    for (const hit of fresh) { shown.add(hit); lists.append(group(hit)); }
+    if (left) status.textContent = 'Still searching the other shelves…';
+  };
+  if (wide) bestMatch(query, run).then(node => {
+    if (!node || run !== app.run) return;
+    node.querySelector('a')?.addEventListener('click', () => { app.pendingSearch = {query, hash: location.hash}; });
+    exact = node;
+    if (painted && scrollY <= 5) best.replaceChildren(node);
+  });
+  const soon = setTimeout(paint, 500);
+  await Promise.all(jobs.map(async job => {
     try {
       const answer = await recall('search', {q: query, ...job, limit});
       const rows = [...(answer.guides || []), ...(answer.results || [])].slice(0, limit);
-      return {job, answer, rows, error: null};
-    } catch (error) {
-      return {job, answer: null, rows: [], error};
-    }
+      if (rows.length) hits.push({job, answer, rows});
+    } catch (error) { errors.push({job, error}); }
+    left -= 1;
+    if (painted || performance.now() - began > 500) paint();
   }));
+  clearTimeout(soon);
   if (run !== app.run) return;
-
-  root.classList.remove('is-searching');
+  paint();
   lists.removeAttribute('aria-busy');
   topHost.removeAttribute('aria-busy');
-  bestDone.then(node => {
-    if (run !== app.run) return;
-    if (node) {
-      const anchor = node.querySelector('a');
-      if (anchor) anchor.addEventListener('click', () => {
-        if (location.hash.startsWith('#/search?')) app.pendingSearch = {query, hash: location.hash};
-      });
-      best.replaceChildren(node);
-    } else {
-      best.replaceChildren();
-    }
-  });
-
-  const hits = answers.filter(a => a.rows.length > 0);
-  const errors = answers.filter(a => a.error);
-  const totalFound = hits.reduce((sum, a) => sum + a.rows.length, 0);
-
-  // Top matches across all shelves, strictly in server order (first match per shelf in ORDER, then second pass).
-  const topRows = [];
-  if (!only && !book && totalFound > 0) {
-    const maxLen = Math.max(...hits.map(a => a.rows.length));
-    for (let i = 0; i < maxLen && topRows.length < 4; i++) {
-      for (const hItem of hits) {
-        if (hItem.rows[i] && topRows.length < 4) topRows.push(hItem.rows[i]);
-      }
-    }
-  }
-  topHost.replaceChildren();
-  if (topRows.length) {
-    topHost.append(h('section', {class: 'group top-group'},
-      h('div', {class: 'row'}, h('h2', {}, 'Top matches')),
-      h('ul', {class: 'results'}, topRows.map(row => resultRow(row, query)))));
-  }
-
-  lists.className = only || book ? '' : 'lists';
-  lists.replaceChildren();
-  if (!only && !book && hits.length > 1) {
-    topHost.append(h('h2', {class: 'by-shelf-head'}, 'By shelf'));
-  }
-  const showGroups = only || book || hits.length > 1 || totalFound > topRows.length;
-  if (showGroups) {
-    for (const item of hits) {
-      const {job, answer, rows} = item;
-      lists.append(h('section', {class: 'group', style: tint(job.shelf)},
-        h('div', {class: 'row'}, h('h2', {}, job.book ? bookName(job.book) : shelfName(job.shelf)),
-          !only && !book && rows.length >= 4 ? h('a', {href: searchLink({q: query, shelf: job.shelf}), 'aria-label': `More from ${shelfName(job.shelf)}`}, 'See more') : ''),
-        answer.ignored.length ? h('p', {class: 'quiet'}, `Few pages had every word, so some of these leave out: ${answer.ignored.join(', ')}.`) : '',
-        h('ul', {class: 'results'}, rows.map(row => resultRow(row, query)))));
-    }
-  }
-
-  emptyHost.replaceChildren();
-  if (errors.length && !totalFound) {
-    status.hidden = false;
+  status.hidden = hits.length > 0 && !errors.length;
+  if (errors.length && !hits.length) {
     status.textContent = errors[0].error.message;
     emptyHost.append(shelfLinks());
   } else if (errors.length) {
-    status.hidden = false;
     const missed = errors.map(e => e.job.book ? bookName(e.job.book) : shelfName(e.job.shelf)).filter(Boolean).join(', ');
     status.textContent = `Some shelves could not be searched (${missed}). Showing what answered.`;
-  } else if (!totalFound) {
-    status.hidden = false;
-    const missing = Boolean(app.library.problems?.length);
-    status.textContent = missing
+  } else if (!hits.length) {
+    status.textContent = app.library.problems?.length
       ? `Nothing found for “${query}” in the shelves available right now. Part of the library is offline.`
       : `Nothing found for “${query}”. Try fewer words or a more general one.`;
     emptyHost.append(
       only || book ? h('p', {}, h('a', {class: 'button', href: searchLink({q: query})}, 'Search all shelves')) : '',
       shelfLinks());
-  } else {
-    status.hidden = true;
-    status.textContent = '';
-  }
+  } else status.textContent = '';
 }
 async function bestMatch(query, run) {
   try {

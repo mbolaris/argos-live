@@ -82,3 +82,18 @@ Visual review caught and led to fixes in `b2e1a95` for `"1 books"` pluralization
 ## Next ready item
 
 Claude review of `47346cb..HEAD` on `ui/library` before merging or pushing; optional future server change for a safe desktop Library → Argos return link.
+
+## Review and corrections (Claude)
+
+Sections above describe the pages as Antigravity left them. These parts changed in review, after drawing the page with real search answers from the archive computer (public questions only; none of that data is in the repository):
+
+- **Top matches is now `Closest titles`.** Taking the first hit of each shelf in shelf order put a cooking question about carrots first for "photosynthesis" and a gas fireplace near the top for "napoleon". The section now lists pages whose title has every word typed: the same title first, then titles that start with the words, then the rest. The order inside each shelf is still the server's. If no title fits, the section does not appear.
+- **Answers show as they arrive.** The page waited for all shelves, and one took 5.4 seconds. The first answers now show after half a second. Later shelves are added at the end, so nothing already on screen moves in the shelf list. `Closest titles` stops changing once the owner has scrolled.
+- **Previews.** The table and checklist rule now applies only to guides, by kind. It had also dropped ordinary sentences from books and historical cookbooks. A preview from the owner's own guides is left out whenever it contains a flattened table cell.
+- **Labels.** `Historical cookbook`, `Cooking reference` and `Source document` are back; they had become `Recipe` and `Guide`. Pages from books can also say `Question`, `Dictionary`, `Book`, `Map` or `Simulation`.
+- **Missing drive.** The Kitchen shelf says `books only` or `recipes only` when half of it is unavailable, so the banner no longer contradicts itself.
+- Library version is 1.2.0.
+
+Known gap: if only the second archive drive is missing, the server reports no problem, because it lists books from the book service's catalog. That needs a server change.
+
+Checks after review: 186 of 187 Python files passed in the full run. `test_dashboard_shakedown` failed once with a dropped connection (`WinError 10053`): the server refuses a request before reading its body and Windows can close the socket first. It then passed 15 of 16 repeats, some of them under load; this branch does not touch that code. Node 95 of 96 (the `typebox` package is missing here); Library, dashboard and places browser checks pass. Not checked: Firefox, a real phone, and the Library running on the archive computer with these files.

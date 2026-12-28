@@ -74,10 +74,10 @@ try {
     await fits(page, 'Home 1280 Verdana');
     await checkBarRows(page, 'Home 1280 Verdana');
 
-    // 2. Search "water" -> Top matches first, By shelf follows, table/checklist snippet omitted, types/books named.
+    // 2. Search "water" -> Closest titles first, By shelf follows, table/checklist snippet omitted, types/books named.
     await page.locator('#q').fill('water');
     await page.locator('#q').press('Enter');
-    await page.locator('.top-group h2').getByText('Top matches', {exact: true}).waitFor();
+    await page.locator('.top-group h2').getByText('Closest titles', {exact: true}).waitFor();
     await page.locator('.by-shelf-head').getByText('By shelf', {exact: true}).waitFor();
     check((await page.title()) === 'Search: water · Argos Library', `Unexpected search title: ${await page.title()}`);
     const bodyText = await page.locator('main').textContent();
@@ -90,11 +90,11 @@ try {
 
     // 3. Open a guide from a result and go back (twice!).
     for (let i = 0; i < 2; i++) {
-      await page.locator('.top-group .result', {hasText: 'Hand pump and well care'}).click();
+      await page.locator('.lists .result', {hasText: 'Hand pump and well care'}).click();
       await page.locator('.guidebar .back-named').getByText('← Back to “water”').waitFor();
       check((await page.title()).includes('Hand pump and well care'), 'Guide title missing');
       await page.locator('.guidebar .back-named').click();
-      await page.locator('.top-group h2').getByText('Top matches').waitFor();
+      await page.locator('.top-group h2').getByText('Closest titles').waitFor();
       check((await page.locator('#q').inputValue()) === 'water', `Guide return #${i + 1} lost search box text`);
     }
 
@@ -106,14 +106,14 @@ try {
       await page.locator('.top-group a.result[href^="#/read/"]').first().click();
       await page.locator('.readbar .back-named').getByText('← Back to “pump”').waitFor();
       await page.locator('.readbar .back-named').click();
-      await page.locator('.top-group h2').getByText('Top matches').waitFor();
+      await page.locator('.top-group h2').getByText('Closest titles').waitFor();
       check((await page.locator('#q').inputValue()) === 'pump', `Reader return #${i + 1} lost search box text`);
     }
 
     // 5. Back and Forward through three searches ("water" -> "pump" -> "bleach").
     await page.locator('#q').fill('bleach');
     await page.locator('#q').press('Enter');
-    await page.locator('.top-group .result', {hasText: 'Finding water'}).waitFor();
+    await page.locator('.lists .result', {hasText: 'Finding water'}).waitFor();
     check((await page.title()) === 'Search: bleach · Argos Library', 'Third search title wrong');
     await page.goBack();
     await page.waitForFunction(() => document.getElementById('q').value === 'pump');
@@ -138,7 +138,7 @@ try {
 
     // 7. Address-bar search directly.
     await page.goto(`${baseUrl}#/search?q=water`, {waitUntil: 'networkidle'});
-    await page.locator('.top-group h2').getByText('Top matches').waitFor();
+    await page.locator('.top-group h2').getByText('Closest titles').waitFor();
     check((await page.locator('#q').inputValue()) === 'water', 'Address-bar search did not populate #q');
     await ctx.close();
   }
@@ -147,7 +147,7 @@ try {
   {
     const {ctx, page} = await newPage({width: 1280, height: 860});
     await page.goto(`${baseUrl}#/search?q=water`, {waitUntil: 'networkidle'});
-    await page.locator('.top-group h2').getByText('Top matches').waitFor();
+    await page.locator('.top-group h2').getByText('Closest titles').waitFor();
     await page.route('**/api/search?**', async r => {
       const q = new URL(r.request().url()).searchParams.get('q');
       if (q === 'slowold') {
@@ -167,10 +167,48 @@ try {
     check((await page.locator('.top-group').textContent()).includes('Finding water'), 'Old results were wiped while searching');
     await page.locator('#q').fill('fastnew');
     await page.locator('#q').press('Enter');
-    await page.locator('.top-group').getByText('Fresh New Answer').waitFor();
+    await page.locator('.lists').getByText('Fresh New Answer').waitFor();
     await page.waitForTimeout(1100);
     const afterText = await page.locator('main').textContent();
     check(afterText.includes('Fresh New Answer') && !afterText.includes('STALE OLD ANSWER'), 'Older slow search overwrote newer results');
+    await ctx.close();
+  }
+
+  // 8b. The first answers show while a slow shelf is still working; closest titles go by the title, not by the shelf.
+  {
+    const {ctx, page} = await newPage({width: 1280, height: 860});
+    let release;
+    const held = new Promise(res => { release = res; });
+    await page.route('**/api/search?**', async r => {
+      const url = new URL(r.request().url()), q = url.searchParams.get('q'), shelf = url.searchParams.get('shelf');
+      if (q !== 'lever') return r.continue();
+      const wiki = 'wikipedia_en_all_maxi_2026-08';
+      if (shelf === 'watch') await held;
+      return r.fulfill({json: {query: q, ignored: [], results: [], guides: [], ...{
+        guides: {guides: [{kind: 'guide', path: 'a.md', title: 'Moving a heavy stone', summary: 'Use a lever.'}]},
+        kitchen: {guides: [{kind: 'reference', path: 'k.md', title: 'Scales', summary: 'Flour | 1 cup | Salt'}]},
+        encyclopedia: {results: [{book: wiki, path: 'First', title: 'Simple machine', text: 'A lever is one.'}, {book: wiki, path: 'Lever', title: 'Levers', text: 'A bar · on a pivot; it turns.'}]},
+        watch: {results: [{book: wiki, path: 'Late', title: 'Lever lesson', text: 'Slow shelf.'}]},
+      }[shelf]}});
+    });
+    await page.goto(`${baseUrl}#/search?q=lever`, {waitUntil: 'commit'});
+    await page.locator('.top-group .result', {hasText: 'Levers'}).waitFor();
+    await page.locator('.search-status').getByText('Still searching the other shelves…').waitFor();
+    const early = await page.locator('main').innerText();
+    check(!early.includes('Lever lesson'), 'The slow shelf was not held back');
+    check((await page.locator('.top-group').innerText()).includes('Moving a heavy stone') === false, 'A title without the word was called a closest title');
+    check(early.includes('A bar · on a pivot; it turns.'), 'A sentence from a book was dropped as if it were a table');
+    check(early.includes('Cooking reference · Kitchen') && !early.includes('1 cup'), 'A table from a guide was shown as a sentence');
+    const before = await page.locator('.lists .result', {hasText: 'Moving a heavy stone'}).boundingBox();
+    await page.mouse.wheel(0, 60);
+    await page.waitForFunction(() => scrollY > 5).catch(() => {});
+    const scrolled = await page.evaluate(() => scrollY > 5);
+    release();
+    await page.locator('.lists .result', {hasText: 'Lever lesson'}).waitFor();
+    await page.waitForFunction(() => document.querySelector('.search-status').hidden);
+    check((await page.locator('.lists .group h2').last().innerText()) === 'Watch & learn', 'A late shelf was not added at the end');
+    if (scrolled) check((await page.locator('.top-group .result').count()) === 1, 'Closest titles changed after the owner scrolled');
+    check(Boolean(before), 'The guide result was missing');
     await ctx.close();
   }
 
@@ -178,20 +216,20 @@ try {
   const stateCases = [
     {
       name: 'one-book',
-      lib: {version: '1.1.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 1, pages: 900, drives: [], problems: [],
+      lib: {version: '1.2.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 1, pages: 900, drives: [], problems: [],
         shelves: [{id: 'encyclopedia', name: 'Encyclopedia', note: 'English Wikipedia.', pages: 900, books: [{slug: 'wikipedia_en_all_maxi_2026-08', name: 'wikipedia_en_all', title: 'Wikipedia', language: 'eng', pages: 900}]}]},
       must: ['1 book and 900 entries', 'Encyclopedia'],
       mustNot: ['Part of the library is unavailable'],
     },
     {
       name: 'no-books',
-      lib: {version: '1.1.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 0, pages: 0, drives: [], problems: [], shelves: []},
+      lib: {version: '1.2.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 0, pages: 0, drives: [], problems: [], shelves: []},
       must: ['No books or guides are in this library yet.'],
       mustNot: ['Part of the library is unavailable', 'Reconnect the archive drive'],
     },
     {
       name: 'drive-missing',
-      lib: {version: '1.1.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 0, pages: 2, drives: [], problems: ['The archive drive is not mounted.'],
+      lib: {version: '1.2.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 0, pages: 2, drives: [], problems: ['The archive drive is not mounted.'],
         shelves: [{id: 'local', name: 'Your area', note: 'Local.', pages: 2, books: [], guides: [{path: 'local/1-water.md', title: 'Finding water', short: 'Water', summary: 'Where the water is.'}]}]},
       must: ['Part of the library is unavailable', 'archive drive is not connected', 'Still working: Your area'],
       mustNot: ['all on your own drives'],
@@ -199,17 +237,25 @@ try {
     },
     {
       name: 'book-service-down',
-      lib: {version: '1.1.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 0, pages: 4, drives: [], problems: ['The book server is not running.'],
+      lib: {version: '1.2.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 0, pages: 4, drives: [], problems: ['The book server is not running.'],
         shelves: [{id: 'guides', name: 'Field guides', note: 'Guides.', pages: 2, books: [], topics: ['water']}, {id: 'kitchen', name: 'Kitchen', note: 'Recipes.', pages: 2, books: []}]},
-      must: ['Part of the library is unavailable', 'book service is not running', 'Still working: Field guides, Kitchen'],
+      must: ['Part of the library is unavailable', 'book service is not running', 'Still working: Field guides, Kitchen (recipes only)'],
       mustNot: ['all on your own drives'],
       shelfCheck: 'encyclopedia',
+    },
+    {
+      name: 'index-missing-books-up',
+      lib: {version: '1.2.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 1, pages: 900, drives: [], problems: ['The archive drive is not mounted.'],
+        shelves: [{id: 'kitchen', name: 'Kitchen', note: 'Recipes.', pages: 900, books: [{slug: 'cooking', name: 'cooking.stackexchange.com_en_all', title: 'Cooking', language: 'eng', pages: 900}]}]},
+      must: ['Field guides and recipes cannot be opened', 'Still working: Kitchen (books only)'],
+      mustNot: ['all on your own drives'],
+      shelfCheck: 'guides',
     },
   ];
   for (const c of stateCases) {
     const {ctx, page} = await newPage({width: 1280, height: 860});
     await page.route('**/api/library', r => r.fulfill({json: c.lib}));
-    await page.route('**/api/today?**', r => r.fulfill({json: {date: '2026-12-27', version: '1.1.0', picks: []}}));
+    await page.route('**/api/today?**', r => r.fulfill({json: {date: '2026-12-27', version: '1.2.0', picks: []}}));
     await page.goto(baseUrl, {waitUntil: 'networkidle'});
     const txt = await page.evaluate(() => document.body.innerText);
     for (const m of c.must) check(txt.includes(m), `${c.name}: missing "${m}" in "${txt.slice(0, 300)}"`);
@@ -255,14 +301,14 @@ try {
     const smallTargets = layout.targets.filter(t => t.h < 44);
     check(smallTargets.length === 0, `Phone press targets under 44px: ${JSON.stringify(smallTargets)}`);
     // Verify phone reader drawer also carries Back to Argos link.
-    await page.locator('.top-group a.result[href^="#/read/"]').first().click();
+    await page.locator('.lists a.result[href^="#/read/"]').first().click();
     await page.locator('button[aria-label="Page tools"]').click();
     await page.locator('#tools').getByText('← Back to Argos').waitFor({state: 'visible'});
     await ctx.close();
   }
 
   check(!errors.length, errors.join('\n'));
-  console.log('PASS: Library top matches, clean snippets, slow-search ordering, search-named back links, Back/Forward, missing drives, phone targets, and Verdana checks');
+  console.log('PASS: Library closest titles, early answers, clean snippets, slow-search ordering, search-named back links, Back/Forward, missing drives, phone targets, and Verdana checks');
 } finally {
   if (browser) await browser.close();
   server.stdin.write('quit\n');
