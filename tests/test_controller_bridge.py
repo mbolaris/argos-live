@@ -1855,7 +1855,7 @@ class ControllerBridgeTests(unittest.TestCase):
             score = next(scores)
             return {'status': 'completed', 'value': {'path': 'saved.json', 'result': {
                 'id': f'{len(started):032x}', 'state': 'completed', 'suite': 'openclaw-long-jobs',
-                'suite_version': 'argos-openclaw-ability/long-jobs/1.1.0',
+                'suite_version': 'argos-openclaw-ability/long-jobs/1.2.0',
                 'coverage': {'completed': 24, 'total': 24, 'complete': True},
                 'prompt_fingerprint': {'workspace_agents_sha256':
                                        controller_bridge.instruction_changes.digest(agents.read_bytes())},

@@ -6,8 +6,7 @@ question maker, or a question that leaves its answer open, fails this test.
 from collections import Counter
 from functools import lru_cache
 import importlib.util
-from fractions import Fraction
-from itertools import combinations, product
+from itertools import combinations
 import json
 from pathlib import Path
 import re
@@ -19,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'runtime'))
 from argoslive import ability, controller_bridge, instruction_changes, proctor_campaign
 
-FAMILIES = {'long-jobs': ('dossier', 'plan', 'recover', 'repair'),
+FAMILIES = {'long-jobs': ('queue', 'recover'),
             'pc-admin': ('storage', 'access', 'network', 'backup', 'incident')}
 
 
@@ -31,18 +30,8 @@ def solve_dossier(text):
     last = int(re.search(r'On the evening of day (\d+)', text)[1])
     begin = ints(r'(\w+) began day 1 with (\d+) litres and uses (\d+) litres a day', text)
     notes = {n: [day, body] for n, day, body in ints(r'^Note (\d+) \(day (\d+)\): (.*)$', text)}
-    amounts = {}
-    for day, number, value in ints(r'^Note \d+ \(day (\d+)\): Correction\. The number of litres in note (\d+) should be (\d+)', text):
-        amounts.setdefault(number, []).append((day, value))
-    for number, given in amounts.items():
-        latest = [value for day, value in given if day == max(given)[0]]
-        assert len(latest) == 1
-        notes[number][1] = re.sub(r'\d+(?= litres)', str(latest[0]), notes[number][1])
-    for number, day, noted in ints(r'What note (\d+) describes happened on day (\d+), not day (\d+)', text):
-        assert notes[number][0] == noted
-        notes[number][0] = day
-    for (number,) in ints(r'Note (\d+) was written by mistake', text):
-        del notes[number]
+    for number, value in ints(r'in note (\d+) should be (\d+)', text):
+        notes[number][1] = re.sub(r'\d+(?= litres)', str(value), notes[number][1])
     found = {}
     for site, opening, daily in begin:
         rates, moves, counts = [(1, daily)], [], [(0, opening)]
@@ -61,8 +50,7 @@ def solve_dossier(text):
         found[site] = (level // rate(last), level)
     low = min(v[0] for v in found.values())
     (site,) = [s for s, v in found.items() if v[0] == low]
-    answer = dict(site=site, litres=found[site][1], full_days=low)
-    return answer | {'total': sum(v[1] for v in found.values())} if '"total"' in text else answer
+    return dict(site=site, litres=found[site][1], full_days=low)
 
 
 def solve_plan(text):
@@ -130,29 +118,12 @@ def solve_repair(text):
     (skip,), (_, cap) = get(r'Rows of kind (\w+) are ignored'), get(r'amount above (\d+) counts as (\d+)')
     (long,), (line, fee) = get(r'run length is (\d+) or more'), get(r'total is (\d+) or more before the row is added, (\d+) is taken')
     every, bonus = get(r'After every (\d+)th counted row, (\d+) is added')
-    kinds = sorted(k for k in weight if k != skip)
-
-    # A line is wrong when it leaves a value that its rule does not, for some state it could meet.
-    def breaks(body, name, wanted, **states):
-        base = dict(weight=weight, kind=kinds[0], last=kinds[0], amount=9, run=1, total=5, count=1)
-        for values in product(*states.values()):
-            state = base | dict(zip(states, values))
-            before = dict(state)
-            exec(body, {}, state)
-            if state != before | {name: wanted(before)}:
-                return True
-        return False
-    checks = [('amount = ', 'amount', lambda v: cap if v['amount'] > cap else v['amount'], dict(amount=range(1, 31))),
-              ('run = ', 'run', lambda v: v['run'] + 1 if v['kind'] == v['last'] else 1, dict(kind=kinds, last=kinds, run=range(1, 6))),
-              ('amount = ', 'amount', lambda v: v['amount'] // 2 if v['run'] >= long else v['amount'], dict(run=range(1, 9), amount=range(1, 31))),
-              ('total = ', 'total', lambda v: v['total'] - fee * (v['total'] >= line), dict(total=range(0, 2 * line), amount=(1, 9))),
-              ('total = ', 'total', lambda v: v['total'] + v['amount'] * weight[v['kind']], dict(kind=kinds, last=kinds, amount=range(1, 31))),
-              ('total = ', 'total', lambda v: v['total'] + bonus * (v['count'] % every == 0), dict(count=range(1, 40)))]
-    fixed = ('count = count + 1', 'last = kind')
-    body = [(n, x) for n, x in sorted(code.items()) if n > min(k for k, v in code.items() if v.startswith('for kind')) and x not in fixed]
-    assert body[0][1] == f"if kind == '{skip}': continue" and body[-1][1] == 'return total' and len(body) == 8
-    wrong = [n for (n, x), (part, name, wanted, states) in zip(body[1:-1], checks) if breaks(x, name, wanted, **states)]
-    assert all(part in x for (_, x), (part, *_) in zip(body[1:-1], checks))
+    wanted = {f"if kind == '{skip}': continue", f'amount = min(amount, {cap})', 'run = run + 1 if kind == last else 1',
+              f'if run >= {long}: amount = amount // 2', f'if total >= {line}: total = total - {fee}',
+              'total = total + amount * weight[kind]', f'if count % {every} == 0: total = total + {bonus}',
+              'def settle(rows):', 'total = count = run = 0', 'last = None', 'for kind, amount in rows:', 'count = count + 1',
+              'last = kind', 'return total'}
+    (wrong,) = [n for n, body in code.items() if body not in wanted and not body.startswith('weight =')]
     total, run, previous = 0, 0, None
     rows = [r for r in ints(r'\((\w+), (\d+)\)', text.split('Input rows:')[1]) if r[0] != skip]
     for count, (kind, amount) in enumerate(rows, 1):
@@ -163,60 +134,7 @@ def solve_repair(text):
             amount = amount // 2
         total -= fee if total >= line else 0
         total += amount * weight[kind] + (bonus if count % every == 0 else 0)
-    if 'Exactly one line breaks a rule' in text:
-        (wrong,) = wrong
-        return dict(line=wrong, result=total)
-    return dict(lines=','.join(map(str, wrong)) or 'none', result=total)
-
-
-def solve_gaps(text):
-    head, body = text.split('\n', 2)[1:]
-    now = {s: {'': int(n)} for s, n in re.findall(r'(\w+) (\d+) litres', head)}
-    known, moved = [], {}
-
-    def plus(a, b, sign=1):
-        return {k: a.get(k, 0) + sign * b.get(k, 0) for k in {*a, *b}}
-
-    def reduce(form):
-        # Put in every hidden amount that a recount gave in terms of others.
-        for name, worth in known:
-            times = form.get(name, 0)
-            form = plus({k: v for k, v in form.items() if k != name}, {k: times * v for k, v in worth.items()})
-        return {k: v for k, v in form.items() if v or not k}
-    for number, line in re.findall(r'^Note (\d+): (.*)$', body, re.M):
-        if found := re.fullmatch(r'Recount at (\w+): (\d+) litres\.', line):
-            rest = reduce(plus(now[found[1]], {'': -int(found[2])}))
-            name = next((k for k in rest if k), None)
-            if name is None:
-                assert rest[''] == 0
-                continue
-            worth = {k: Fraction(-v, rest[name]) for k, v in rest.items() if k != name}
-            known = [(a, reduce_one(b, name, worth, plus)) for a, b in known] + [(name, worth)]
-            continue
-        if copied := re.search(r'same number of litres as in note (\d+)', line):
-            amount = moved[copied[1]]
-        elif re.search(r'an unreadable number', line, re.I):
-            amount = {'x' + number: 1}
-        else:
-            amount = {'': int(re.search(r'(\d+) litres', line)[1])}
-        moved[number] = amount
-        if found := re.match(r'(\w+) received', line):
-            now[found[1]] = plus(now[found[1]], amount)
-        elif found := re.search(r'left (\w+) for use', line):
-            now[found[1]] = plus(now[found[1]], amount, -1)
-        else:
-            a, b = re.search(r'moved from (\w+) to (\w+)\.', line).groups()
-            now[a], now[b] = plus(now[a], amount, -1), plus(now[b], amount)
-    everything = {}
-    for form in now.values():
-        everything = plus(everything, form)
-    say = lambda form: int(form['']) if set(form) == {''} else 'unknown'
-    return {s: say(reduce(form)) for s, form in (now | {'total': everything}).items()}
-
-
-def reduce_one(form, name, worth, plus):
-    times = form.get(name, 0)
-    return plus({k: v for k, v in form.items() if k != name}, {k: times * v for k, v in worth.items()})
+    return dict(line=wrong, result=total)
 
 
 def solve_queue(text):
@@ -422,6 +340,8 @@ class WorkedSuiteTests(unittest.TestCase):
             old = ability.load(suite, version=version)
             self.assertEqual((old['version'], ability.load(suite)['version']), (version, '1.2.0'))
             self.assertFalse({i['prompt'] for i in old['items']} & {i['prompt'] for i in ability.load(suite)['items']})
+            early = ('dossier', 'plan', 'recover', 'repair') if suite == 'long-jobs' else FAMILIES[suite]
+            self.assertEqual({i['category'] for i in old['items']}, set(early))
             for item in old['items']:
                 with self.subTest(item=item['id']):
                     self.assertEqual(SOLVERS[item['category']](item['prompt']), item['scorer']['expected'])
@@ -448,7 +368,7 @@ class WorkedSuiteTests(unittest.TestCase):
         for suite, families in FAMILIES.items():
             items = ability.load(suite)['items']
             self.assertEqual(Counter((i['category'], i['scorer']['partition']) for i in items),
-                             {(f, p): 2 if (suite, p) == ('pc-admin', 'heldout') else 3
+                             {(f, p): 6 if suite == 'long-jobs' else 3 if p == 'practice' else 2
                               for f in families for p in ('practice', 'heldout')})
             self.assertEqual(len({i['prompt'] for i in items}), len(items))
         names = generator().NAMES
