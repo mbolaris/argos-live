@@ -135,6 +135,30 @@ def valid_practice_turn_receipt(host_turns, start_retries):
     return proctor_service.valid_practice_turn_receipt(host_turns, start_retries)
 
 
+def practice_failures(result, payload, turn, *, form_id, expected_total, tool_item, evidence_item,
+                      expected_tool_call, verified, identity_bound):
+    """Names of the checks a finished practice exam did not meet, in a fixed order."""
+    answers = {row.get('item_id'): row for row in payload['accepted_answers']}
+    try:
+        tool_call = json.loads(answers[tool_item]['answer'])
+    except (KeyError, TypeError, ValueError):
+        tool_call = None
+    checks = {
+        'service-completed': result['status'] == 'completed',
+        'exam-completed': payload['outcome'] == 'COMPLETED',
+        'form-matches': payload.get('form_id') == form_id and payload['total_items'] == expected_total,
+        'every-question-answered': len(payload['accepted_answers']) == expected_total,
+        'tool-call-answer': tool_call == expected_tool_call,
+        'evidence-answer-present': answers.get(evidence_item) is not None,
+        'tool-call-simulated': any(row.get('kind') == 'proctor_tool_call' and row.get('status') == 'simulated'
+                                   for row in turn.get('tools', []) if isinstance(row, dict)),
+        'modules-submitted': all(module['state'] == 'SUBMITTED' for module in payload['modules']),
+        'signature-verified': bool(verified),
+        'model-identity-bound': bool(identity_bound),
+    }
+    return [name for name, met in checks.items() if not met]
+
+
 def safe_finish_failure(path):
     """Copy only fixed-schema controller failure facts; never export text output."""
     if not path.is_file():
@@ -579,8 +603,6 @@ def run(cli, ollama, model_store, model_tag, report, *, deterministic_profile=Fa
         tool_item, evidence_item, expected_total, job_id = (
             ('c1q4', 'c1q3', 8, 'fedcba9876543210fedcba9876543210') if form_id == 'composed-a'
             else ('q5', 'q6', 6, '0123456789abcdef0123456789abcdef'))
-        tool_call_answer = next((row for row in payload['accepted_answers']
-                                 if row.get('item_id') == tool_item), None)
         evidence_interpretation_answer = next((row for row in payload['accepted_answers']
                                                if row.get('item_id') == evidence_item), None)
         receipt['evidence_interpretation_answer'] = (
@@ -612,16 +634,14 @@ def run(cli, ollama, model_store, model_tag, report, *, deterministic_profile=Fa
         report.with_name('proctor-real-transcript.json').write_text(json.dumps({
             'envelope': envelope,
             'public_key_der_base64': base64.b64encode(signer.public_key_der).decode()}, indent=2) + '\n')
-        if (result['status'] != 'completed' or payload['outcome'] != 'COMPLETED' or
-                payload.get('form_id') != form_id or payload['total_items'] != expected_total or
-                len(payload['accepted_answers']) != expected_total or
-                tool_call_answer is None or json.loads(tool_call_answer['answer']) != expected_tool_call or
-                evidence_interpretation_answer is None or
-                not any(row.get('kind') == 'proctor_tool_call' and row.get('status') == 'simulated'
-                        for row in turn.get('tools', []) if isinstance(row, dict)) or
-                not all(module['state'] == 'SUBMITTED' for module in payload['modules']) or
-                not verified or not receipt['model_identity_bound']):
-            raise ValueError('Real-model Proctor did not complete and verify the selected practice form; see receipt')
+        unmet = practice_failures(result, payload, turn, form_id=form_id, expected_total=expected_total,
+            tool_item=tool_item, evidence_item=evidence_item, expected_tool_call=expected_tool_call,
+            verified=verified, identity_bound=receipt['model_identity_bound'])
+        if unmet:
+            # The job log is public and outlives the artifact, so it names the missed checks and counts, never answers.
+            raise ValueError('Real-model Proctor did not complete and verify the selected practice form: '
+                             f"{', '.join(unmet)} ({receipt['answered']} of {expected_total} answered in "
+                             f"{result['host_turns']} turns, outcome {payload['outcome']}); see receipt")
         worker_turns = receipt['controller_diagnostics'].get('worker_turns', [])
         if (len(worker_turns) != result['host_turns'] or
                 any(not row['process_group_drained'] or not row['session_bound'] for row in worker_turns)):
