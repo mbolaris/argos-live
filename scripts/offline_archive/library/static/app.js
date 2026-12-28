@@ -335,7 +335,8 @@ async function results(params) {
     }
     if (wide) {
       const fits = hits.flatMap(({job, rows}) => rows.map((row, place) => ({row, place, fit: titleFit(row.title, query), shelf: ORDER.indexOf(job.shelf)})))
-        .filter(item => item.fit !== null && !topRows.includes(item.row) && link(item.row) !== exact?.querySelector('a')?.getAttribute('href'))
+        // Until every shelf has answered, only the very same title may take a place, so a slow shelf is not shut out.
+        .filter(item => item.fit !== null && (!left || item.fit === 0) && !topRows.includes(item.row) && link(item.row) !== exact?.querySelector('a')?.getAttribute('href'))
         .sort((a, b) => a.fit - b.fit || a.place - b.place || a.shelf - b.shelf);
       const added = scrollY > 5 ? [] : fits.slice(0, 4 - topRows.length).map(item => item.row);
       if (added.length && !topList) {

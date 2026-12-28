@@ -85,7 +85,8 @@ main { max-width: 1320px; margin: 0 auto; padding: 34px 20px 80px; outline: none
 .search-root.is-searching .lists, .search-root.is-searching .top-matches { opacity: .55; transition: opacity .15s ease-out; }
 .empty-shelves { margin-top: 18px; }
 .results { list-style: none; margin: 8px 0 0; padding: 0; }
-.results li { border-top: 1px solid var(--line); }
+/* Firefox splits a result across the two columns without this, which leaves a gap inside it. */
+.results li { break-inside: avoid; border-top: 1px solid var(--line); }
 .result { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 44px; padding: 12px 0; color: var(--text); text-decoration: none; }
 .result b { font: 600 18px/1.3 var(--serif); overflow-wrap: anywhere; } .result:hover b { text-decoration: underline; text-decoration-color: var(--lamp); }
 .result .lead { -webkit-line-clamp: 2; } mark { background: none; color: var(--lamp); }
