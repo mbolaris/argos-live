@@ -268,7 +268,7 @@
       nextBox.replaceChildren();
       if (nextPick) {
         const { puzzle, kind, reason } = nextPick;
-        const kicker = make('p', 'play-kicker', kind === 'draft' || kind === 'tried' ? 'Carry on' : 'Next puzzle');
+        const kicker = make('p', 'play-kicker', kind === 'draft' || kind === 'tried' ? 'In progress' : 'Next puzzle');
         const title = make('h2', '', puzzle.title);
         title.id = 'next-puzzle-title';
         const copy = make('div', 'play-next-copy');
@@ -681,12 +681,14 @@
       toggleCluesBtn.setAttribute('aria-expanded', String(folded));
     });
     toggleCluesBtn.setAttribute('aria-expanded', 'true');
-    jump.append(button('play-jump-btn', 'Clues', () => {
-      cluesWrap.hidden = false;
-      toggleCluesBtn.textContent = 'Hide clues';
-      toggleCluesBtn.setAttribute('aria-expanded', 'true');
-      goTo(cluesWrap);
-    }));
+    if (cluesWrap.childNodes.length > 0) {
+      jump.append(button('play-jump-btn', 'Clues', () => {
+        cluesWrap.hidden = false;
+        toggleCluesBtn.textContent = 'Hide clues';
+        toggleCluesBtn.setAttribute('aria-expanded', 'true');
+        goTo(cluesWrap);
+      }));
+    }
     const midSection = rules.querySelector('.records, .tries');
     if (midSection) {
       midSection.id = 'play-mid';

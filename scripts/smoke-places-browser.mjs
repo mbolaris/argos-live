@@ -1574,6 +1574,190 @@ try {
     await errPage.unrouteAll({behavior: 'ignoreErrors'});
   };
   await tuneUpPage();
+  const playRound11 = async () => {
+    const pzList = await (await open('phone', '/play')).evaluate(async () => (await (await fetch('/api/play')).json()).puzzles);
+    const byId = Object.fromEntries(pzList.map(p => [p.id, p]));
+    // 1. Desktop & phone start page sizes and no forbidden claims.
+    const desk = await open('desktop', '/play');
+    await desk.locator('#next-puzzle').waitFor();
+    const dH = await desk.evaluate(() => document.documentElement.scrollHeight);
+    check(dH < 1118, `Desktop /play too tall: ${dH}px (limit 1118px)`);
+    await fits(desk, 'desktop /play start');
+    check(!/\b(easy|hard|streak|daily goal|points|reminder)\b/i.test(await desk.locator('main').innerText()), 'Forbidden wording on /play start');
+    const phoneCtx = await browser.newContext({viewport: {width: 390, height: 740}, hasTouch: true, extraHTTPHeaders: login});
+    const phone = await phoneCtx.newPage();
+    phone.on('pageerror', e => errors.push(`playRound11 phone: ${e.message}`));
+    await phone.goto(`http://127.0.0.1:${info.phone}/play`, {waitUntil: 'networkidle'});
+    await phone.locator('#next-puzzle').waitFor();
+    const pH = await phone.evaluate(() => document.documentElement.scrollHeight);
+    check(pH < 1480, `Phone /play too tall at 390x740: ${pH}px (limit 1480px)`);
+    await fits(phone, 'phone /play 390');
+    await phone.setViewportSize({width: 360, height: 740});
+    await fits(phone, 'phone /play 360');
+
+    // Filters work alone and with groups (empty groups hidden).
+    await phone.getByRole('button', {name: /Solved \(0\)/}).click();
+    check(await phone.locator('.play-group').count() === 0, 'Empty Solved filter still showed groups');
+    await phone.getByRole('button', {name: 'All 30'}).click();
+    check(await phone.locator('.play-group').count() === 3, 'All 30 filter did not show 3 groups');
+
+    // 2. Draft persistence across back/other puzzle/reload for all 4 kinds (code, board, form, docs) + clue marks + elimination notes.
+    // Code puzzle (ex-ar-02): turn dial 1, go back, open another puzzle, return, reload.
+    await phone.goto(`http://127.0.0.1:${info.phone}/play#ex-ar-02`, {waitUntil: 'networkidle'});
+    const beforeDial = await phone.locator('.dial').first().locator('output').textContent();
+    await phone.locator('.dial').first().locator('button').last().click();
+    const afterDial = await phone.locator('.dial').first().locator('output').textContent();
+    check(beforeDial !== afterDial, 'Code dial did not move');
+    await phone.getByRole('button', {name: 'All puzzles'}).click();
+    await phone.locator('#next-puzzle').getByRole('button', {name: 'Carry on'}).waitFor();
+    await phone.locator('#next-puzzle h2').getByText(byId['ex-ar-02'].title).waitFor();
+    // Board puzzle (ex-ar-01): cross off clue, rule out first name for slot 1, place that SAME name (must NOT block!), check persistence.
+    await phone.goto(`http://127.0.0.1:${info.phone}/play#ex-ar-01`, {waitUntil: 'networkidle'});
+    await phone.locator('.clue-btn').first().click();
+    check((await phone.locator('.clue-btn').first().getAttribute('aria-pressed')) === 'true' &&
+      (await phone.locator('.clue-btn').first().textContent()).includes('Used'), 'Clue did not mark as Used');
+    await phone.locator('.elim-fold > summary').click();
+    const firstOpt = byId['ex-ar-01'].fields[0].options[0];
+    await phone.locator('.elim-btn').first().click();
+    check((await phone.locator('.elim-btn').first().getAttribute('aria-pressed')) === 'true', 'Elimination note did not toggle');
+    await phone.locator('.chips button').getByText(firstOpt, {exact: true}).click();
+    check((await phone.locator('.slots button').first().textContent()).includes(firstOpt), 'Elimination note blocked placing name');
+    // Form puzzle (ex-rp-01): choose option and check persistence.
+    await phone.goto(`http://127.0.0.1:${info.phone}/play#ex-rp-01`, {waitUntil: 'networkidle'});
+    await phone.locator('.clue-btn').first().click();
+    const firstInput = phone.locator('.answers input').first();
+    await firstInput.fill('3');
+    // Docs puzzle (ex-md-01): pick record and check persistence.
+    await phone.goto(`http://127.0.0.1:${info.phone}/play#ex-md-01`, {waitUntil: 'networkidle'});
+    await phone.locator('.record').first().click();
+    // Reload each of the 4 puzzles and confirm every draft & mark returned.
+    await phone.goto(`http://127.0.0.1:${info.phone}/play#ex-ar-02`, {waitUntil: 'networkidle'});
+    await phone.reload({waitUntil: 'networkidle'});
+    check((await phone.locator('.dial').first().locator('output').textContent()) === afterDial, 'Code draft lost on reload');
+    await phone.goto(`http://127.0.0.1:${info.phone}/play#ex-ar-01`, {waitUntil: 'networkidle'});
+    await phone.reload({waitUntil: 'networkidle'});
+    check((await phone.locator('.slots button').first().textContent()).includes(firstOpt), 'Board draft lost on reload');
+    check((await phone.locator('.clue-btn').first().getAttribute('aria-pressed')) === 'true', 'Board clue mark lost on reload');
+    await phone.locator('.elim-fold > summary').click();
+    check((await phone.locator('.elim-btn').first().getAttribute('aria-pressed')) === 'true', 'Board elim note lost on reload');
+    await phone.goto(`http://127.0.0.1:${info.phone}/play#ex-rp-01`, {waitUntil: 'networkidle'});
+    await phone.reload({waitUntil: 'networkidle'});
+    check((await phone.locator('.answers input').first().inputValue()) === '3', 'Form draft lost on reload');
+    await phone.goto(`http://127.0.0.1:${info.phone}/play#ex-md-01`, {waitUntil: 'networkidle'});
+    await phone.reload({waitUntil: 'networkidle'});
+    check((await phone.locator('.record').first().getAttribute('aria-pressed')) === 'true', 'Docs record draft lost on reload');
+    // Clear clue mark by tapping again (two puzzles checked).
+    await phone.goto(`http://127.0.0.1:${info.phone}/play#ex-rp-01`, {waitUntil: 'networkidle'});
+    await phone.locator('.clue-btn').first().click();
+    check((await phone.locator('.clue-btn').first().getAttribute('aria-pressed')) === 'false', 'Clue mark did not toggle off');
+
+    // 3. Start again clears entries & marks (not tries) and Undo restores them, on two puzzles!
+    await phone.goto(`http://127.0.0.1:${info.phone}/play#ex-ar-01`, {waitUntil: 'networkidle'});
+    await phone.getByRole('button', {name: 'Start again'}).click();
+    check(!(await phone.locator('.slots button').first().textContent()).includes(firstOpt), 'Start again did not clear board slot');
+    check((await phone.locator('.clue-btn').first().getAttribute('aria-pressed')) === 'false', 'Start again did not clear clue mark');
+    await phone.getByRole('button', {name: 'Undo', exact: true}).click();
+    check((await phone.locator('.slots button').first().textContent()).includes(firstOpt), 'Undo did not restore board slot');
+    check((await phone.locator('.clue-btn').first().getAttribute('aria-pressed')) === 'true', 'Undo did not restore clue mark');
+    await phone.goto(`http://127.0.0.1:${info.phone}/play#ex-md-01`, {waitUntil: 'networkidle'});
+    await phone.getByRole('button', {name: 'Start again'}).click();
+    check((await phone.locator('.record').first().getAttribute('aria-pressed')) === 'false', 'Start again did not clear docs selection');
+    await phone.getByRole('button', {name: 'Undo', exact: true}).click();
+    check((await phone.locator('.record').first().getAttribute('aria-pressed')) === 'true', 'Undo did not restore docs selection');
+    // Nothing entered: Start again needs no confirmation and says so.
+    await phone.goto(`http://127.0.0.1:${info.phone}/play#ex-rp-03`, {waitUntil: 'networkidle'});
+    await phone.getByRole('button', {name: 'Start again'}).click();
+    await phone.locator('.says').getByText('Nothing entered yet.').waitFor();
+
+    // 4. Storage edge cases: throws, full, broken JSON, unknown puzzle ID, old progress format.
+    const throwing = await browser.newContext({viewport: {width: 390, height: 740}, hasTouch: true, extraHTTPHeaders: login});
+    const tPage = await throwing.newPage();
+    tPage.on('pageerror', e => errors.push(`play throwing: ${e.message}`));
+    await tPage.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {value: {
+        getItem() { throw new Error('blocked'); },
+        setItem() { throw new Error('blocked'); },
+        removeItem() { throw new Error('blocked'); },
+      }});
+    });
+    await tPage.goto(`http://127.0.0.1:${info.phone}/play#ex-ar-01`, {waitUntil: 'networkidle'});
+    await tPage.locator('.chips button').first().click();
+    await tPage.getByRole('button', {name: 'All puzzles'}).click();
+    await tPage.locator('#next-puzzle').waitFor();
+    await throwing.close();
+
+    const fullCtx = await browser.newContext({viewport: {width: 390, height: 740}, hasTouch: true, extraHTTPHeaders: login});
+    const fPage = await fullCtx.newPage();
+    fPage.on('pageerror', e => errors.push(`play full: ${e.message}`));
+    await fPage.addInitScript(() => {
+      const store = new Map([
+        ['argos.play', JSON.stringify({'old-deleted-id': {tries: 2, solved: '2026-12-01T00:00:00Z', first: false, hint: false},
+          'ex-rp-02': {tries: 1, solved: '2026-12-10T00:00:00Z', first: true, hint: false}})],
+        ['argos.play.work', '{not-valid-json'],
+      ]);
+      Object.defineProperty(window, 'localStorage', {value: {
+        getItem: k => store.has(k) ? store.get(k) : null,
+        setItem() { throw new DOMException('full', 'QuotaExceededError'); },
+        removeItem: k => store.delete(k),
+      }});
+    });
+    await fPage.goto(`http://127.0.0.1:${info.phone}/play`, {waitUntil: 'networkidle'});
+    await fPage.locator('#score .you dd').getByText('1 of 30').waitFor();
+    await fPage.goto(`http://127.0.0.1:${info.phone}/play#ex-ar-02`, {waitUntil: 'networkidle'});
+    await fPage.locator('.act .go').click();
+    await fPage.locator('.says').getByText('That try could not be saved.').waitFor();
+    await fullCtx.close();
+
+    // 5. Tie vs split vs beat-both wording + one-time milestones + desktop POST save failure.
+    const wCtx = await browser.newContext({viewport: {width: 1280, height: 860}});
+    const wPage = await wCtx.newPage();
+    wPage.on('pageerror', e => errors.push(`play win: ${e.message}`));
+    let serverProg = {};
+    let failPost = true;
+    await wPage.route('**/api/play', async r => {
+      if (r.request().method() === 'POST') {
+        if (failPost) return r.fulfill({status: 503, json: {}});
+        const body = JSON.parse(r.request().postData() || '{}');
+        const row = serverProg[body.task] || {tries: 0, solved: null, first: false, hint: false};
+        if (!row.solved) serverProg[body.task] = {tries: row.tries + 1, solved: '2026-12-27T16:00:00Z', first: row.tries === 0, hint: false};
+        return r.fulfill({json: {progress: serverProg}});
+      }
+      const base = await (await r.fetch()).json();
+      return r.fulfill({json: {...base, progress: serverProg}});
+    });
+    // Save failure on solve says so and awards NO milestone.
+    await wPage.goto(`http://127.0.0.1:${info.desktop}/play?token=${info.token}#ex-ar-02`, {waitUntil: 'networkidle'});
+    await enter(wPage, byId['ex-ar-02']);
+    await wPage.locator('.act .go').click();
+    await wPage.locator('.won').getByText('This could not be saved.').waitFor();
+    check(await wPage.locator('.play-milestones').count() === 0, 'Awarded milestone when save failed');
+    // Successful save awards both first-time milestones ONCE.
+    failPost = false;
+    await wPage.locator('.act .go').click();
+    await wPage.locator('.play-milestones').getByText('First puzzle solved.').waitFor();
+    await wPage.locator('.play-milestones').getByText('First puzzle where you beat both models.').waitFor();
+    await wPage.reload({waitUntil: 'networkidle'});
+    check(await wPage.locator('.play-milestones').count() === 0, 'Repeated milestones after reload');
+    // Split (ex-ar-01): beats Qwen4, ties Qwen3.8 — must NOT say beat both or beat Qwen3.8.
+    await wPage.goto(`http://127.0.0.1:${info.desktop}/play?token=${info.token}#ex-ar-01`, {waitUntil: 'networkidle'});
+    await enter(wPage, byId['ex-ar-01']);
+    await wPage.locator('.act .go').click();
+    await wPage.locator('.won h2').getByText('You beat Qwen4 and tied Qwen3.8.').waitFor();
+    // Both models solved (ex-rp-02): tie — must NOT say beat.
+    await wPage.goto(`http://127.0.0.1:${info.desktop}/play?token=${info.token}#ex-rp-02`, {waitUntil: 'networkidle'});
+    await enter(wPage, byId['ex-rp-02']);
+    await wPage.locator('.act .go').click();
+    const tieHead = await wPage.locator('.won h2').textContent();
+    check(tieHead === 'Solved. Both models got this one too.' && !/beat/i.test(tieHead), 'Tie wrongly said beat: ' + tieHead);
+    // Initial 503 error.
+    await wPage.unrouteAll({behavior: 'ignoreErrors'});
+    await wPage.route('**/api/play', r => r.fulfill({status: 503, json: {}}));
+    await wPage.goto(`http://127.0.0.1:${info.desktop}/play?token=${info.token}`, {waitUntil: 'networkidle'});
+    await wPage.locator('#trouble').getByText('The puzzles could not be loaded.').waitFor();
+    await wCtx.close();
+    await phoneCtx.close();
+  };
+  await playRound11();
   check(!errors.length, errors.join('\n'));
   console.log('PASS: four-place menu, honest model names, question handed to chat, 30 puzzles solved at 360 px, saved progress, one-click health light, blind face-off, tune-up kept and undone');
 } finally {
