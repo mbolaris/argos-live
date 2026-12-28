@@ -260,13 +260,47 @@
     board.append(button('back', 'All puzzles', () => { location.hash = ''; }), heading,
       make('p', 'lead', (puzzle.beat_all ? 'This beat both models. ' : '') + puzzle.models.map((m) => m.name + ' got ' + m.right + ' of ' + puzzle.fields.length).join(', ') + '.'));
     const table = make('div', 'table ' + puzzle.kind), rules = make('div', 'rules'), side = make('div');
+    const cluesWrap = make('div', 'clues-wrap');
+    cluesWrap.id = 'play-clues';
     let list = null;
+    let ruleIndex = 0;
+    const persistMarks = () => {
+      if (isSolved || progress[puzzle.id]?.solved) return;
+      undoReset = null;
+      undoBtn.hidden = true;
+      if (puzzle.kind === 'code' && !codeTouched && !clues.size) { clearDraft(puzzle.id); return; }
+      saveDraft(puzzle, snapshotDraft(puzzle, answer, clues, elim));
+    };
     for (const row of puzzle.text) {
       if (row.rule) {
-        if (!list) { list = make('ul'); rules.append(list); }
-        list.append(make('li', '', row.text));
-      } else { list = null; (puzzle.kind === 'code' ? board : rules).append(make('p', '', row.text)); }
+        if (!list) { list = make('ul', 'clue-list'); cluesWrap.append(list); }
+        const idx = ruleIndex++;
+        const li = make('li', 'clue-item');
+        const usedMark = make('span', 'clue-mark', 'Used');
+        usedMark.hidden = !clues.has(idx);
+        const clueBtn = button('clue-btn' + (clues.has(idx) ? ' is-used' : ''), undefined, () => {
+          if (clues.has(idx)) clues.delete(idx);
+          else clues.add(idx);
+          const isUsed = clues.has(idx);
+          clueBtn.classList.toggle('is-used', isUsed);
+          clueBtn.setAttribute('aria-pressed', String(isUsed));
+          usedMark.hidden = !isUsed;
+          persistMarks();
+        });
+        clueBtn.setAttribute('aria-pressed', String(clues.has(idx)));
+        clueBtn.append(make('span', 'clue-text', row.text), usedMark);
+        li.append(clueBtn);
+        list.append(li);
+      } else {
+        list = null;
+        (puzzle.kind === 'code' ? board : cluesWrap).append(make('p', '', row.text));
+      }
     }
+    if (ruleIndex > 0) {
+      const hintLine = make('p', 'clue-hint', 'Tap a clue to mark it as used. Your marks stay in this browser.');
+      cluesWrap.prepend(hintLine);
+    }
+    rules.append(cluesWrap);
     const says = make('p', 'says');
     says.setAttribute('role', 'status');
     const undoBtn = button('quiet', 'Undo', () => {
@@ -359,7 +393,55 @@
         if (focus === 'slot') spots[chosen].focus();
       };
       paint();
-      side.append(make('p', 'lead', 'Tap a name to place it. Tap a filled place to take it out.'), tray, slots);
+      const elimFold = make('details', 'adv-details adv-fold elim-fold');
+      const elimSummary = make('summary');
+      const elimCount = make('span', 'adv-status elim-count');
+      elimSummary.append(make('span', '', 'Notes: rule out names'), elimCount);
+      const elimBody = make('div', 'adv-details-body elim-body');
+      elimBody.append(make('p', 'clue-hint', 'Note which names cannot go in a place. A note never blocks placing a name.'));
+      const elimGrid = make('div', 'elim-grid');
+      const optNames = puzzle.fields[0].options;
+      const updateElimCount = () => {
+        const total = Object.values(elim).reduce((sum, arr) => sum + arr.length, 0);
+        elimCount.textContent = total === 0 ? 'None noted' : total + ' ruled out';
+      };
+      for (const field of puzzle.fields) {
+        const rowEl = make('div', 'elim-row');
+        rowEl.append(make('span', 'elim-place', field.label));
+        const btnWrap = make('div', 'elim-cells');
+        for (const name of optNames) {
+          const isOut = () => Boolean(elim[field.key] && elim[field.key].includes(name));
+          const btn = button('elim-btn' + (isOut() ? ' is-out' : ''), undefined, () => {
+            const set = new Set(elim[field.key] || []);
+            if (!set.delete(name)) set.add(name);
+            if (set.size) elim[field.key] = [...set];
+            else delete elim[field.key];
+            const outNow = set.has(name);
+            btn.classList.toggle('is-out', outNow);
+            btn.setAttribute('aria-pressed', String(outNow));
+            btn.replaceChildren(
+              make('span', 'elim-sym', outNow ? '✕' : '·'),
+              make('span', 'elim-name-word', outNow ? name + ' (out)' : name)
+            );
+            updateElimCount();
+            persistMarks();
+          });
+          const outInit = isOut();
+          btn.setAttribute('aria-pressed', String(outInit));
+          btn.setAttribute('aria-label', 'Rule out ' + name + ' for ' + field.label);
+          btn.append(
+            make('span', 'elim-sym', outInit ? '✕' : '·'),
+            make('span', 'elim-name-word', outInit ? name + ' (out)' : name)
+          );
+          btnWrap.append(btn);
+        }
+        rowEl.append(btnWrap);
+        elimGrid.append(rowEl);
+      }
+      updateElimCount();
+      elimBody.append(elimGrid);
+      elimFold.append(elimSummary, elimBody);
+      side.append(make('p', 'lead', 'Tap a name to place it. Tap a filled place to take it out.'), tray, slots, elimFold);
     } else {
       const form = make('div', 'answers');
       for (const field of puzzle.fields) {
@@ -481,9 +563,38 @@
     const act = make('div', 'act');
     act.append(go, hint, resetBtn, undoBtn);
     const lock = side.querySelector('.lock');
-    (lock || side).append(act, says);
-    table.append(rules, lock || side);
-    board.append(table);
+    const answerBox = lock || side;
+    answerBox.id = 'play-answer';
+    answerBox.append(act, says);
+    // Phone jump bar so players flip between clues, records/earlier tries, and answers without long scrolling.
+    const jump = make('div', 'play-jump');
+    jump.setAttribute('role', 'region');
+    jump.setAttribute('aria-label', 'Jump to section');
+    const scrollBehavior = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+    const goTo = (target) => target && target.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+    const toggleCluesBtn = button('play-jump-btn play-jump-toggle', 'Hide clues', () => {
+      const folded = cluesWrap.hidden;
+      cluesWrap.hidden = !folded;
+      toggleCluesBtn.textContent = folded ? 'Hide clues' : 'Show clues';
+      toggleCluesBtn.setAttribute('aria-expanded', String(folded));
+    });
+    toggleCluesBtn.setAttribute('aria-expanded', 'true');
+    jump.append(button('play-jump-btn', 'Clues', () => {
+      cluesWrap.hidden = false;
+      toggleCluesBtn.textContent = 'Hide clues';
+      toggleCluesBtn.setAttribute('aria-expanded', 'true');
+      goTo(cluesWrap);
+    }));
+    const midSection = rules.querySelector('.records, .tries');
+    if (midSection) {
+      midSection.id = 'play-mid';
+      const midHead = midSection.previousElementSibling?.previousElementSibling || midSection;
+      jump.append(button('play-jump-btn', puzzle.kind === 'code' ? 'Earlier tries' : 'Records', () => goTo(midHead)));
+    }
+    jump.append(button('play-jump-btn', puzzle.kind === 'code' ? 'Lock' : 'Answer', () => goTo(answerBox)));
+    if (ruleIndex > 0) jump.append(toggleCluesBtn);
+    table.append(rules, answerBox);
+    board.append(jump, table);
     if (isSolved) win(puzzle, board, true, true);
     scrollTo(0, 0);
     heading.focus({ preventScroll: true });

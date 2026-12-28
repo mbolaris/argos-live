@@ -66,6 +66,26 @@
 .agrees { color: #7fe3d5; font-weight: 600; } .clashes { color: #f5ab96; font-weight: 600; }
 .try-mark { font-style: normal; }
 .board-tray { margin: 14px 0; }
+.clue-hint { margin: 0 0 10px; color: #a9bac9; font-size: 13px; line-height: 1.4; }
+.rules ul.clue-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.rules li.clue-item { margin: 0; padding: 0; }
+.clue-btn { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--rule); border-radius: 10px; background: #0d1824; color: #edf4fa; font-size: 15px; line-height: 1.4; text-align: left; }
+.clue-btn:hover { background: #142436; border-color: #56708a; }
+.clue-btn.is-used { background: #0a121b; border-style: dashed; color: #9ab0c3; }
+.clue-btn.is-used .clue-text { text-decoration: line-through; }
+.clue-mark { flex: none; padding: 2px 8px; border: 1px solid #456078; border-radius: 999px; background: #142436; color: #dce7f0; font-size: 13px; font-weight: 600; line-height: 1.25; }
+.elim-fold { margin-top: 16px; }
+.elim-grid { display: grid; gap: 8px; }
+.elim-row { display: grid; grid-template-columns: minmax(84px, 110px) minmax(0, 1fr); gap: 6px 8px; align-items: center; }
+.elim-head { display: none; }
+.elim-place { color: #dce7f0; font-size: 14px; font-weight: 600; }
+.elim-cells { display: flex; flex-wrap: wrap; gap: 6px; }
+.elim-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; min-width: 44px; padding: 6px 10px; border: 1px solid #456078; border-radius: 9px; background: #0d1824; color: #dce7f0; font-size: 13px; font-weight: 600; }
+.elim-btn:hover { background: #142436; }
+.elim-btn.is-out { border-color: #7b3e37; background: #261413; color: #ffb4a8; }
+.elim-btn.is-out .elim-name-word { text-decoration: line-through; }
+.play-jump { display: none; }
+#play-clues, #play-mid, #play-answer { scroll-margin-top: 68px; }
 .lock { justify-self: start; max-width: 100%; padding: 24px; border-radius: 22px; background: #221708; }
 .dials { display: flex; gap: 10px; }
 .dial { display: grid; flex: 1 1 82px; width: 82px; min-width: 0; overflow: hidden; border-radius: 14px; background: #0f0b06; }
@@ -335,6 +355,12 @@
 .standings :is(th, td) { padding: 9px 26px 9px 0; border-bottom: 1px solid var(--rule); text-align: left; font-weight: 400; } .standings thead th { color: var(--soft); }
 
 @media (max-width: 900px) {
+  .play-jump { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; padding: 8px 0; background: #070d15; border-bottom: 1px solid var(--rule); }
+  .play-jump-btn { min-height: 44px; padding: 0 12px; border: 1px solid #56708a; border-radius: 10px; background: #0d1824; color: #edf4fa; font-size: 14px; font-weight: 600; }
+  .play-jump-btn:hover { background: #16283a; }
+  .play-jump-toggle { margin-left: auto; border-style: dashed; color: var(--soft); }
+  .elim-row { grid-template-columns: minmax(0, 1fr); padding-top: 8px; border-top: 1px solid var(--rule); }
+  .elim-row:first-of-type { padding-top: 0; border-top: 0; }
   .table { grid-template-columns: minmax(0, 1fr); } .table.code .lock { order: -1; }
   .place main .challenge { margin: 24px 0; padding: 18px; }
   .challenge .cover { display: none; }
