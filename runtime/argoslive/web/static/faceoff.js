@@ -35,14 +35,114 @@
   }
   function trouble(text) { $('trouble').textContent = text || ''; $('trouble').hidden = !text; }
 
-  function paintScores(rows) {
-    $('standings').hidden = !rows.length;
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+    return el;
+  }
+  function formatDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const sameYear = d.getFullYear() === new Date().getFullYear();
+    return d.toLocaleDateString(undefined, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  function pairKey(a, b) {
+    return [a, b].sort().join('\0');
+  }
+  function currentPair() {
+    if (shown && (shown.phase === 'answering' || shown.phase === 'ready')) return null;
+    if (shown && shown.phase === 'voted' && shown.answers.every((r) => Boolean(r.model))) {
+      return [shown.answers[0].model, shown.answers[1].model];
+    }
+    const a = $('first').value, b = $('second').value;
+    if (a && b && a !== b) return [a, b];
+    return null;
+  }
+  function h2hBar(wA, tied, wB) {
+    const total = wA + tied + wB;
+    const svg = svgEl('svg', { class: 'fo-h2h-svg', viewBox: '0 0 240 12', width: 240, height: 12, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+    svg.append(svgEl('rect', { x: 0, y: 0, width: 240, height: 12, fill: '#182a3b' }));
+    if (total <= 0) return svg;
+    const aW = Math.round((wA / total) * 240);
+    const tW = Math.round((tied / total) * 240);
+    const bW = Math.max(0, 240 - aW - tW);
+    let x = 0;
+    if (aW > 0) { svg.append(svgEl('rect', { x, y: 0, width: aW, height: 12, fill: '#f2b45a' })); x += aW; }
+    if (tW > 0) { svg.append(svgEl('rect', { x, y: 0, width: tW, height: 12, fill: '#56708a' })); x += tW; }
+    if (bW > 0) { svg.append(svgEl('rect', { x, y: 0, width: bW, height: 12, fill: '#65d3c5' })); }
+    return svg;
+  }
+  function winWord(n) { return n + (n === 1 ? ' win' : ' wins'); }
+  function tieWord(n) { return n + (n === 1 ? ' tie' : ' ties'); }
+  function roundWord(n) { return n + (n === 1 ? ' round' : ' rounds'); }
+
+  function paintRecord(data) {
+    const source = data || lastData || {};
+    const rows = Array.isArray(source.scores) ? source.scores : [];
+    const matches = Array.isArray(source.matches) ? source.matches : [];
+    const recent = Array.isArray(source.recent) ? source.recent : [];
+    const hasVotes = matches.length > 0 || recent.length > 0 || rows.length > 0;
+    $('record-empty').hidden = hasVotes;
+    $('totals-fold').hidden = !rows.length;
     $('scores').replaceChildren(...rows.map((row) => {
       const line = make('tr');
       const name = make('th', '', label(row.model));
       name.scope = 'row';
       line.append(name, make('td', '', row.won), make('td', '', row.lost), make('td', '', row.tied));
       return line;
+    }));
+    const h2hEl = $('h2h');
+    const pair = currentPair();
+    if (!hasVotes || !pair) {
+      h2hEl.hidden = true;
+    } else {
+      const [mA, mB] = pair;
+      const key = pairKey(mA, mB);
+      const match = matches.find((m) => pairKey(m.models[0], m.models[1]) === key);
+      const wA = match ? match.won[match.models.indexOf(mA)] : 0;
+      const wB = match ? match.won[match.models.indexOf(mB)] : 0;
+      const tied = match ? match.tied : 0;
+      const total = wA + tied + wB;
+      const lastDate = match ? formatDate(match.last) : '';
+      h2hEl.hidden = false;
+      h2hEl.replaceChildren();
+      const head = make('div', 'fo-h2h-head');
+      head.append(make('h3', '', 'Head to head'),
+        make('span', 'adv-small', roundWord(total) + (lastDate ? ' · last vote ' + lastDate : '')));
+      const names = make('div', 'fo-h2h-names');
+      names.append(make('span', 'fo-h2h-a', label(mA) + ': ' + winWord(wA)),
+        make('span', 'fo-h2h-t', tieWord(tied)),
+        make('span', 'fo-h2h-b', label(mB) + ': ' + winWord(wB)));
+      const note = make('p', 'fo-h2h-note',
+        total === 0 ? 'No votes for these two yet. Finish a round to start their record.'
+          : total < 10 ? 'Only ' + roundWord(total) + ' so far — too few to read much into.'
+            : 'Based on your picks over ' + roundWord(total) + '.');
+      h2hEl.append(head, names, h2hBar(wA, tied, wB), note);
+    }
+    const chosenKey = pair ? pairKey(pair[0], pair[1]) : '';
+    const others = matches.filter((m) => !chosenKey || pairKey(m.models[0], m.models[1]) !== chosenKey);
+    $('other-pairs-wrap').hidden = !others.length;
+    $('other-pairs').replaceChildren(...others.map((m) => {
+      const li = make('li', 'fo-pair-row');
+      const total = m.won[0] + m.won[1] + m.tied;
+      const lastDate = formatDate(m.last);
+      li.append(
+        make('span', 'fo-pair-name', label(m.models[0]) + ' vs ' + label(m.models[1])),
+        make('span', 'fo-pair-score', winWord(m.won[0]) + ' · ' + tieWord(m.tied) + ' · ' + winWord(m.won[1]) + ' (' + roundWord(total) + ')' + (lastDate ? ' · ' + lastDate : ''))
+      );
+      return li;
+    }));
+    $('recent-wrap').hidden = !recent.length;
+    $('recent-votes').replaceChildren(...recent.map((r) => {
+      const li = make('li', 'fo-recent-row');
+      const outcome = r.winner ? 'Picked ' + label(r.winner) : 'Tie';
+      const when = formatDate(r.when);
+      li.append(
+        make('span', 'fo-recent-pair', label(r.models[0]) + ' vs ' + label(r.models[1])),
+        make('span', 'fo-recent-outcome', outcome + (when ? ' · ' + when : ''))
+      );
+      return li;
     }));
   }
 
@@ -184,7 +284,7 @@
         trouble('');
         lastData = data;
         paintRound(data.round);
-        paintScores(data.scores);
+        paintRecord(data);
         $('asked').focus();
       } catch (error) {
         if (pageGone || mySeq !== voteSeq || !shown || shown.id !== myRound) return;
@@ -221,9 +321,9 @@
       const data = await call('');
       if (pageGone) return;
       lastData = data;
-      paintScores(data.scores);
       if (data.round && !asking) {
         paintRound(data.round);
+        paintRecord(data);
         trouble('');
         if (data.round.phase === 'answering') timer = setTimeout(load, 700);
         return;
@@ -250,6 +350,7 @@
         focusSelect = false;
         (pickFirst ? $('first') : $('question')).focus();
       }
+      paintRecord(data);
     } catch (error) {
       if (pageGone) return;
       trouble(error.message);
@@ -258,6 +359,8 @@
   }
 
   IDEAS.forEach((idea) => $('ideas').append(button('', idea, () => { $('question').value = idea; $('question').focus(); })));
+  $('first').addEventListener('change', () => paintRecord(lastData));
+  $('second').addEventListener('change', () => paintRecord(lastData));
   $('setup').addEventListener('submit', async (event) => {
     event.preventDefault();
     const go = $('setup').querySelector('.go');

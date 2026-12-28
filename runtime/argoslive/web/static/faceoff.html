@@ -36,9 +36,28 @@
     <div id="act" class="act"></div>
   </section>
   <p id="trouble" class="adv-error fo-trouble" role="alert" hidden></p>
-  <section id="standings" class="standings" hidden>
-    <h2>Your score so far</h2>
-    <table><thead><tr><th scope="col">Model</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Tied</th></tr></thead><tbody id="scores"></tbody></table>
+  <section id="standings" class="standings fo-record">
+    <h2>The record</h2>
+    <p id="record-empty" class="fo-record-empty" hidden>No votes yet. Once you pick an answer, head-to-head results and your last 10 votes will appear here.</p>
+    <div id="h2h" class="fo-h2h" hidden></div>
+    <div id="other-pairs-wrap" class="fo-record-block" hidden>
+      <h3>Other pairs</h3>
+      <ul id="other-pairs" class="fo-pair-list"></ul>
+    </div>
+    <div id="recent-wrap" class="fo-record-block" hidden>
+      <div class="fo-record-head">
+        <h3>Last 10 votes</h3>
+        <span class="adv-small">Only votes are saved here, never questions or answers.</span>
+      </div>
+      <ul id="recent-votes" class="fo-recent-list"></ul>
+    </div>
+    <details id="totals-fold" class="adv-details adv-fold fo-totals-fold" hidden>
+      <summary><span>Totals across all opponents</span><span class="adv-status">Mixed opponents</span></summary>
+      <div class="adv-details-body">
+        <p class="adv-small fo-totals-note">These totals mix different opponents, so prefer the head-to-head record above.</p>
+        <table><thead><tr><th scope="col">Model</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Tied</th></tr></thead><tbody id="scores"></tbody></table>
+      </div>
+    </details>
   </section>
 </main>
 </body>
