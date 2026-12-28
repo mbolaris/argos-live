@@ -250,10 +250,32 @@
       if (startBtn) actionsBar.insertBefore(startBtn, modelLink || null);
       if (stopBtn) actionsBar.insertBefore(stopBtn, modelLink || null);
     }
-    for (const id of ['settings-curated-details', 'settings-storage-details', 'settings-capabilities-details', 'settings-hardware-details']) {
+    const assistantBody = document.getElementById('settings-assistant-section-body');
+    if (assistantBody && !assistantBody.dataset.settingsMoved) {
+      assistantBody.dataset.settingsMoved = 'true';
+      for (const id of ['startup-status', 'startup-metrics']) {
+        const node = document.getElementById(id);
+        if (node) assistantBody.appendChild(node);
+      }
+      const grid = document.querySelector('#settings-assistant-card .assistant-evidence-grid');
+      if (grid) assistantBody.appendChild(grid);
+    }
+    // Outer five section folds start closed; inner folds stay open inside them (except model catalogs).
+    for (const id of [
+      'settings-assistant-section', 'settings-models-section', 'settings-storage-section',
+      'settings-capabilities-section', 'settings-hardware-section',
+      'settings-curated-details', 'catalog-panel'
+    ]) {
       const node = document.getElementById(id);
       if (node && !node.dataset.settingsInit) {
         node.open = false;
+        node.dataset.settingsInit = 'true';
+      }
+    }
+    for (const id of ['settings-storage-details', 'settings-capabilities-details', 'settings-hardware-details']) {
+      const node = document.getElementById(id);
+      if (node && !node.dataset.settingsInit) {
+        node.open = true;
         node.dataset.settingsInit = 'true';
       }
     }
@@ -267,13 +289,19 @@
         }
       }
       const mapped = {
-        'storage-title': 'settings-storage-details',
-        'capabilities-title': 'settings-capabilities-details',
-        'hardware-title': 'settings-hardware-details'
+        'models-title': ['settings-models-section'],
+        'storage-title': ['settings-storage-section', 'settings-storage-details'],
+        'reboot-check': ['settings-storage-section', 'settings-storage-details'],
+        'capabilities-title': ['settings-capabilities-section', 'settings-capabilities-details'],
+        'hardware-title': ['settings-hardware-section', 'settings-hardware-details'],
+        'settings-curated-details': ['settings-models-section', 'settings-curated-details'],
+        'catalog-panel': ['settings-models-section', 'catalog-panel'],
       }[id];
       if (mapped) {
-        const fold = document.getElementById(mapped);
-        if (fold) fold.open = true;
+        for (const foldId of mapped) {
+          const fold = document.getElementById(foldId);
+          if (fold) fold.open = true;
+        }
       }
     };
     if (!document.body.dataset.settingsHashListener) {
@@ -281,16 +309,190 @@
       window.addEventListener('hashchange', openForHash);
     }
     openForHash();
+    const formatSizeGB = (bytes) => {
+      if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return 'unknown';
+      if (bytes >= 1e9) {
+        const gb = bytes / 1e9;
+        return (gb >= 100 ? String(Math.round(gb)) : gb.toFixed(1).replace(/\.0$/, '')) + ' GB';
+      }
+      if (bytes >= 1e6) return Math.round(bytes / 1e6) + ' MB';
+      if (bytes >= 1e3) return Math.round(bytes / 1e3) + ' KB';
+      return bytes + ' bytes';
+    };
+    const sameStarter = (model, bundled) => {
+      if (bundled?.state !== 'available' || model.files_present !== true || !Array.isArray(bundled.models)) return false;
+      return bundled.models.some((s) => s.tag === model.tag && typeof model.manifest_digest === 'string' && model.manifest_digest === s.manifest_digest);
+    };
+    const setSummary = (id, text, tone) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text;
+      if (tone) el.dataset.tone = tone;
+      else el.removeAttribute('data-tone');
+    };
     const updateCounts = () => {
+      const st = window.argosSettingsState || {};
       const curatedCount = document.querySelectorAll('#model-curated .card').length;
-      const capCount = document.querySelectorAll('#capabilities .card').length;
-      const hwCount = document.querySelectorAll('#hardware .card').length;
       const curSum = document.getElementById('settings-curated-summary');
-      const capSum = document.getElementById('settings-capabilities-summary');
-      const hwSum = document.getElementById('settings-hardware-summary');
-      if (curSum) curSum.textContent = curatedCount ? `Curated upgrade candidates (${curatedCount})` : 'Curated upgrade candidates';
-      if (capSum) capSum.textContent = capCount ? `Show extra capabilities (${capCount})` : 'Show extra capabilities';
-      if (hwSum) hwSum.textContent = hwCount ? `Show computer details (${hwCount})` : 'Show computer details';
+      if (curSum) curSum.textContent = curatedCount ? `Reviewed downloads (${curatedCount})` : 'Reviewed downloads';
+
+      // 1. Assistant summary
+      if (st.assistant) {
+        const a = st.assistant;
+        const tone = a.tone === 'fail' ? 'fail' : a.tone === 'warn' ? 'warn' : '';
+        const text = a.stateWord === 'Ready'
+          ? `${a.stateWord} · ${a.modelsLine}`
+          : `${a.stateWord} · full tags and startup details`;
+        setSummary('settings-assistant-summary', text, tone);
+      }
+
+      // 2. Models summary
+      const mIssues = [];
+      let mTone = '';
+      const bump = (level) => {
+        if (level === 'fail') mTone = 'fail';
+        else if (level === 'warn' && mTone !== 'fail') mTone = 'warn';
+      };
+      const selPhase = !st.selectionError ? st.selection?.phase : null;
+      if (st.selectionActive || st.selectionPending) { mIssues.push('switching model now'); bump('warn'); }
+      else if (selPhase === 'rolled-back') { mIssues.push('switch restored previous model'); bump('warn'); }
+      else if (selPhase === 'recovery-blocked') { mIssues.push('switch blocked — recovery needed'); bump('fail'); }
+      else if (selPhase === 'failed') { mIssues.push('switch failed'); bump('fail'); }
+      else if (st.selectionError) { mIssues.push('switch status unknown'); bump('warn'); }
+
+      if (st.modelsError) {
+        setSummary('settings-models-summary', ['Could not check models', ...mIssues].join(' · '), mTone || 'warn');
+      } else if (!st.models) {
+        setSummary('settings-models-summary', ['Checking models…', ...mIssues].join(' · '), mTone);
+      } else {
+        const m = st.models;
+        const catMap = new Map((Array.isArray(m.catalog) ? m.catalog : []).map((c) => [c.tag, c]));
+        const bundledOk = m.bundled?.state === 'available' && Array.isArray(m.bundled.models) && m.bundled.models.length > 0;
+        const distinct = (Array.isArray(m.installed) ? m.installed : []).filter((row) => !sameStarter(row, m.bundled));
+        const local = [];
+        if (bundledOk) local.push(m.bundled.models[0]);
+        for (const row of distinct) local.push(row);
+
+        let knownBytes = 0;
+        let unknownSize = 0;
+        let incomplete = 0;
+        for (const row of local) {
+          if (row.files_present === false) incomplete += 1;
+          const cat = row.catalog_manifest_match !== false ? catMap.get(row.tag) : null;
+          if (cat && Number.isFinite(cat.total_download_bytes)) knownBytes += cat.total_download_bytes;
+          else unknownSize += 1;
+        }
+        let base = '';
+        if (m.storage_state === 'needs-attention') {
+          bump('fail');
+          base = bundledOk ? '1 starter model · downloaded models unknown' : 'Downloaded models unknown';
+          mIssues.unshift('storage needs attention');
+        } else if (m.installed === null && !bundledOk) {
+          base = m.storage_state === 'not-configured' ? 'No models installed yet · storage not chosen' : 'Installed models unknown';
+        } else if (local.length === 0) {
+          base = m.storage_state === 'not-configured' ? 'No models installed · storage not chosen' : 'No models installed';
+        } else {
+          const count = local.length === 1 ? '1 model' : `${local.length} models`;
+          if (unknownSize === 0) base = `${count}, ${formatSizeGB(knownBytes)}`;
+          else if (unknownSize === local.length) base = `${count}, size unknown`;
+          else base = `${count}, ${formatSizeGB(knownBytes)} (${unknownSize} size${unknownSize === 1 ? '' : 's'} unknown)`;
+        }
+        if (m.truncated) base += ', more omitted';
+        if (incomplete > 0) { mIssues.push(`${incomplete} incomplete`); bump('warn'); }
+        if (m.invalid_manifests > 0) { mIssues.push(`${m.invalid_manifests} unreadable model${m.invalid_manifests === 1 ? '' : 's'}`); bump('warn'); }
+        if (m.invalid_jobs > 0) { mIssues.push(`${m.invalid_jobs} unreadable download record${m.invalid_jobs === 1 ? '' : 's'}`); bump('warn'); }
+        if (m.bundled?.state === 'needs-attention') { mIssues.push('starter model needs attention'); bump('warn'); }
+
+        const jobs = Array.isArray(m.jobs) ? m.jobs : [];
+        const failedJobs = jobs.filter((j) => j.state === 'failed').length;
+        const interruptedJobs = jobs.filter((j) => j.state === 'interrupted').length;
+        const pausedJobs = jobs.filter((j) => j.state === 'paused').length;
+        const activeJobs = jobs.filter((j) => ['queued', 'downloading', 'verifying', 'loading', 'testing', 'publishing', 'pausing', 'cancelling'].includes(j.state)).length;
+        const dlPhase = !st.downloadError ? st.download?.phase : null;
+        if (activeJobs > 0 || st.downloadActive) { mIssues.push('download running'); bump('warn'); }
+        else if (failedJobs > 0 || dlPhase === 'failed') {
+          mIssues.push(failedJobs > 1 ? `${failedJobs} failed downloads` : '1 failed download');
+          bump('fail');
+        } else if (interruptedJobs > 0 || dlPhase === 'interrupted') {
+          mIssues.push(interruptedJobs > 1 ? `${interruptedJobs} interrupted downloads` : '1 interrupted download');
+          bump('warn');
+        } else if (pausedJobs > 0 || dlPhase === 'paused') {
+          mIssues.push(pausedJobs > 1 ? `${pausedJobs} paused downloads` : '1 paused download');
+          bump('warn');
+        }
+        setSummary('settings-models-summary', [base, ...mIssues].join(' · '), mTone);
+      }
+
+      // 3. Storage summary
+      if (st.storageError) {
+        setSummary('settings-storage-summary', 'Could not check storage', 'warn');
+      } else if (!st.storage) {
+        setSummary('settings-storage-summary', 'Checking storage…', '');
+      } else if (st.storage.available === false) {
+        setSummary('settings-storage-summary', 'Managed desktop workspace only', '');
+      } else if (st.storage.state === 'not-configured') {
+        setSummary('settings-storage-summary', 'No models drive chosen yet', 'warn');
+      } else if (st.storage.state === 'needs-attention') {
+        setSummary('settings-storage-summary', 'Models drive missing or needs attention', 'fail');
+      } else {
+        const s = st.storage;
+        const locs = Array.isArray(s.locations) ? s.locations : [];
+        const modelsRow = locs.find((r) => r.key === 'models')
+          || (s.configured?.path ? locs.find((r) => r.path === s.configured.path) : null);
+        const free = modelsRow && typeof modelsRow.free_bytes === 'number' && Number.isFinite(modelsRow.free_bytes) ? modelsRow.free_bytes : null;
+        const total = modelsRow && typeof modelsRow.total_bytes === 'number' && Number.isFinite(modelsRow.total_bytes) ? modelsRow.total_bytes : null;
+        const enc = modelsRow?.backing?.encrypted === true ? 'encrypted'
+          : modelsRow?.backing?.encrypted === false ? 'not encrypted' : 'encryption unknown';
+        const kindLabel = modelsRow?.backing?.kind === 'ram' || s.configured?.temporary === true ? 'Temporary memory'
+          : modelsRow?.backing?.live_persistence ? 'Boot card' : 'Models drive';
+        const freePart = free !== null ? `${formatSizeGB(free)} free` : 'free space unknown';
+        let tone = '';
+        const notes = [];
+        if (s.configured?.temporary === true) { notes.push('lost at reboot'); tone = 'warn'; }
+        if (s.confirmed !== true) { notes.push('not confirmed yet'); if (!tone) tone = 'warn'; }
+        if (free !== null && (free < 20e9 || (total !== null && total > 0 && free / total < 0.1))) {
+          notes.push('nearly full'); tone = 'warn';
+        }
+        if (modelsRow?.reboot?.state === 'not-retained' || modelsRow?.reboot?.state === 'needs-attention') {
+          notes.push('reboot check needs attention'); tone = 'warn';
+        }
+        const line = `${kindLabel}: ${freePart}, ${enc}` + (notes.length ? ' · ' + notes.join(' · ') : '');
+        setSummary('settings-storage-summary', line, tone);
+      }
+
+      // 4. Extra capabilities summary
+      if (st.capabilitiesError) {
+        setSummary('settings-capabilities-summary', 'Could not check extra capabilities', 'warn');
+      } else if (!st.capabilities) {
+        setSummary('settings-capabilities-summary', 'Checking extra capabilities…', '');
+      } else {
+        const caps = Array.isArray(st.capabilities.capabilities) ? st.capabilities.capabilities : [];
+        const ready = caps.filter((c) => c.ready === true).length;
+        const missing = caps.filter((c) => c.state === 'dependency-missing').length;
+        if (!caps.length) setSummary('settings-capabilities-summary', 'None listed', '');
+        else if (ready === caps.length) setSummary('settings-capabilities-summary', `${ready} ready`, '');
+        else if (ready === 0) {
+          setSummary('settings-capabilities-summary', missing ? `${caps.length} optional · ${missing} need tools` : `${caps.length} listed, none set up yet`, '');
+        } else setSummary('settings-capabilities-summary', `${ready} ready · ${caps.length - ready} not set up yet`, '');
+      }
+
+      // 5. Your computer summary
+      if (st.liveError) {
+        setSummary('settings-hardware-summary', 'Could not check computer details', 'warn');
+      } else if (!st.live) {
+        setSummary('settings-hardware-summary', 'Checking computer details…', '');
+      } else {
+        const hw = st.live.hardware || {};
+        const ram = Number.isFinite(hw.ram?.total_bytes) ? `${formatSizeGB(hw.ram.total_bytes)} RAM` : 'RAM unknown';
+        let gpu = 'GPU unknown';
+        if (Array.isArray(hw.gpus)) {
+          gpu = hw.gpus.length === 0 ? 'no GPU detected'
+            : hw.gpus.map((g) => (g.name || 'GPU') + (Number.isFinite(g.vram_total_bytes) ? ` (${formatSizeGB(g.vram_total_bytes)})` : ' (VRAM unknown)')).join(', ');
+        }
+        const svcDown = st.live.ollama?.reachable === false;
+        const text = `${ram} · ${gpu}` + (svcDown ? ' · model service not answering' : '');
+        setSummary('settings-hardware-summary', text, svcDown ? 'warn' : '');
+      }
     };
     const paintAnswer = (data) => {
       const el = document.getElementById('settings-answer');
@@ -321,7 +523,7 @@
     if (!document.body.dataset.settingsListener) {
       document.body.dataset.settingsListener = 'true';
       window.addEventListener('argos-activity', (event) => paintAnswer(event.detail));
-      window.addEventListener('argos-settings-state', () => paintAnswer(latest));
+      window.addEventListener('argos-settings-state', () => { updateCounts(); paintAnswer(latest); });
     }
   }
 

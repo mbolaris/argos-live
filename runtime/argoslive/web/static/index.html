@@ -643,6 +643,18 @@
         <div><dt>Chat</dt><dd id="assistant-chat-state">Checking…</dd></div>
       </dl>
     </section>
+    <section id="settings-active-jobs" class="settings-active-jobs" aria-label="Downloads and switches in progress" hidden>
+      <h2 id="settings-active-jobs-heading">Downloads in progress</h2>
+      <div id="settings-active-jobs-slots"></div>
+      <div id="settings-active-jobs-list" class="cards"></div>
+    </section>
+    <details id="settings-assistant-section" class="settings-section-fold">
+      <summary class="settings-section-summary">
+        <span class="settings-section-title">Assistant</span>
+        <span id="settings-assistant-summary" class="settings-summary-answer">Checking…</span>
+      </summary>
+      <div id="settings-assistant-section-body" class="settings-section-body"></div>
+    </details>
     <nav class="lab-nav" aria-label="Workspace sections"><a href="#improve-title">Self-improvement</a><a href="#cc-title">Guided missions</a><a href="#benchmarks-title">Test performance</a><a href="/shakedown?token=__SESSION_TOKEN__">Run a test</a><a href="#storage-title">Choose model storage</a><a href="#models-title">Explore models</a><a href="#capabilities-title">Add a capability</a><a href="#hardware-title">Hardware details</a></nav>
     <section aria-labelledby="improve-title" id="improve">
       <h2 id="improve-title">Self-improvement</h2>
@@ -788,11 +800,18 @@
       <div id="benchmark-comparison" class="cards" aria-live="polite"></div>
       <p>Select two to eight completed runs of the same type, suite and settings. Hardware and runtime versions can affect the results. A short startup warmup is shown separately from repeated benchmarks.</p>
     </section>
+    <details id="settings-models-section" class="settings-section-fold" open>
+      <summary class="settings-section-summary">
+        <span class="settings-section-title">Models</span>
+        <span id="settings-models-summary" class="settings-summary-answer">Checking…</span>
+      </summary>
+      <div class="settings-section-body">
     <section aria-labelledby="models-title" class="settings-models">
       <h2 id="models-title" tabindex="-1">Models</h2>
       <a href="#assistant-status" class="assistant-route-link models-back-link" data-focus-target="assistant-status">← Back to chat &amp; assistant status</a>
-      <p>Save a baseline first. After changing the configured model, run the same tests to compare responsiveness and tested ability. A bigger model is not automatically better at every task.</p>
+      <p id="settings-models-baseline-note">Save a baseline first. After changing the configured model, run the same tests to compare responsiveness and tested ability. A bigger model is not automatically better at every task.</p>
       <p id="models-status" role="status">Checking selected model storage…</p>
+      <div id="settings-models-controls-slot">
       <div id="download-controls" class="notice" hidden>
         <p id="upgrade-guidance"></p>
         <strong>Download and verify a catalog model</strong>
@@ -808,6 +827,7 @@
         <p id="selection-status" role="status" aria-live="polite"></p>
         <p id="selection-progress-meta" class="selection-progress-meta" hidden></p>
         <button id="selection-cancel" type="button" disabled>Cancel switch and restore</button>
+      </div>
       </div>
 
       <div id="bundled-models" class="cards"></div>
@@ -828,8 +848,16 @@
         <p>Specialist, legacy and larger community models. Preserved for installed weights and rollback compatibility.</p>
         <div id="model-catalog" class="cards"></div>
       </details>
-      <p>Fit estimates are advisory. Start with a model suited to a useful task, then measure its actual performance. Model activation is a separate reviewed step.</p>
+      <p id="settings-models-fit-note">Fit estimates are advisory. Start with a model suited to a useful task, then measure its actual performance. Model activation is a separate reviewed step.</p>
     </section>
+      </div>
+    </details>
+    <details id="settings-storage-section" class="settings-section-fold" open>
+      <summary class="settings-section-summary">
+        <span class="settings-section-title">Storage</span>
+        <span id="settings-storage-summary" class="settings-summary-answer">Checking…</span>
+      </summary>
+      <div class="settings-section-body">
     <section aria-labelledby="storage-title" class="settings-storage">
       <h2 id="storage-title">Where your data lives</h2>
       <p>Models, your assistant profile, conversations and results can sit on different drives. Each row shows the real location, what backs it, its encryption and free space. Anything Argos cannot confirm says unknown.</p>
@@ -847,10 +875,18 @@
         </div>
       </details>
     </section>
+      </div>
+    </details>
+    <details id="settings-capabilities-section" class="settings-section-fold" open>
+      <summary class="settings-section-summary">
+        <span class="settings-section-title">Extra capabilities</span>
+        <span id="settings-capabilities-summary" class="settings-summary-answer">Checking…</span>
+      </summary>
+      <div class="settings-section-body">
     <section aria-labelledby="capabilities-title" class="settings-capabilities">
       <h2 id="capabilities-title">Extra capabilities</h2>
       <details id="settings-capabilities-details" class="settings-fold" open>
-        <summary id="settings-capabilities-summary">Show extra capabilities</summary>
+        <summary id="settings-capabilities-inner-summary">Show extra capabilities</summary>
         <div class="settings-fold-body">
           <p>Choose what you want your assistant to do next. Each card explains the setup and a practical acceptance test. Available plugins still need setup and a successful test before they are ready.</p>
           <p id="status" role="status">Checking capability inventory…</p>
@@ -859,16 +895,26 @@
         </div>
       </details>
     </section>
+      </div>
+    </details>
+    <details id="settings-hardware-section" class="settings-section-fold" open>
+      <summary class="settings-section-summary">
+        <span class="settings-section-title">Your computer</span>
+        <span id="settings-hardware-summary" class="settings-summary-answer">Checking…</span>
+      </summary>
+      <div class="settings-section-body">
     <section aria-labelledby="hardware-title" class="settings-hardware">
       <h2 id="hardware-title">Your computer</h2>
       <details id="settings-hardware-details" class="settings-fold" open>
-        <summary id="settings-hardware-summary">Show computer details</summary>
+        <summary id="settings-hardware-inner-summary">Show computer details</summary>
         <div class="settings-fold-body">
           <div id="hardware" class="cards"></div>
           <p id="live-status" role="status">Checking hardware and services…</p>
         </div>
       </details>
     </section>
+      </div>
+    </details>
     </details>
 
     <!-- Modals stay outside collapsed disclosures so every reviewed action is reachable. -->

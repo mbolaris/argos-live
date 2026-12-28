@@ -383,6 +383,214 @@ function friendlyTag(rawTag) {
   if (!clean) return '';
   return window.argosWorkspace?.friendlyModel?.(clean) || clean;
 }
+let lastStorageView = null;
+let lastStorageError = false;
+let lastCapabilitiesView = null;
+let lastCapabilitiesError = false;
+let lastDownloadState = null;
+let lastDialogTrigger = null;
+const ACTIVE_DOWNLOAD_JOB_STATES = new Set(['queued', 'downloading', 'verifying', 'loading', 'testing', 'publishing', 'pausing', 'cancelling']);
+
+function formatSizeGB(bytes) {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return 'unknown';
+  if (bytes >= 1e9) {
+    const gbVal = bytes / 1e9;
+    return (gbVal >= 100 ? String(Math.round(gbVal)) : gbVal.toFixed(1).replace(/\.0$/, '')) + ' GB';
+  }
+  if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`;
+  if (bytes >= 1e3) return `${Math.round(bytes / 1e3)} KB`;
+  return `${bytes} bytes`;
+}
+function recordDialogTrigger(el, containerId = null, key = null) {
+  if (!el) return;
+  lastDialogTrigger = {
+    el,
+    id: el.id || null,
+    containerId: containerId || el.closest('[id]')?.id || null,
+    key: key || el.closest('[data-item-key]')?.dataset?.itemKey || null,
+    label: el.textContent?.trim() || '',
+  };
+}
+function restoreDialogTriggerFocus() {
+  if (!isSettingsView() || !lastDialogTrigger) return;
+  const saved = lastDialogTrigger;
+  lastDialogTrigger = null;
+  if (document.querySelector('dialog[open]')) return;
+  if (document.activeElement && document.activeElement !== document.body && document.activeElement.isConnected) return;
+  if (saved.el && saved.el.isConnected && !saved.el.disabled) {
+    saved.el.focus({preventScroll: true});
+    return;
+  }
+  if (saved.id) {
+    const byId = document.getElementById(saved.id);
+    if (byId && !byId.disabled) { byId.focus({preventScroll: true}); return; }
+  }
+  if (saved.containerId) {
+    const host = document.getElementById(saved.containerId);
+    if (host) {
+      const target = saved.key
+        ? [...host.querySelectorAll('[data-item-key]')].find(n => n.dataset.itemKey === saved.key)?.querySelector('button:not(:disabled)')
+        : [...host.querySelectorAll('button:not(:disabled)')].find(b => b.textContent?.trim() === saved.label);
+      if (target) target.focus({preventScroll: true});
+    }
+  }
+}
+function setDownloadState(value) { lastDownloadState = value; }
+function captureSettingsDomState(containerIds) {
+  if (!isSettingsView()) return null;
+  const openFolds = new Map();
+  let focus = null;
+  const active = document.activeElement;
+  const dialogOpen = Boolean(document.querySelector('dialog[open]'));
+  for (const id of containerIds) {
+    const host = document.getElementById(id);
+    if (!host) continue;
+    const keys = [];
+    for (const det of host.querySelectorAll('details[data-fold-key]')) {
+      if (det.open) keys.push(det.dataset.foldKey);
+    }
+    if (keys.length) openFolds.set(id, keys);
+    if (!dialogOpen && active && host.contains(active)) {
+      focus = {
+        containerId: id,
+        elId: active.id || null,
+        itemKey: active.closest('[data-item-key]')?.dataset?.itemKey || null,
+        foldKey: active.tagName === 'SUMMARY' ? active.closest('details[data-fold-key]')?.dataset?.foldKey || null : null,
+        label: active.textContent?.trim() || '',
+      };
+    }
+  }
+  return {scrollY: window.scrollY, openFolds, focus};
+}
+function restoreSettingsDomState(saved) {
+  if (!saved || !isSettingsView()) return;
+  for (const [id, keys] of saved.openFolds.entries()) {
+    const host = document.getElementById(id);
+    if (!host) continue;
+    for (const key of keys) {
+      const det = [...host.querySelectorAll('details[data-fold-key]')].find(d => d.dataset.foldKey === key);
+      if (det) det.open = true;
+    }
+  }
+  if (saved.focus && !document.querySelector('dialog[open]') &&
+      (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected)) {
+    const host = document.getElementById(saved.focus.containerId);
+    if (host) {
+      let target = saved.focus.elId ? document.getElementById(saved.focus.elId) : null;
+      if (!target && saved.focus.foldKey) {
+        target = [...host.querySelectorAll('details[data-fold-key]')].find(d => d.dataset.foldKey === saved.focus.foldKey)?.querySelector('summary');
+      }
+      if (!target && saved.focus.itemKey) {
+        const cardEl = [...host.querySelectorAll('[data-item-key]')].find(n => n.dataset.itemKey === saved.focus.itemKey);
+        if (cardEl) target = cardEl.querySelector('button:not(:disabled)') || cardEl.querySelector('summary');
+      }
+      if (!target && saved.focus.label) {
+        target = [...host.querySelectorAll('button:not(:disabled), summary')].find(b => b.textContent?.trim() === saved.focus.label);
+      }
+      if (target && !target.disabled) target.focus({preventScroll: true});
+    }
+  }
+  if (Math.abs(window.scrollY - saved.scrollY) > 1) {
+    try { window.scrollTo({top: saved.scrollY, behavior: 'instant'}); } catch (_) { window.scrollTo(0, saved.scrollY); }
+  }
+}
+function publishSettingsData() {
+  if (!isSettingsView()) return;
+  window.argosSettingsState = {
+    ...(window.argosSettingsState || {}),
+    live: lastLiveStatus,
+    liveError: lastLiveError,
+    startup: lastStartupStatus,
+    startupError: lastStartupError,
+    models: lastModelsView,
+    modelsError: lastModelsError,
+    download: lastDownloadState,
+    downloadError: lastDownloadError,
+    downloadActive,
+    selection: lastSelectionState,
+    selectionError: lastSelectionError,
+    selectionActive,
+    selectionPending: currentSelectionPending(),
+    storage: lastStorageView,
+    storageError: lastStorageError,
+    capabilities: lastCapabilitiesView,
+    capabilitiesError: lastCapabilitiesError,
+    labActive: lastLabActive,
+  };
+  syncSettingsActiveJobs();
+  syncSettingsModelHeadings();
+  window.dispatchEvent(new CustomEvent('argos-settings-state', {detail: window.argosSettingsState}));
+}
+function syncSettingsModelHeadings() {
+  if (!isSettingsView()) return;
+  const installedEl = document.getElementById('installed-models');
+  const installedHeading = document.getElementById('installed-models-heading');
+  const installedEmpty = document.getElementById('installed-models-empty');
+  const hasInstalled = Boolean(installedEl && installedEl.children.length > 0);
+  if (installedHeading) installedHeading.hidden = !hasInstalled;
+  if (installedEmpty) installedEmpty.hidden = true;
+
+  const jobsEl = document.getElementById('model-jobs');
+  const jobsHeading = document.getElementById('model-jobs-heading');
+  const jobsEmpty = document.getElementById('model-jobs-empty');
+  const hasJobs = Boolean(jobsEl && jobsEl.children.length > 0);
+  if (jobsHeading) {
+    jobsHeading.hidden = !hasJobs;
+    jobsHeading.textContent = 'Recent downloads';
+  }
+  if (jobsEmpty) jobsEmpty.hidden = true;
+}
+function syncSettingsActiveJobs() {
+  if (!isSettingsView()) return;
+  const banner = document.getElementById('settings-active-jobs');
+  const heading = document.getElementById('settings-active-jobs-heading');
+  const slots = document.getElementById('settings-active-jobs-slots');
+  const list = document.getElementById('settings-active-jobs-list');
+  const homeSlot = document.getElementById('settings-models-controls-slot');
+  const dlControls = document.getElementById('download-controls');
+  const selControls = document.getElementById('selection-controls');
+  if (!banner || !slots || !list || !homeSlot) return;
+
+  const swActive = Boolean(selectionActive || currentSelectionPending());
+  const jobsFromList = Array.isArray(lastModelsView?.jobs)
+    ? lastModelsView.jobs.filter(j => ACTIVE_DOWNLOAD_JOB_STATES.has(j.state))
+    : [];
+  const showActiveDownload = Boolean(downloadActive || jobsFromList.length > 0);
+
+  if (dlControls) {
+    const dlTarget = downloadActive ? slots : homeSlot;
+    if (dlControls.parentElement !== dlTarget) dlTarget.append(dlControls);
+    const dlPhase = lastDownloadState?.phase;
+    dlControls.hidden = !downloadAvailable || (!downloadActive && (!dlPhase || dlPhase === 'idle'));
+  }
+  if (selControls) {
+    const selTarget = swActive ? slots : homeSlot;
+    if (selControls.parentElement !== selTarget) selTarget.append(selControls);
+    const selPhase = lastSelectionState?.phase;
+    selControls.hidden = !swActive && (!selectionAvailable || !selPhase || selPhase === 'idle');
+  }
+
+  list.replaceChildren();
+  if (!downloadActive && jobsFromList.length > 0) {
+    for (const job of jobsFromList) {
+      const p = job.progress || {};
+      const speed = Number.isFinite(p.recent_mib_per_second) ? `${p.recent_mib_per_second.toFixed(1)} MB/s` : 'speed unknown';
+      const eta = Number.isFinite(p.eta_seconds) ? `${Math.ceil(p.eta_seconds)} s left` : 'time left unknown';
+      modelCard(list, job.tag, job.state, `${formatSizeGB(p.bytes_done)} / ${formatSizeGB(p.bytes_total)} · ${speed} · ${eta}`);
+    }
+  }
+
+  const showBanner = showActiveDownload || swActive;
+  banner.hidden = !showBanner;
+  if (heading && showBanner) {
+    heading.textContent = showActiveDownload && swActive
+      ? 'Downloads and model switch in progress'
+      : swActive
+        ? 'Model switch in progress'
+        : 'Downloads in progress';
+  }
+}
+
 function deriveSettingsAssistantState(view) {
   const switching = Boolean(lastSelectionState?.active || currentSelectionPending() || (lastSelectionError && selectionActive));
   const benchmarking = Boolean(lastLabActive);
@@ -662,19 +870,8 @@ function syncAssistantPanel() {
     window.argosSettingsState = {
       ...(window.argosSettingsState || {}),
       assistant: sv,
-      live: lastLiveStatus,
-      liveError: lastLiveError,
-      startup: lastStartupStatus,
-      startupError: lastStartupError,
-      models: lastModelsView,
-      modelsError: lastModelsError,
-      selection: lastSelectionState,
-      selectionError: lastSelectionError,
-      downloadActive,
-      selectionActive,
-      labActive: lastLabActive,
     };
-    window.dispatchEvent(new CustomEvent('argos-settings-state', {detail: window.argosSettingsState}));
+    publishSettingsData();
   } else {
     if (statusHeading) statusHeading.textContent = view.assistantTitle;
     if (statusHelp) statusHelp.textContent = view.guidance;
@@ -828,6 +1025,7 @@ async function refreshLive() {
   const chat = document.getElementById('chat');
   try {
     const live = await api('/api/status');
+    const savedDom = captureSettingsDomState(['hardware']);
     const cards = document.getElementById('hardware');
     cards.replaceChildren();
     const hardware = live.hardware;
@@ -850,6 +1048,7 @@ async function refreshLive() {
       `${m.name} · ${m.backend.mode || 'Placement unknown'}`).join('; ') : 'No loaded models reported');
     lastLiveStatus = live;
     lastLiveError = false;
+    restoreSettingsDomState(savedDom);
     syncAssistantPanel();
     status.textContent = 'Live measurements refreshed. Missing measurements remain unknown.';
   } catch (_) {
@@ -881,6 +1080,9 @@ async function refreshModels() {
     // Startup and controller polling can overlap. Replace one complete view;
     // an older response must neither append duplicates nor undo newer status.
     if (generation !== modelsRefreshGeneration) return;
+    const savedDom = typeof captureSettingsDomState === 'function'
+      ? captureSettingsDomState(['bundled-models', 'installed-models', 'model-jobs', 'model-curated', 'model-catalog'])
+      : null;
     clear();
     lastModelsError = false;
     lastModelsView = result;
@@ -902,6 +1104,7 @@ async function refreshModels() {
         'Stored in the read-only live image. No download or weight copy needed.' +
         (result.selected_source === 'bundled' ? ' Selected for this session.' : '') +
         ' Startup checks full integrity; this view does not test a reply.');
+      if (bundled.lastElementChild?.dataset) bundled.lastElementChild.dataset.itemKey = bundledTag;
       selectionButton(bundled.lastElementChild, bundledTag, result.selected_model, 'bundled');
     } else if (result.bundled?.state === 'needs-attention') {
       card(bundled, 'Bundled starter needs attention',
@@ -913,6 +1116,7 @@ async function refreshModels() {
       modelCard(installed, model.tag, '', `${model.files_present ? 'Model files present' : 'Model files incomplete'} · ` +
         `${model.catalog_manifest_match ? 'Matches catalog manifest' : 'Outside reviewed catalog revision'} · ` +
         'Full artifact checks and current reply test are not performed by this view.');
+      if (installed.lastElementChild?.dataset) installed.lastElementChild.dataset.itemKey = model.tag;
       if (model.files_present && model.catalog_manifest_match) selectionButton(installed.lastElementChild, model.tag, result.selected_model, 'managed');
     }
     syncAssistantPanel();
@@ -923,10 +1127,11 @@ async function refreshModels() {
       const eta = progress.eta_seconds === null ? 'ETA unknown' : `${Math.ceil(progress.eta_seconds)} seconds remaining`;
       modelCard(jobs, job.tag, '', `${job.state} · ${byteSize(progress.bytes_done)} / ${byteSize(progress.bytes_total)} · Last measured: ${speed} · Last estimate: ${eta}` +
         (job.previous_reply_verified ? ' · A previous onboarding reply passed; current readiness has not been rechecked.' : ''));
+      if (jobs.lastElementChild?.dataset) jobs.lastElementChild.dataset.itemKey = job.id || job.tag;
       if (downloadAvailable && ['queued', 'paused', 'interrupted', 'failed', 'downloading', 'verifying', 'loading', 'testing', 'publishing'].includes(job.state)) {
         const button = document.createElement('button'); button.type = 'button';
         button.textContent = 'Review retry'; button.disabled = downloadActive;
-        button.addEventListener('click', () => reviewDownload({job: job.id}, job.tag));
+        button.addEventListener('click', () => { recordDialogTrigger(button, 'model-jobs', job.id || job.tag); reviewDownload({job: job.id}, job.tag); });
         jobs.lastElementChild.append(button);
       }
     }
@@ -938,11 +1143,12 @@ async function refreshModels() {
           `${model.rationale || model.description} · ${model.parameter_label} · ${model.quantization} · ` +
           `${gib(model.total_download_bytes)} download (${model.total_download_bytes.toLocaleString()} bytes) · ${model.license} · ` +
           `${model.context_tokens.toLocaleString()} context · CPU: ${model.cpu_fit.status} · GPU: ${model.gpu_fit.status} (estimates)`);
+        if (catalog.lastElementChild?.dataset) catalog.lastElementChild.dataset.itemKey = model.tag;
         if (downloadAvailable && model.downloadable !== false) {
           const button = document.createElement('button'); button.type = 'button';
           button.textContent = result.storage_state === 'available' ? 'Review download' : 'Choose storage & download';
           button.disabled = downloadActive || selectionActive;
-          button.addEventListener('click', () => reviewDownload({tag: model.tag}, model.tag));
+          button.addEventListener('click', () => { recordDialogTrigger(button, 'model-catalog', model.tag); reviewDownload({tag: model.tag}, model.tag); });
           catalog.lastElementChild.append(button);
         }
       }
@@ -951,17 +1157,23 @@ async function refreshModels() {
           `${model.rationale || model.description} · ${model.parameter_label} · ${model.quantization} · ` +
           `${gib(model.total_download_bytes)} download (${model.total_download_bytes.toLocaleString()} bytes) · ${model.license} · ` +
           `${model.context_tokens.toLocaleString()} context · CPU: ${model.cpu_fit.status} · GPU: ${model.gpu_fit.status} (estimates)`);
+        if (curatedEl.lastElementChild?.dataset) curatedEl.lastElementChild.dataset.itemKey = model.tag;
         if (downloadAvailable) {
           const button = document.createElement('button'); button.type = 'button';
           button.textContent = result.storage_state === 'available' ? 'Review download' : 'Choose storage & download';
           button.disabled = downloadActive || selectionActive;
-          button.addEventListener('click', () => reviewDownload({tag: model.tag}, model.tag));
+          button.addEventListener('click', () => { recordDialogTrigger(button, 'model-curated', model.tag); reviewDownload({tag: model.tag}, model.tag); });
           curatedEl.lastElementChild.append(button);
         }
       }
     }
+    if (typeof restoreSettingsDomState === 'function') restoreSettingsDomState(savedDom);
+    if (typeof publishSettingsData === 'function') publishSettingsData();
   } catch (_) {
     if (generation !== modelsRefreshGeneration) return;
+    const savedDom = typeof captureSettingsDomState === 'function'
+      ? captureSettingsDomState(['bundled-models', 'installed-models', 'model-jobs', 'model-curated', 'model-catalog'])
+      : null;
     clear();
     syncEmptyHeading(installed, 'installed-models-empty', false);
     syncEmptyHeading(jobs, 'model-jobs-empty', false);
@@ -971,6 +1183,7 @@ async function refreshModels() {
     catalogPreview = new Map();
     status.textContent = 'Model inventory unavailable. Refresh status to retry.';
     syncAssistantPanel();
+    if (typeof publishSettingsData === 'function') publishSettingsData();
   }
 }
 async function refresh() {
@@ -982,11 +1195,13 @@ async function refresh() {
   status.textContent = 'Checking capability inventory…';
   try {
     const result = await api('/api/capabilities');
+    const savedDom = captureSettingsDomState(['capabilities']);
     const cards = document.getElementById('capabilities');
     cards.replaceChildren();
     for (const item of result.capabilities) {
       const card = document.createElement('article');
       card.className = 'card';
+      card.dataset.itemKey = item.capability;
       const heading = document.createElement('h3');
       heading.textContent = labels[item.capability] || item.capability;
       const state = document.createElement('span');
@@ -1000,9 +1215,16 @@ async function refresh() {
       }
       cards.append(card);
     }
+    lastCapabilitiesView = result;
+    lastCapabilitiesError = false;
+    if (typeof restoreSettingsDomState === 'function') restoreSettingsDomState(savedDom);
+    if (typeof publishSettingsData === 'function') publishSettingsData();
     status.textContent = 'Inventory checked. Functional readiness tests are still pending.';
   } catch (_) {
     document.getElementById('capabilities').replaceChildren();
+    lastCapabilitiesView = null;
+    lastCapabilitiesError = true;
+    publishSettingsData();
     status.textContent = 'Status unavailable. Reopen the dashboard using its current session link, then retry.';
   } finally {
     await refreshLive();
@@ -2201,6 +2423,7 @@ async function refreshModelControls() {
   try {
     const value = await api('/api/models/control');
     lastDownloadError = false;
+    if (typeof setDownloadState === 'function') setDownloadState(value);
     downloadAvailable = value.available === true;
     downloadActive = value.active === true;
     syncAssistantPanel();
@@ -2242,11 +2465,13 @@ async function refreshModelControls() {
     if (changed && value.available) await refreshModels();
   } catch (_) {
     lastDownloadError = true;
+    if (typeof setDownloadState === 'function') setDownloadState(null);
     document.getElementById('download-status').textContent = 'Download status unavailable. Refresh before taking another action.';
     syncAssistantPanel();
   } finally { downloadRefreshing = false; }
 }
 document.getElementById('download-dismiss').addEventListener('click', () => document.getElementById('download-review').close());
+document.getElementById('download-review').addEventListener('close', () => restoreDialogTriggerFocus());
 document.getElementById('download-confirm').addEventListener('click', async () => {
   document.getElementById('download-confirm').disabled = true;
   try {
@@ -2310,6 +2535,7 @@ function selectionButton(parent, tag, selected, proposedSource = null) {
   button.textContent = tag === selected ? 'Current selection' : 'Review switch';
   button.disabled = tag === selected || downloadActive || selectionActive;
   button.addEventListener('click', () => {
+    recordDialogTrigger(button, parent?.id || null, tag);
     const unavailable = lastModelsError || !lastModelsView || lastModelsView.storage_state === 'needs-attention';
     const freshTag = !unavailable && typeof lastModelsView?.selected_model === 'string' && lastModelsView.selected_model.trim()
       ? lastModelsView.selected_model
@@ -2422,6 +2648,7 @@ async function refreshSelection() {
 document.getElementById('selection-review').addEventListener('close', () => {
   selectionReviewSnapshot = null;
   selectionSubmitError = '';
+  restoreDialogTriggerFocus();
 });
 document.getElementById('selection-dismiss').addEventListener('click', () => document.getElementById('selection-review').close());
 document.getElementById('selection-confirm').addEventListener('click', async () => {
@@ -3570,13 +3797,21 @@ async function refreshStorage() {
   const choices = document.getElementById('storage-choices');
   try {
     const view = await api('/api/storage');
-    if (view.available === false) { status.textContent = 'Storage details are available in the managed desktop workspace.'; return; }
+    lastStorageView = view;
+    lastStorageError = false;
+    if (view.available === false) {
+      status.textContent = 'Storage details are available in the managed desktop workspace.';
+      publishSettingsData();
+      return;
+    }
+    const savedDom = captureSettingsDomState(['storage-locations', 'storage-choices']);
     places.replaceChildren(); choices.replaceChildren();
     storageConfirmed = view.confirmed === true;
     for (const row of view.locations) {
       const free = row.free_bytes === null ? '' : ` · ${gib(row.free_bytes)} free of ${gib(row.total_bytes)}`;
       card(places, row.label, `${row.path || 'Not chosen yet'} · ${backingText(row.backing)}${free} · ${rebootText[row.reboot?.state] || rebootText.unknown}` +
         (row.reboot?.verified_at ? ` (${row.reboot.verified_at.slice(0, 10)})` : '') + (row.note ? ' · ' + row.note : ''));
+      places.lastElementChild.dataset.itemKey = row.key || row.label;
     }
     status.textContent = view.state === 'not-configured' ? 'No model location chosen yet.' :
       view.state === 'needs-attention' ? 'Selected model storage needs attention. No fallback location is used.' :
@@ -3588,10 +3823,12 @@ async function refreshStorage() {
         (item.temporary ? ' · Temporary: models are lost at reboot' : '') + (item.current ? ' · In use' : '') +
         (item.contains_data ? ' · Folder already has files; it cannot be used' : '');
       card(choices, item.kind === 'persistence' ? 'Encrypted boot card' : item.kind === 'ram' ? 'Temporary memory' : 'Drive', detail);
+      choices.lastElementChild.dataset.itemKey = item.id;
       const button = document.createElement('button'); button.type = 'button';
       button.textContent = item.current ? (storageConfirmed ? 'Confirmed' : 'Confirm this location') : 'Review this location';
       button.disabled = item.contains_data || (!item.current && !view.can_change) || (item.current && storageConfirmed);
       button.addEventListener('click', () => {
+        recordDialogTrigger(button, 'storage-choices', item.id);
         storageChoice = item.id;
         document.getElementById('storage-review-details').textContent = `${item.path} · ${gib(item.free_bytes)} free · ${encrypted(item.encrypted)}` +
           (item.kind === 'persistence' ? '. Model downloads will stay on this encrypted boot card.' : '') +
@@ -3605,10 +3842,16 @@ async function refreshStorage() {
     if (!view.candidates.length) card(choices, 'No eligible location', 'No writable drive has enough free space. Chat and the bundled starter still work offline.');
     if (view.change_blocked_reason) document.getElementById('storage-choice-help').textContent = view.change_blocked_reason;
     document.getElementById('reboot-check').disabled = view.state !== 'available' || !view.boot_id_available || view.configured?.temporary === true;
+    if (typeof restoreSettingsDomState === 'function') restoreSettingsDomState(savedDom);
+    if (typeof publishSettingsData === 'function') publishSettingsData();
   } catch (_) {
+    lastStorageView = null;
+    lastStorageError = true;
+    publishSettingsData();
     status.textContent = 'Storage details unavailable. Refresh to retry.';
   } finally { storageRefreshing = false; }
 }
+document.getElementById('storage-review').addEventListener('close', () => restoreDialogTriggerFocus());
 document.getElementById('storage-dismiss').addEventListener('click', () => document.getElementById('storage-review').close());
 document.getElementById('storage-confirm').addEventListener('click', async () => {
   document.getElementById('storage-confirm').disabled = true;
@@ -3651,13 +3894,17 @@ function focusSection(id, control) {
   openAncestors(target);
   openAncestors(controlEl);
   const sectionFold = {
-    'storage-title': 'settings-storage-details',
-    'capabilities-title': 'settings-capabilities-details',
-    'hardware-title': 'settings-hardware-details'
+    'models-title': ['settings-models-section'],
+    'storage-title': ['settings-storage-section', 'settings-storage-details'],
+    'reboot-check': ['settings-storage-section', 'settings-storage-details'],
+    'capabilities-title': ['settings-capabilities-section', 'settings-capabilities-details'],
+    'hardware-title': ['settings-hardware-section', 'settings-hardware-details']
   }[id];
   if (sectionFold) {
-    const fold = document.getElementById(sectionFold);
-    if (fold) fold.open = true;
+    for (const foldId of sectionFold) {
+      const fold = document.getElementById(foldId);
+      if (fold) fold.open = true;
+    }
   }
   (target || controlEl).scrollIntoView({behavior: 'smooth', block: 'start'});
   if (controlEl) controlEl.focus({preventScroll: true});
