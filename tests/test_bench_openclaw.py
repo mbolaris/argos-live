@@ -330,6 +330,33 @@ class OpenClawBenchmarkTests(unittest.TestCase):
                 return self.delegate.turn(prompt)
         return RecordingRunner(Path.home())
 
+    def test_a_question_has_time_for_two_full_answers(self):
+        def limit(*layers, metadata=4096):
+            return {'model': {'metadata': {'maxTokens': metadata}}, 'configured_generation': dict(layers)}
+        seconds = bench_openclaw.turn_seconds
+        self.assertEqual([seconds(limit(metadata=value)) for value in (4096, 8192, 16384, 10 ** 6)], [180, 304, 577, 600])
+        # The most specific setting is the one OpenClaw uses.
+        self.assertEqual(seconds(limit(('default_params', {'maxTokens': 4096}), ('model_params', {'maxTokens': 16384}))), 577)
+        self.assertEqual(seconds(limit(metadata=16384), output_tokens=4096), 180)
+        for configuration in ({}, limit(metadata=None), limit(metadata='16384'), limit(metadata=True)):
+            self.assertEqual(seconds(configuration), 180)
+
+    def test_the_time_for_a_question_reaches_the_runner_and_the_saved_run(self):
+        runner = self.backend_runner()
+        with patch('argoslive.bench_openclaw.turn_seconds', return_value=577):
+            result = bench_openclaw.run(suite='owner-recovery-decision', runner=runner)
+        self.assertEqual((runner.turn_seconds, result['turn_seconds']), (577, 577))
+        saved = results.Store(Path.home() / '.local/share/argos-live/results').load(result['id'])
+        self.assertEqual(saved['turn_seconds'], 577)
+        self.assertNotIn('turn_seconds', saved['settings'])  # It is not something the model was tuned with.
+        used = []
+        with patch.object(OpenClawRunner, '_embedded_turn', lambda self, text, timeout, *rest: used.append(timeout)):
+            plain = OpenClawRunner(Path.home())
+            plain.turn_seconds = 577
+            plain.turn('A task')
+            plain.turn('A task', timeout=45)
+        self.assertEqual(used, [577, 45])
+
     def test_backend_provenance_is_saved_and_owner_configuration_unchanged(self):
         from argoslive.backend_release import RELEASE
         config = Path.home() / '.openclaw/openclaw.json'

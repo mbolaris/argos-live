@@ -1596,6 +1596,15 @@ try {
     await phone.locator('#next-puzzle').waitFor();
     const pH = await phone.evaluate(() => document.documentElement.scrollHeight);
     check(pH < 1480, `Phone /play too tall at 390x740: ${pH}px (limit 1480px)`);
+    // Phones differ in how wide their letters are. The page stays short with a wide font too.
+    const wide = await phoneCtx.newPage();
+    await wide.goto(`http://127.0.0.1:${info.phone}/play`);
+    await wide.locator('#next-puzzle h2').waitFor();
+    await wide.evaluate(() => { const s = new CSSStyleSheet(); s.replaceSync(':root,body{--argos-sans:Verdana,"DejaVu Sans",sans-serif !important}'); document.adoptedStyleSheets = [s]; });
+    const wideH = await wide.evaluate(() => document.documentElement.scrollHeight);
+    check(wideH < 1480, `Phone /play too tall with a wide font: ${wideH}px (limit 1480px)`);
+    await fits(wide, 'phone /play 390 with a wide font');
+    await wide.close();
     await fits(phone, 'phone /play 390');
     await phone.setViewportSize({width: 360, height: 740});
     await fits(phone, 'phone /play 360');
