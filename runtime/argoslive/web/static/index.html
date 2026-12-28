@@ -614,14 +614,22 @@
       <p id="settings-answer" class="adv-answer" role="status">Checking which model answers chat…</p>
     </header>
     <details id="workbench" class="workbench"><summary>Models &amp; setup <span>Storage, downloads, test records and hardware</span></summary>
-    <section class="notice assistant-status-card" aria-label="Assistant status">
-      <strong id="assistant-status" tabindex="-1">Checking your workspace…</strong>
-      <p id="assistant-help">This page checks your workspace and manages the local assistant service.</p>
-      <dl class="assistant-evidence-grid" aria-label="Assistant model and chat evidence">
-        <div><dt>Selected</dt><dd id="assistant-selected-model">Not reported</dd></div>
-        <div><dt>Running</dt><dd id="assistant-running-model">Not verified</dd></div>
-        <div><dt>Chat</dt><dd id="assistant-chat-state">Checking…</dd></div>
-      </dl>
+    <section id="settings-assistant-card" class="notice assistant-status-card" aria-label="Assistant status">
+      <div class="settings-assistant-top">
+        <div class="settings-assistant-summary">
+          <div class="settings-state-line">
+            <span id="settings-state-badge" class="settings-state-badge" data-tone="info" hidden>Checking</span>
+            <strong id="assistant-status" tabindex="-1">Checking your workspace…</strong>
+          </div>
+          <p id="settings-models-line" class="settings-models-line" hidden></p>
+          <p id="assistant-help">This page checks your workspace and manages the local assistant service.</p>
+          <p id="settings-action-why" class="settings-action-why" hidden></p>
+        </div>
+        <div class="assistant-status-actions">
+          <button id="chat-fallback" type="button" disabled>Talk to Argos</button>
+          <a href="#models-title" class="assistant-route-link" data-focus-target="models-title">Choose a local model →</a>
+        </div>
+      </div>
       <div id="startup-controls" hidden>
         <p id="startup-status" role="status" aria-live="polite">Preparing your assistant…</p>
         <progress id="startup-progress" max="5" value="0" aria-label="Assistant setup progress"></progress>
@@ -629,10 +637,11 @@
         <button id="start-assistant" type="button">Start Assistant</button>
         <button id="stop-assistant" type="button" disabled>Stop Assistant</button>
       </div>
-      <div class="assistant-status-actions">
-        <button id="chat-fallback" type="button" disabled>Talk to Argos</button>
-        <a href="#models-title" class="assistant-route-link" data-focus-target="models-title">Choose a local model →</a>
-      </div>
+      <dl class="assistant-evidence-grid" aria-label="Assistant model and chat evidence">
+        <div><dt>Selected</dt><dd id="assistant-selected-model">Not reported</dd></div>
+        <div><dt>Running</dt><dd id="assistant-running-model">Not verified</dd></div>
+        <div><dt>Chat</dt><dd id="assistant-chat-state">Checking…</dd></div>
+      </dl>
     </section>
     <nav class="lab-nav" aria-label="Workspace sections"><a href="#improve-title">Self-improvement</a><a href="#cc-title">Guided missions</a><a href="#benchmarks-title">Test performance</a><a href="/shakedown?token=__SESSION_TOKEN__">Run a test</a><a href="#storage-title">Choose model storage</a><a href="#models-title">Explore models</a><a href="#capabilities-title">Add a capability</a><a href="#hardware-title">Hardware details</a></nav>
     <section aria-labelledby="improve-title" id="improve">

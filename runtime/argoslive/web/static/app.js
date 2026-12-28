@@ -374,6 +374,187 @@ function syncSelectionDialogGuard() {
   }
 }
 
+const isSettingsView = () => document.body?.dataset?.view === 'settings';
+const STARTUP_ACTIVE_PHASES = new Set(['setup', 'select-storage', 'write-configuration',
+  'verify-starter', 'verify-model', 'model-service', 'first-reply', 'gateway',
+  'reconnecting', 'stopping']);
+function friendlyTag(rawTag) {
+  const clean = typeof rawTag === 'string' ? rawTag.replace(/^ollama\//i, '').trim() : '';
+  if (!clean) return '';
+  return window.argosWorkspace?.friendlyModel?.(clean) || clean;
+}
+function deriveSettingsAssistantState(view) {
+  const switching = Boolean(lastSelectionState?.active || currentSelectionPending() || (lastSelectionError && selectionActive));
+  const benchmarking = Boolean(lastLabActive);
+  const managed = !lastStartupError && lastStartupStatus?.managed === true;
+  const phase = !lastStartupError && typeof lastStartupStatus?.phase === 'string' ? lastStartupStatus.phase : null;
+  const activeStartup = managed && (STARTUP_ACTIVE_PHASES.has(phase) || (lastStartupStatus?.active === true && !['ready', 'idle', 'stopped', 'failed', 'configured'].includes(phase)));
+  const stopping = managed && phase === 'stopping';
+  const failed = managed && phase === 'failed';
+  const notConfigured = !lastLiveError && lastLiveStatus?.assistant === 'not-configured';
+  const configAttention = !lastLiveError && lastLiveStatus?.assistant === 'configuration-needs-attention';
+  const loaded = Array.isArray(lastLiveStatus?.ollama?.loaded_models) ? lastLiveStatus.ollama.loaded_models : null;
+
+  let badge = 'Checking';
+  let tone = 'info';
+  let headline = 'Checking assistant status…';
+  let stateWord = 'Checking';
+  if (switching) {
+    badge = 'Switching model';
+    tone = 'info';
+    stateWord = 'Switching model';
+    headline = lastSelectionError && !lastSelectionState?.active ? 'Switch status not answering' : 'Switching the local model';
+  } else if (benchmarking) {
+    badge = 'Running a test';
+    tone = 'info';
+    stateWord = 'Running a test';
+    headline = 'Chat paused for a test';
+  } else if (lastLiveError) {
+    badge = 'Not answering';
+    tone = 'warn';
+    stateWord = 'Not answering';
+    headline = 'Argos is not answering';
+  } else if (view.chatReady) {
+    badge = 'Ready';
+    tone = 'pass';
+    stateWord = 'Ready';
+    headline = 'Assistant is ready';
+  } else if (notConfigured || configAttention) {
+    badge = 'Needs setup';
+    tone = 'warn';
+    stateWord = 'Needs setup';
+    headline = configAttention ? 'Assistant setup needs attention' : 'Assistant needs setup';
+  } else if (stopping) {
+    badge = 'Stopping';
+    tone = 'info';
+    stateWord = 'Stopping';
+    headline = 'Assistant is stopping';
+  } else if (activeStartup) {
+    badge = 'Starting';
+    tone = 'info';
+    stateWord = 'Starting';
+    headline = 'Assistant is starting';
+  } else if (failed) {
+    badge = 'Needs setup';
+    tone = 'fail';
+    stateWord = 'Startup failed';
+    headline = 'Assistant failed to start';
+  } else if (managed && (phase === 'stopped' || phase === 'idle')) {
+    badge = 'Stopped';
+    tone = 'info';
+    stateWord = 'Stopped';
+    headline = 'Assistant is stopped';
+  } else if (lastLiveStatus !== null) {
+    badge = 'Stopped';
+    tone = 'info';
+    stateWord = 'Stopped';
+    headline = 'Assistant is stopped';
+  }
+
+  const chatTag = !lastStartupError && typeof lastStartupStatus?.chat_model === 'string' && lastStartupStatus.chat_model.trim()
+    ? lastStartupStatus.chat_model.trim() : null;
+  const testTag = (!lastStartupError && typeof lastStartupStatus?.model === 'string' && lastStartupStatus.model.trim()
+    ? lastStartupStatus.model.trim() : null) || view.selectedTag || null;
+  const modelKnown = Boolean(chatTag || testTag);
+  let modelsLine = '';
+  if (switching) {
+    const targetTag = lastSelectionState?.model || null;
+    modelsLine = targetTag ? `Switching to ${friendlyTag(targetTag)}.` : 'Model switch in progress.';
+  } else if (lastLiveError && !modelKnown) {
+    modelsLine = 'Chat and test models are unknown while Argos is not answering.';
+  } else if (notConfigured && !chatTag && !view.selectedTag) {
+    modelsLine = 'No model chosen yet.';
+  } else if (chatTag && testTag) {
+    modelsLine = chatTag === testTag
+      ? `Chat and tests: ${friendlyTag(chatTag)}`
+      : `Chat: ${friendlyTag(chatTag)} · Tests: ${friendlyTag(testTag)}`;
+  } else if (chatTag) {
+    modelsLine = `Chat: ${friendlyTag(chatTag)} · Tests: unknown`;
+  } else if (testTag) {
+    modelsLine = notConfigured
+      ? `Warm-up model: ${friendlyTag(testTag)} · Chat setup not finished`
+      : `Model: ${friendlyTag(testTag)}`;
+  } else if (lastModelsError) {
+    modelsLine = 'Could not check which model is selected.';
+  } else if (lastModelsView) {
+    modelsLine = 'No model chosen yet.';
+  } else {
+    modelsLine = 'Checking which model answers chat…';
+  }
+
+  let mainButton = null;
+  let why = '';
+  if (switching) {
+    why = 'Chat is paused until the model switch finishes or is cancelled.';
+  } else if (benchmarking) {
+    why = 'Chat is paused while a test is running.';
+  } else if (lastLiveError) {
+    why = 'Argos is not answering right now. Check that it is running, then refresh.';
+  } else if (view.chatReady) {
+    mainButton = 'chat';
+  } else if (stopping) {
+    why = 'Stopping now. Wait a moment before starting again.';
+  } else if (activeStartup) {
+    if (managed && lastStartupStatus?.can_stop) mainButton = 'stop';
+    else why = 'Starting now. Controls become available as soon as startup finishes.';
+  } else if (managed && lastStartupStatus?.can_start && !downloadActive && !selectionActive && !lastLabActive) {
+    mainButton = 'start';
+    if (notConfigured || configAttention) {
+      why = 'Start runs local setup and checks a reply first.';
+    }
+  } else if (downloadActive) {
+    why = 'Wait for the active download to finish before starting the assistant.';
+  } else if (lastLabActive) {
+    why = 'Wait for the active test to finish before starting the assistant.';
+  } else if (notConfigured || configAttention) {
+    why = 'Finish setup and pick a local model under Models below.';
+  } else if (!managed && lastLiveStatus !== null) {
+    why = 'Start the assistant from Argos Setup to use chat here.';
+  } else if (lastStartupError) {
+    why = 'Startup status is not answering right now. Refresh to retry.';
+  } else if (lastLiveStatus !== null) {
+    why = 'The assistant cannot be started right now. Refresh to check again.';
+  }
+
+  let startupMessage = '';
+  if (lastStartupError) {
+    startupMessage = 'Startup status is not answering right now.';
+  } else if (managed) {
+    if (phase === 'ready' && !view.chatReady) {
+      startupMessage = lastLiveError
+        ? 'Live status is not answering right now.'
+        : notConfigured || configAttention
+          ? 'Setup is not finished yet.'
+          : 'The assistant is not ready for chat yet.';
+    } else if (phase === 'ready' && view.chatReady) {
+      startupMessage = 'Ready.';
+    } else {
+      startupMessage = lastStartupStatus?.message || '';
+      if (Number.isFinite(lastStartupStatus?.elapsed_seconds) && activeStartup) {
+        startupMessage += ` (${Math.round(lastStartupStatus.elapsed_seconds)} s)`;
+      }
+    }
+  }
+
+  let runningDetail = view.runningText;
+  if ((notConfigured || configAttention) && !switching && !benchmarking && !lastLiveError && (!loaded || !loaded.length)) {
+    runningDetail = lastStartupStatus?.model_reply_verified && lastStartupStatus?.model
+      ? `Not answering chat yet (warm-up checked ${lastStartupStatus.model})`
+      : 'Not running';
+  } else if (lastLiveError && !view.chatReady) {
+    runningDetail = 'Unknown (not answering)';
+  }
+
+  const secondaryStop = mainButton === 'chat' && managed && lastStartupStatus?.can_stop;
+  const helpText = view.chatReady
+    ? (downloadActive ? 'A download is running in the background.' : '')
+    : (failed ? 'Check the details below or choose a verified local model.' : '');
+  return {
+    badge, tone, headline, stateWord, modelsLine, mainButton, secondaryStop, why,
+    helpText, progressVisible: Boolean(activeStartup), startupMessage, runningDetail,
+  };
+}
+
 function syncAssistantPanel() {
   const view = deriveAssistantState({
     live: lastLiveStatus,
@@ -424,14 +605,83 @@ function syncAssistantPanel() {
 
   const statusHeading = document.getElementById('assistant-status');
   const statusHelp = document.getElementById('assistant-help');
-  if (statusHeading) statusHeading.textContent = view.assistantTitle;
-  if (statusHelp) statusHelp.textContent = view.guidance;
   const selModelEl = document.getElementById('assistant-selected-model');
-  if (selModelEl) selModelEl.textContent = view.selectedSummary;
   const runModelEl = document.getElementById('assistant-running-model');
-  if (runModelEl) runModelEl.textContent = view.runningText;
   const chatStateEl = document.getElementById('assistant-chat-state');
-  if (chatStateEl) chatStateEl.textContent = view.chatBadge;
+
+  if (isSettingsView()) {
+    const sv = deriveSettingsAssistantState(view);
+    const badgeEl = document.getElementById('settings-state-badge');
+    if (badgeEl) {
+      badgeEl.textContent = sv.badge;
+      badgeEl.dataset.tone = sv.tone;
+      badgeEl.hidden = false;
+    }
+    if (statusHeading) statusHeading.textContent = sv.headline;
+    const modelsLineEl = document.getElementById('settings-models-line');
+    if (modelsLineEl) {
+      modelsLineEl.textContent = sv.modelsLine;
+      modelsLineEl.hidden = !sv.modelsLine;
+    }
+    if (statusHelp) {
+      statusHelp.textContent = sv.helpText;
+      statusHelp.hidden = !sv.helpText;
+    }
+    const whyEl = document.getElementById('settings-action-why');
+    if (whyEl) {
+      whyEl.textContent = sv.why;
+      whyEl.hidden = !sv.why;
+    }
+    const startBtn = document.getElementById('start-assistant');
+    const stopBtn = document.getElementById('stop-assistant');
+    if (chatFallback) {
+      chatFallback.hidden = sv.mainButton !== 'chat';
+      chatFallback.classList.toggle('settings-main-btn', sv.mainButton === 'chat');
+      chatFallback.classList.remove('settings-secondary-btn');
+    }
+    if (startBtn) {
+      startBtn.hidden = sv.mainButton !== 'start';
+      startBtn.disabled = sv.mainButton !== 'start';
+      startBtn.classList.toggle('settings-main-btn', sv.mainButton === 'start');
+      startBtn.classList.remove('settings-secondary-btn');
+    }
+    if (stopBtn) {
+      const showStop = sv.mainButton === 'stop' || sv.secondaryStop;
+      stopBtn.hidden = !showStop;
+      stopBtn.disabled = !showStop;
+      stopBtn.classList.toggle('settings-main-btn', sv.mainButton === 'stop');
+      stopBtn.classList.toggle('settings-secondary-btn', sv.secondaryStop);
+    }
+    const progressEl = document.getElementById('startup-progress');
+    if (progressEl) progressEl.hidden = !sv.progressVisible;
+    const startupStatusEl = document.getElementById('startup-status');
+    if (startupStatusEl && sv.startupMessage) startupStatusEl.textContent = sv.startupMessage;
+    if (selModelEl) selModelEl.textContent = view.selectedSummary;
+    if (runModelEl) runModelEl.textContent = sv.runningDetail;
+    if (chatStateEl) chatStateEl.textContent = sv.stateWord;
+    window.argosSettingsState = {
+      ...(window.argosSettingsState || {}),
+      assistant: sv,
+      live: lastLiveStatus,
+      liveError: lastLiveError,
+      startup: lastStartupStatus,
+      startupError: lastStartupError,
+      models: lastModelsView,
+      modelsError: lastModelsError,
+      selection: lastSelectionState,
+      selectionError: lastSelectionError,
+      downloadActive,
+      selectionActive,
+      labActive: lastLabActive,
+    };
+    window.dispatchEvent(new CustomEvent('argos-settings-state', {detail: window.argosSettingsState}));
+  } else {
+    if (statusHeading) statusHeading.textContent = view.assistantTitle;
+    if (statusHelp) statusHelp.textContent = view.guidance;
+    if (selModelEl) selModelEl.textContent = view.selectedSummary;
+    if (runModelEl) runModelEl.textContent = view.runningText;
+    if (chatStateEl) chatStateEl.textContent = view.chatBadge;
+  }
   syncSelectionDialogGuard();
 }
 

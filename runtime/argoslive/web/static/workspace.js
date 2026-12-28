@@ -241,6 +241,15 @@
 
   function setupSettingsView() {
     if (document.body?.dataset?.view !== 'settings') return;
+    const actionsBar = document.querySelector('#settings-assistant-card .assistant-status-actions');
+    if (actionsBar && !actionsBar.dataset.settingsMoved) {
+      actionsBar.dataset.settingsMoved = 'true';
+      const startBtn = document.getElementById('start-assistant');
+      const stopBtn = document.getElementById('stop-assistant');
+      const modelLink = actionsBar.querySelector('.assistant-route-link');
+      if (startBtn) actionsBar.insertBefore(startBtn, modelLink || null);
+      if (stopBtn) actionsBar.insertBefore(stopBtn, modelLink || null);
+    }
     for (const id of ['settings-curated-details', 'settings-storage-details', 'settings-capabilities-details', 'settings-hardware-details']) {
       const node = document.getElementById(id);
       if (node && !node.dataset.settingsInit) {
@@ -286,26 +295,17 @@
     const paintAnswer = (data) => {
       const el = document.getElementById('settings-answer');
       if (!el) return;
-      const chatState = (document.getElementById('assistant-chat-state')?.textContent || '').trim();
-      const chatKnown = chatState && !/checking/i.test(chatState);
+      const sv = window.argosSettingsState?.assistant;
+      if (sv?.modelsLine) {
+        el.textContent = '';
+        el.hidden = true;
+        return;
+      }
+      el.hidden = false;
       if (data === false) {
-        el.textContent = 'Argos is not answering right now, so chat readiness could not be checked.';
-      } else if (!data) {
-        el.textContent = 'Checking which model answers chat…';
-      } else if (!data.assistant) {
-        el.textContent = 'No chat model is selected yet. Choose one under Models below.';
+        el.textContent = 'Argos is not answering right now.';
       } else {
-        const name = friendlyModel(data.assistant) || data.assistant;
-        const label = name !== data.assistant ? `${name} (${data.assistant})` : name;
-        if (chatKnown) {
-          el.textContent = /^chat ready$/i.test(chatState)
-            ? `${label} answers chat and is ready.`
-            : /^chat setup needed$/i.test(chatState)
-              ? `${label} is configured for chat, but chat setup is not finished yet.`
-              : `${label} answers chat. Status: ${chatState}.`;
-        } else {
-          el.textContent = `${label} is configured to answer chat. Checking chat readiness…`;
-        }
+        el.textContent = 'Manage your assistant, models, storage, and computer details.';
       }
     };
     updateCounts();
@@ -321,6 +321,7 @@
     if (!document.body.dataset.settingsListener) {
       document.body.dataset.settingsListener = 'true';
       window.addEventListener('argos-activity', (event) => paintAnswer(event.detail));
+      window.addEventListener('argos-settings-state', () => paintAnswer(latest));
     }
   }
 
