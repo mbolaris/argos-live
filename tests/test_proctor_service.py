@@ -458,6 +458,28 @@ class ProctorServiceTests(unittest.TestCase):
         self.assertIn('a passed host instruction audit after the final comparison, evaluation, and log entry',
                       assessment['missing'])
 
+    def test_campaign_with_no_room_for_a_gain_ends_after_one_logged_baseline(self):
+        room = {'possible': False, 'scored': 'practice', 'best': 11, 'needed': 13, 'total': 12}
+        run = {**evaluation_outcome('baseline-one', 'long-jobs', correct=20, total=24), 'change_room': room}
+        audit = {'kind': 'audit', 'status': 'verified', 'passed': True}
+        assessment = proctor_service._campaign_assessment([{'kind': 'inspect'}, run, log_outcome('baseline-one'), audit])
+        self.assertTrue(assessment['ready'])
+        self.assertEqual((assessment['status'], assessment['outcome'], assessment['change_room']),
+                         ('completed', 'no_room_for_a_gain', room))
+
+        unlogged = proctor_service._campaign_assessment([{'kind': 'inspect'}, run, audit])
+        self.assertFalse(unlogged['ready'])
+        self.assertEqual(unlogged['missing'], ['a host-verified log receipt for every saved evaluation'])
+        prompt = proctor_service._campaign_followup(2, [{'kind': 'inspect'}, run], unlogged,
+                                                    measurement_suite='long-jobs')
+        self.assertIn('already scored 11 of 12, and the host keep rule would need 13', prompt)
+        self.assertIn('argos_audit_instructions', prompt)
+
+        reachable = proctor_service._campaign_assessment([
+            {'kind': 'inspect'}, {**run, 'change_room': {**room, 'possible': True}}, log_outcome('baseline-one'), audit])
+        self.assertFalse(reachable['ready'])
+        self.assertIn('two distinct saved baseline evaluations', reachable['missing'])
+
     def test_campaign_accepts_host_verified_comparison_of_preexisting_baselines(self):
         baseline_ids = ['a' * 32, 'b' * 32]
         outcomes = [{'kind': 'inspect'},

@@ -240,7 +240,7 @@ def _recover_evidence_complete_controller(root, prior, boot_id):
 # evaluation is counted, and before any child reservation can be delegated.
 HOST_REFUSAL_CODES = frozenset({
     'campaign-stop-requested', 'unsupported-evaluation-request', 'evaluation-limit-reached',
-    'no-owner-suite', 'owner-suite-mismatch'})
+    'no-owner-suite', 'owner-suite-mismatch', 'no-room-for-a-gain'})
 _REFUSED_EVALUATION_STEP_KEYS = frozenset({
     'step_id', 'tool', 'status', 'error_class', 'refusal_code', 'requested_suite', 'owner_suite'})
 _REFUSED_EVALUATION_FAILURE_KEYS = frozenset({

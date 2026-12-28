@@ -147,6 +147,13 @@ still be partly luck, but eight right answers needed more than 8,192 tokens. The
 A campaign now gives one run 2,700 seconds and the whole campaign 10,800. Scores at the two limits
 are not comparable, so each suite needs new baselines.
 
+A campaign stops itself when no change could be kept. The keep rule adds a fixed gain to the best
+baseline, so once a finished baseline leaves the bar above the number of questions, another baseline
+can only raise it. The host then refuses more baselines and edits, and the campaign ends as
+`no_room_for_a_gain` after that run is logged and audited. On 2026-12-27 a `long-jobs` campaign ran
+all four evaluations although its first baseline (11 of 12 practice, bar 13) had already decided it.
+A change that is already being measured is never cut short, and the keep rule itself is unchanged.
+
 `mission-budget` 1.0.0 is the owner-approved 24-item fixed-budget
 task-completion baseline. Version 1.0.1 adds six practice tasks, for 30 total
 (18 practice and 12 held-out), while preserving all 1.0.0 tasks and the fixed
