@@ -79,6 +79,17 @@ def chat_model(home):
     return tag if provider in ('ollama', 'ollama-archive', 'llamacpp') else identity
 
 
+def chat_has_own_model(home):
+    """True when the main assistant has its own model setting, so a model switch does not change chat."""
+    try:
+        roster = json.loads(storage.safe_local(Path(home) / '.openclaw/openclaw.json').read_bytes())['agents']
+        main = (roster['entries'].get('main', {}) if 'entries' in roster else
+                next((row for row in roster.get('list', []) if row.get('id') == 'main'), {}))
+        return 'model' in main
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def campaign_model_blocker(config, model):
     """Why an improvement campaign would refuse the default model, or None.
 

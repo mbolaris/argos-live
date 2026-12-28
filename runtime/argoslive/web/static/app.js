@@ -404,6 +404,10 @@ function formatSizeGB(bytes) {
   if (bytes >= 1e3) return `${Math.round(bytes / 1e3)} KB`;
   return `${bytes} bytes`;
 }
+// Memory is sold and named in binary units: a 24 GB card has 24 GiB.
+function formatMemoryGB(bytes) {
+  return Number.isFinite(bytes) && bytes >= 0 ? `${Number((bytes / 2 ** 30).toFixed(1))} GB` : 'unknown';
+}
 function recordDialogTrigger(el, containerId = null, key = null) {
   if (!el) return;
   lastDialogTrigger = {
@@ -717,7 +721,9 @@ function syncSettingsModelActions() {
   }
   settingsSwitchTargets = targets;
 
-  if (select) {
+  // Rebuilding the list would close it while the user is choosing.
+  const listed = select ? [...select.options].map(o => o.value).join('\n') : '';
+  if (select && (listed !== targets.map(t => t.tag).join('\n') || !targets.length)) {
     const prev = select.value;
     select.replaceChildren();
     for (const t of targets) {
@@ -732,6 +738,9 @@ function syncSettingsModelActions() {
 
   const canSwitch = selectionAvailable && !downloadActive && !selectionActive && targets.length > 0 && !lastModelsError;
   changeBtn.disabled = !canSwitch;
+  // With its own model setting, the assistant keeps its chat model through a switch.
+  const ownModel = !lastStartupError && lastStartupStatus?.chat_has_own_model === true;
+  changeBtn.textContent = ownModel ? 'Change the test model' : 'Change the chat model';
   if (note) {
     let reason = '';
     if (lastModelsError) reason = 'Could not check installed models right now.';
@@ -739,7 +748,9 @@ function syncSettingsModelActions() {
     else if (selectionActive) reason = 'A model switch is already running.';
     else if (!selectionAvailable) reason = 'Model switching is unavailable right now.';
     else if (targets.length === 0) {
-      reason = 'Only one local model is ready to switch to. Get a new model first.';
+      reason = 'No other model here is ready to switch to. Get a new model first.';
+    } else if (ownModel) {
+      reason = 'This changes the model Argos tests with. Chat has its own setting and stays on ' + (friendlyTag(lastStartupStatus.chat_model) || 'its model') + '.';
     }
     note.textContent = reason;
     note.hidden = !reason;
@@ -824,6 +835,7 @@ function syncSettingsActiveJobs() {
     selControls.hidden = !swActive && (!selectionAvailable || !selPhase || selPhase === 'idle');
   }
 
+  const savedList = captureSettingsDomState(['settings-active-jobs-list']);
   list.replaceChildren();
   if (!downloadActive && jobsFromList.length > 0) {
     for (const job of jobsFromList) {
@@ -833,6 +845,8 @@ function syncSettingsActiveJobs() {
       settingsModelCard(list, job.tag, job.state, `${formatSizeGB(p.bytes_done)} / ${formatSizeGB(p.bytes_total)} · ${speed} · ${eta}`);
     }
   }
+
+  restoreSettingsDomState(savedList);
 
   const showBanner = showActiveDownload || swActive;
   banner.hidden = !showBanner;
@@ -881,11 +895,6 @@ function deriveSettingsAssistantState(view) {
     tone = 'pass';
     stateWord = 'Ready';
     headline = 'Assistant is ready';
-  } else if (notConfigured || configAttention) {
-    badge = 'Needs setup';
-    tone = 'warn';
-    stateWord = 'Needs setup';
-    headline = configAttention ? 'Assistant setup needs attention' : 'Assistant needs setup';
   } else if (stopping) {
     badge = 'Stopping';
     tone = 'info';
@@ -901,6 +910,11 @@ function deriveSettingsAssistantState(view) {
     tone = 'fail';
     stateWord = 'Startup failed';
     headline = 'Assistant failed to start';
+  } else if (notConfigured || configAttention) {
+    badge = 'Needs setup';
+    tone = 'warn';
+    stateWord = 'Needs setup';
+    headline = configAttention ? 'Assistant setup needs attention' : 'Assistant needs setup';
   } else if (managed && (phase === 'stopped' || phase === 'idle')) {
     badge = 'Stopped';
     tone = 'info';
@@ -951,7 +965,7 @@ function deriveSettingsAssistantState(view) {
   } else if (benchmarking) {
     why = 'Chat is paused while a test is running.';
   } else if (lastLiveError) {
-    why = 'Argos is not answering right now. Check that it is running, then refresh.';
+    why = 'Argos is not answering right now. This page keeps checking.';
   } else if (view.chatReady) {
     mainButton = 'chat';
   } else if (stopping) {
@@ -959,7 +973,7 @@ function deriveSettingsAssistantState(view) {
   } else if (activeStartup) {
     if (managed && lastStartupStatus?.can_stop) mainButton = 'stop';
     else why = 'Starting now. Controls become available as soon as startup finishes.';
-  } else if (managed && lastStartupStatus?.can_start && !downloadActive && !selectionActive && !lastLabActive) {
+  } else if (managed && lastStartupStatus?.can_start) {
     mainButton = 'start';
     if (notConfigured || configAttention) {
       why = 'Start runs local setup and checks a reply first.';
@@ -973,9 +987,9 @@ function deriveSettingsAssistantState(view) {
   } else if (!managed && lastLiveStatus !== null) {
     why = 'Start the assistant from Argos Setup to use chat here.';
   } else if (lastStartupError) {
-    why = 'Startup status is not answering right now. Refresh to retry.';
+    why = 'Startup status is not answering right now. This page keeps checking.';
   } else if (lastLiveStatus !== null) {
-    why = 'The assistant cannot be started right now. Refresh to check again.';
+    why = 'The assistant cannot be started right now. This page keeps checking.';
   }
 
   let startupMessage = '';
@@ -1007,7 +1021,7 @@ function deriveSettingsAssistantState(view) {
     runningDetail = 'Unknown (not answering)';
   }
 
-  const secondaryStop = mainButton === 'chat' && managed && lastStartupStatus?.can_stop;
+  const secondaryStop = mainButton !== 'stop' && managed && lastStartupStatus?.can_stop;
   const helpText = view.chatReady
     ? (downloadActive ? 'A download is running in the background.' : '')
     : (failed ? 'Check the details below or choose a verified local model.' : '');
@@ -1285,13 +1299,14 @@ async function refreshLive() {
     const hardware = live.hardware;
     const sz = isSettingsView() ? formatSizeGB : gib;
     card(cards, 'Processor', `${hardware.cpu.model || 'Unknown'} · ${hardware.cpu.threads ?? 'Unknown'} threads`);
-    card(cards, 'Memory', `${sz(hardware.ram.available_bytes)} available / ${sz(hardware.ram.total_bytes)} total`);
+    const mem = isSettingsView() ? formatMemoryGB : gib;
+    card(cards, 'Memory', `${mem(hardware.ram.available_bytes)} available / ${mem(hardware.ram.total_bytes)} total`);
     card(cards, 'Graphics', hardware.gpus === null ? 'Unknown' : hardware.gpus.length === 0 ? 'No GPU detected' :
-      hardware.gpus.map(g => `${g.name} · ${sz(g.vram_used_bytes)} used / ${sz(g.vram_total_bytes)} VRAM`).join('; '));
+      hardware.gpus.map(g => `${g.name} · ${mem(g.vram_used_bytes)} used / ${mem(g.vram_total_bytes)} VRAM`).join('; '));
     const storage = live.model_storage;
     card(cards, 'Model storage', storage.state === 'available' ?
       `${storage.path} · ${sz(storage.free_bytes)} free · ${encrypted(storage.encrypted)}` :
-      storage.state === 'not-configured' ? 'Choose model storage under Storage.' : 'Selected storage needs attention. No fallback location is used.');
+      storage.state === 'not-configured' ? (isSettingsView() ? 'Choose model storage under Storage.' : 'Choose model storage in the welcome window.') : 'Selected storage needs attention. No fallback location is used.');
     const persistence = live.persistence;
     card(cards, 'Saved workspace', live.guest_session === true ? 'Guest mode — conversations, settings, downloads and results reset on reboot' : persistence.active === true ? `${encrypted(persistence.encrypted)} persistence active` :
       persistence.active === false ? 'Temporary session — changes may be lost at reboot' : 'Persistence status unknown');

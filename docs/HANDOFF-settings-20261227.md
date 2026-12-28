@@ -96,3 +96,26 @@ Visual inspection caught and led to fixes in `2d09786` for:
 ## Next ready item
 
 Claude review of `90b1af8..HEAD` on `ui/settings` before merging or pushing.
+
+## Review and corrections (Claude, 2026-12-27)
+
+The layout, the five folded sections and the refresh handling stayed as built. The page was then drawn with a real machine's model and storage data, which showed faults that the fixture could not.
+
+Server (small, read-only views):
+- `present_models()` compared stored manifests with the registry's exact bytes and counted a missing registry record as a missing model file. Ollama 0.40 rewrites manifests and lists such records, so models that worked were called incomplete and could not be chosen. It now uses the existing `check_local_manifest()` rule and ignores the two record types when it checks files. A switch still verifies every file's SHA256.
+- Each installed model now has `size_bytes`, so the page shows a real total and no longer depends on the catalog.
+- `/api/startup` has `chat_has_own_model`. When the main assistant has its own model setting, a switch changes the model used for tests and not chat. The button then says "Change the test model" and names the model that chat keeps. The brief was wrong to call it "Change the chat model" in every case.
+
+Page:
+- RAM and graphics memory were shown in decimal units, so a 24 GB card read 25.8 GB. Files and drives stay decimal.
+- During first setup the page said "Needs setup" while setup was running.
+- "Only one local model is ready to switch to" also appeared when there was none.
+- Old, unreadable download records and failed downloads of a model that has since arrived kept the closed Models line amber. Both are left out of that line; the section still mentions records that need review.
+- The model list was rebuilt at every refresh, and an open "Full tag" on a running download closed.
+- Stop and Start follow the server's own rule again.
+- "Nearly full" means under 20 GB or under 5%, not 10%. "Boot card" is now "Boot drive".
+- The first section repeated the line above it. It is now "Assistant details".
+
+Each has a check in `scripts/smoke-places-browser.mjs` or a unit test.
+
+Checks after the corrections: 187 Python files, 2,067 tests, 0 failures. Node 95 of 96 (`typebox` is not installed here). Browser: places, dashboard, mission-first, mission-focus, assistant-trial and proctor-match pass. Not checked: Firefox, and a real switch, download, start or stop.

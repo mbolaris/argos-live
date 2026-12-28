@@ -2118,8 +2118,8 @@ try {
       model_storage: {state: 'available', path: '/var/lib/argos-models', encrypted: false, free_bytes: 410e9, model: 'qwen3:8b'},
       hardware: {
         cpu: {model: 'Fixture CPU', threads: 16},
-        ram: {available_bytes: 48e9, total_bytes: 64e9},
-        gpus: [{name: 'Fixture GPU', vram_used_bytes: 4e9, vram_total_bytes: 24e9}],
+        ram: {available_bytes: 48 * 2 ** 30, total_bytes: 64 * 2 ** 30},
+        gpus: [{name: 'Fixture GPU', vram_used_bytes: 4 * 2 ** 30, vram_total_bytes: 24 * 2 ** 30}],
         model_directories: [{path: '/var/lib/argos-models', free_bytes: 410e9}]
       },
       ...over
@@ -2231,7 +2231,7 @@ try {
       const hSum = await p.locator('#settings-hardware-summary').textContent();
       check(hSum.includes('64 GB RAM') && hSum.includes('Fixture GPU (24 GB)'), 'Hardware summary wrong: ' + hSum);
       const cSum = await p.locator('#settings-capabilities-summary').textContent();
-      check(cSum.includes('4 optional') && cSum.includes('2 need tools'), 'Capabilities summary wrong: ' + cSum);
+      check(cSum.includes('4 optional') && cSum.includes('2 need extra software'), 'Capabilities summary wrong: ' + cSum);
       const height = await p.evaluate(() => document.documentElement.scrollHeight);
       check(height < 860 * 1.3, `Folded 12-model Settings too tall: ${height}px (>= 1118px)`);
       await fits(p, 'Settings 1280 ready');
@@ -2334,7 +2334,7 @@ try {
       if (c.mainBtn) {
         check(await p.locator(c.mainBtn).isVisible() && !(await p.locator(c.mainBtn).isDisabled()), `${c.name}: main button ${c.mainBtn} not enabled/visible`);
       } else {
-        check((await p.locator('#settings-assistant-card button:not([hidden]):not(:disabled)').count()) === 0, `${c.name}: disabled/wrong button shown as main`);
+        check((await p.locator('#settings-assistant-card button.settings-main-btn:not([hidden])').count()) === 0, `${c.name}: disabled/wrong button shown as main`);
       }
       await ctx.close();
     }
@@ -2402,6 +2402,52 @@ try {
     for (const [hash, foldId] of [['models-title', 'settings-models-section'], ['storage-title', 'settings-storage-section'], ['capabilities-title', 'settings-capabilities-section'], ['hardware-title', 'settings-hardware-section'], ['reboot-check', 'settings-storage-section']]) {
       const r = await mount({posts: [], live: mkLive(), startup: mkStartup(), models: mkModels(), dl: mkDl(), sel: mkSel(), storage: mkStorage(), caps: mkCaps()}, {hash});
       await r.p.waitForFunction(id => document.getElementById(id)?.open === true, foldId);
+      await r.ctx.close();
+    }
+
+    // 6. Faults found in review.
+    const all = (over = {}) => ({posts: [], live: mkLive(), startup: mkStartup(), models: mkModels(), dl: mkDl(), sel: mkSel(), storage: mkStorage(), caps: mkCaps(), ...over});
+    {
+      // First setup is under way: the page must not ask for setup while it is running.
+      let r = await mount(all({live: mkLive({assistant: 'not-configured', chat_available: false}), startup: mkStartup({phase: 'verify-starter', active: true, model_reply_verified: false, gateway_ready: false, message: 'Checking the starter model'})}));
+      await r.p.locator('#settings-state-badge').getByText('Starting', {exact: true}).waitFor();
+      await r.ctx.close();
+
+      // The assistant has its own model setting, so a switch does not reach chat.
+      r = await mount(all({startup: mkStartup({chat_has_own_model: true})}));
+      await r.p.locator('#settings-models-section > summary').click();
+      check(await r.p.locator('#settings-change-model').textContent() === 'Change the test model', 'A switch that leaves chat alone was called a chat change');
+      check((await r.p.locator('#settings-models-action-note').textContent()).includes('stays on Qwen3'), 'The page does not say that chat keeps its model');
+      // The open list keeps the same options through a refresh.
+      await r.p.locator('#settings-switch-target').selectOption('qwen3:14b');
+      const same = await r.p.evaluate(async () => { const s = document.getElementById('settings-switch-target'); const o = s.options[0]; await refreshModels(); return s.options[0] === o && s.value; });
+      check(same === 'qwen3:14b', 'A refresh rebuilt the model list under the user');
+      await r.ctx.close();
+
+      // Sizes from the server, a failed download of a model that is here now, and old records.
+      const three = mkInstalled(['qwen3:8b', 'qwen3:14b', 'gemma4:31b']).map((m, i) => ({...m, size_bytes: (i + 1) * 10e9, catalog_manifest_match: i < 2}));
+      const old = {id: 'j9', tag: 'qwen3:14b', state: 'failed', attempts: 1, previous_reply_verified: false, progress: {bytes_done: 1e9, bytes_total: 9.276e9, recent_mib_per_second: null, eta_seconds: null}};
+      r = await mount(all({models: mkModels({installed: three, bundled: {state: 'missing', models: [], read_only: null}, jobs: [old], invalid_jobs: 3})}));
+      check(await r.p.locator('#settings-models-summary').textContent() === '3 models, 60 GB', 'Models line wrong: ' + await r.p.locator('#settings-models-summary').textContent());
+      await r.ctx.close();
+      r = await mount(all({models: mkModels({installed: three.slice(0, 1), jobs: [old]})}));
+      check((await r.p.locator('#settings-models-summary').textContent()).includes('1 failed download'), 'A failed download that still matters is missing');
+      await r.ctx.close();
+
+      // Nothing to switch to, and a large drive that is not nearly full.
+      r = await mount(all({models: mkModels({installed: mkInstalled(['qwen3:8b']), bundled: {state: 'missing', models: [], read_only: null}}),
+        storage: mkStorage({locations: [{key: 'models', label: 'Models', path: '/var/lib/argos-models', total_bytes: 4000e9, free_bytes: 390e9, backing: {kind: 'disk', encrypted: false, live_persistence: false, boot_medium: false}, reboot: {state: 'retained'}}]})}));
+      await r.p.locator('#settings-models-section > summary').click();
+      check((await r.p.locator('#settings-models-action-note').textContent()).startsWith('No other model here'), 'Wrong reason when there is nothing to switch to');
+      check(!(await r.p.locator('#settings-storage-summary').textContent()).includes('nearly full'), '390 GB free was called nearly full');
+      await r.ctx.close();
+
+      // A download listed near the top keeps its open details.
+      r = await mount(all({models: mkModels({jobs: [{...old, state: 'downloading'}]})}));
+      const tag = r.p.locator('#settings-active-jobs-list details');
+      await tag.locator('summary').click(); await r.p.evaluate(() => publishSettingsData());
+      check(await tag.evaluate(d => d.open), 'A refresh closed the running download details');
+      check(await r.p.evaluate(() => document.activeElement?.tagName === 'SUMMARY'), 'A refresh took focus from the running download');
       await r.ctx.close();
     }
   };

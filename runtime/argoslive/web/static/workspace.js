@@ -319,6 +319,8 @@
       if (bytes >= 1e3) return Math.round(bytes / 1e3) + ' KB';
       return bytes + ' bytes';
     };
+    // Memory is sold and named in binary units: a 24 GB card has 24 GiB.
+    const formatMemoryGB = (bytes) => Math.round(bytes / 2 ** 30) + ' GB';
     const sameStarter = (model, bundled) => {
       if (bundled?.state !== 'available' || model.files_present !== true || !Array.isArray(bundled.models)) return false;
       return bundled.models.some((s) => s.tag === model.tag && typeof model.manifest_digest === 'string' && model.manifest_digest === s.manifest_digest);
@@ -341,8 +343,8 @@
         const a = st.assistant;
         const tone = a.tone === 'fail' ? 'fail' : a.tone === 'warn' ? 'warn' : '';
         const text = a.stateWord === 'Ready'
-          ? `${a.stateWord} · ${a.modelsLine}`
-          : `${a.stateWord} · full tags and startup details`;
+          ? 'Startup check and full model names'
+          : `${a.stateWord} · startup check and full model names`;
         setSummary('settings-assistant-summary', text, tone);
       }
 
@@ -379,7 +381,8 @@
         for (const row of local) {
           if (row.files_present === false) incomplete += 1;
           const cat = row.catalog_manifest_match !== false ? catMap.get(row.tag) : null;
-          if (cat && Number.isFinite(cat.total_download_bytes)) knownBytes += cat.total_download_bytes;
+          const size = Number.isFinite(row.size_bytes) ? row.size_bytes : cat?.total_download_bytes;
+          if (Number.isFinite(size)) knownBytes += size;
           else unknownSize += 1;
         }
         let base = '';
@@ -400,10 +403,11 @@
         if (m.truncated) base += ', more omitted';
         if (incomplete > 0) { mIssues.push(`${incomplete} incomplete`); bump('warn'); }
         if (m.invalid_manifests > 0) { mIssues.push(`${m.invalid_manifests} unreadable model${m.invalid_manifests === 1 ? '' : 's'}`); bump('warn'); }
-        if (m.invalid_jobs > 0) { mIssues.push(`${m.invalid_jobs} unreadable download record${m.invalid_jobs === 1 ? '' : 's'}`); bump('warn'); }
         if (m.bundled?.state === 'needs-attention') { mIssues.push('starter model needs attention'); bump('warn'); }
 
-        const jobs = Array.isArray(m.jobs) ? m.jobs : [];
+        // A download that failed before the model arrived another way needs nothing from the owner.
+        const here = new Set(local.filter((row) => row.files_present).map((row) => row.tag));
+        const jobs = (Array.isArray(m.jobs) ? m.jobs : []).filter((j) => !(here.has(j.tag) && ['failed', 'interrupted', 'paused'].includes(j.state)));
         const failedJobs = jobs.filter((j) => j.state === 'failed').length;
         const interruptedJobs = jobs.filter((j) => j.state === 'interrupted').length;
         const pausedJobs = jobs.filter((j) => j.state === 'paused').length;
@@ -444,13 +448,13 @@
         const enc = modelsRow?.backing?.encrypted === true ? 'encrypted'
           : modelsRow?.backing?.encrypted === false ? 'not encrypted' : 'encryption unknown';
         const kindLabel = modelsRow?.backing?.kind === 'ram' || s.configured?.temporary === true ? 'Temporary memory'
-          : modelsRow?.backing?.live_persistence ? 'Boot card' : 'Models drive';
+          : modelsRow?.backing?.live_persistence ? 'Boot drive' : 'Models drive';
         const freePart = free !== null ? `${formatSizeGB(free)} free` : 'free space unknown';
         let tone = '';
         const notes = [];
         if (s.configured?.temporary === true) { notes.push('lost at reboot'); tone = 'warn'; }
         if (s.confirmed !== true) { notes.push('not confirmed yet'); if (!tone) tone = 'warn'; }
-        if (free !== null && (free < 20e9 || (total !== null && total > 0 && free / total < 0.1))) {
+        if (free !== null && (free < 20e9 || (total !== null && total > 0 && free / total < 0.05))) {
           notes.push('nearly full'); tone = 'warn';
         }
         if (modelsRow?.reboot?.state === 'not-retained' || modelsRow?.reboot?.state === 'needs-attention') {
@@ -472,7 +476,7 @@
         if (!caps.length) setSummary('settings-capabilities-summary', 'None listed', '');
         else if (ready === caps.length) setSummary('settings-capabilities-summary', `${ready} ready`, '');
         else if (ready === 0) {
-          setSummary('settings-capabilities-summary', missing ? `${caps.length} optional · ${missing} need tools` : `${caps.length} listed, none set up yet`, '');
+          setSummary('settings-capabilities-summary', missing ? `${caps.length} optional · ${missing} need extra software` : `${caps.length} listed, none set up yet`, '');
         } else setSummary('settings-capabilities-summary', `${ready} ready · ${caps.length - ready} not set up yet`, '');
       }
 
@@ -483,11 +487,11 @@
         setSummary('settings-hardware-summary', 'Checking computer details…', '');
       } else {
         const hw = st.live.hardware || {};
-        const ram = Number.isFinite(hw.ram?.total_bytes) ? `${formatSizeGB(hw.ram.total_bytes)} RAM` : 'RAM unknown';
+        const ram = Number.isFinite(hw.ram?.total_bytes) ? `${formatMemoryGB(hw.ram.total_bytes)} RAM` : 'RAM unknown';
         let gpu = 'GPU unknown';
         if (Array.isArray(hw.gpus)) {
           gpu = hw.gpus.length === 0 ? 'no GPU detected'
-            : hw.gpus.map((g) => (g.name || 'GPU') + (Number.isFinite(g.vram_total_bytes) ? ` (${formatSizeGB(g.vram_total_bytes)})` : ' (VRAM unknown)')).join(', ');
+            : hw.gpus.map((g) => (g.name || 'GPU') + (Number.isFinite(g.vram_total_bytes) ? ` (${formatMemoryGB(g.vram_total_bytes)})` : ' (VRAM unknown)')).join(', ');
         }
         const svcDown = st.live.ollama?.reachable === false;
         const text = `${ram} · ${gpu}` + (svcDown ? ' · model service not answering' : '');

@@ -301,5 +301,18 @@ class EvaluationIsolationTests(unittest.TestCase):
             ec.require_no_legacy_trials(self.home)
 
 
+class ChatModelSettingTests(unittest.TestCase):
+    def test_only_an_agent_with_its_own_model_keeps_chat_through_a_switch(self):
+        import json, tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / '.openclaw/openclaw.json'
+            self.assertIsNone(ec.chat_has_own_model(temp))
+            path.parent.mkdir()
+            for main, expected in (({'id': 'main'}, False), ({'id': 'main', 'model': 'ollama/a:1b'}, True)):
+                path.write_text(json.dumps({'agents': {'defaults': {'model': {'primary': 'ollama/b:2b'}}, 'list': [main]}}))
+                self.assertIs(ec.chat_has_own_model(temp), expected)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -647,6 +647,7 @@ body[data-view="settings"] .settings-active-jobs {
   background: #101d2b;
   box-shadow: none;
 }
+body[data-view="settings"] #settings-assistant-card { margin-bottom: 16px; }
 body[data-view="settings"] .settings-active-jobs {
   border-color: #3d5685;
   background: #101f33;
@@ -941,8 +942,7 @@ body[data-view="settings"] #settings-switch-target {
   border-radius: 10px;
   text-overflow: ellipsis;
 }
-body[data-view="settings"] .settings-models-actions > button,
-body[data-view="settings"] .settings-switch-action > button {
+body[data-view="settings"] #workbench .settings-models-actions button {
   margin: 0;
 }
 body[data-view="settings"] .settings-dl-card .settings-dl-head {
