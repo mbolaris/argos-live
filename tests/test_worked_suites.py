@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'runtime'))
 from argoslive import ability, controller_bridge, instruction_changes, proctor_campaign
 
-FAMILIES = {'long-jobs': ('dossier', 'plan', 'recover', 'repair'),
+FAMILIES = {'long-jobs': ('queue', 'recover'),
             'pc-admin': ('storage', 'access', 'network', 'backup', 'incident')}
 
 
@@ -79,19 +79,25 @@ def solve_recover(text):
         steps[number] = dict(minutes=minutes, undo=undo, queue=results.split(', '), spare=(re.findall(r'Spare tool: (\w+)', spare) or [None])[0])
     saves = [int(n) for n in re.findall(r'just before step (\d+)', text)]
     spent, calls, failures, done, step = [], 0, 0, [], 1
+    pairs, again = 'Two busy answers in a row' in text, 'takes 2 minutes less than' in text
+    seen = set()
     while step in steps:
-        s, timeouts, won = steps[step], 0, False
+        s, timeouts, won, heard = steps[step], 0, False, ''
         while timeouts < 2 and not won:
             answer = s['queue'].pop(0)
             calls += 1
             won = answer == 'ok'
-            timeouts += answer == 'timeout'
+            heard += answer[0]
+            # Pairs of busy answers are counted inside each unbroken stretch of them.
+            timeouts = heard.count('t') + (sum(len(run) // 2 for run in re.findall('b+', heard)) if pairs else 0)
             spent.append({'ok': s['minutes'], 'timeout': 10, 'busy': 5}[answer])
         if not won and s['spare']:
             calls += 1
             won = s['spare'] == 'ok'
             spent.append(2 * s['minutes'] if won else 10)
         if won:
+            spent.append(-2 if again and step in seen else 0)
+            seen.add(step)
             done.append(step)
             step += 1
             continue
@@ -99,7 +105,7 @@ def solve_recover(text):
         back = max([n for n in saves if n <= step] or [1])
         spent += [steps[n]['undo'] for n in done if n >= back]
         done = [n for n in done if n < back]
-        if failures == 2:
+        if failures == (3 if 'At the third failure' in text else 2):
             return dict(state='stopped', steps_done=len(done), minutes=sum(spent), calls=calls)
         step = back
     return dict(state='finished', steps_done=len(done), minutes=sum(spent), calls=calls)
@@ -129,6 +135,39 @@ def solve_repair(text):
         total -= fee if total >= line else 0
         total += amount * weight[kind] + (bonus if count % every == 0 else 0)
     return dict(line=wrong, result=total)
+
+
+def solve_queue(text):
+    jobs = {k: (at, long, rank, 'press' in more) for k, at, long, rank, more in
+            ints(r'^(\w): arrives at minute (\d+), (\d+) minutes of work, priority (\d)(.*)$', text)}
+    patience = int(re.search(r'arrived (\d+) or more', text)[1])
+    shut, back = map(int, re.search(r'closed from minute (\d+) until minute (\d+)', text).groups())
+    need, on, ends, line, out, breaks = {k: j[1] for k, j in jobs.items()}, {}, {}, set(), [], 0
+    # Nothing can change between arrivals, finishes and bench 2 opening again, so only those minutes are visited.
+    clock = -1
+    while len(out) < len(jobs):
+        clock = min([t for t in [*(j[0] for j in jobs.values()), back, *ends.values()] if t > clock])
+        for bench in [b for b in on if ends[b] == clock]:
+            out.append(on.pop(bench))
+            del ends[bench]
+        line |= {k for k, j in jobs.items() if j[0] == clock}
+        benches = [b for b in (1, 2) if b == 1 or not shut <= clock < back]
+        for bench in benches:
+            held = [jobs[k][3] for k in on.values()]
+            choice = sorted((max(1, jobs[k][2] - (clock - jobs[k][0] >= patience)), jobs[k][0], k) for k in line if not (jobs[k][3] and any(held)))
+            if bench not in on and choice:
+                on[bench] = choice[0][2]
+                ends[bench] = clock + need[on[bench]]
+                line.remove(on[bench])
+        for k in [k for k in line if jobs[k][0] == clock and jobs[k][2] == 1]:
+            least = sorted((jobs[on[b]][2], b) for b in benches if b in on and jobs[on[b]][2] != 1)
+            if least:
+                bench = least[-1][1]
+                need[on[bench]] = ends[bench] - clock + 5
+                line = line - {k} | {on[bench]}
+                on[bench], ends[bench] = k, clock + need[k]
+                breaks += 1
+    return dict(order=','.join(out), minute=clock, interruptions=breaks)
 
 
 def solve_storage(text):
@@ -296,12 +335,13 @@ class WorkedSuiteTests(unittest.TestCase):
                             self.assertLessEqual(len(item['prompt']), 4096)
                             self.assertEqual(SOLVERS[family](item['prompt']), item['scorer']['expected'])
 
-    def test_the_first_version_stays_loadable_and_correct(self):
-        for suite in FAMILIES:
-            old = ability.load(suite, version='1.0.0')
-            self.assertEqual((old['version'], ability.load(suite)['version']),
-                             ('1.0.0', {'long-jobs': '1.1.0', 'pc-admin': '1.2.0'}[suite]))
+    def test_earlier_versions_stay_loadable_and_correct(self):
+        for suite, version in (('long-jobs', '1.0.0'), ('long-jobs', '1.1.0'), ('pc-admin', '1.0.0')):
+            old = ability.load(suite, version=version)
+            self.assertEqual((old['version'], ability.load(suite)['version']), (version, '1.2.0'))
             self.assertFalse({i['prompt'] for i in old['items']} & {i['prompt'] for i in ability.load(suite)['items']})
+            early = ('dossier', 'plan', 'recover', 'repair') if suite == 'long-jobs' else FAMILIES[suite]
+            self.assertEqual({i['category'] for i in old['items']}, set(early))
             for item in old['items']:
                 with self.subTest(item=item['id']):
                     self.assertEqual(SOLVERS[item['category']](item['prompt']), item['scorer']['expected'])
@@ -328,7 +368,7 @@ class WorkedSuiteTests(unittest.TestCase):
         for suite, families in FAMILIES.items():
             items = ability.load(suite)['items']
             self.assertEqual(Counter((i['category'], i['scorer']['partition']) for i in items),
-                             {(f, p): 2 if (suite, p) == ('pc-admin', 'heldout') else 3
+                             {(f, p): dict(practice=8, heldout=4)[p] if suite == 'long-jobs' else dict(practice=3, heldout=2)[p]
                               for f in families for p in ('practice', 'heldout')})
             self.assertEqual(len({i['prompt'] for i in items}), len(items))
         names = generator().NAMES

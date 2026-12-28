@@ -288,7 +288,7 @@ class InstructionChangeTests(unittest.TestCase):
                 self.assertEqual(kept['status'], 'kept', kept)
                 self.assertEqual(kept['minimum_correct_gain'], expected_delta)
                 self.assertTrue(kept['heldout_validation']['nonregression_met'])
-                self.assertEqual(kept['policy']['id'], 'argos-practice-keep/7')
+                self.assertEqual(kept['policy']['id'], 'argos-practice-keep/8')
 
     def test_ev2_practice_gain_cannot_keep_a_heldout_regression(self):
         for suite in ('challenge-hard', 'pc-admin'):
@@ -604,11 +604,11 @@ class ChangeRoomTests(unittest.TestCase):
                     'practice': {'correct': practice, 'total': totals[0]},
                     'heldout': {'correct': heldout, 'total': totals[1]}}}}
 
-    def test_long_jobs_campaign_of_2026_12_27_had_no_room(self):
-        runs = [self.partitioned('long-jobs', '1.1.0', 11, held, (12, 12)) for held in (9, 10)]
+    def test_a_long_jobs_baseline_one_below_perfect_leaves_no_room(self):
+        runs = [self.partitioned('long-jobs', '1.2.0', 15, held, (16, 8)) for held in (5, 6)]
         for some in (runs[:1], runs):
             self.assertEqual(changes.change_room(some), {
-                'possible': False, 'scored': 'practice', 'best': 11, 'needed': 13, 'total': 12})
+                'possible': False, 'scored': 'practice', 'best': 15, 'needed': 17, 'total': 16})
 
     def test_a_perfect_score_that_would_qualify_still_counts_as_room(self):
         run = self.partitioned('pc-admin', '1.2.0', 13, 8, (15, 10))
@@ -630,7 +630,7 @@ class ChangeRoomTests(unittest.TestCase):
         self.assertTrue(changes.change_room([run(18, 0)])['possible'])
 
     def test_unknown_evidence_never_claims_there_is_no_room(self):
-        good = self.partitioned('long-jobs', '1.1.0', 12, 12, (12, 12))
+        good = self.partitioned('long-jobs', '1.2.0', 16, 8, (16, 8))
         no_rule = {**good, 'suite': 'openclaw-mission-ops', 'suite_version': 'argos-openclaw-ability/mission-ops/1'}
         for runs in ([], [no_rule], [{**good, 'summary': {}}], [{**good, 'coverage': {}}], [good, no_rule]):
             self.assertIsNone(changes.change_room(runs))

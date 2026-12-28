@@ -635,7 +635,7 @@
     return /^[a-z0-9][a-z0-9-]*$/i.test(text) ? text.toLowerCase() : '';
   }
   const WHOLE_TESTS = [
-    { id: 'long-jobs', title: 'Long jobs', questions: 24, summary: 'Dossiers, planning, recovery and repair jobs.' },
+    { id: 'long-jobs', title: 'Long jobs', questions: 24, summary: 'Following a busy workshop and a failing runbook, step by step.' },
     { id: 'pc-admin', title: 'PC administrator', questions: 25, summary: 'Storage, access, network, backup and incident checks.' },
     { id: 'documents-long', title: 'Documents long', questions: 40, summary: 'Ten long passages: answers, quotes, not-stated and two-sentence summaries.' }
   ];
