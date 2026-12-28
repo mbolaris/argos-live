@@ -141,23 +141,70 @@ function pickCard(pick, linked = true) {
   return h(linked ? 'a' : 'div', {class: `pick${image ? '' : ' plain'}`, href: linked ? link(pick) : null, style: tint(pick.shelf)}, image,
     h('span', {class: 'pick-text'}, h('small', {}, pick.label || shelfName(pick.shelf)), h('b', {}, pick.title), pick.text ? h('span', {class: 'lead'}, pick.text) : ''));
 }
+function describeProblems(problems, shelves) {
+  if (!Array.isArray(problems) || !problems.length) return null;
+  const down = problems.map(msg => {
+    const low = String(msg || '').toLowerCase();
+    if (low.includes('book server is not running')) return 'Books and encyclopedias cannot be opened or searched right now because the book service is not running.';
+    if (low.includes('archive drive is not mounted')) return 'Field guides and recipes cannot be opened or searched right now because the archive drive is not connected.';
+    if (low.includes('guide index cannot be read')) return 'Field guides and recipes could not be read from the archive drive.';
+    return String(msg);
+  });
+  const liveNames = Array.isArray(shelves) ? shelves.map(s => s.name).filter(Boolean) : [];
+  const working = liveNames.length
+    ? `Still working: ${liveNames.join(', ')}. Search checks what is available.`
+    : 'No books or guides can be reached right now. Your saved pages and notes are still safe.';
+  return {down, working};
+}
+function paintProblems() {
+  const banner = $('problem');
+  const info = describeProblems(app.library?.problems, app.library?.shelves);
+  if (!info) {
+    banner.hidden = true;
+    banner.replaceChildren();
+    return;
+  }
+  banner.hidden = false;
+  banner.replaceChildren(
+    h('strong', {}, 'Part of the library is unavailable. '),
+    h('span', {}, info.down.join(' ') + ' '),
+    h('span', {class: 'problem-working'}, info.working),
+  );
+}
 async function home() {
   const run = app.run;
+  const hasProblems = Boolean(app.library.problems?.length);
+  const hasShelves = Boolean(app.library.shelves?.length);
   const picks = h('div', {class: 'picks', 'aria-busy': 'true'}, Array.from({length: 6}, () => h('div', {class: 'pick waiting'})));
   const dayLink = h('span', {});
   const recent = app.state.trail.filter((item, i, all) => all.findIndex(x => same(x, item)) === i).slice(0, 5);
+  const subtitle = hasProblems
+    ? (hasShelves
+      ? `${app.library.books ? app.library.books + ' books and ' : ''}${big(app.library.pages)} entries available right now.`
+      : 'No books or guides can be reached right now.')
+    : `${app.library.books} books and ${big(app.library.pages)} entries, all on your own drives.`;
+  const shelvesBlock = hasShelves
+    ? bookcase()
+    : h('div', {class: 'empty-missing'},
+      h('p', {class: 'empty'}, 'Reconnect the archive drive or start the book service, then reload this page.'),
+      app.state.saved.length ? h('p', {}, h('a', {class: 'button', href: '#/saved'}, 'Open your saved pages')) : '');
+  const showFinds = !hasProblems || app.library.books > 0 || app.shelf.kitchen;
   show('Shelves', h('section', {class: 'hello'}, h('h1', {}, 'Look anything up.'),
-    h('p', {}, `${app.library.books} books and ${big(app.library.pages)} entries, all on your own drives.`)),
-  h('div', {class: 'homeparts'}, bookcase(),
+    h('p', {}, subtitle)),
+  h('div', {class: 'homeparts'}, shelvesBlock,
   recent.length ? h('section', {class: 'block'}, h('h2', {}, 'Pick up where you left off'),
     h('div', {class: 'chips'}, recent.map(item => h('a', {class: 'chip', href: link(item)}, item.title)))) : '',
-  h('section', {class: 'block finds'}, h('div', {class: 'row'}, h('h2', {}, 'Today’s finds'), dayLink), picks)));
+  showFinds ? h('section', {class: 'block finds'}, h('div', {class: 'row'}, h('h2', {}, 'Today’s finds'), dayLink), picks) : ''));
+  if (!showFinds) return;
   try {
     const today = await api('today', {date: localDay()});
     if (run !== app.run) return;
     picks.removeAttribute('aria-busy');
     picks.replaceChildren(...today.picks.map(pick => pickCard(pick)));
-    if (!today.picks.length) picks.replaceChildren(h('p', {class: 'empty'}, 'Nothing to show. Check that the book server is running.'));
+    if (!today.picks.length) {
+      picks.replaceChildren(h('p', {class: 'empty'},
+        hasProblems ? 'Today’s finds need the book service or archive drive.' : 'Nothing to show yet.'));
+    }
     if (today.on_this_day) dayLink.replaceChildren(h('a', {href: link(today.on_this_day)}, `What happened on ${today.on_this_day.title}`));
   } catch (error) { if (run === app.run) picks.replaceChildren(failure(error)); }
 }
@@ -325,7 +372,10 @@ async function results(params) {
     status.textContent = `Some shelves could not be searched (${missed}). Showing what answered.`;
   } else if (!totalFound) {
     status.hidden = false;
-    status.textContent = `Nothing found for “${query}”. Try fewer words or a more general one.`;
+    const missing = Boolean(app.library.problems?.length);
+    status.textContent = missing
+      ? `Nothing found for “${query}” in the shelves available right now. Part of the library is offline.`
+      : `Nothing found for “${query}”. Try fewer words or a more general one.`;
     emptyHost.append(
       only || book ? h('p', {}, h('a', {class: 'button', href: searchLink({q: query})}, 'Search all shelves')) : '',
       shelfLinks());
@@ -659,7 +709,12 @@ function pdf(path) {
 }
 async function shelf(id, topic) {
   const run = app.run, own = app.shelf[id];
-  if (!own) return show('Not found', failure(new Error('That shelf is empty.')));
+  if (!own) {
+    const msg = app.library.problems?.length
+      ? 'This shelf cannot be reached right now because the drive or book service is unavailable.'
+      : 'That shelf is empty.';
+    return show('Unavailable', failure(new Error(msg)));
+  }
   const field = h('input', {type: 'search', placeholder: `Search ${id === 'local' ? 'your guides' : own.name}`, 'aria-label': `Search ${own.name}`});
   const submit = event => { event.preventDefault(); if (field.value.trim().length > 1) go(searchLink({q: field.value.trim(), shelf: id})); };
   const list = h('div', {class: 'booklist'}, own.books.map(book => h('a', {class: 'book', href: `#/read/${encodeURIComponent(book.slug)}/`}, h('b', {}, spineName(book)), h('small', {}, `${big(book.pages)} entries`))));
@@ -842,8 +897,7 @@ async function start() {
   } catch (error) { return show('', failure(error)); }
   app.pages = app.library.pages_origin;
   for (const s of app.library.shelves) { app.shelf[s.id] = s; for (const b of s.books) app.books[b.slug] = {...b, shelf: s.id}; }
-  $('problem').hidden = !app.library.problems.length;
-  $('problem').textContent = app.library.problems.join(' ');
+  paintProblems();
   addEventListener('hashchange', route);
   route();
 }

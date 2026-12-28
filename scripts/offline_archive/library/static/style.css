@@ -39,7 +39,10 @@ input, textarea { background: #0a1219; border: 1px solid #3d5361; border-radius:
 #hints a { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; padding: 8px 10px; border-radius: 7px; color: var(--text); text-decoration: none; }
 #hints a span { overflow-wrap: anywhere; } #hints small { color: hsl(var(--hue) 55% 76%); text-align: right; flex: none; max-width: 45%; }
 #hints a:hover, #hints [aria-selected=true] a { background: #24394a; }
-.problem { margin: 0; padding: 10px 20px; background: #5a2a1c; text-align: center; }
+.problem { margin: 0; padding: 12px 20px; background: #4a2319; border-bottom: 1px solid #8a4a3a; color: #f6e7e2; text-align: center; line-height: 1.45; }
+.problem-working { color: #dce7f0; }
+.empty-missing { margin-top: 24px; padding: 20px; border: 1px dashed var(--line); border-radius: 12px; background: var(--panel); }
+.empty-missing .empty { padding: 0 0 10px; }
 
 main { max-width: 1320px; margin: 0 auto; padding: 34px 20px 80px; outline: none; }
 .hello { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 32px; }
