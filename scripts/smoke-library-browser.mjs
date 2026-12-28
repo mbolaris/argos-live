@@ -87,6 +87,7 @@ try {
     check(bodyText.includes('Guide · Field guides'), 'Missing Guide · Field guides label');
     check(bodyText.includes('Video · TED-Ed'), 'Missing Video · TED-Ed label');
     await fits(page, 'Search water 1280 Verdana');
+    check(await page.locator('.lists .results li').first().evaluate(n => getComputedStyle(n).breakInside) === 'avoid', 'A result can be split across columns');
 
     // 3. Open a guide from a result and go back (twice!).
     for (let i = 0; i < 2; i++) {
@@ -212,24 +213,46 @@ try {
     await ctx.close();
   }
 
+  // 8c. A fast shelf's near titles do not take the places of a slow shelf's exact title.
+  {
+    const {ctx, page} = await newPage({width: 1280, height: 860});
+    let release;
+    const held = new Promise(res => { release = res; });
+    await page.route('**/api/search?**', async r => {
+      const url = new URL(r.request().url()), q = url.searchParams.get('q'), shelf = url.searchParams.get('shelf');
+      const wiki = 'wikipedia_en_all_maxi_2026-08', row = title => ({book: wiki, path: title, title, text: 'Text.'});
+      if (shelf === 'watch') await held;
+      const results = {encyclopedia: ['Lever arm', 'Lever house', 'Lever action', 'Lever frame'], watch: ['Lever']}[shelf] || [];
+      return r.fulfill({json: {query: q, ignored: [], guides: [], results: results.map(row)}});
+    });
+    await page.goto(`${baseUrl}#/search?q=lever`, {waitUntil: 'commit'});
+    await page.locator('.lists .result', {hasText: 'Lever arm'}).waitFor();
+    check(await page.locator('.top-group').count() === 0, 'Near titles took the places before every shelf had answered');
+    release();
+    await page.locator('.top-group .result').nth(3).waitFor();
+    const titles = await page.locator('.top-group .result b').allTextContents();
+    check(titles[0] === 'Lever' && titles.length === 4, `The exact title was not first: ${titles.join(', ')}`);
+    await ctx.close();
+  }
+
   // 9. One book, no books, drive missing, and book service stopped.
   const stateCases = [
     {
       name: 'one-book',
-      lib: {version: '1.2.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 1, pages: 900, drives: [], problems: [],
+      lib: {version: '1.2.1', pages_origin: `http://127.0.0.1:${info.pages}`, books: 1, pages: 900, drives: [], problems: [],
         shelves: [{id: 'encyclopedia', name: 'Encyclopedia', note: 'English Wikipedia.', pages: 900, books: [{slug: 'wikipedia_en_all_maxi_2026-08', name: 'wikipedia_en_all', title: 'Wikipedia', language: 'eng', pages: 900}]}]},
       must: ['1 book and 900 entries', 'Encyclopedia'],
       mustNot: ['Part of the library is unavailable'],
     },
     {
       name: 'no-books',
-      lib: {version: '1.2.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 0, pages: 0, drives: [], problems: [], shelves: []},
+      lib: {version: '1.2.1', pages_origin: `http://127.0.0.1:${info.pages}`, books: 0, pages: 0, drives: [], problems: [], shelves: []},
       must: ['No books or guides are in this library yet.'],
       mustNot: ['Part of the library is unavailable', 'Reconnect the archive drive'],
     },
     {
       name: 'drive-missing',
-      lib: {version: '1.2.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 0, pages: 2, drives: [], problems: ['The archive drive is not mounted.'],
+      lib: {version: '1.2.1', pages_origin: `http://127.0.0.1:${info.pages}`, books: 0, pages: 2, drives: [], problems: ['The archive drive is not mounted.'],
         shelves: [{id: 'local', name: 'Your area', note: 'Local.', pages: 2, books: [], guides: [{path: 'local/1-water.md', title: 'Finding water', short: 'Water', summary: 'Where the water is.'}]}]},
       must: ['Part of the library is unavailable', 'archive drive is not connected', 'Still working: Your area'],
       mustNot: ['all on your own drives'],
@@ -237,7 +260,7 @@ try {
     },
     {
       name: 'book-service-down',
-      lib: {version: '1.2.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 0, pages: 4, drives: [], problems: ['The book server is not running.'],
+      lib: {version: '1.2.1', pages_origin: `http://127.0.0.1:${info.pages}`, books: 0, pages: 4, drives: [], problems: ['The book server is not running.'],
         shelves: [{id: 'guides', name: 'Field guides', note: 'Guides.', pages: 2, books: [], topics: ['water']}, {id: 'kitchen', name: 'Kitchen', note: 'Recipes.', pages: 2, books: []}]},
       must: ['Part of the library is unavailable', 'book service is not running', 'Still working: Field guides, Kitchen (recipes only)'],
       mustNot: ['all on your own drives'],
@@ -245,7 +268,7 @@ try {
     },
     {
       name: 'index-missing-books-up',
-      lib: {version: '1.2.0', pages_origin: `http://127.0.0.1:${info.pages}`, books: 1, pages: 900, drives: [], problems: ['The archive drive is not mounted.'],
+      lib: {version: '1.2.1', pages_origin: `http://127.0.0.1:${info.pages}`, books: 1, pages: 900, drives: [], problems: ['The archive drive is not mounted.'],
         shelves: [{id: 'kitchen', name: 'Kitchen', note: 'Recipes.', pages: 900, books: [{slug: 'cooking', name: 'cooking.stackexchange.com_en_all', title: 'Cooking', language: 'eng', pages: 900}]}]},
       must: ['Field guides and recipes cannot be opened', 'Still working: Kitchen (books only)'],
       mustNot: ['all on your own drives'],
@@ -255,7 +278,7 @@ try {
   for (const c of stateCases) {
     const {ctx, page} = await newPage({width: 1280, height: 860});
     await page.route('**/api/library', r => r.fulfill({json: c.lib}));
-    await page.route('**/api/today?**', r => r.fulfill({json: {date: '2026-12-27', version: '1.2.0', picks: []}}));
+    await page.route('**/api/today?**', r => r.fulfill({json: {date: '2026-12-27', version: '1.2.1', picks: []}}));
     await page.goto(baseUrl, {waitUntil: 'networkidle'});
     const txt = await page.evaluate(() => document.body.innerText);
     for (const m of c.must) check(txt.includes(m), `${c.name}: missing "${m}" in "${txt.slice(0, 300)}"`);

@@ -97,3 +97,7 @@ Sections above describe the pages as Antigravity left them. These parts changed 
 Known gap: if only the second archive drive is missing, the server reports no problem, because it lists books from the book service's catalog. That needs a server change.
 
 Checks after review: 186 of 187 Python files passed in the full run. `test_dashboard_shakedown` failed once with a dropped connection (`WinError 10053`): the server refuses a request before reading its body and Windows can close the socket first. It then passed 15 of 16 repeats, some of them under load; this branch does not touch that code. Node 95 of 96 (the `typebox` package is missing here); Library, dashboard and places browser checks pass. Not checked: Firefox, a real phone, and the Library running on the archive computer with these files.
+
+## Follow-up after the live check (Claude)
+
+Version 1.2.0 was installed on the archive computer and tried in its own Firefox. Fast shelves could fill all four places in `Closest titles` before a slow shelf sent the exact title. While shelves are still answering, only an exact title may now take a place; the rest are chosen once every shelf has answered. Version 1.2.1. Firefox also split some results across the two columns and left a gap between the title and the text. Each result now stays whole: measured in that Firefox over 140 widths, the gap appeared in all four searches before the rule and in none with it.

@@ -41,6 +41,10 @@ on:
       - scripts/smoke-journey-browser.mjs
       - scripts/smoke-places-browser.mjs
       - scripts/serve-places-fixture.py
+      - scripts/smoke-library-browser.mjs
+      - scripts/serve-library-fixture.py
+      - scripts/offline_archive/library/**
+      - tests/test_archive_library.py
       - scripts/smoke-mission-first.mjs
       - scripts/serve-journey-fixture.py
       - runtime/argoslive/web/**
@@ -96,6 +100,10 @@ on:
       - scripts/smoke-journey-browser.mjs
       - scripts/smoke-places-browser.mjs
       - scripts/serve-places-fixture.py
+      - scripts/smoke-library-browser.mjs
+      - scripts/serve-library-fixture.py
+      - scripts/offline_archive/library/**
+      - tests/test_archive_library.py
       - scripts/smoke-mission-first.mjs
       - scripts/serve-journey-fixture.py
       - runtime/argoslive/web/**
