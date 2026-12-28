@@ -435,7 +435,85 @@ function restoreDialogTriggerFocus() {
     }
   }
 }
-function setDownloadState(value) { lastDownloadState = value; }
+function formatSettingsDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return d.toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
+}
+function settingsModelCard(parent, rawTag, prefix, detail) {
+  const friendly = friendlyTag(rawTag) || rawTag;
+  const article = document.createElement('article');
+  article.className = 'card settings-dl-card';
+  article.dataset.itemKey = rawTag;
+  const head = document.createElement('div');
+  head.className = 'settings-dl-head';
+  const title = document.createElement('h3');
+  title.textContent = friendly;
+  head.append(title);
+  if (prefix) {
+    const role = document.createElement('span');
+    role.className = 'settings-role-tag';
+    role.textContent = prefix;
+    head.append(role);
+  }
+  const value = document.createElement('p');
+  value.textContent = detail;
+  article.append(head, value);
+  if (rawTag && friendly !== rawTag) {
+    const more = document.createElement('details');
+    more.className = 'settings-card-more';
+    more.dataset.foldKey = `tag:${parent.id}:${rawTag}`;
+    const sum = document.createElement('summary');
+    sum.textContent = 'Full tag';
+    const tagP = document.createElement('p');
+    tagP.className = 'model-card-tag';
+    tagP.textContent = rawTag;
+    more.append(sum, tagP);
+    article.append(more);
+  }
+  parent.append(article);
+}
+function formatSettingsDownloadStatus(value) {
+  const names = {
+    idle: 'Choose a model below to review its download.',
+    pausing: 'Pausing chat…',
+    downloading: 'Downloading model files…',
+    verifying: 'Checking file hashes…',
+    loading: 'Loading the new model…',
+    testing: 'Testing a short local reply…',
+    publishing: 'Saving verified files…',
+    completed: 'Download finished and reply test passed.',
+    paused: 'Paused. Review a retry to resume.',
+    cancelled: 'Cancelled. Partial files were kept.',
+    cancelling: 'Stopping the download…',
+    failed: 'Download failed. Review before retrying.',
+    interrupted: 'Download interrupted. Review before retrying.',
+  };
+  let message = names[value.phase] || 'Checking download…';
+  if (value.model) message += ' · ' + (friendlyTag(value.model) || value.model);
+  if (value.progress && Number.isFinite(value.progress.bytes_done)) {
+    const p = value.progress;
+    message += ` · ${formatSizeGB(p.bytes_done)} / ${formatSizeGB(p.bytes_total)}`;
+    if (Number.isFinite(p.recent_mib_per_second)) message += ` · ${(p.recent_mib_per_second * 1.048576).toFixed(1)} MB/s`;
+    if (Number.isFinite(p.eta_seconds)) message += ` · ${Math.ceil(p.eta_seconds)} s left`;
+  }
+  const reply = value.reply_test;
+  if (reply?.text_reply_verified && Number.isFinite(reply.eval_count)) {
+    message += ` · Reply sample: ${reply.eval_count} tokens`;
+    if (reply.eval_duration > 0) message += ` (${(reply.eval_count * 1e9 / reply.eval_duration).toFixed(1)} tokens/s, not a full test)`;
+  }
+  if (value.resume_requested) message += ' · Restarting assistant afterward.';
+  return message;
+}
+function setDownloadState(value) {
+  lastDownloadState = value;
+}
+function applySettingsDownloadStatus(value) {
+  if (!isSettingsView() || !value) return;
+  const el = document.getElementById('download-status');
+  if (el) el.textContent = formatSettingsDownloadStatus(value);
+}
 function captureSettingsDomState(containerIds) {
   if (!isSettingsView()) return null;
   const openFolds = new Map();
@@ -748,9 +826,9 @@ function syncSettingsActiveJobs() {
   if (!downloadActive && jobsFromList.length > 0) {
     for (const job of jobsFromList) {
       const p = job.progress || {};
-      const speed = Number.isFinite(p.recent_mib_per_second) ? `${p.recent_mib_per_second.toFixed(1)} MB/s` : 'speed unknown';
+      const speed = Number.isFinite(p.recent_mib_per_second) ? `${(p.recent_mib_per_second * 1.048576).toFixed(1)} MB/s` : 'speed unknown';
       const eta = Number.isFinite(p.eta_seconds) ? `${Math.ceil(p.eta_seconds)} s left` : 'time left unknown';
-      modelCard(list, job.tag, job.state, `${formatSizeGB(p.bytes_done)} / ${formatSizeGB(p.bytes_total)} · ${speed} · ${eta}`);
+      settingsModelCard(list, job.tag, job.state, `${formatSizeGB(p.bytes_done)} / ${formatSizeGB(p.bytes_total)} · ${speed} · ${eta}`);
     }
   }
 
@@ -1203,14 +1281,15 @@ async function refreshLive() {
     const cards = document.getElementById('hardware');
     cards.replaceChildren();
     const hardware = live.hardware;
+    const sz = isSettingsView() ? formatSizeGB : gib;
     card(cards, 'Processor', `${hardware.cpu.model || 'Unknown'} · ${hardware.cpu.threads ?? 'Unknown'} threads`);
-    card(cards, 'Memory', `${gib(hardware.ram.available_bytes)} available / ${gib(hardware.ram.total_bytes)} total`);
+    card(cards, 'Memory', `${sz(hardware.ram.available_bytes)} available / ${sz(hardware.ram.total_bytes)} total`);
     card(cards, 'Graphics', hardware.gpus === null ? 'Unknown' : hardware.gpus.length === 0 ? 'No GPU detected' :
-      hardware.gpus.map(g => `${g.name} · ${gib(g.vram_used_bytes)} used / ${gib(g.vram_total_bytes)} VRAM`).join('; '));
+      hardware.gpus.map(g => `${g.name} · ${sz(g.vram_used_bytes)} used / ${sz(g.vram_total_bytes)} VRAM`).join('; '));
     const storage = live.model_storage;
     card(cards, 'Model storage', storage.state === 'available' ?
-      `${storage.path} · ${gib(storage.free_bytes)} free · ${encrypted(storage.encrypted)}` :
-      storage.state === 'not-configured' ? 'Choose model storage in the welcome window.' : 'Selected storage needs attention. No fallback location is used.');
+      `${storage.path} · ${sz(storage.free_bytes)} free · ${encrypted(storage.encrypted)}` :
+      storage.state === 'not-configured' ? 'Choose model storage under Storage.' : 'Selected storage needs attention. No fallback location is used.');
     const persistence = live.persistence;
     card(cards, 'Saved workspace', live.guest_session === true ? 'Guest mode — conversations, settings, downloads and results reset on reboot' : persistence.active === true ? `${encrypted(persistence.encrypted)} persistence active` :
       persistence.active === false ? 'Temporary session — changes may be lost at reboot' : 'Persistence status unknown');
@@ -1218,8 +1297,26 @@ async function refreshLive() {
       live.network.default_route === false ? 'Offline · Local chat does not need internet' : 'Network status unknown');
     const ollama = live.ollama;
     card(cards, 'Model service', ollama.reachable ? `Ollama ${ollama.version || '(version unknown)'} reachable` : 'Ollama is not reachable');
-    card(cards, 'Models in use', ollama.loaded_models === null ? 'Loaded model status unknown' : ollama.loaded_models.length ? ollama.loaded_models.map(m =>
-      `${m.name} · ${m.backend.mode || 'Placement unknown'}`).join('; ') : 'No loaded models reported');
+    if (isSettingsView()) {
+      const loaded = ollama.loaded_models;
+      card(cards, 'Models in use', loaded === null ? 'Loaded model status unknown' : loaded.length ? loaded.map(m =>
+        `${friendlyTag(m.name) || m.name} · ${m.backend.mode || 'Placement unknown'}`).join('; ') : 'No loaded models reported');
+      if (Array.isArray(loaded) && loaded.some(m => friendlyTag(m.name) !== m.name)) {
+        const more = document.createElement('details');
+        more.className = 'settings-card-more';
+        more.dataset.foldKey = 'hw:loaded-tags';
+        const sum = document.createElement('summary');
+        sum.textContent = 'Full tag';
+        const tagP = document.createElement('p');
+        tagP.className = 'model-card-tag';
+        tagP.textContent = loaded.map(m => m.name).join(', ');
+        more.append(sum, tagP);
+        cards.lastElementChild.append(more);
+      }
+    } else {
+      card(cards, 'Models in use', ollama.loaded_models === null ? 'Loaded model status unknown' : ollama.loaded_models.length ? ollama.loaded_models.map(m =>
+        `${m.name} · ${m.backend.mode || 'Placement unknown'}`).join('; ') : 'No loaded models reported');
+    }
     lastLiveStatus = live;
     lastLiveError = false;
     restoreSettingsDomState(savedDom);
@@ -1266,7 +1363,7 @@ async function refreshModels() {
     modelEncryption = result.storage_encrypted;
     document.getElementById('upgrade-guidance').textContent = result.guidance?.message || 'Save a baseline, then compare the same tests after upgrading.';
     status.textContent = result.storage_state === 'available' ? 'Model storage is available. Installed models and download jobs are listed below.' :
-      result.storage_state === 'not-configured' ? 'Choose model storage in the welcome window.' :
+      result.storage_state === 'not-configured' ? (typeof isSettingsView === 'function' && isSettingsView() ? 'Choose model storage under Storage below.' : 'Choose model storage in the welcome window.') :
       'Selected storage or job metadata needs attention. No fallback location is used.';
     if (result.invalid_manifests || result.invalid_jobs || result.truncated) {
       status.textContent += ' Some entries need review or were omitted by the display limit.';
@@ -1274,8 +1371,9 @@ async function refreshModels() {
     if (result.bundled?.state === 'available') {
       const bundledTag = result.bundled.models[0].tag;
       selectionSourceMap.set(bundledTag, 'bundled');
-      modelCard(bundled, bundledTag, 'Bundled starter',
-        'Stored in the read-only live image. No download or weight copy needed.' +
+      const cardFn = typeof isSettingsView === 'function' && isSettingsView() && typeof settingsModelCard === 'function' ? settingsModelCard : modelCard;
+      cardFn(bundled, bundledTag, 'Bundled starter',
+        'Stored in the read-only live image. No download needed.' +
         (result.selected_source === 'bundled' ? ' Selected for this session.' : '') +
         ' Startup checks full integrity; this view does not test a reply.');
       if (bundled.lastElementChild?.dataset) bundled.lastElementChild.dataset.itemKey = bundledTag;
@@ -1287,7 +1385,8 @@ async function refreshModels() {
     const distinctInstalled = (result.installed || []).filter(model => !sameBundledModel(model, result.bundled));
     for (const model of distinctInstalled) {
       selectionSourceMap.set(model.tag, 'managed');
-      modelCard(installed, model.tag, '', `${model.files_present ? 'Model files present' : 'Model files incomplete'} · ` +
+      const cardFn = typeof isSettingsView === 'function' && isSettingsView() && typeof settingsModelCard === 'function' ? settingsModelCard : modelCard;
+      cardFn(installed, model.tag, '', `${model.files_present ? 'Model files present' : 'Model files incomplete'} · ` +
         `${model.catalog_manifest_match ? 'Matches catalog manifest' : 'Outside reviewed catalog revision'} · ` +
         'Full artifact checks and current reply test are not performed by this view.');
       if (installed.lastElementChild?.dataset) installed.lastElementChild.dataset.itemKey = model.tag;
@@ -1297,10 +1396,18 @@ async function refreshModels() {
     syncEmptyHeading(installed, 'installed-models-empty', result.installed !== null);
     for (const job of result.jobs || []) {
       const progress = job.progress;
-      const speed = progress.recent_mib_per_second === null ? 'Speed unknown' : `${progress.recent_mib_per_second.toFixed(1)} MiB/s`;
-      const eta = progress.eta_seconds === null ? 'ETA unknown' : `${Math.ceil(progress.eta_seconds)} seconds remaining`;
-      modelCard(jobs, job.tag, '', `${job.state} · ${byteSize(progress.bytes_done)} / ${byteSize(progress.bytes_total)} · Last measured: ${speed} · Last estimate: ${eta}` +
-        (job.previous_reply_verified ? ' · A previous onboarding reply passed; current readiness has not been rechecked.' : ''));
+      const inSettings = typeof isSettingsView === 'function' && isSettingsView() && typeof settingsModelCard === 'function';
+      if (inSettings) {
+        const speed = progress.recent_mib_per_second === null ? 'speed unknown' : `${(progress.recent_mib_per_second * 1.048576).toFixed(1)} MB/s`;
+        const eta = progress.eta_seconds === null ? 'time left unknown' : `${Math.ceil(progress.eta_seconds)} s left`;
+        settingsModelCard(jobs, job.tag, job.state, `${formatSizeGB(progress.bytes_done)} / ${formatSizeGB(progress.bytes_total)} · ${speed} · ${eta}` +
+          (job.previous_reply_verified ? ' · A previous onboarding reply passed; current readiness has not been rechecked.' : ''));
+      } else {
+        const speed = progress.recent_mib_per_second === null ? 'Speed unknown' : `${progress.recent_mib_per_second.toFixed(1)} MiB/s`;
+        const eta = progress.eta_seconds === null ? 'ETA unknown' : `${Math.ceil(progress.eta_seconds)} seconds remaining`;
+        modelCard(jobs, job.tag, '', `${job.state} · ${byteSize(progress.bytes_done)} / ${byteSize(progress.bytes_total)} · Last measured: ${speed} · Last estimate: ${eta}` +
+          (job.previous_reply_verified ? ' · A previous onboarding reply passed; current readiness has not been rechecked.' : ''));
+      }
       if (jobs.lastElementChild?.dataset) jobs.lastElementChild.dataset.itemKey = job.id || job.tag;
       if (downloadAvailable && ['queued', 'paused', 'interrupted', 'failed', 'downloading', 'verifying', 'loading', 'testing', 'publishing'].includes(job.state)) {
         const button = document.createElement('button'); button.type = 'button';
@@ -2673,6 +2780,7 @@ async function refreshModelControls() {
     }
     if (value.resume_requested) message += ' · Prior assistant restart requested.';
     document.getElementById('download-status').textContent = message;
+    if (typeof applySettingsDownloadStatus === 'function') applySettingsDownloadStatus(value);
     if (downloadActive) document.getElementById('lab-start').disabled = true;
     const changed = lastDownloadPhase !== value.phase;
     lastDownloadPhase = value.phase;
@@ -2827,8 +2935,9 @@ async function refreshSelection() {
     const progressMeta = document.getElementById('selection-progress-meta');
     if (progressMeta) {
       const metaBits = [];
-      if (value.model) metaBits.push(`Target: ${value.model}`);
-      if (value.previous_model && value.previous_model !== value.model) metaBits.push(`Rollback target: ${value.previous_model}`);
+      const fmtTarget = isSettingsView() ? friendlyTag : x => x;
+      if (value.model) metaBits.push(`Target: ${fmtTarget(value.model)}`);
+      if (value.previous_model && value.previous_model !== value.model) metaBits.push(`Previous model: ${fmtTarget(value.previous_model)}`);
       progressMeta.textContent = metaBits.join(' · ');
       progressMeta.hidden = !metaBits.length;
     }
@@ -4021,10 +4130,14 @@ async function refreshStorage() {
     const savedDom = captureSettingsDomState(['storage-locations', 'storage-choices']);
     places.replaceChildren(); choices.replaceChildren();
     storageConfirmed = view.confirmed === true;
+    const sz = isSettingsView() ? formatSizeGB : gib;
     for (const row of view.locations) {
-      const free = row.free_bytes === null ? '' : ` · ${gib(row.free_bytes)} free of ${gib(row.total_bytes)}`;
+      const free = row.free_bytes === null ? '' : ` · ${sz(row.free_bytes)} free of ${sz(row.total_bytes)}`;
+      const verifiedDate = row.reboot?.verified_at
+        ? ` (${isSettingsView() ? formatSettingsDate(row.reboot.verified_at) : row.reboot.verified_at.slice(0, 10)})`
+        : '';
       card(places, row.label, `${row.path || 'Not chosen yet'} · ${backingText(row.backing)}${free} · ${rebootText[row.reboot?.state] || rebootText.unknown}` +
-        (row.reboot?.verified_at ? ` (${row.reboot.verified_at.slice(0, 10)})` : '') + (row.note ? ' · ' + row.note : ''));
+        verifiedDate + (row.note ? ' · ' + row.note : ''));
       places.lastElementChild.dataset.itemKey = row.key || row.label;
     }
     status.textContent = view.state === 'not-configured' ? 'No model location chosen yet.' :
@@ -4032,7 +4145,7 @@ async function refreshStorage() {
       storageConfirmed ? 'Model location confirmed.' : 'Model location not yet confirmed. Confirm it before large downloads.';
     if (!view.boot_id_available) status.textContent += ' Boot identity is unavailable, so reboot checks cannot run.';
     for (const item of view.candidates) {
-      const detail = `${item.volume_label || item.mountpoint} · ${item.path} · ${gib(item.free_bytes)} free · ${encrypted(item.encrypted)}` +
+      const detail = `${item.volume_label || item.mountpoint} · ${item.path} · ${sz(item.free_bytes)} free · ${encrypted(item.encrypted)}` +
         (item.kind === 'persistence' ? ' · Saved on this encrypted boot card' : '') +
         (item.temporary ? ' · Temporary: models are lost at reboot' : '') + (item.current ? ' · In use' : '') +
         (item.contains_data ? ' · Folder already has files; it cannot be used' : '');

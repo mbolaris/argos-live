@@ -1014,6 +1014,17 @@ body[data-view="settings"] .settings-card-dl dd {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+body[data-view="settings"] #settings-models-baseline-note,
+body[data-view="settings"] #settings-models-fit-note,
+body[data-view="settings"] #upgrade-guidance {
+  display: none;
+}
+body[data-view="settings"] #settings-models-short-note,
+body[data-view="settings"] #settings-models-short-fit-note {
+  margin: 8px 0 0;
+  color: #a9bac9;
+  font-size: 14px;
+}
 body[data-view="settings"] .models-back-link { display: none; }
 body[data-view="settings"] .notice {
   background: #0a1420;

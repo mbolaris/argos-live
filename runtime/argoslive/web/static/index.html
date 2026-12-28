@@ -819,6 +819,7 @@
       </div>
       <p id="settings-models-action-note" class="settings-action-why" hidden></p>
       <a href="#assistant-status" class="assistant-route-link models-back-link" data-focus-target="assistant-status">← Back to chat &amp; assistant status</a>
+      <p id="settings-models-short-note">Run the same test before and after changing models. <a href="/shakedown?token=__SESSION_TOKEN__">Run a test →</a></p>
       <p id="settings-models-baseline-note">Save a baseline first. After changing the configured model, run the same tests to compare responsiveness and tested ability. A bigger model is not automatically better at every task.</p>
       <p id="models-status" role="status">Checking selected model storage…</p>
       <div id="settings-models-controls-slot">
@@ -848,17 +849,18 @@
       <p id="model-jobs-empty" class="settings-empty-note" hidden>None yet.</p>
       <div id="model-jobs" class="cards"></div>
       <details id="settings-curated-details" class="settings-fold" open>
-        <summary id="settings-curated-summary">Curated upgrade candidates</summary>
+        <summary id="settings-curated-summary">Reviewed downloads</summary>
         <div class="settings-fold-body">
-          <p class="section-sub">Reviewed downloadable options with distinct roles, evaluated for local usefulness at acceptable cost.</p>
+          <p class="section-sub">Reviewed downloadable options with distinct roles.</p>
           <div id="model-curated" class="cards"></div>
         </div>
       </details>
       <details id="catalog-panel"><summary>Compatibility &amp; specialist models</summary>
-        <p>Specialist, legacy and larger community models. Preserved for installed weights and rollback compatibility.</p>
+        <p>Specialist, legacy, and larger community models. Kept for installed weights and rollback.</p>
         <div id="model-catalog" class="cards"></div>
       </details>
       <p id="settings-models-fit-note">Fit estimates are advisory. Start with a model suited to a useful task, then measure its actual performance. Model activation is a separate reviewed step.</p>
+      <p id="settings-models-short-fit-note">Fit estimates are advisory. Downloading a model does not switch your active model.</p>
     </section>
       </div>
     </details>
