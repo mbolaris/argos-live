@@ -272,8 +272,13 @@
 .fo-trouble { margin-top: 14px; max-width: 78ch; font-size: 15px; }
 .fo-cut-note { margin-top: 10px; font-size: 14px; }
 .duel { margin-top: 16px; align-items: stretch; }
-.answer { padding: 20px 22px; border: 2px solid var(--rule); border-radius: 16px; background: #101d2b; overflow-wrap: anywhere; } .answer.winner { border-color: var(--amber); }
-.answer h3 { font-size: 24px; } .answer .text { margin-top: 12px; white-space: pre-wrap; } .place .pending, .place .facts { color: var(--soft); } .facts { font-size: 16px; }
+.duel.is-revealed .answer { animation: foReveal .3s ease-out; }
+@keyframes foReveal { from { opacity: .65; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .duel.is-revealed .answer { animation: none; } }
+.fo-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.fo-card-badge { flex: none; font-size: 13px; padding: 2px 9px; }
+.answer { padding: 20px 22px; border: 2px solid var(--rule); border-radius: 16px; background: #101d2b; overflow-wrap: anywhere; } .answer.winner { border-color: var(--amber); background: #171d22; }
+.answer h3 { font-size: 22px; } .answer .text { margin-top: 10px; white-space: pre-wrap; font-size: 16px; line-height: 1.5; } .place .pending, .place .facts { color: var(--soft); } .facts { font-size: 14px; }
 .dials { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .dials fieldset { margin: 0; padding: 20px; border: 1px solid var(--rule); border-radius: 16px; min-width: 0; } .dials legend { padding: 0 8px; font-weight: 600; }
 .dials p { margin: 0 0 14px; color: var(--soft); font-size: 16px; } .dials .chips { align-items: center; }

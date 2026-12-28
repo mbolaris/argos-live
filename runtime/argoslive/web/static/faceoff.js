@@ -6,7 +6,7 @@
   const IDEAS = ['Why is the sky blue but sunsets red?', 'My flashlight is dead and the power is out. What can I use for light?',
     'Write a four-line poem about a lighthouse in the fog.', 'I have eggs, rice and an onion. What should I cook?'];
   let shown = null, timer = 0, tickTimer = 0, startedAt = 0, startedHere = false;
-  let cardRefs = [], roundCardsId = '', lastData = null, prefillQuestion = null, prefillModels = null;
+  let cardRefs = [], roundCardsId = '', lastData = null, prefillQuestion = null, prefillModels = null, focusSelect = false;
   let voteSeq = 0, pageGone = false;
   window.addEventListener('pagehide', () => { pageGone = true; clearTimeout(timer); stopTick(); });
 
@@ -88,14 +88,18 @@
     roundCardsId = round.id;
     cardRefs = round.answers.map((_, i) => {
       const card = make('article', 'answer');
+      const headRow = make('div', 'fo-card-head');
       const head = make('h3', '', 'Answer ' + NAMES[i]);
+      const badge = make('span', 'adv-badge fo-card-badge');
+      badge.hidden = true;
+      headRow.append(head, badge);
       const facts = make('p', 'facts');
       facts.hidden = true;
       const text = make('p', 'text pending');
       const cutNote = make('p', 'pending fo-cut-note', 'It ran out of room here.');
       cutNote.hidden = true;
-      card.append(head, facts, text, cutNote);
-      return { card, head, facts, text, cutNote, key: '' };
+      card.append(headRow, facts, text, cutNote);
+      return { card, head, badge, facts, text, cutNote, key: '' };
     });
     $('answers').replaceChildren(...cardRefs.map((ref) => ref.card));
   }
@@ -105,17 +109,31 @@
     ref.key = nextKey;
     ref.head.textContent = row.model ? label(row.model) : 'Answer ' + NAMES[i];
     if (row.model) {
-      const secText = row.seconds !== null
-        ? Math.round(row.seconds) + (Math.round(row.seconds) === 1 ? ' second' : ' seconds') + ' with loading'
+      const secRounded = row.seconds !== null ? Math.round(row.seconds) : null;
+      const secText = secRounded !== null
+        ? secRounded + (secRounded === 1 ? ' second' : ' seconds') + ' with loading'
         : null;
       const facts = ['Answer ' + NAMES[i], secText,
         row.rate !== null && Math.round(row.rate) + ' tokens a second'].filter(Boolean);
       ref.facts.textContent = facts.join(' · ');
       ref.facts.hidden = false;
-      ref.card.classList.toggle('winner', round.pick === 'ab'[i]);
+      const picked = round.pick === 'ab'[i];
+      ref.card.classList.toggle('winner', picked);
+      if (picked) {
+        ref.badge.textContent = 'Picked';
+        ref.badge.dataset.tone = 'warn';
+        ref.badge.hidden = false;
+      } else if (round.pick === 'tie') {
+        ref.badge.textContent = 'Tie';
+        ref.badge.dataset.tone = 'info';
+        ref.badge.hidden = false;
+      } else {
+        ref.badge.hidden = true;
+      }
     } else {
       ref.facts.textContent = '';
       ref.facts.hidden = true;
+      ref.badge.hidden = true;
       ref.card.classList.remove('winner');
     }
     const waiting = { waiting: 'Waiting for its turn.', thinking: 'Loading and thinking…', writing: 'Writing its answer…',
@@ -148,13 +166,14 @@
       if (turned || msg !== prevSays) $('says').textContent = msg;
     }
     if (!turned) return;
-    const returnWith = (questionText, models) => {
+    $('answers').classList.toggle('is-revealed', round.phase === 'voted' && !fresh);
+    const returnWith = (questionText, models, pickModelFocus = false) => {
       prefillQuestion = questionText;
       prefillModels = models || null;
+      focusSelect = pickModelFocus;
       load(true);
     };
-    const again = button('go', 'Ask another question', () => returnWith('', null));
-    const retrySame = button('go', 'Ask this question again', () => returnWith(round.question, null));
+    const pairTags = round.answers.every((r) => Boolean(r.model)) ? round.answers.map((r) => r.model) : null;
     const vote = (pick) => async () => {
       const mySeq = ++voteSeq;
       const myRound = round.id;
@@ -181,10 +200,18 @@
     } else if (round.phase === 'voted') {
       const winner = round.answers['ab'.indexOf(round.pick)];
       $('says').textContent = winner ? 'You picked ' + label(winner.model) + '.' : 'You called it a tie.';
-      $('act').replaceChildren(again);
+      $('act').replaceChildren(
+        button('go', 'Ask these two again', () => returnWith('', pairTags, false)),
+        button('quiet', 'Ask this question again', () => returnWith(round.question, pairTags, false)),
+        button('quiet', 'Change models', () => returnWith('', null, true))
+      );
     } else {
       $('says').textContent = round.problem;
-      $('act').replaceChildren(retrySame, button('quiet', 'Ask another question', () => returnWith('', null)));
+      $('act').replaceChildren(
+        button('go', 'Ask this question again', () => returnWith(round.question, null, false)),
+        button('quiet', 'Ask another question', () => returnWith('', null, false)),
+        button('quiet', 'Change models', () => returnWith('', null, true))
+      );
     }
   }
 
@@ -217,9 +244,11 @@
           }
         }
         $('question').value = prefillQuestion !== null ? prefillQuestion : '';
+        const pickFirst = focusSelect;
         prefillQuestion = null;
         prefillModels = null;
-        $('question').focus();
+        focusSelect = false;
+        (pickFirst ? $('first') : $('question')).focus();
       }
     } catch (error) {
       if (pageGone) return;
