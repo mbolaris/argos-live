@@ -145,7 +145,7 @@ On 2026-12-27 qwen3.8:27b answered 24 fresh `long-jobs` questions at two answer 
 tokens it got 16 right and 5 replies were cut off or empty. With 16,384 it got 21 right and none
 were cut off, in 1,628 seconds against 1,539. Six questions were gained and one lost, which could
 still be partly luck, but eight right answers needed more than 8,192 tokens. The owner chose 16,384.
-A campaign now gives one run 2,700 seconds and the whole campaign 10,800. Scores at the two limits
+A campaign then gave one run 2,700 seconds and the whole campaign 10,800 (18,000 since 2026-12-29). Scores at the two limits
 are not comparable, so each suite needs new baselines.
 
 A campaign stops itself when no change could be kept. The keep rule adds a fixed gain to the best
@@ -171,6 +171,17 @@ right 77% of the time by luck alone, a simulated campaign still has room for a g
 31%, and a change with no effect 1.1% instead of 0.8%. So a refusal does not show that a change was
 useless. Keep policy 8 moves the `long-jobs` rule, still a gain of 2, to this version. Policy 7 stays on
 file for checking earlier decisions.
+
+Four runs of the final suite with the same instructions on 2026-12-28 scored 12, 12, 14 and 11 of 16
+in practice and 2, 6, 6 and 4 of 8 held out. No question got the same reply text in all four. A
+simulation from those runs put policy 8 at keeping about 13% of changes that halve the mistakes, because
+the worst of two runs had to beat the best of two. Keep policy 9, for `long-jobs` only, adds up three
+runs on each side. The practice total must rise by at least 7 of 48, the held-out total may fall by at
+most 1, and format errors may rise by at most 2. The simulation keeps about 42% of changes that halve
+the mistakes and 3% to 4% of changes that do nothing, against 0.6% before. These are estimates from
+four runs. The host requires all three baselines before the change and refuses a fourth run of the same
+instructions, so the best runs cannot be picked out. A campaign needs six runs, about 3.5 to 4 hours, so
+its limit is now 18,000 seconds. No score settles a campaign early until the third baseline.
 
 `mission-budget` 1.0.0 is the owner-approved 24-item fixed-budget
 task-completion baseline. Version 1.0.1 adds six practice tasks, for 30 total

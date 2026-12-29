@@ -6721,7 +6721,7 @@ function renderProctorCampaignResult(result) {
   if (campaign.outcome) parts.push(`Campaign: ${campaign.outcome} · audit ${campaign.audit_status || 'not verified'} · ${campaign.controller_turns ?? '?'} turns`);
   const room = campaign.change_room;
   if (campaign.outcome === 'no_room_for_a_gain' && room)
-    parts.push(`No room for a gain: best baseline ${room.best} of ${room.total}, but keeping a change would take ${room.needed}.`);
+    parts.push(`No room for a gain: the baselines scored ${room.best} of ${room.total}, but keeping a change would take ${room.needed}.`);
   if (ids.length) parts.push(`Saved evaluation IDs: ${ids.join(', ')}`);
   const hostObservation = campaign.host_observation;
   if (hostObservation?.schema === 'argos-host-observation/1' && hostObservation.system === 'paired-ssh') {
@@ -7032,6 +7032,12 @@ function renderProctorLiveEvaluation(progress) {
     }));
   }
 }
+
+// The long-jobs keep rule adds up three runs on each side, so a campaign on it needs six.
+document.getElementById('proctor-measurement-suite')?.addEventListener('change', event => {
+  const limit = document.getElementById('proctor-evaluation-limit');
+  if (event.target.value === 'long-jobs' && limit && Number(limit.value) < 6) limit.value = '6';
+});
 
 async function refreshProctorCampaign() {
   const card = document.getElementById('proctor-campaign-card');

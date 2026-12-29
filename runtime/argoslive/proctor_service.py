@@ -32,8 +32,8 @@ PILOT_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-practice-pilo
 COMPOSED_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-practice-composed.json'
 SAT_STYLE_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-sat-style.json'
 REASONING_DEFINITION = Path(__file__).resolve().parent / 'data/proctor-reasoning-battery.json'
-# A campaign runs its test four times. Four long-jobs runs can pass two hours by themselves.
-CAMPAIGN_TIMEOUT_SECONDS = 10800
+# A long-jobs campaign runs its test six times, at 35 to 45 minutes each. Other suites run four times.
+CAMPAIGN_TIMEOUT_SECONDS = 18000
 CAMPAIGN_MAX_TURNS = 4
 CAMPAIGN_RESPONSE_TOKENS = 8192
 
@@ -117,7 +117,9 @@ CAMPAIGN_MESSAGE = ('The owner has explicitly requested a new self-improvement c
     'report that the task cannot currently be measured and make no instruction or model change. Never '
     'claim owner-task improvement from Proctor answers or unrelated suite scores. When a relevant suite '
     'exists, collect at least two distinct matched baseline runs and two candidate runs after one '
-    'reversible change. If an evaluation result reports that no change could be kept, log that run, audit, and '
+    'reversible change. When argos_inspect shows a keep rule with repeats_each for the selected suite, collect '
+    'exactly that many baselines before the change and exactly that many candidate runs after it, and cite all of '
+    'them; the rule adds up their scores. If an evaluation result reports that no change could be kept, log that run, audit, and '
     'stop there. Track task quality, reliability, elapsed time, and owner effort separately. '
     'Before diagnosing a miss, inspect the exact item prompt and scorer requirements. A tool-call miss '
     'cannot establish a general selection, refusal or formatting weakness when the item omits the '

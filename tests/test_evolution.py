@@ -45,8 +45,8 @@ class EvolutionEngineTests(unittest.TestCase):
                     for arm, runs in (('baseline', before), ('challenger', after)) for n, parts in enumerate(runs, 1)
                     for part, right in zip(('practice', 'heldout'), parts) for i in range(total)]
 
-        def check(before, after, *, verdict='restored', rule=rule, suite=suite, extra=()):
-            return evolution._keep_check({'rule': rule, 'verdict': verdict}, [*cases(before, after), *extra], suite)
+        def check(before, after, *, verdict='restored', rule=rule, suite=suite, extra=(), total=12):
+            return evolution._keep_check({'rule': rule, 'verdict': verdict}, [*cases(before, after, total), *extra], suite)
 
         # More right in total, and still short: the worse of the two runs decides.
         short = check([(8, 5), (7, 6)], [(10, 7), (8, 8)])
@@ -64,6 +64,16 @@ class EvolutionEngineTests(unittest.TestCase):
                         check([(8, 5), (7, 6)], [(10, 7), (8, 8)], extra=[{**ghost, 'superseded': False}])):
             self.assertIsNone(unknown)
         self.assertIsNone(evolution.project(evolution_rehearsals.rehearsal_gain())['keep_check'])
+
+        # From policy 9 long-jobs adds up three runs on each side.
+        added = dict(rule='Host keep policy argos-practice-keep/9', suite='argos-openclaw-ability/long-jobs/1.2.0')
+        before = [(8, 5), (7, 6), (9, 4)]
+        met = check(before, [(10, 5), (8, 4), (13, 5)], **added, total=16)
+        self.assertEqual((met['compare'], met['practice_needed'], met['practice_met'], met['heldout_needed'], met['heldout_met']),
+                         ('totals', 31, True, 14, True))
+        self.assertFalse(check(before, [(10, 5), (8, 4), (12, 5)], **added, total=16)['practice_met'])
+        self.assertFalse(check(before, [(10, 5), (8, 3), (13, 5)], **added, total=16)['heldout_met'])
+        self.assertIsNone(check(before[:2], [(16, 9), (16, 9)], **added, total=16))
 
     def test_rehearsal_reject_restore_hides_future_facts_in_replay(self):
         evs = evolution_rehearsals.rehearsal_reject_restore()

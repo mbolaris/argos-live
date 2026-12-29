@@ -1042,7 +1042,7 @@ class ProctorServiceTests(unittest.TestCase):
                         self.fail('Campaign swallowed the interruption')
                 self.assertEqual(events, ['evaluation-saved', 'gateway-stop', 'backend-stop', 'bridge-stop'])
                 if service == 'campaign':
-                    self.assertEqual(bridge.launch.call_args.kwargs['timeout'], 10800)
+                    self.assertEqual(bridge.launch.call_args.kwargs['timeout'], 18000)
                     # The host ledger travels with the failure to run_improvement.
                     self.assertEqual(raised.exception.campaign_outcomes, bridge.outcomes)
                 else:

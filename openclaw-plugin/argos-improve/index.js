@@ -160,7 +160,7 @@ function renderEvaluation(value) {
   const next = ownerRecovery || budgetTrack
     ? "Next: keep the saved run as a diagnostic baseline. It cannot authorize an instruction or model change."
     : room?.possible === false
-    ? `Next: append the saved run ID and score with argos_log, then call argos_audit_instructions and stop. No instruction change can be kept on this suite: the best baseline is ${room.best} of ${room.total} and the keep rule would need ${room.needed}. The host refuses further baselines and edits.`
+    ? `Next: append the saved run ID and score with argos_log, then call argos_audit_instructions and stop. No instruction change can be kept on this suite: the baselines scored ${room.best} of ${room.total} and the keep rule would need ${room.needed}. The host refuses further baselines and edits.`
     : run.state === "completed"
     ? "Next: append the saved run ID and score to IMPROVEMENT-LOG.md. Compare matched runs and repeat a candidate to confirm a gain. Change only one thing between experiments; do not change setup during a run."
     : "Next: note the failure in IMPROVEMENT-LOG.md and fix its cause before retesting.";
@@ -288,7 +288,7 @@ export default function register(api) {
   }, {optional:true});
   api.registerTool({
     name:'argos_resolve_instructions', label:'Keep or restore your instruction change',
-    description:'Choose keep or restore for your pending instruction experiment. Keep needs at least two matched baseline and two fresh candidate runs meeting the host practice policy. Restore checks snapshot bytes and preserves other configuration; without valid candidate IDs it does not count as a measured experiment. This does not certify independent gain.',
+    description:'Choose keep or restore for your pending instruction experiment. Keep needs at least two matched baseline and two fresh candidate runs meeting the host practice policy; when the suite rule in argos_inspect has repeats_each, cite exactly that many of each. Restore checks snapshot bytes and preserves other configuration; without valid candidate IDs it does not count as a measured experiment. This does not certify independent gain.',
     parameters:Type.Object({change_id:savedId(),expected_sha256:hash(),
       action:Type.Union([Type.Literal('keep'),Type.Literal('restore')]),
       baseline_ids:Type.Optional(Type.Array(savedId(),{minItems:1,maxItems:8})),

@@ -51,7 +51,8 @@ TASK_CAMPAIGN_SUITES = frozenset(CAMPAIGN_SUITE_TOTALS)
 # (`ValueError`) cannot distinguish a suite mismatch from a limit or a stop.
 TOOL_REFUSAL_CODES = frozenset({
     'campaign-stop-requested', 'unsupported-evaluation-request', 'evaluation-limit-reached',
-    'no-owner-suite', 'owner-suite-mismatch', 'runs-outside-owner-suite', 'no-room-for-a-gain'})
+    'no-owner-suite', 'owner-suite-mismatch', 'runs-outside-owner-suite', 'no-room-for-a-gain',
+    'more-baselines-needed', 'runs-complete'})
 MAX_WORKER_TURN_RECORDS = 32
 MAX_SDK_RUNS_PER_WORKER = 4
 # A standard run can emit 70 question and answer events. Keep enough bounded
@@ -656,6 +657,34 @@ class Bridge:
                 if run['prompt_fingerprint']['workspace_agents_sha256'] == agents_sha256]
         return instruction_changes.change_room(runs) if runs else None
 
+    def _runs_of(self, agents_sha256):
+        return sum(run['prompt_fingerprint']['workspace_agents_sha256'] == agents_sha256 for run in self.campaign_runs)
+
+    def _require_fixed_runs(self, kind, params):
+        """Hold a suite whose rule adds up its runs to exactly that many per set of instructions.
+
+        The baselines must exist before the change, and an extra run would let the best ones be picked.
+        """
+        if not self.task_campaign or self.runtime_health or self.owner_task_suite is None:
+            return
+        repeats = instruction_changes.required_repeats(self.owner_task_suite)
+        if repeats is None:
+            return
+        if kind == 'edit':
+            if self._runs_of(params['expected_sha256']) < repeats:
+                raise _refusal('more-baselines-needed', 'The keep rule adds up more baselines than are saved')
+            if self.campaign_evaluations_admitted + repeats > self.evaluation_limit:
+                raise _refusal('evaluation-limit-reached',
+                               'Too few evaluations are left to measure an instruction change')
+        elif self.campaign_runs:
+            try:
+                sha256 = instruction_changes.digest(
+                    instruction_changes.read_owned(self.home / '.openclaw/workspace/AGENTS.md', 65536))
+            except (OSError, ValueError, workload.Busy):
+                return
+            if self._runs_of(sha256) >= repeats:
+                raise _refusal('runs-complete', 'These instructions already have every run the keep rule adds up')
+
     def _change_unresolved(self):
         """Whether this campaign's own instruction change still waits for keep or restore."""
         open_change = None
@@ -788,6 +817,7 @@ class Bridge:
                         # of the owner's limited campaign evaluations.
                         self._validate_task_scope(kind, params)
                         self._require_change_room(kind, params)
+                        self._require_fixed_runs(kind, params)
                         if self.campaign_evaluations_admitted >= self.evaluation_limit:
                             raise _refusal('evaluation-limit-reached',
                                            'Owner-requested campaign evaluation limit reached')
@@ -825,6 +855,7 @@ class Bridge:
                 self._validate_task_scope(kind, params)
                 if kind == 'edit':
                     self._require_change_room(kind, params)
+                    self._require_fixed_runs(kind, params)
                 tool_stage = 'admitted'
                 self.active['calls'].add(call)
             tool_stage = 'host-operation'

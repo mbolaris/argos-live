@@ -466,6 +466,10 @@ test('managed admission names coded host refusals and keeps other failures gener
         response = {status:'refused',refusal_code:'private text'};
       else if (value.op === 'tool' && value.call_id === 'compare-4')
         response = {status:'refused',refusal_code:'no-room-for-a-gain'};
+      else if (value.op === 'tool' && value.call_id === 'compare-5')
+        response = {status:'refused',refusal_code:'more-baselines-needed'};
+      else if (value.op === 'tool' && value.call_id === 'compare-6')
+        response = {status:'refused',refusal_code:'runs-complete'};
       else if (value.op === 'tool') response = {status:'failed',message:'Controller bridge request failed'};
       else response = {status:'recorded'};
       socket.end(JSON.stringify(response) + '\n');
@@ -480,7 +484,7 @@ test('managed admission names coded host refusals and keeps other failures gener
     const ctx = {runId:'run-refusal',sessionId:'session-1',sessionKey:'agent:main:host-session',trigger:'user'};
     assert.deepEqual(await hooks.get('before_agent_run')({}, ctx), {outcome:'pass'});
     const ids = {baseline_id:'1'.repeat(32),candidate_id:'2'.repeat(32)};
-    for (const call of ['compare-1','compare-2','compare-3','compare-4'])
+    for (const call of ['compare-1','compare-2','compare-3','compare-4','compare-5','compare-6'])
       hooks.get('before_tool_call')({toolName:'argos_compare',runId:'run-refusal',toolCallId:call},ctx);
     await assert.rejects(admission.execute('compare-1','compare',ids),
       /Host refused this request \(runs-outside-owner-suite\): every run you compare/);
@@ -490,6 +494,8 @@ test('managed admission names coded host refusals and keeps other failures gener
       error.message === 'Host controller tool did not complete.');
     await assert.rejects(admission.execute('compare-4','compare',ids),
       /no-room-for-a-gain\): the saved baseline is already so high/);
+    await assert.rejects(admission.execute('compare-5','compare',ids), /more-baselines-needed\): the keep rule for this suite adds up/);
+    await assert.rejects(admission.execute('compare-6','compare',ids), /runs-complete\): these instructions already have every run/);
     await hooks.get('agent_end')({},ctx);
   } finally {
     if (priorPath === undefined) delete process.env.ARGOS_CONTROLLER_SOCKET;
