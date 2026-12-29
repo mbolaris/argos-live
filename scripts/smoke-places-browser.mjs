@@ -957,6 +957,12 @@ try {
       before: [{practice: 8, heldout: 5, practice_total: 12, heldout_total: 12}, {practice: 7, heldout: 6, practice_total: 12, heldout_total: 12}],
       after: [{practice: 10, heldout: 6, practice_total: 12, heldout_total: 12}, {practice: 11, heldout: 7, practice_total: 12, heldout_total: 12}],
     };
+    const totalsRun = (practice, heldout) => ({practice, heldout, practice_total: 16, heldout_total: 8});
+    const kcTotals = {
+      policy: 'argos-practice-keep/9', compare: 'totals', gain_needed: 7, practice_needed: 42, practice_met: true,
+      heldout_needed: 14, heldout_met: true,
+      before: [totalsRun(12, 6), totalsRun(11, 4), totalsRun(12, 5)], after: [totalsRun(15, 5), totalsRun(13, 5), totalsRun(14, 6)],
+    };
     const makeArm = (label, passes, graded) => ({label, model: 'ollama/qwen3.8:27b', config_id: null, config_hash: null, verified: false,
       complete: true, attempts: graded, total_expected: graded, finished: graded, graded, ungraded: 0, passes,
       critical_failures: 0, safety_flags: 0, elapsed_s: 120, timeouts: 0, errors: 0, superseded: 0});
@@ -1079,6 +1085,17 @@ try {
     const deskH = await page.evaluate(() => document.documentElement.scrollHeight);
     check(deskH < 1376, `Desktop /evolution too tall: ${deskH}px (limit 1376px)`);
     await fits(page, 'desktop /evolution');
+
+    // A rule that adds up its runs shows one total per side, and never blames the lowest run.
+    viewOverride = id => ({...views[id], keep_check: kcTotals, decision: {verdict: 'kept', rule: 'Host keep policy argos-practice-keep/9'}});
+    await page.reload({waitUntil: 'networkidle'});
+    const totalsWhy = await page.locator('#evo-why').textContent(), totalsBars = await page.locator('#evo-bar-panel').textContent();
+    check(totalsWhy.includes('added up, had to get at least 42 practice questions right. With the change they got 42 (15, 13, and 14); before, 35 (12, 11, and 12). Met.') &&
+      totalsWhy.includes('With the change they got 16 (5, 5, and 6); before, 15 (6, 4, and 5). Met.') && !totalsWhy.includes('lowest run'), 'Added-up totals were not explained: ' + totalsWhy);
+    check(totalsBars.includes('With the change, 3 runs added up') && totalsBars.includes('42 of 48 · met') && !totalsBars.includes('run 2'), 'Added-up bars are wrong: ' + totalsBars);
+    await fits(page, 'desktop /evolution totals');
+    viewOverride = null;
+    await page.reload({waitUntil: 'networkidle'});
 
     // Same-day, same-test rows stay distinguishable.
     const t1 = await page.locator('.evo-item[data-exp-id="exp-same-111aaa"] .evo-item-title').textContent();

@@ -1,8 +1,8 @@
 {
-  "admission.js": "015a8a88357abbff63fb5d2a0a8dac698e17d0e95e04ad153401dc091e72a3ab",
-  "index.js": "eb53cc2c3079bf64e34a9b6dd9b28a052b0408c3e03a42c41da9a1d12718dc3d",
+  "admission.js": "41ed0db5fbb16fc300c8f87c41f2109f3c7137621f167be4cd42208424d186bf",
+  "index.js": "390682b4b2e037497064cc84d21105b49cd6d87e846c981cf7ff0d0cde04fa63",
   "openclaw.plugin.json": "4af18dd8fbed3f344cd9f1f8ce931e7c5603ac80d9981cadf5eb76e5b56f6191",
   "package-lock.json": "a7a1900217d1a74b899fca652e13efd8a96fdcb49e24f13fb2d4de4dc3640314",
   "package.json": "5d4f500bc770bc578b858e8466cf8aabd06419486e1ed6d3397bb0c66b349f69",
-  "skills/argos-improvement/SKILL.md": "009af070417d3b4493da96e096788fee4879d06182b4f3229c3c7e880fe129d7"
+  "skills/argos-improvement/SKILL.md": "7f84c82cac9f893370b0f67b78050fe695e2ba5992a39469ace18bb333a148e2"
 }

@@ -479,6 +479,18 @@ def _keep_check(decision, cases, suite):
     sizes = {(run['practice_total'], run['heldout_total']) for run in before + after}
     if min(len(before), len(after)) < policy['repeats_each'] or len(sizes) != 1 or 0 in next(iter(sizes)):
         return None
+    if rule.get('compare') == 'totals':
+        if not len(before) == len(after) == rule['repeats_each']:
+            return None
+        total = {(side, key): sum(run[key] for run in runs) for side, runs in (('before', before), ('after', after))
+                 for key in ('practice', 'heldout')}
+        needed = total['before', 'practice'] + rule['practice_minimum_delta']
+        guard = max(0, total['before', 'heldout'] - rule['heldout_slack'])
+        return {
+            'policy': name, 'compare': 'totals', 'gain_needed': rule['practice_minimum_delta'], 'before': before, 'after': after,
+            'practice_needed': needed, 'practice_met': total['after', 'practice'] >= needed,
+            'heldout_needed': guard, 'heldout_met': total['after', 'heldout'] >= guard,
+        }
     needed = max(run['practice'] for run in before) + rule['practice_minimum_delta']
     guard = max(run['heldout'] for run in before)
     return {

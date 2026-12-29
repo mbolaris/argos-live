@@ -125,9 +125,20 @@ del _POLICY_V8['partition_keep_rules']['argos-openclaw-ability/long-jobs/1.1.0']
 _POLICY_V8['partition_keep_rules']['argos-openclaw-ability/long-jobs/1.2.0'] = {
     'practice_minimum_delta': 2, 'heldout_nonregression': True,
     'partition_totals': {'practice': 16, 'heldout': 8}}
-POLICY = _POLICY_V8
+_POLICY_V9 = copy.deepcopy(_POLICY_V8)
+_POLICY_V9['id'] = 'argos-practice-keep/9'
+# Four runs with the same instructions on 2026-12-28 got 12, 12, 14 and 11 of 16 practice answers. Comparing the
+# worst of two runs with the best of two then keeps only about 13% of changes that halve the mistakes.
+# Totals over three runs each keep about 42% of them, and 3% to 4% of changes that do nothing.
+# The slack on held-out answers and format errors covers the same run-to-run variation.
+_POLICY_V9['partition_keep_rules']['argos-openclaw-ability/long-jobs/1.2.0'] = {
+    'compare': 'totals', 'repeats_each': 3, 'practice_minimum_delta': 7,
+    'heldout_nonregression': True, 'heldout_slack': 1, 'format_error_slack': 2,
+    'partition_totals': {'practice': 16, 'heldout': 8}}
+POLICY = _POLICY_V9
 KEEP_POLICIES = {policy['id']: policy for policy in
-                 (_POLICY_V1, _POLICY_V2, _POLICY_V3, _POLICY_V4, _POLICY_V5, _POLICY_V6, _POLICY_V7, POLICY)}
+                 (_POLICY_V1, _POLICY_V2, _POLICY_V3, _POLICY_V4, _POLICY_V5, _POLICY_V6, _POLICY_V7,
+                  _POLICY_V8, POLICY)}
 
 
 class Refused(ValueError):
@@ -247,12 +258,24 @@ def category_metrics(run, expected):
     return categories
 
 
+def compares_totals(rule):
+    return isinstance(rule, dict) and rule.get('compare') == 'totals'
+
+
+def required_repeats(suite):
+    """How many runs per set of instructions the suite's rule adds up, or None when it takes any number from two."""
+    prefix = f'argos-openclaw-ability/{suite}/'
+    return next((rule['repeats_each'] for version, rule in POLICY['partition_keep_rules'].items()
+                 if version.startswith(prefix) and compares_totals(rule)), None)
+
+
 def change_room(runs, policy=None):
     """Say whether any change could still be kept after these baselines, or None when unknown.
 
     The keep rule adds a fixed gain to the best baseline, so another baseline can only raise the
-    bar. Once the bar is above the number of questions, no score can meet it. This only reads the
-    rule; `evidence` alone decides a keep.
+    bar. Once the bar is above the number of questions, no score can meet it. A rule that adds up
+    its runs counts every question of every run instead. This only reads the rule; `evidence`
+    alone decides a keep.
     """
     try:
         policy = keep_policy(policy)
@@ -266,8 +289,11 @@ def change_room(runs, policy=None):
             count = runs[0]['coverage']['total']
             totals = partition.get('partition_totals', {'practice': count / 2, 'heldout': count / 2})
             scored, total = 'practice', int(totals['practice'])
-            best = max(partition_metrics(run, count, totals)['practice'] for run in runs)
+            scores = [partition_metrics(run, count, totals)['practice'] for run in runs]
+            best = max(scores)
             gain = partition['practice_minimum_delta']
+            if compares_totals(partition):
+                best, total = sum(scores), total * partition['repeats_each']
         elif category is not None:
             expected = policy['category_contracts'][version]
             scored = category['primary_category']
@@ -756,6 +782,27 @@ def edit(home, root, params, slot):
             'after_sha256': digest(after), 'observed': intent['observed'], 'snapshot_saved': True}
 
 
+def totals_keep(rule, base_parts, candidate_parts):
+    """Judge added-up runs. The number of runs is fixed, because the bar was set for that number."""
+    if len(base_parts) != rule['repeats_each'] or len(candidate_parts) != rule['repeats_each']:
+        raise Refused('keep-needs-the-exact-number-of-runs')
+    before, after = ({key: sum(part[key] for part in parts) for key in ('practice', 'heldout', 'format_errors')}
+                     for parts in (base_parts, candidate_parts))
+    gain = after['practice'] - before['practice']
+    if gain < rule['practice_minimum_delta']:
+        raise Refused('repeated-practice-gain-rule-not-met')
+    if after['heldout'] < before['heldout'] - rule['heldout_slack']:
+        raise Refused('heldout-partition-regression')
+    if after['format_errors'] > before['format_errors'] + rule['format_error_slack']:
+        raise Refused('repeated-format-nonregression-rule-not-met')
+    return {'minimum_correct_gain': gain,
+            'maximum_candidate_format_errors': max(part['format_errors'] for part in candidate_parts),
+            'gain_kind': 'practice_total_with_heldout_guard',
+            'heldout_validation': {'baseline_total_correct': before['heldout'],
+                                   'candidate_total_correct': after['heldout'],
+                                   'allowed_drop': rule['heldout_slack'], 'nonregression_met': True}}
+
+
 def evidence(home, intent, directory, params, policy=None):
     policy = keep_policy(policy if policy is not None else intent.get('keep_policy'))
     baseline_ids = params.get('baseline_ids', [intent['baseline_id']])
@@ -817,6 +864,10 @@ def evidence(home, intent, directory, params, policy=None):
                 raise Refused('qualification-partition-evidence-invalid')
             base_parts = [partition_metrics(run, expected_total, totals) for run in bases]
             candidate_parts = [partition_metrics(run, expected_total, totals) for run in candidates]
+            if compares_totals(partition_rule):
+                result.update(policy=copy.deepcopy(policy), qualification_basis=basis,
+                              **totals_keep(partition_rule, base_parts, candidate_parts))
+                return result, groups
             baseline_practice = max(value['practice'] for value in base_parts)
             candidate_practice = min(value['practice'] for value in candidate_parts)
             practice_delta = candidate_practice - baseline_practice

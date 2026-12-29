@@ -24,6 +24,8 @@ const REFUSAL_GUIDANCE = Object.freeze({
   'owner-suite-mismatch': 'evaluate only the exact suite the owner selected for this campaign.',
   'runs-outside-owner-suite': 'every run you compare or cite for a change must come from the owner-selected suite; choose run IDs from that suite.',
   'no-room-for-a-gain': 'the saved baseline is already so high that no change could meet the keep rule; log the saved run, audit, and report that this suite has no room left.',
+  'more-baselines-needed': 'the keep rule for this suite adds up a fixed number of runs (repeats_each in argos_inspect); save that many baselines before changing the instructions.',
+  'runs-complete': 'these instructions already have every run the keep rule adds up; compare and log them, then make or resolve your one change.',
 });
 
 export function registerAdmission(api) {

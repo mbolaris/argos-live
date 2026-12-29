@@ -72,8 +72,9 @@
   function shortBarScores(item) {
     const kc = item.keep_check;
     if (!kc || !Array.isArray(kc.after) || !kc.after.length) return '';
-    const p = kc.after.map(r => r.practice).join(', ');
-    const h = kc.after.map(r => r.heldout).join(', ');
+    const after = addsUp(kc) ? asOneRun(kc).after : kc.after;
+    const p = after.map(r => r.practice).join(', ');
+    const h = after.map(r => r.heldout).join(', ');
     return 'Practice ' + p + ' (need ' + kc.practice_needed + ') · Held-out ' + h + ' (need ' + kc.heldout_needed + ')';
   }
   function listDateText(item) {
@@ -406,18 +407,30 @@
       gaps.unverified.length && 'Not verified: ' + gaps.unverified.join(', ') + '.',
       gaps.other.length && 'Different or unclear: ' + gaps.other.join(', ') + '.'].filter(Boolean).join(' ');
   }
+  // A rule that adds up its runs is shown as one long run per side.
+  const addsUp = kc => kc?.compare === 'totals';
+  const sumRuns = runs => runs.reduce((sum, run) => {
+    for (const key of Object.keys(sum)) sum[key] += run[key] || 0;
+    return sum;
+  }, {practice: 0, heldout: 0, practice_total: 0, heldout_total: 0});
+  function asOneRun(kc) {
+    return {...kc, before: [sumRuns(kc.before)], after: [sumRuns(kc.after)]};
+  }
   function renderBarPanel(v) {
     const panel = $('evo-bar-panel');
     const body = $('evo-bar-body');
     const comp = v.comparison || {};
-    const kc = v.keep_check;
+    const summed = addsUp(v.keep_check);
+    const kc = summed ? asOneRun(v.keep_check) : v.keep_check;
+    const runName = (side, i, n) => side + (summed ? ', ' + n + ' runs added up' : ', run ' + (i + 1));
     const parts = [];
     if (kc) {
+      const n = v.keep_check.before.length;
       const pHead = el('div', 'evo-bar-head');
       pHead.append(el('h3', 'evo-bar-title', 'Practice runs'), el('span', 'evo-bar-mark', 'Bar: at least ' + kc.practice_needed + ' of ' + (kc.before[0]?.practice_total || kc.after[0]?.practice_total || 0)));
       const pGroup = el('div', 'evo-bar-group');
-      kc.before.forEach((run, i) => pGroup.append(barRow('Before, run ' + (i + 1), run.practice, run.practice_total, kc.practice_needed, 'before', false)));
-      kc.after.forEach((run, i) => pGroup.append(barRow('With the change, run ' + (i + 1), run.practice, run.practice_total, kc.practice_needed, 'after', false)));
+      kc.before.forEach((run, i) => pGroup.append(barRow(runName('Before', i, n), run.practice, run.practice_total, kc.practice_needed, 'before', false)));
+      kc.after.forEach((run, i) => pGroup.append(barRow(runName('With the change', i, n), run.practice, run.practice_total, kc.practice_needed, 'after', false)));
       parts.push(pHead, pGroup);
 
       const hTotal = kc.before[0]?.heldout_total || kc.after[0]?.heldout_total || 0;
@@ -425,8 +438,8 @@
         const hHead = el('div', 'evo-bar-head is-compact');
         hHead.append(el('h3', 'evo-bar-title is-compact', 'Held-out totals only'), el('span', 'evo-bar-mark', 'Guard: at least ' + kc.heldout_needed + ' of ' + hTotal));
         const hGroup = el('div', 'evo-bar-group is-compact');
-        kc.before.forEach((run, i) => hGroup.append(barRow('Before, run ' + (i + 1), run.heldout, run.heldout_total, kc.heldout_needed, 'before', true)));
-        kc.after.forEach((run, i) => hGroup.append(barRow('With the change, run ' + (i + 1), run.heldout, run.heldout_total, kc.heldout_needed, 'after', true)));
+        kc.before.forEach((run, i) => hGroup.append(barRow(runName('Before', i, n), run.heldout, run.heldout_total, kc.heldout_needed, 'before', true)));
+        kc.after.forEach((run, i) => hGroup.append(barRow(runName('With the change', i, n), run.heldout, run.heldout_total, kc.heldout_needed, 'after', true)));
         parts.push(hHead, hGroup);
       }
     } else if (v.state === 'running' || (v.is_replay && !v.decision?.verdict)) {
@@ -761,7 +774,19 @@
     const host = $('evo-why');
     const lines = [];
     const kc = v.keep_check;
-    if (kc) {
+    if (addsUp(kc)) {
+      const one = asOneRun(kc);
+      const line = (key, what, met) => el('p', '', what + ' With the change they got ' + one.after[0][key] +
+        ' (' + joinNums(kc.after.map(r => r[key])) + '); before, ' + one.before[0][key] +
+        ' (' + joinNums(kc.before.map(r => r[key])) + ').' + (met ? ' Met.' : ' Not met.'));
+      lines.push(line('practice', 'The runs with the change, added up, had to get at least ' + kc.practice_needed +
+        ' practice questions right.', kc.practice_met));
+      lines.push(line('heldout', 'Added up, they also had to get at least ' + kc.heldout_needed +
+        ' held-out questions right.', kc.heldout_met));
+      if (kc.practice_met && kc.heldout_met && v.decision?.verdict !== 'kept') {
+        lines.push(el('p', 'evo-why-note', 'Both score checks were met. The rule also limits badly formatted answers, which this record does not hold.'));
+      }
+    } else if (kc) {
       const pScores = (kc.after || []).map(r => r.practice);
       const hScores = (kc.after || []).map(r => r.heldout);
       const pMin = pScores.length ? Math.min(...pScores) : null;

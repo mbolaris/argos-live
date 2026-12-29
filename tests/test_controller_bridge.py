@@ -518,7 +518,7 @@ class ControllerBridgeTests(unittest.TestCase):
         # long-jobs answers are the longest: about 68 s each with 16,384 tokens allowed.
         long_jobs = controller_bridge.CAMPAIGN_SUITE_TOTALS['long-jobs'] * 68
         self.assertLessEqual(long_jobs * 1.5, controller_bridge.DEFAULT_WORKER_TIMEOUT)
-        self.assertLessEqual(long_jobs * 4 * 1.5, proctor_service.CAMPAIGN_TIMEOUT_SECONDS)
+        self.assertLessEqual(long_jobs * 6 * 1.5, proctor_service.CAMPAIGN_TIMEOUT_SECONDS)
         for suite, total in controller_bridge.CAMPAIGN_SUITE_TOTALS.items():
             with self.subTest(suite=suite):
                 self.assertLessEqual(total, controller_bridge.MAX_CAMPAIGN_SUITE_ITEMS)
@@ -1836,7 +1836,7 @@ class ControllerBridgeTests(unittest.TestCase):
 
     def campaign_with_scores(self, parent, practice, **options):
         """A long-jobs campaign whose evaluations finish at once with these practice scores."""
-        options = {'evaluation_limit': 4, **options}
+        options = {'evaluation_limit': 6, **options}
         bridge = controller_bridge.Bridge(self.home, parent,
             session_key='agent:main:argos_proctor_improvement_room', task_campaign=True,
             owner_task_suite='long-jobs', **options)
@@ -1876,11 +1876,13 @@ class ControllerBridgeTests(unittest.TestCase):
 
     def test_one_baseline_above_the_reachable_bar_stops_baselines_and_edits(self):
         with workload.reserve(self.home, 'controller') as parent:
-            bridge, call, started = self.campaign_with_scores(parent, [15])
+            bridge, call, started = self.campaign_with_scores(parent, [14, 14, 14])
+            for _ in range(2):
+                self.assertTrue(call('evaluation')['value']['change_room']['possible'])
             value = call('evaluation')['value']
             self.assertEqual(value['change_room'], {'possible': False, 'scored': 'practice',
-                                                    'best': 15, 'needed': 17, 'total': 16})
-            self.assertEqual(bridge.outcomes[0]['change_room'], value['change_room'])
+                                                    'best': 42, 'needed': 49, 'total': 48})
+            self.assertEqual(bridge.outcomes[-1]['change_room'], value['change_room'])
             with patch.object(bridge, '_validate_task_scope'):
                 for kind, params in (('evaluation', {}), ('edit', self.EDIT)):
                     with self.assertRaises(ValueError) as refused:
@@ -1888,29 +1890,56 @@ class ControllerBridgeTests(unittest.TestCase):
                     self.assertEqual(controller_bridge._failure_response(refused.exception),
                                      {'status': 'refused', 'refusal_code': 'no-room-for-a-gain'})
             # Refusals leave nothing behind: no child, no spent evaluation, no open question for recovery.
-            self.assertEqual(started, ['evaluation'])
-            self.assertEqual(bridge.campaign_evaluations_admitted, 1)
+            self.assertEqual(started, ['evaluation'] * 3)
+            self.assertEqual(bridge.campaign_evaluations_admitted, 3)
             self.assertTrue(controller_bridge._ended_attempt_calls_settled(bridge.active))
             parent.complete()
 
     def test_a_measured_change_is_never_cut_short(self):
         with workload.reserve(self.home, 'controller') as parent:
-            bridge, call, started = self.campaign_with_scores(parent, [13, 14, 16, 16])
+            bridge, call, started = self.campaign_with_scores(parent, [13, 14, 12, 16, 16, 16])
+            self.assertTrue(call('evaluation')['value']['change_room']['possible'])
             self.assertTrue(call('evaluation')['value']['change_room']['possible'])
             self.assertTrue(call('evaluation')['value']['change_room']['possible'])
             with patch.object(bridge, '_validate_task_scope'):
                 self.assertEqual(call('edit', self.EDIT)['status'], 'completed')
-                for _ in range(2):
+                for _ in range(3):
                     value = call('evaluation')
                     self.assertEqual(value['status'], 'completed')
                     self.assertNotIn('change_room', value['value'])
                 bridge.campaign_evaluations_admitted = 0
                 self.assertEqual(call('resolve', {'change_id': 'e' * 32, 'action': 'restore',
                                                   'expected_sha256': '2' * 64})['status'], 'completed')
-            # The restored instructions are judged by their own two baselines, not by the candidate runs.
+            # The restored instructions are judged by their own three baselines, not by the candidate runs.
             sha256 = self.EDIT['expected_sha256']
-            self.assertEqual(bridge._change_room(sha256)['best'], 14)
-            self.assertEqual(started, ['evaluation'] * 2 + ['edit'] + ['evaluation'] * 2 + ['resolve'])
+            self.assertEqual(bridge._change_room(sha256)['best'], 39)
+            self.assertEqual(started, ['evaluation'] * 3 + ['edit'] + ['evaluation'] * 3 + ['resolve'])
+            parent.complete()
+
+    def test_a_rule_that_adds_up_runs_gets_exactly_that_many_on_each_side(self):
+        def refused(kind, params=None):
+            with self.assertRaises(ValueError) as error:
+                call(kind, params)
+            return controller_bridge._failure_response(error.exception)['refusal_code']
+
+        with workload.reserve(self.home, 'controller') as parent:
+            bridge, call, started = self.campaign_with_scores(parent, [12, 11, 12, 13, 14, 15])
+            with patch.object(bridge, '_validate_task_scope'):
+                for _ in range(3):
+                    self.assertEqual(refused('edit', self.EDIT), 'more-baselines-needed')
+                    call('evaluation')
+                self.assertEqual(refused('evaluation'), 'runs-complete')
+                bridge.evaluation_limit = 5
+                self.assertEqual(refused('edit', self.EDIT), 'evaluation-limit-reached')
+                bridge.evaluation_limit = 8
+                call('edit', self.EDIT)
+                for _ in range(3):
+                    call('evaluation')
+                # Two evaluations are left, but a fourth run would let Argos cite its best three.
+                self.assertEqual(refused('evaluation'), 'runs-complete')
+            self.assertEqual(started, ['evaluation'] * 3 + ['edit'] + ['evaluation'] * 3)
+            self.assertEqual(bridge.campaign_evaluations_admitted, 6)
+            self.assertTrue(controller_bridge._ended_attempt_calls_settled(bridge.active))
             parent.complete()
 
     def test_health_checks_are_not_judged_for_room(self):

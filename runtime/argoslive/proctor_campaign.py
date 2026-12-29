@@ -35,7 +35,8 @@ _STEP_SUITES = MEASUREMENT_SUITES
 # Mirrors controller_bridge.TOOL_REFUSAL_CODES; anything else is dropped.
 _STEP_REFUSAL_CODES = frozenset({
     'campaign-stop-requested', 'unsupported-evaluation-request', 'evaluation-limit-reached',
-    'no-owner-suite', 'owner-suite-mismatch', 'runs-outside-owner-suite', 'no-room-for-a-gain'})
+    'no-owner-suite', 'owner-suite-mismatch', 'runs-outside-owner-suite', 'no-room-for-a-gain',
+    'more-baselines-needed', 'runs-complete'})
 
 
 def validate_owner_task(owner_task, success_criteria):

@@ -82,7 +82,10 @@ owner task and success criteria. The fixed Proctor quiz is a separate optional
 coaching check; it is not a campaign prerequisite or owner-task evidence. Make
 an experiment only when relevant baseline evidence supports it. Collect at
 least two distinct matched baselines and two candidate runs after one reversible
-change, then keep or restore through the host tools. Preserve all run IDs and
+change, then keep or restore through the host tools. When `argos_inspect` shows
+a keep rule with `repeats_each` for the suite, such as three for `long-jobs`,
+save exactly that many baselines before the change and that many candidate runs
+after it: the rule adds up their scores. Preserve all run IDs and
 report any practice result separately; it cannot qualify task improvement.
 
 For an instruction experiment, use `argos_inspect` to read the canonical

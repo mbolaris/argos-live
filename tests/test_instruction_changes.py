@@ -278,7 +278,7 @@ class InstructionChangeTests(unittest.TestCase):
     def test_ev2_keep_rules_require_repeated_practice_gain_and_no_heldout_regression(self):
         for suite, baseline_misses, expected_delta in (
                 ('challenge-hard', 4, 4), ('documents-long', 3, 3),
-                ('long-jobs', 2, 2), ('pc-admin', 2, 2)):
+                ('pc-admin', 2, 2)):
             with self.subTest(suite=suite):
                 baselines = [self.evaluate(misses=baseline_misses, suite=suite) for _ in range(2)]
                 edited = self.edit(baselines[0])
@@ -288,7 +288,50 @@ class InstructionChangeTests(unittest.TestCase):
                 self.assertEqual(kept['status'], 'kept', kept)
                 self.assertEqual(kept['minimum_correct_gain'], expected_delta)
                 self.assertTrue(kept['heldout_validation']['nonregression_met'])
-                self.assertEqual(kept['policy']['id'], 'argos-practice-keep/8')
+                self.assertEqual(kept['policy']['id'], 'argos-practice-keep/9')
+
+    def long_jobs(self, before, after, *, take=None):
+        baselines = [self.evaluate(misses=misses, suite='long-jobs') for misses in before]
+        edited = self.edit(baselines[0])
+        candidates = [self.evaluate(misses=misses, suite='long-jobs') for misses in after]
+        return edited, self.resolve(edited, 'keep', baseline_ids=[run['id'] for run in baselines][:take],
+                                    candidate_ids=[run['id'] for run in candidates][:take])
+
+    def test_long_jobs_adds_up_three_runs_on_each_side(self):
+        # One candidate run scores below the best baseline, and the total still gains seven.
+        edited, kept = self.long_jobs((4, 1, 5), (2, 1, 0))
+        self.assertEqual(kept['status'], 'kept', kept)
+        self.assertEqual((kept['minimum_correct_gain'], kept['gain_kind']), (7, 'practice_total_with_heldout_guard'))
+        self.assertEqual(kept['heldout_validation'], {'baseline_total_correct': 24, 'candidate_total_correct': 24,
+                                                      'allowed_drop': 1, 'nonregression_met': True})
+        audit = self.op('audit')
+        self.assertTrue(audit['passed'], audit)
+
+    def test_long_jobs_refuses_a_smaller_total_or_fewer_runs(self):
+        edited, short = self.long_jobs((4, 1, 5), (2, 1, 1))
+        self.assertEqual((short['status'], short['code']), ('rejected', 'repeated-practice-gain-rule-not-met'))
+        self.assertEqual(self.resolve(edited)['status'], 'restored')
+        _edited, two = self.long_jobs((5, 5, 5), (0, 0, 0), take=2)
+        self.assertEqual((two['status'], two['code']), ('rejected', 'keep-needs-the-exact-number-of-runs'))
+
+    def test_long_jobs_total_rule_guards_heldout_and_format(self):
+        rule = changes.POLICY['partition_keep_rules']['argos-openclaw-ability/long-jobs/1.2.0']
+        part = lambda practice, heldout, errors: {'practice': practice, 'heldout': heldout, 'format_errors': errors}
+        before = [part(12, 6, 0), part(11, 4, 1), part(12, 5, 0)]
+        self.assertEqual(changes.totals_keep(rule, before, [part(14, 5, 1)] * 3)['minimum_correct_gain'], 7)
+        for after, code in (([part(16, 4, 0)] * 3, 'heldout-partition-regression'),
+                            ([part(16, 6, 2)] * 3, 'repeated-format-nonregression-rule-not-met')):
+            with self.assertRaisesRegex(changes.Refused, code):
+                changes.totals_keep(rule, before, after)
+        self.assertEqual(changes.totals_keep(rule, before, [part(16, 5, 0), part(16, 5, 0), part(16, 4, 3)])[
+            'maximum_candidate_format_errors'], 3)
+
+    def test_only_long_jobs_adds_up_its_runs_and_old_decisions_keep_their_rule(self):
+        self.assertEqual({suite: changes.required_repeats(suite) for suite in ('long-jobs', 'pc-admin', 'quick')},
+                         {'long-jobs': 3, 'pc-admin': None, 'quick': None})
+        old = changes.keep_policy(changes._POLICY_V8)['partition_keep_rules']['argos-openclaw-ability/long-jobs/1.2.0']
+        self.assertEqual(old['practice_minimum_delta'], 2)
+        self.assertNotIn('compare', old)
 
     def test_ev2_practice_gain_cannot_keep_a_heldout_regression(self):
         for suite in ('challenge-hard', 'pc-admin'):
@@ -604,11 +647,13 @@ class ChangeRoomTests(unittest.TestCase):
                     'practice': {'correct': practice, 'total': totals[0]},
                     'heldout': {'correct': heldout, 'total': totals[1]}}}}
 
-    def test_a_long_jobs_baseline_one_below_perfect_leaves_no_room(self):
-        runs = [self.partitioned('long-jobs', '1.2.0', 15, held, (16, 8)) for held in (5, 6)]
-        for some in (runs[:1], runs):
-            self.assertEqual(changes.change_room(some), {
-                'possible': False, 'scored': 'practice', 'best': 15, 'needed': 17, 'total': 16})
+    def test_long_jobs_room_is_judged_on_all_three_runs_together(self):
+        def room(*scores):
+            return changes.change_room([self.partitioned('long-jobs', '1.2.0', n, 6, (16, 8)) for n in scores])
+        # Two high runs say nothing final, because the third still counts.
+        self.assertTrue(room(16, 16)['possible'])
+        self.assertEqual(room(14, 14, 13), {'possible': True, 'scored': 'practice', 'best': 41, 'needed': 48, 'total': 48})
+        self.assertFalse(room(14, 14, 14)['possible'])
 
     def test_a_perfect_score_that_would_qualify_still_counts_as_room(self):
         run = self.partitioned('pc-admin', '1.2.0', 13, 8, (15, 10))
