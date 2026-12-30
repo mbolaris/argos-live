@@ -296,6 +296,12 @@ try {
       campaign = {...campaign, result: {...campaign.result, campaign: {...campaign.result.campaign, outcome}}};
       await answer.getByText(words).waitFor();
     }
+    // An update's own check never stands in for the last change Argos tried.
+    const runs = practice => practice.map(n => ({practice: n, heldout: 5, practice_total: 16, heldout_total: 8}));
+    await page.route('**/api/evolution', route => route.fulfill({json: {available: true, experiments: [{verdict: 'restored', suite: 'argos-openclaw-ability/long-jobs/1.3.0',
+      keep_check: {compare: 'totals', before: runs([10, 9, 11]), after: runs([10, 9, 13]), practice_needed: 38, practice_met: false, heldout_met: true}}]}}));
+    campaign = {...campaign, result: {...campaign.result, owner_task: 'Runtime update health check only. Run one test.', measurement_suite: 'quick'}};
+    await answer.getByText('The last change Argos tried, on Long jobs, scored 32 of 48. It needed 38, so the old instructions went back. An update has run its own short check since, which passed.', {exact: true}).waitFor();
     campaign = {...campaign, active: true, phase: 'campaign', can_start: false, result: null, measurement_suite: 'long-jobs', evaluation_limit: 6};
     await answer.getByText('A campaign is running now.').waitFor();
     check(await page.locator('#proctor-campaign-stop').isVisible() && !await page.locator('#proctor-campaign-form').isVisible(), 'A running campaign still shows the start form');

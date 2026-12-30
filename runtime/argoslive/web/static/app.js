@@ -6630,11 +6630,38 @@ refreshAutoClimb();
 // Self-improvement: live diagnostic probes, per-run history and the agent's journal.
 const improveModel = value => String(value || '-').replace(/^ollama\//, '');
 const suiteName = raw => window.argosWorkspace?.formatSuiteTitle?.(raw) || humanSuiteLabel(raw);
+// Every update ends with one quick test through the campaign controller. It tries no change, so it is not an answer to
+// "what happened last time?". scripts/hands-off/apply_update.py starts its task with these words.
+const UPDATE_CHECK = 'Runtime update health check only.';
+const isUpdateCheck = data => !data.active && String(data.result?.owner_task || '').startsWith(UPDATE_CHECK);
+let lastTry = null;
+async function loadLastTry() {
+  const experiments = (await api('/api/evolution')).experiments || [];
+  lastTry = experiments.find(item => !item.synthetic_rehearsal && ['kept', 'restored'].includes(item.verdict) &&
+    window.argosWorkspace?.measureTry?.(item)) || {};
+}
+function lastTryAnswer(item) {
+  const score = item?.verdict ? window.argosWorkspace.measureTry(item) : null;
+  if (!score) return '';
+  const on = item.suite ? `, on ${suiteName(item.suite)},` : '';
+  const got = `The last change Argos tried${on} ${score.summed ? 'scored' : 'got as low as'} ${score.after} of ${score.total}`;
+  if (item.verdict === 'kept') return got + ', which was enough to keep it.';
+  const why = !score.met ? `It needed ${score.needed}` : !score.guardMet ? 'That was enough, but it did worse on the held-out questions' : 'That was enough, but something else ruled it out';
+  return `${got}. ${why}, so the old instructions went back.`;
+}
 // One plain answer to "what happened last time?". The full record stays below it.
-function campaignAnswer(data) {
+function campaignAnswer(data, item = lastTry) {
   if (!data.available) return 'Campaigns are not available here.';
   if (data.active) return 'A campaign is running now. Chat comes back when it finishes.';
   if (data.recovery_required || data.can_recover) return 'The last campaign stopped partway. Argos needs to recover before another one can start.';
+  if (isUpdateCheck(data)) {
+    const check = data.phase === 'completed' ? 'passed' : 'stopped early. Its details below say where';
+    // A history that did not load is not the same as an empty one, so then only the check is reported.
+    if (!item) return `The last run was an update’s own short check, which ${check}.`;
+    const tried = lastTryAnswer(item);
+    return tried ? `${tried} An update has run its own short check since, which ${check}.`
+      : `Argos has not measured a change of its own yet. The last run was an update’s own short check, which ${check}.`;
+  }
   const campaign = data.result?.campaign, room = campaign?.change_room;
   if (!data.result) return 'No campaign has run yet. Tell Argos what to get better at to start one.';
   const suite = data.result.measurement_suite ? suiteName('argos-openclaw-ability/' + data.result.measurement_suite + '/') : '';
@@ -7073,6 +7100,8 @@ async function refreshProctorCampaign() {
   try {
     const data = await api('/api/proctor-campaign');
     card.hidden = !data.available;
+    // Asked once per visit, and only when an update's check stands where the last campaign was.
+    if (isUpdateCheck(data) && !lastTry) await loadLastTry().catch(() => {});
     document.getElementById('improve-answer').textContent = campaignAnswer(data);
     if (!data.available) return;
     if (data.active) {
@@ -7082,7 +7111,8 @@ async function refreshProctorCampaign() {
     const watch = document.getElementById('improve-watch');
     if (data.active && !watch.dataset.live) watch.open = true;
     watch.dataset.live = data.active ? 'true' : '';
-    document.getElementById('improve-watch-title').textContent = data.active ? 'What Argos is doing now' : 'The last campaign, step by step';
+    document.getElementById('improve-watch-title').textContent = data.active ? 'What Argos is doing now' :
+      isUpdateCheck(data) ? 'The last update’s check, step by step' : 'The last campaign, step by step';
     document.getElementById('proctor-campaign-heading').textContent = data.active ? 'Campaign running' : 'Start a campaign';
     document.getElementById('proctor-campaign-form').hidden = data.active;
     document.getElementById('proctor-campaign-start').hidden = data.active;
