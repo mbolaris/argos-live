@@ -100,6 +100,13 @@
 .arena-page .matrix-table thead th .swatch { display: inline-block; vertical-align: -1px; margin-right: 7px; }
 .arena-page .matrix-table :is(th, td):first-child, .arena-page .suite-summary-table :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: #0d1824; min-width: 170px; }
 .arena-page .matrix-table thead th:first-child, .arena-page .suite-summary-table thead th:first-child { z-index: 2; }
+.arena-page .matrix-table td progress { display: block; width: 100%; max-width: 170px; height: 6px; margin: 6px 0; }
+.arena-page .cell-top { margin-left: 8px; padding: 1px 8px; border: 1px solid var(--amber); border-radius: 999px; color: var(--amber); font-size: 13px; font-weight: 600; }
+.arena-page .section-heading .model-legend { margin-top: 0; }
+.arena-page .arena-folds { display: grid; gap: 10px; margin-top: 28px; }
+.arena-page .arena-folds :is(#comparisons-section, .adv-details) { margin: 0; min-width: 0; }
+.arena-page .arena-folds .scope-strip { margin-top: 4px; }
+.arena-page #dive-section { scroll-margin-top: 16px; }
 .arena-page .matrix-row { cursor: pointer; }
 .arena-page .matrix-row:hover td { background: #16283a; }
 .arena-page .matrix-row.is-selected td { background: #152b3b; }
@@ -162,11 +169,23 @@
 
 @media (max-width: 700px) {
   .arena-page .panel-band { margin-top: 24px; }
+  .arena-page #model-legend { display: none; }
   .arena-page .card { padding: 14px 16px; gap: 8px; }
   .arena-page .picker { width: 100%; }
   .arena-page .picker select { flex: 1; min-width: 0; }
   .arena-page .matrix-table :is(th, td):first-child, .arena-page .suite-summary-table :is(th, td):first-child { min-width: 132px; padding: 10px; }
   .arena-page .matrix-table :is(th, td), .arena-page .suite-summary-table :is(th, td) { padding: 10px; }
+  .arena-page .matrix-table { display: block; min-width: 0; }
+  .arena-page .matrix-table thead { display: none; }
+  .arena-page .matrix-table tbody { display: block; }
+  .arena-page .matrix-table .matrix-row { display: grid; padding: 10px 14px 12px; border-bottom: 1px solid var(--rule); }
+  .arena-page .matrix-table .matrix-row:last-child { border-bottom: 0; }
+  .arena-page .matrix-table .matrix-row td, .arena-page .matrix-table .matrix-row td:first-child { position: static; display: block; min-width: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+  .arena-page .matrix-table .matrix-row.is-selected { background: #152b3b; box-shadow: inset 3px 0 0 var(--amber); }
+  .arena-page .matrix-table .matrix-row td[data-name] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; margin-top: 8px; font-size: 14px; }
+  .arena-page .matrix-table .matrix-row td[data-name]::before { content: attr(data-name); color: #dce7f0; }
+  .arena-page .matrix-table .matrix-row td[data-name] > progress, .arena-page .matrix-table .matrix-row td[data-name] > .cell-sub { grid-column: 1 / -1; max-width: none; }
+  .arena-page .matrix-table .matrix-row td[data-name] > progress { margin: 4px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .arena-page #connection-dot.live { animation: none; }

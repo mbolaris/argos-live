@@ -26,47 +26,23 @@
       </div>
     </div>
 
-    <div id="scope-strip" class="scope-strip" aria-label="Evaluation status and settings"></div>
-    <div id="model-legend" class="model-legend" role="group" aria-label="Focus on one model"></div>
 
-    <section class="panel-band" aria-labelledby="live-title">
-      <div class="section-heading">
-        <div>
-          <h2 id="live-title">Latest activity</h2>
-        </div>
-        <span class="adv-status">Updates every 30 seconds</span>
-      </div>
+
+
+    <section id="live-section" class="panel-band" aria-labelledby="live-title" hidden>
+      <h2 id="live-title">Running now</h2>
       <p id="live-summary" class="live-summary"></p>
-      <div id="live" class="live-grid"><p class="adv-empty">Reading saved records…</p></div>
-      <details id="live-older-fold" class="adv-details adv-fold" hidden>
-        <summary><span id="live-older-title" class="adv-summary-label">Older runs</span><span id="live-older-badge" class="adv-summary-meta"></span></summary>
-        <div class="adv-details-body">
-          <div id="live-older" class="live-grid"></div>
-        </div>
-      </details>
-    </section>
-
-    <section id="comparisons-section" class="panel-band" aria-labelledby="comparisons-title" hidden>
-      <details id="comparisons-fold" class="adv-details" open>
-        <summary>
-          <span class="adv-summary-label"><span id="comparisons-title">Before and after</span><span class="adv-status">Same context and question count</span></span>
-          <span id="comparisons-badge" class="adv-summary-meta"></span>
-        </summary>
-        <div class="adv-details-body">
-          <p class="hint">Pairs compare the same model across repeat runs with matching context and question limits. Runs with different settings are flagged and never merged.</p>
-          <div id="comparisons" class="compare-grid"></div>
-        </div>
-      </details>
+      <div id="live" class="live-grid"></div>
     </section>
 
     <section class="panel-band" aria-labelledby="matrix-title">
       <div class="section-heading">
         <div>
-          <h2 id="matrix-title">All tests</h2>
+          <h2 id="matrix-title">Every test</h2>
         </div>
-        <span class="adv-status">Select a row for details</span>
+        <div id="model-legend" class="model-legend" role="group" aria-label="Highlight one model"></div>
       </div>
-      <p class="hint">Pass counts show full passes out of all attempts. Ungraded tests show completion without invented scores. Earlier replaced runs are tucked away below.</p>
+      <p class="hint">Questions right, and the usual time for one answer. Select a test to see it in detail.</p>
       <div class="matrix-scroll" role="region" aria-label="Test comparison table" tabindex="0">
         <table id="matrix" class="matrix-table">
           <thead id="matrix-head"></thead>
@@ -86,6 +62,39 @@
       </details>
     </section>
 
+
+    <section id="dive-section" class="panel-band" aria-labelledby="scores-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="scores-title">One test in detail</h2>
+        </div>
+        <label class="picker">Test <select id="suite" aria-label="Choose a test"></select></label>
+      </div>
+      <div id="suite-settings-strip" class="scope-strip suite-settings-strip" aria-label="Selected test settings"></div>
+      <p id="suite-meta" class="hint"></p>
+      <div id="suite-summary" class="matrix-scroll suite-summary-wrap" role="region" aria-label="Selected test side-by-side comparison" tabindex="0" hidden></div>
+      <details id="scores-cards-fold" class="adv-details adv-fold">
+        <summary><span id="scores-cards-title" class="adv-summary-label">Detailed model cards</span><span id="scores-cards-badge" class="adv-summary-meta"></span></summary>
+        <div class="adv-details-body">
+          <div id="scores" class="score-grid"></div>
+        </div>
+      </details>
+    </section>
+
+
+    <div class="arena-folds">
+    <section id="comparisons-section" aria-labelledby="comparisons-title" hidden>
+      <details id="comparisons-fold" class="adv-details">
+        <summary>
+          <span class="adv-summary-label"><span id="comparisons-title">Before and after</span><span class="adv-status">The same test, run twice</span></span>
+          <span id="comparisons-badge" class="adv-summary-meta"></span>
+        </summary>
+        <div class="adv-details-body">
+          <p class="hint">Pairs compare the same model across repeat runs with matching context and question limits. Runs with different settings are flagged and never merged.</p>
+          <div id="comparisons" class="compare-grid"></div>
+        </div>
+      </details>
+    </section>
     <details id="replay-section" class="adv-details replay-panel" hidden>
       <summary><span id="replay-title">Step through recorded runs</span><span id="replay-pos" class="adv-status">0 / 0</span></summary>
       <div class="adv-details-body">
@@ -99,25 +108,18 @@
         <div id="replay-caption" class="replay-caption" aria-live="polite"></div>
       </div>
     </details>
-
-    <section id="dive-section" class="panel-band" aria-labelledby="scores-title">
-      <div class="section-heading">
-        <div>
-          <h2 id="scores-title">Score, safety and reliability</h2>
-        </div>
-        <label class="picker">Test <select id="suite" aria-label="Choose a test"></select></label>
+    <details id="live-older-fold" class="adv-details" hidden>
+      <summary><span id="live-older-title" class="adv-summary-label">Recent runs</span><span id="live-older-badge" class="adv-summary-meta"></span></summary>
+      <div class="adv-details-body">
+        <div id="live-older" class="live-grid"></div>
       </div>
-      <div id="suite-settings-strip" class="scope-strip suite-settings-strip" aria-label="Selected test settings"></div>
-      <p id="suite-meta" class="hint"></p>
-      <div id="suite-summary" class="matrix-scroll suite-summary-wrap" role="region" aria-label="Selected test side-by-side comparison" tabindex="0" hidden></div>
-      <details id="scores-cards-fold" class="adv-details adv-fold" open>
-        <summary><span id="scores-cards-title" class="adv-summary-label">Detailed model cards</span><span id="scores-cards-badge" class="adv-summary-meta"></span></summary>
-        <div class="adv-details-body">
-          <div id="scores" class="score-grid"></div>
-        </div>
-      </details>
-    </section>
-
+    </details>
+    <details id="scope-fold" class="adv-details">
+      <summary><span>How these tests were run</span><span class="adv-status">Settings and grading</span></summary>
+      <div class="adv-details-body">
+        <div id="scope-strip" class="scope-strip" aria-label="Settings and grading"></div>
+      </div>
+    </details>
     <details id="superseded-drawer" class="adv-details drawer" hidden>
       <summary>
         <span class="drawer-title">Earlier replaced runs</span>
@@ -128,9 +130,10 @@
         <div id="superseded-list" class="superseded-list"></div>
       </div>
     </details>
+    </div>
 
     <footer class="adv-note">
-      These results test models on fixed offline sets under recorded settings. They do not show weight training. Provisional assistant reviews are labeled separately from human reviews and ungraded records.
+      Fixed question sets, run on this computer. These tests do not train a model.
     </footer>
   </main>
 </body>

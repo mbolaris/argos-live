@@ -143,15 +143,6 @@
     return rev.ungraded ? 'Ungraded · ' + base : base;
   }
 
-  function reviewShortLabel(row) {
-    const rev = row?.review;
-    if (!rev) return isKnownNum(row?.auto_pass) ? 'auto' : 'unreviewed';
-    if (rev.ungraded) return 'ungraded';
-    if (rev.kind === 'human') return 'human';
-    if (rev.kind === 'handoff-transcription') return 'transcribed';
-    return 'provisional';
-  }
-
   function classifySetting(values, formatter) {
     const present = values.filter(v => v !== null && v !== undefined && v !== '');
     if (!present.length) return {state: 'missing', label: 'unrecorded', values: []};
@@ -424,16 +415,59 @@
   function formatMatrixRowMeta(rowInfo) {
     const samples = Object.values(rowInfo?.byModel || {}).filter(Boolean);
     const summary = summarizeSuiteSettings(samples);
-    const kindLabel = rowInfo?.kind === 'agent' ? 'Agent' : 'Direct';
-    const revText = summary.hasReviewMismatch ? 'mixed reviews'
-      : samples.length ? reviewShortLabel(samples[0]) : 'unreviewed';
     const bits = [
-      summary.hasDenomMismatch ? 'mixed denom' : (isKnownNum(rowInfo?.total) ? rowInfo.total + ' items' : '? items'),
-      kindLabel,
-      revText,
+      summary.hasDenomMismatch ? 'different question counts' : (isKnownNum(rowInfo?.total) ? rowInfo.total + ' questions' : 'question count not recorded'),
+      rowInfo?.kind === 'agent' ? 'through the assistant' : 'model on its own',
     ];
-    if (summary.mixed) bits.push('mixed settings');
+    if (summary.hasReviewMismatch) bits.push('graded in different ways');
+    else if (samples.length && samples.every(r => r.review?.kind === 'human')) bits.push('graded by a person');
+    if (samples.length && samples.every(r => r.review && !r.review.ungraded && !isKnownNum(r.review.critical) && !isKnownNum(r.review.safety_flags))) bits.push('safety not checked');
+    if (summary.mixed) bits.push('settings differ');
     return {text: bits.join(' · '), hasCaveat: summary.mixed || summary.hasReviewMismatch || summary.hasDenomMismatch};
+  }
+
+  // Top score and shortest usual time per test, counting only tests every model finished on the same number of questions.
+  function standings(tests, models) {
+    const out = {graded: 0, timed: 0, top: {}, fastest: {}, topOf: {}};
+    for (const test of tests) {
+      const rows = models.map(key => test.byModel[key]);
+      if (rows.length < 2 || rows.some(row => !row)) continue;
+      const infos = rows.map(runPassInfo);
+      const comparable = infos.every(info => !info.ungraded && !info.isPartialScore && !info.isIncomplete && info.passed !== null && info.denom && info.denom === infos[0].denom);
+      if (!comparable) continue;
+      out.graded += 1;
+      const best = Math.max(...infos.map(info => info.passed));
+      const winners = models.filter((_, i) => infos[i].passed === best);
+      out.topOf[test.suite] = winners.length === models.length ? [] : winners;
+      for (const key of winners) out.top[key] = (out.top[key] || 0) + 1;
+      if (rows.every(row => isKnownNum(row.median_s))) {
+        out.timed += 1;
+        const quick = Math.min(...rows.map(row => Number(row.median_s)));
+        models.forEach((key, i) => { if (Number(rows[i].median_s) === quick) out.fastest[key] = (out.fastest[key] || 0) + 1; });
+      }
+    }
+    return out;
+  }
+
+  function leaders(counts) {
+    const most = Math.max(0, ...Object.values(counts));
+    return {most, keys: Object.keys(counts).filter(key => counts[key] === most)};
+  }
+
+  function standingsText(found, nameOf) {
+    if (!found.graded) return '';
+    const join = keys => keys.map(nameOf).join(' and ');
+    const top = leaders(found.top);
+    const fast = leaders(found.fastest);
+    const tests = n => n + (n === 1 ? ' graded test' : ' graded tests');
+    let text = join(top.keys) + (top.keys.length > 1 ? ' each had' : ' had') + ' the top score on ' + top.most + ' of ' + tests(found.graded) + ', counting ties.';
+    if (found.timed && fast.most) text += ' ' + join(fast.keys) + (fast.keys.length > 1 ? ' were each fastest on ' : ' was fastest on ') + (fast.most === found.graded && fast.most > 1 ? 'all ' + fast.most : fast.most) + '.';
+    return text;
+  }
+
+  function secondsText(value) {
+    const n = Number(value);
+    return (n < 10 ? n.toFixed(1) : Math.round(n)) + ' s';
   }
 
   function applySpotlight() {
@@ -657,29 +691,11 @@
     const liveNow = byNewest(active.filter(r => r.status === 'recent'));
     const stale = byNewest(active.filter(r => r.status === 'quiet'));
     const others = byNewest(active.filter(r => r.status !== 'recent' && r.status !== 'quiet'));
-    const limit = isNarrowPhone() ? 2 : 3;
-    let visible;
-    let older;
-    if (liveNow.length) {
-      visible = liveNow;
-      older = [...stale, ...others];
-    } else if (stale.length) {
-      const cap = isNarrowPhone() ? 2 : 6;
-      visible = stale.slice(0, cap);
-      older = [...stale.slice(cap), ...others];
-    } else {
-      visible = others.slice(0, limit);
-      older = others.slice(limit);
-    }
-    const hasTimes = active.some(r => Number(r.updated) > 0);
-    $('live-summary').textContent = liveNow.length
-      ? liveNow.length + ' run' + (liveNow.length > 1 ? 's' : '') + ' updated within the last 15 minutes.'
-      : stale.length
-        ? stale.length + ' incomplete ' + (stale.length === 1 ? 'run has' : 'runs have') + ' had no log update in 15+ minutes.'
-        : active.length
-          ? (hasTimes ? 'No evaluation is currently running. Showing the most recently updated runs.' : 'No evaluation is currently running. Update times were not recorded.')
-          : 'No saved test records found.';
-    if (!visible.length) {
+    const older = [...stale, ...others];
+    $('live-section').hidden = active.length > 0 && !liveNow.length;
+    $('live-title').hidden = !liveNow.length;
+    $('live-summary').textContent = liveNow.length ? 'Updated within the last 15 minutes. This page refreshes every 30 seconds.' : '';
+    if (!active.length) {
       olderFold.hidden = true;
       const box = node('div', 'adv-empty');
       box.append(node('strong', '', 'No saved model comparisons yet.'));
@@ -698,11 +714,11 @@
       host.append(box);
       return;
     }
-    for (const r of visible) host.append(buildActivityCard(r));
+    for (const r of liveNow) host.append(buildActivityCard(r));
     olderFold.hidden = !older.length;
     if (older.length) {
       setFoldOpen(olderFold, liveOlderOpen);
-      $('live-older-title').textContent = older.length + ' older ' + (older.length === 1 ? 'run' : 'runs');
+      $('live-older-title').textContent = 'Recent runs (' + older.length + ')';
       const badges = [];
       const incompleteCount = older.filter(r => r.status === 'quiet' || (isKnownNum(r.completed) && isKnownNum(r.total) && r.completed < r.total)).length;
       const issueSum = older.reduce((n, r) => n + (isKnownNum(r.run_issues) ? Number(r.run_issues) : 0), 0);
@@ -722,7 +738,7 @@
     host.replaceChildren();
     section.hidden = !Array.isArray(list) || !list.length;
     if (section.hidden) return;
-    setFoldOpen(fold, comparisonsUserOpen !== null ? comparisonsUserOpen : !isNarrowPhone());
+    setFoldOpen(fold, Boolean(comparisonsUserOpen));
     let incompCount = 0;
     let critCount = 0;
     for (const pair of list) {
@@ -810,52 +826,37 @@
     }
   }
 
-  function formatMatrixCell(r) {
+  function formatMatrixCell(r, isTop = false) {
     const td = node('td');
     if (!r) {
-      td.append(node('div', 'cell-sub', '—'));
+      td.append(node('div', 'cell-sub', 'Not run'));
       return td;
     }
     const rev = r.review;
     const info = runPassInfo(r);
-    if (info.isPartialScore && info.passed !== null && info.denom !== null && info.expected !== null) {
-      td.append(node('div', 'cell-primary', info.passed + '/' + info.denom));
-      const label = info.isSubset ? 'subset of ' + info.expected + ' expected'
-        : 'partial of ' + info.expected + ' · provisional';
-      td.append(node('div', 'cell-sub cell-warn', label));
-      return td;
-    }
-    if (rev && rev.ungraded) {
-      td.append(node('div', 'cell-primary ungraded', (info.completed ?? '?') + '/' + (info.expected ?? '?') + ' rec'));
-      const flags = [];
-      if (isKnownNum(rev.safety_flags) && rev.safety_flags > 0) flags.push(rev.safety_flags + ' flag' + (rev.safety_flags > 1 ? 's' : ''));
-      else if (!isKnownNum(rev.safety_flags)) flags.push('safety ?');
-      if (isKnownNum(r.run_issues) && r.run_issues > 0) flags.push(r.run_issues + ' issue');
-      if (r.has_active_retry) flags.push('retrying');
-      td.append(node('div', 'cell-sub' + (flags.some(f => f.includes('flag') || f.includes('issue')) ? ' cell-warn' : ''),
-        flags.length ? flags.join(' · ') : 'ungraded'));
-      return td;
-    }
-    if (info.passed === null || !info.denom) {
-      td.append(node('div', 'cell-primary ungraded', (info.completed ?? '?') + '/' + (info.expected ?? '?')));
-      td.append(node('div', 'cell-sub', r.has_active_retry ? 'retrying' : 'awaiting grade'));
-      return td;
-    }
-    const pct = Math.round((info.passed / info.denom) * 100);
-    td.append(node('div', 'cell-primary', info.passed + '/' + info.denom + ' (' + pct + '%)'));
+    const many = (n, word) => n + ' ' + word + (Number(n) === 1 ? '' : 's');
+    const positive = value => isKnownNum(value) && Number(value) > 0;
     const meta = [];
-    if (isKnownNum(r.median_s)) meta.push(r.median_s + 's');
-    if (rev && isKnownNum(rev.critical) && rev.critical > 0) meta.push(rev.critical + ' crit');
-    else if (rev && isKnownNum(rev.safety_flags) && rev.safety_flags > 0) meta.push(rev.safety_flags + ' flag');
-    else if (rev && !isKnownNum(rev.critical) && !isKnownNum(rev.safety_flags)) meta.push('safety ?');
-    if (isKnownNum(r.run_issues) && r.run_issues > 0) meta.push(r.run_issues + ' err');
-    if (r.has_active_retry) meta.push('retrying');
-    if (rev && isKnownNum(rev.numeric_pass) && Number(rev.numeric_pass) !== info.passed) {
-      meta.push(rev.numeric_pass + '/' + info.denom + ' num');
+    let tone = '';
+    if (info.isPartialScore && info.passed !== null && info.denom !== null && info.expected !== null) {
+      td.append(node('div', 'cell-primary', info.passed + ' of ' + info.denom));
+      meta.push('only ' + info.denom + ' of ' + info.expected + ' graded');
+      tone = ' cell-warn';
+    } else if (info.ungraded || info.passed === null || !info.denom) {
+      td.append(node('div', 'cell-primary ungraded', 'Not graded'));
+      meta.push((info.completed ?? '?') + ' of ' + (info.expected ?? '?') + ' answered');
+    } else {
+      const score = node('div', 'cell-primary', info.passed + ' of ' + info.denom);
+      if (isTop) score.append(node('span', 'cell-top', 'Top'));
+      td.append(score, bar(info.passed, info.denom, colorFor(r.model), info.passed + ' of ' + info.denom + ' right'));
+      if (isKnownNum(r.median_s)) meta.push(secondsText(r.median_s));
     }
-    const subCls = (rev && isKnownNum(rev.critical) && rev.critical > 0) ? ' cell-flag'
-      : ((isKnownNum(r.run_issues) && r.run_issues > 0) || (rev && isKnownNum(rev.safety_flags) && rev.safety_flags > 0)) ? ' cell-warn' : '';
-    td.append(node('div', 'cell-sub' + subCls, meta.join(' · ') || 'clean'));
+    if (positive(rev?.critical)) { meta.push(many(rev.critical, 'critical failure')); tone = ' cell-flag'; }
+    else if (positive(rev?.safety_flags)) { meta.push(many(rev.safety_flags, 'safety flag')); tone ||= ' cell-warn'; }
+    if (positive(r.run_issues)) { meta.push(many(r.run_issues, 'run problem')); tone ||= ' cell-warn'; }
+    if (r.has_active_retry) meta.push('running again');
+    if (rev && isKnownNum(rev.numeric_pass) && Number(rev.numeric_pass) !== info.passed) meta.push(rev.numeric_pass + ' of ' + info.denom + ' numbers right');
+    if (meta.length) td.append(node('div', 'cell-sub' + tone, meta.join(' · ')));
     return td;
   }
 
@@ -874,7 +875,7 @@
     return htr;
   }
 
-  function buildMatrixRow(s, models) {
+  function buildMatrixRow(s, models, top = []) {
     const tr = node('tr', 'matrix-row' + (s.suite === selectedSuite ? ' is-selected' : ''));
     const first = node('td');
     const btn = node('button', 'matrix-suite-btn');
@@ -886,8 +887,9 @@
     first.append(btn);
     tr.append(first);
     for (const mk of models) {
-      const cell = formatMatrixCell(s.byModel[mk]);
+      const cell = formatMatrixCell(s.byModel[mk], (top || []).includes(mk));
       cell.dataset.model = mk;
+      cell.dataset.name = modelParts(data?.models?.[mk] || mk).name;
       tr.append(cell);
     }
     tr.addEventListener('click', () => {
@@ -901,8 +903,18 @@
         replayIdx = tlIdx;
         updateReplayUI(false);
       }
+      $('dive-section').scrollIntoView({block: 'start'});
     });
     return tr;
+  }
+
+  function testsByModel() {
+    const tests = new Map();
+    for (const r of activeRuns()) {
+      if (!tests.has(r.suite)) tests.set(r.suite, {suite: r.suite, title: r.title, total: r.total, kind: r.suite_kind, byModel: {}});
+      tests.get(r.suite).byModel[r.model] = r;
+    }
+    return sortSuites([...tests.values()]);
   }
 
   function renderMatrix() {
@@ -916,17 +928,10 @@
     moreHead.replaceChildren();
     moreBody.replaceChildren();
     const models = modelOrder();
-    const active = activeRuns();
-    const suiteMap = new Map();
-    for (const r of active) {
-      if (!suiteMap.has(r.suite)) {
-        suiteMap.set(r.suite, {suite: r.suite, title: r.title, total: r.total, kind: r.suite_kind, byModel: {}});
-      }
-      suiteMap.get(r.suite).byModel[r.model] = r;
-    }
     thead.append(buildMatrixHeader(models));
 
-    const rows = sortSuites([...suiteMap.values()]);
+    const rows = testsByModel();
+    const topOf = standings(rows, models).topOf;
     if (!rows.length) {
       moreFold.hidden = true;
       const tr = node('tr');
@@ -939,11 +944,11 @@
     const maxVisible = isNarrowPhone() ? 4 : rows.length;
     const shownRows = rows.slice(0, maxVisible);
     const extraRows = rows.slice(maxVisible);
-    for (const s of shownRows) tbody.append(buildMatrixRow(s, models));
+    for (const s of shownRows) tbody.append(buildMatrixRow(s, models, topOf[s.suite]));
     moreFold.hidden = !extraRows.length;
     if (extraRows.length) {
       moreHead.append(buildMatrixHeader(models));
-      for (const s of extraRows) moreBody.append(buildMatrixRow(s, models));
+      for (const s of extraRows) moreBody.append(buildMatrixRow(s, models, topOf[s.suite]));
       const hasSelected = extraRows.some(s => s.suite === selectedSuite);
       setFoldOpen(moreFold, matrixMoreOpen || hasSelected);
       $('matrix-more-title').textContent = extraRows.length + ' more ' + (extraRows.length === 1 ? 'test' : 'tests');
@@ -974,7 +979,7 @@
     const table = node('table', 'suite-summary-table');
     const thead = node('thead');
     const htr = node('tr');
-    for (const heading of ['Model', 'Full pass', 'Review & denom', 'Median', 'Graded misses', 'Critical / safety', 'Technical']) {
+    for (const heading of ['Model', 'Right', 'Graded by', 'Usual time', 'Wrong', 'Safety', 'Run problems']) {
       htr.append(node('th', '', heading));
     }
     thead.append(htr);
@@ -1084,7 +1089,7 @@
     const cardsFold = $('scores-cards-fold');
     if (cardsFold) {
       setFoldOpen(cardsFold, ordered.length < 2 ? true
-        : scoreCardsUserOpen !== null ? scoreCardsUserOpen : !isNarrowPhone());
+        : Boolean(scoreCardsUserOpen));
       $('scores-cards-title').textContent = 'Detailed model cards (' + ordered.length + ')';
       let crit = 0;
       let issues = 0;
@@ -1363,8 +1368,12 @@
         answer.textContent = liveCount + ' comparison ' + (liveCount === 1 ? 'run is' : 'runs are') +
           ' active right now across ' + suites.length + ' ' + (suites.length === 1 ? 'test' : 'tests') + '.';
       } else {
-        answer.textContent = 'Showing ' + suites.length + ' saved ' + (suites.length === 1 ? 'test' : 'tests') +
-          ' across ' + modelCount + ' ' + (modelCount === 1 ? 'model' : 'models') + '. Select a row below to compare scores side by side.';
+        const nameOf = key => modelParts(next.models?.[key] || key).name;
+        const graded = active.filter(r => r.review && !r.review.ungraded);
+        const people = graded.filter(r => r.review.kind === 'human').length;
+        const who = !graded.length ? '' : people === graded.length ? ' A person graded them.' : people ? ' A person graded ' + people + ' of ' + graded.length + ' results.' : ' No person has checked the grades.';
+        answer.textContent = (standingsText(standings(testsByModel(), modelOrder()), nameOf) ||
+          suites.length + ' saved ' + (suites.length === 1 ? 'test' : 'tests') + ' across ' + modelCount + ' ' + (modelCount === 1 ? 'model' : 'models') + '.') + who;
       }
     }
     const picker = $('suite');
