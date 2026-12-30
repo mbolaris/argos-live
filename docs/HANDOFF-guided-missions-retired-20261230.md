@@ -12,6 +12,10 @@ Claude made this change at the owner's request. The owner asked to retire Guided
 - **`/?view=lab`** shows the detailed test records. The image's "Argos Model Lab" launcher and its start-up check use it. The page title they look for is unchanged.
 - Old addresses such as `/#improve-title`, `/#replay=…` and `/#models-title` go to the page that has that part now.
 
+## Follow-up the same day
+
+Every update ends with one quick test through the campaign controller. On the first install that check replaced the last real result at the top of Self-improvement. The page now recognizes an update's check by its first words. It then reports the last change Argos tried, from the change history, and mentions the check after it.
+
 ## Not changed
 
 No keep rules, scores, records, models or saved settings. No SSH behavior.

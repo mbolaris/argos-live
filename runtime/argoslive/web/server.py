@@ -673,7 +673,9 @@ class Handler(BaseHTTPRequestHandler):
                     body = body.replace(b'<body', b'<body data-view="' + view + b'"', 1).replace(
                         b'id="workbench"', b'id="workbench" open', 1)
                 if view in (b'settings', b'improve'):
-                    body = body.replace(
+                    # The file's own title stays for the main address: the image's start-up check looks for it.
+                    title = {b'settings': b'Settings', b'improve': b'Self-improvement'}[view]
+                    body = body.replace('<title>Mission control ·'.encode(), b'<title>' + title + ' ·'.encode(), 1).replace(
                         b'</head>', b'  <link rel="stylesheet" href="/places.css?token=__SESSION_TOKEN__">\n</head>', 1)
                 if path in ('/', '/settings', '/improve', '/home', '/play', '/faceoff', '/tuneup', '/models', '/deck', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
                     body = body.replace(b'__SESSION_TOKEN__', quote(self.server.token).encode('ascii'))

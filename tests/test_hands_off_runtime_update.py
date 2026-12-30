@@ -275,5 +275,14 @@ class PreflightTests(unittest.TestCase):
         self.assertIn(('installer', 'state'), calls)
 
 
+class UpdateCheckLabelTests(unittest.TestCase):
+    def test_the_dashboard_recognizes_the_health_check_by_its_first_words(self):
+        """Self-improvement skips an update's check when it says what Argos tried last."""
+        app = (HERE.parents[1] / 'runtime/argoslive/web/static/app.js').read_text(encoding='utf-8')
+        words = 'Runtime update health check only.'
+        self.assertIn(f"const UPDATE_CHECK = '{words}';", app)
+        self.assertIn(f"'owner_task': (\n        '{words} ", (HERE / 'apply_update.py').read_text(encoding='utf-8'))
+
+
 if __name__ == '__main__':
     unittest.main()
