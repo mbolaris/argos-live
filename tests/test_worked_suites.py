@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'runtime'))
 from argoslive import ability, controller_bridge, instruction_changes, proctor_campaign
 
-FAMILIES = {'long-jobs': ('queue', 'recover'),
+FAMILIES = {'long-jobs': ('queue', 'recover', 'shelf'),
             'pc-admin': ('storage', 'access', 'network', 'backup', 'incident')}
 
 
@@ -168,6 +168,32 @@ def solve_queue(text):
                 on[bench], ends[bench] = k, clock + need[k]
                 breaks += 1
     return dict(order=','.join(out), minute=clock, interruptions=breaks)
+
+
+def solve_shelf(text):
+    row = re.search(r'positions 1 to 12: ([A-Z ]+)', text)[1].replace(' ', '')
+    rows, fronts = [''], 0
+    for number, line in ints(r'^(\d+)\. (.*)$', text):
+        assert number == len(rows)
+        rows.append(row)
+        nums = [int(n) for n in re.findall(r'\d+', line)]
+        names = re.findall(r'\b[A-Z]\b', line)
+        if 'trade places' in line:
+            row = row.translate(str.maketrans(''.join(names), ''.join(names[::-1])))
+        elif 'just right of' in line:
+            row = row.replace(names[0], '').replace(names[1], names[1] + names[0])
+        elif line.startswith('turn round'):
+            row = row[:nums[0] - 1] + ''.join(reversed(row[nums[0] - 1:nums[1]])) + row[nums[1]:]
+        elif line.startswith('if '):
+            rest, left = row.replace(names[2], ''), bool(re.search(f'{names[0]}.*{names[1]}', row))
+            row, fronts = names[2] + rest if left else rest + names[2], fronts + left
+        elif line.startswith('the box at'):
+            box = row[nums[0] - 1]
+            rest = row.replace(box, '')
+            row = rest[:nums[1] - 1] + box + rest[nums[1] - 1:]
+        else:
+            row = rows[int(re.fullmatch(r'put the row back as it was just before step (\d+)', line)[1])]
+    return dict(order=row, fronts=fronts)
 
 
 def solve_storage(text):
@@ -328,7 +354,7 @@ class WorkedSuiteTests(unittest.TestCase):
         maker = generator()
         for suite, families in FAMILIES.items():
             for family in families:
-                for level in sorted({1, 5, 9, *maker.LEVELS[family]}):
+                for level in sorted({*((20, 30, 60) if family == 'shelf' else (1, 5, 9)), *maker.LEVELS[family]}):
                     for number in range(1, 9):
                         item = maker.make(suite, family, number, ('practice', 'heldout')[number % 2], level, 'check')
                         with self.subTest(item=item['id'], level=level):
@@ -338,13 +364,24 @@ class WorkedSuiteTests(unittest.TestCase):
     def test_earlier_versions_stay_loadable_and_correct(self):
         for suite, version in (('long-jobs', '1.0.0'), ('long-jobs', '1.1.0'), ('pc-admin', '1.0.0')):
             old = ability.load(suite, version=version)
-            self.assertEqual((old['version'], ability.load(suite)['version']), (version, '1.2.0'))
+            self.assertEqual((old['version'], ability.load(suite)['version']), (version, {'long-jobs': '1.3.0', 'pc-admin': '1.2.0'}[suite]))
             self.assertFalse({i['prompt'] for i in old['items']} & {i['prompt'] for i in ability.load(suite)['items']})
             early = ('dossier', 'plan', 'recover', 'repair') if suite == 'long-jobs' else FAMILIES[suite]
             self.assertEqual({i['category'] for i in old['items']}, set(early))
             for item in old['items']:
                 with self.subTest(item=item['id']):
                     self.assertEqual(SOLVERS[item['category']](item['prompt']), item['scorer']['expected'])
+
+    def test_long_jobs_keeps_half_of_the_last_version_unchanged(self):
+        old, new = (ability.load('long-jobs', version=version)['items'] for version in ('1.2.0', '1.3.0'))
+        for item in old:
+            self.assertEqual(SOLVERS[item['category']](item['prompt']), item['scorer']['expected'])
+        self.assertEqual(Counter((i['category'], i['scorer']['partition']) for i in old),
+                         {(f, p): n for f in ('queue', 'recover') for p, n in (('practice', 8), ('heldout', 4))})
+        kept = [i for i in new if i['category'] != 'shelf']
+        self.assertEqual(len(kept), 12)
+        for item in kept:
+            self.assertIn(item, old)
 
     def test_the_shorter_pc_admin_only_drops_the_last_held_out_questions(self):
         longer = ability.load('pc-admin', version='1.1.0')
@@ -368,8 +405,7 @@ class WorkedSuiteTests(unittest.TestCase):
         for suite, families in FAMILIES.items():
             items = ability.load(suite)['items']
             self.assertEqual(Counter((i['category'], i['scorer']['partition']) for i in items),
-                             {(f, p): dict(practice=8, heldout=4)[p] if suite == 'long-jobs' else dict(practice=3, heldout=2)[p]
-                              for f in families for p in ('practice', 'heldout')})
+                             {(f, p): n for f in families for p, n in zip(('practice', 'heldout'), ability.LONG_JOBS_COUNTS.get(f, (3, 2)))})
             self.assertEqual(len({i['prompt'] for i in items}), len(items))
         names = generator().NAMES
         for pool in ('sites', 'people', 'groups', 'hosts', 'services', 'kinds', 'tools', 'links'):

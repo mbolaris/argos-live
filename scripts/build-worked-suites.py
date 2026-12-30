@@ -14,8 +14,9 @@ from pathlib import Path
 import random
 
 OUT = Path(__file__).resolve().parents[1] / 'runtime/argoslive/data/ability'
-VERSIONS = {'long-jobs': '1.2.0', 'pc-admin': '1.2.0'}
+VERSIONS = {'long-jobs': '1.3.0', 'pc-admin': '1.2.0'}
 # pc-admin 1.2.0 is 1.1.0 without the last held-out question of each type, so both keep that seed.
+# long-jobs 1.3.0 keeps twelve questions of 1.2.0, so it keeps that seed too.
 SEEDS = {'long-jobs': '1.2.0', 'pc-admin': '1.1.0'}
 # Practice and held-out questions use different names, so a remembered name helps nobody.
 NAMES = {
@@ -41,6 +42,9 @@ def keys(**wanted):
 # In trials with 16,384-token answers, qwen3.8:27b got 73 of 78 questions right on combining notes,
 # planning two days, fixing programs and working back from unreadable numbers. It lost track more often
 # when many steps depend on each other (39 of 54), so from 1.2.0 this suite is only that.
+# In twelve runs of 1.2.0, 79% of the practice answers were right, which left little room to show a gain. 1.3.0
+# keeps half of its questions and adds the row of boxes (4 of 8 trial questions right with 40 steps, in 6,781 to
+# 11,688 tokens). Longer questions of any type mostly ran into the 16,384-token limit instead.
 # A question is only used if every listed slip, such as misreading one rule, changes its answer.
 
 def matters(work, slips):
@@ -186,6 +190,59 @@ def queue(rng, level, names):
             'closed, but no job may start there.\nIn which order do the jobs finish, when does the last one finish, and how many interruptions were there?')
     return (text + keys(order='all job letters in the order they finish, joined by commas with no spaces', minute='integer, minute the last job finishes',
                         interruptions='integer'), answer)
+
+
+def shelf(rng, level, names):
+    """Carry out a long list of small changes to one row of boxes. The level is the number of steps."""
+    slips = ('no going back', 'left and right swapped in tests', 'parts are never turned round')
+    boxes = 'ABCDEFGHJKLM'
+    while True:
+        start = ''.join(rng.sample(boxes, len(boxes)))
+        steps = []
+        for n in range(1, level + 1):
+            kind = rng.choices(('swap', 'after', 'turn', 'test', 'place', 'back'), (3, 4, 3, 5, 3, 2 if n > 8 else 0))[0]
+            x, y, z = rng.sample(boxes, 3)
+            low, high = sorted(rng.sample(range(1, len(boxes) + 1), 2))
+            steps.append(dict(swap=(kind, x, y), after=(kind, x, y), turn=(kind, low, max(high, min(low + 2, 12))), test=(kind, x, y, z),
+                              place=(kind, *rng.sample(range(1, 13), 2)), back=(kind, rng.randint(max(2, n - 9), max(2, n - 2))))[kind])
+
+        def work(slip):
+            row, before, front = list(start), {}, 0
+            for n, (kind, *a) in enumerate(steps, 1):
+                before[n] = list(row)
+                if kind == 'swap':
+                    i, j = map(row.index, a)
+                    row[i], row[j] = row[j], row[i]
+                elif kind == 'after':
+                    row.remove(a[0])
+                    row.insert(row.index(a[1]) + 1, a[0])
+                elif kind == 'turn' and slip != slips[2]:
+                    row[a[0] - 1:a[1]] = row[a[0] - 1:a[1]][::-1]
+                elif kind == 'test':
+                    yes = (row.index(a[0]) < row.index(a[1])) != (slip == slips[1])
+                    front += yes
+                    row.remove(a[2])
+                    row.insert(0 if yes else len(row), a[2])
+                elif kind == 'place':
+                    row.insert(a[1] - 1, row.pop(a[0] - 1))
+                elif kind == 'back' and slip != slips[0]:
+                    row = list(before[a[0]])
+                if not slip and kind != 'turn' and row == before[n]:
+                    return None  # every step has to change something
+            return dict(order=''.join(row), fronts=front)
+        answer = matters(work, slips)
+        if answer:
+            break
+    say = dict(swap='{} and {} trade places', after='{} goes just right of {}', turn='turn round positions {} to {}',
+               test='if {} is left of {}, {} goes to the far left, else to the far right', place='the box at position {} goes to position {}',
+               back='put the row back as it was just before step {}')
+    text = ('Twelve boxes stand in a row. From left to right, positions 1 to 12: ' + ' '.join(start) + '\nCarry out these steps in order:\n'
+            + '\n'.join(f'{n}. ' + say[kind].format(*a) for n, (kind, *a) in enumerate(steps, 1))
+            + '\nRules:\n- A box that moves is taken out first, the gap closes, and then it is put in. "Goes to position 5" means it stands at position 5 afterwards.\n'
+            '- Turning round positions 3 to 6 puts the boxes at those positions in the opposite order.\n'
+            '- Putting the row back restores the whole row, and then the next step on the list follows. Steps are never repeated.\n'
+            'How does the row end, and in how many of the "if" steps did a box go to the far left? Count every "if" step that was carried out, also when the row was put back later.')
+    return (text + keys(order='the 12 letters from left to right with no spaces', fronts='integer'), answer)
 
 
 # ---- pc-admin --------------------------------------------------------------------------------
@@ -457,18 +514,21 @@ def incident(rng, level, names):
             dict(cause=root, restart_order=','.join(sequence), outage_seconds=clock - true[root]))
 
 
-SUITES = {'long-jobs': dict(queue=queue, recover=recover),
+SUITES = {'long-jobs': dict(queue=queue, recover=recover, shelf=shelf),
           'pc-admin': dict(storage=storage, access=access, network=network, backup=backup, incident=incident)}
 # Set from separate trial questions on qwen3.8:27b: pc-admin on 2026-12-26 with 8,192-token answers,
 # where larger network questions mostly ran out of tokens, and long-jobs on 2026-12-28 with 16,384.
 # The levels are used in turn within each half.
-LEVELS = dict(queue=(8, 11), recover=(16, 20, 24), storage=(16,), access=(9,), network=(4,), backup=(16,), incident=(12,))
+LEVELS = dict(queue=(8, 11), recover=(16, 20, 24), shelf=(40,), storage=(16,), access=(9,), network=(4,), backup=(16,), incident=(12,))
 # A campaign gave one run 30 minutes and four runs two hours when these sizes were set (45 minutes
 # and three hours since 2026-12-27), and these questions take about a minute each. All 30 pc-admin questions took 1,799 and 1,821 seconds.
 # Two long-jobs rounds on 2026-12-28 with 6 and 6 changed 5 of 12 practice answers and got none wrong
 # twice, so scores move by luck. More practice questions leave more room to show a gain in the same time.
 HALF = {'long-jobs': 8, 'pc-admin': 3}
 HELD_OUT = {'long-jobs': 4, 'pc-admin': 2}
+# Which numbers long-jobs asks. The queue and recover questions are unchanged from 1.2.0 and mostly those answered
+# wrong most often. Number 10 of queue is left out because it ran out of answer tokens in half of its runs.
+ASKED = dict(queue=(1, 4, 6, 8, 11, 12), recover=(3, 4, 6, 8, 9, 12), shelf=tuple(range(1, 13)))
 
 
 def make(suite, family, number, partition, level, seed=None):
@@ -487,7 +547,8 @@ def make(suite, family, number, partition, level, seed=None):
 def build(suite):
     items = [make(suite, family, number, 'practice' if number <= HALF[suite] else 'heldout',
                   LEVELS[family][(number - 1) % HALF[suite] % len(LEVELS[family])])
-             for number in range(1, HALF[suite] + HELD_OUT[suite] + 1) for family in SUITES[suite]]
+             for number in range(1, HALF[suite] + HELD_OUT[suite] + 1) for family in SUITES[suite]
+             if suite != 'long-jobs' or number in ASKED[family]]
     return dict(schema='argos-ability-suite/1', suite=suite, version=VERSIONS[suite], license='MIT', source='original-argos-live',
                 omitted_categories=['code-execution'], items=items)
 

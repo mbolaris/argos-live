@@ -1,7 +1,7 @@
 {
  "schema": "argos-ability-suite/1",
  "suite": "long-jobs",
- "version": "1.2.0",
+ "version": "1.3.0",
  "license": "MIT",
  "source": "original-argos-live",
  "omitted_categories": [
@@ -27,78 +27,38 @@
    "malformed": "The answer is B,C,A,D,E,H,F,G"
   },
   {
-   "id": "recover-01",
-   "category": "recover",
-   "prompt": "A runbook has 8 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. seal: 9 min, undo 3 min, main tool results in order: timeout, busy, timeout, busy, ok, timeout, busy, busy, busy, timeout, timeout, busy, busy, timeout. Spare tool: ok.\n2. report: 11 min, undo 3 min, main tool results in order: timeout, busy, ok, ok, busy, timeout, timeout, ok, ok, timeout, timeout, timeout, ok, busy. Spare tool: ok.\n3. load: 6 min, undo 6 min, main tool results in order: timeout, timeout, busy, busy, timeout, ok, timeout, timeout, timeout, timeout, ok, busy, busy, ok. No spare tool.\n4. brief: 9 min, undo 6 min, main tool results in order: timeout, timeout, ok, timeout, timeout, busy, timeout, timeout, timeout, timeout, timeout, timeout, busy, ok. Spare tool: ok.\n5. stow: 11 min, undo 2 min, main tool results in order: timeout, timeout, ok, busy, timeout, timeout, timeout, timeout, timeout, ok, ok, timeout, timeout, timeout. No spare tool.\n6. track: 12 min, undo 6 min, main tool results in order: timeout, ok, ok, timeout, timeout, ok, timeout, timeout, ok, ok, timeout, timeout, timeout, timeout. Spare tool: ok.\n7. launch: 3 min, undo 3 min, main tool results in order: ok, ok, ok, timeout, timeout, busy, ok, timeout, timeout, ok, ok, busy, ok, timeout. No spare tool.\n8. pack: 4 min, undo 3 min, main tool results in order: timeout, ok, busy, timeout, timeout, timeout, ok, ok, ok, busy, busy, busy, timeout, timeout. Spare tool: ok.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- Two busy answers in a row in the same try count as one timeout towards ending the try, but cost only their own 5 minutes each. A third busy answer in a row starts a new pair.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- A step that was done and later undone takes 2 minutes less than it otherwise would when it is done again, with either tool.\n- There is a save point just before step 5 and just before step 6 and just before step 7 and just before step 8.\n- When a step fails, go back to the nearest save point. A save point just before the failed step itself counts, and then nothing is undone. Otherwise undo the finished steps back to that save point, newest first, each costing its undo minutes. With no save point that early, undo all finished steps. Then carry on from there. At the third failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
+   "id": "shelf-01",
+   "category": "shelf",
+   "prompt": "Twelve boxes stand in a row. From left to right, positions 1 to 12: D E K J G C M L H F A B\nCarry out these steps in order:\n1. K goes just right of A\n2. the box at position 4 goes to position 6\n3. if L is left of K, B goes to the far left, else to the far right\n4. K goes just right of E\n5. turn round positions 6 to 12\n6. turn round positions 1 to 12\n7. A goes just right of D\n8. if E is left of F, K goes to the far left, else to the far right\n9. C and A trade places\n10. put the row back as it was just before step 3\n11. M and F trade places\n12. J and C trade places\n13. A goes just right of B\n14. K and G trade places\n15. put the row back as it was just before step 11\n16. H goes just right of M\n17. if F is left of B, G goes to the far left, else to the far right\n18. the box at position 9 goes to position 8\n19. turn round positions 7 to 9\n20. G goes just right of F\n21. H and L trade places\n22. if K is left of G, E goes to the far left, else to the far right\n23. D and F trade places\n24. K goes just right of J\n25. if J is left of B, M goes to the far left, else to the far right\n26. the box at position 7 goes to position 8\n27. C goes just right of F\n28. H goes just right of D\n29. F goes just right of A\n30. M goes just right of G\n31. if A is left of K, J goes to the far left, else to the far right\n32. put the row back as it was just before step 30\n33. if D is left of B, H goes to the far left, else to the far right\n34. C goes just right of G\n35. G goes just right of C\n36. if H is left of J, A goes to the far left, else to the far right\n37. turn round positions 4 to 6\n38. if D is left of A, F goes to the far left, else to the far right\n39. the box at position 8 goes to position 7\n40. put the row back as it was just before step 37\nRules:\n- A box that moves is taken out first, the gap closes, and then it is put in. \"Goes to position 5\" means it stands at position 5 afterwards.\n- Turning round positions 3 to 6 puts the boxes at those positions in the opposite order.\n- Putting the row back restores the whole row, and then the next step on the list follows. Steps are never repeated.\nHow does the row end, and in how many of the \"if\" steps did a box go to the far left? Count every \"if\" step that was carried out, also when the row was put back later. You may show your work. End with one JSON object with exactly these keys: \"order\" (the 12 letters from left to right with no spaces), \"fronts\" (integer).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "practice",
     "expected": {
-     "state": "stopped",
-     "steps_done": 4,
-     "minutes": 287,
-     "calls": 29
+     "order": "AHMJKCGDLFBE",
+     "fronts": 5
     }
    },
-   "reference": "{\"state\":\"stopped\",\"steps_done\":4,\"minutes\":287,\"calls\":29}",
-   "wrong": "{\"state\":\"stoppedx\",\"steps_done\":4,\"minutes\":287,\"calls\":29}",
-   "malformed": "The answer is stopped"
+   "reference": "{\"order\":\"AHMJKCGDLFBE\",\"fronts\":5}",
+   "wrong": "{\"order\":\"AHMJKCGDLFBEx\",\"fronts\":5}",
+   "malformed": "The answer is AHMJKCGDLFBE"
   },
   {
-   "id": "queue-02",
-   "category": "queue",
-   "prompt": "A workshop has two benches and one press. 9 jobs arrive during the day. Minutes are counted from opening.\nA: arrives at minute 0, 28 minutes of work, priority 3\nB: arrives at minute 19, 23 minutes of work, priority 2, needs the press\nC: arrives at minute 27, 12 minutes of work, priority 1\nD: arrives at minute 31, 28 minutes of work, priority 2, needs the press\nE: arrives at minute 33, 40 minutes of work, priority 2\nF: arrives at minute 57, 25 minutes of work, priority 1\nG: arrives at minute 60, 40 minutes of work, priority 1\nH: arrives at minute 68, 27 minutes of work, priority 3, needs the press\nI: arrives at minute 118, 40 minutes of work, priority 2, needs the press\nRules:\n- Priority 1 is the most urgent, then 2, then 3.\n- In any minute things happen in this order: finished jobs leave, new jobs arrive, free open benches choose a job (bench 1 before bench 2), and then a priority 1 job may interrupt.\n- A free open bench takes the waiting job with the most urgent priority, and among equals the one that arrived first. A job that needs the press is passed over while a job that needs the press is on the other bench.\n- When a bench chooses, a job that arrived 50 or more minutes ago counts as one priority more urgent than listed, but never more urgent than 1.\n- If a priority 1 job has just arrived and no bench took it in that minute, it interrupts a job on an open bench at once. It interrupts the job with the least urgent listed priority, or the one on bench 2 if both are equal. A job with listed priority 1 is never interrupted.\n- An interrupted job waits again, with its old arrival time. It keeps the work already done, but needs 5 more minutes in all for each interruption. It needs the press again when it goes on.\n- Bench 2 is closed from minute 63 until minute 120, when it opens again. A job already on it goes on there and cannot be interrupted while the bench is closed, but no job may start there.\nIn which order do the jobs finish, when does the last one finish, and how many interruptions were there? You may show your work. End with one JSON object with exactly these keys: \"order\" (all job letters in the order they finish, joined by commas with no spaces), \"minute\" (integer, minute the last job finishes), \"interruptions\" (integer).",
+   "id": "shelf-02",
+   "category": "shelf",
+   "prompt": "Twelve boxes stand in a row. From left to right, positions 1 to 12: H F K E G J D A B L M C\nCarry out these steps in order:\n1. if H is left of A, F goes to the far left, else to the far right\n2. F and M trade places\n3. turn round positions 9 to 11\n4. turn round positions 1 to 8\n5. if A is left of B, G goes to the far left, else to the far right\n6. if F is left of D, E goes to the far left, else to the far right\n7. if M is left of K, A goes to the far left, else to the far right\n8. the box at position 11 goes to position 7\n9. put the row back as it was just before step 7\n10. if H is left of M, C goes to the far left, else to the far right\n11. J goes just right of G\n12. put the row back as it was just before step 9\n13. D and K trade places\n14. if D is left of J, C goes to the far left, else to the far right\n15. if A is left of B, G goes to the far left, else to the far right\n16. C and H trade places\n17. if M is left of D, A goes to the far left, else to the far right\n18. the box at position 5 goes to position 1\n19. if K is left of G, L goes to the far left, else to the far right\n20. C goes just right of E\n21. the box at position 4 goes to position 8\n22. turn round positions 2 to 12\n23. the box at position 12 goes to position 11\n24. if C is left of D, B goes to the far left, else to the far right\n25. C goes just right of J\n26. the box at position 4 goes to position 10\n27. M and E trade places\n28. if D is left of K, E goes to the far left, else to the far right\n29. K goes just right of B\n30. L goes just right of M\n31. J goes just right of M\n32. if F is left of C, K goes to the far left, else to the far right\n33. if J is left of M, H goes to the far left, else to the far right\n34. the box at position 4 goes to position 10\n35. E goes just right of B\n36. put the row back as it was just before step 33\n37. turn round positions 4 to 10\n38. turn round positions 5 to 9\n39. turn round positions 3 to 8\n40. if G is left of B, D goes to the far left, else to the far right\nRules:\n- A box that moves is taken out first, the gap closes, and then it is put in. \"Goes to position 5\" means it stands at position 5 afterwards.\n- Turning round positions 3 to 6 puts the boxes at those positions in the opposite order.\n- Putting the row back restores the whole row, and then the next step on the list follows. Steps are never repeated.\nHow does the row end, and in how many of the \"if\" steps did a box go to the far left? Count every \"if\" step that was carried out, also when the row was put back later. You may show your work. End with one JSON object with exactly these keys: \"order\" (the 12 letters from left to right with no spaces), \"fronts\" (integer).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "practice",
     "expected": {
-     "order": "C,B,F,G,D,A,E,H,I",
-     "minute": 193,
-     "interruptions": 3
+     "order": "EBJMFCALHGKD",
+     "fronts": 6
     }
    },
-   "reference": "{\"order\":\"C,B,F,G,D,A,E,H,I\",\"minute\":193,\"interruptions\":3}",
-   "wrong": "{\"order\":\"C,B,F,G,D,A,E,H,Ix\",\"minute\":193,\"interruptions\":3}",
-   "malformed": "The answer is C,B,F,G,D,A,E,H,I"
-  },
-  {
-   "id": "recover-02",
-   "category": "recover",
-   "prompt": "A runbook has 8 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. load: 12 min, undo 4 min, main tool results in order: ok, busy, timeout, ok, timeout, timeout, ok, busy, timeout, ok, timeout, timeout, timeout, busy, timeout, timeout. No spare tool.\n2. pack: 6 min, undo 1 min, main tool results in order: timeout, timeout, ok, timeout, timeout, busy, busy, timeout, ok, busy, timeout, busy, busy, timeout, timeout, timeout. No spare tool.\n3. brief: 11 min, undo 6 min, main tool results in order: timeout, timeout, busy, ok, ok, busy, ok, timeout, timeout, timeout, timeout, timeout, timeout, timeout, timeout, busy. Spare tool: ok.\n4. report: 5 min, undo 4 min, main tool results in order: ok, timeout, ok, busy, timeout, timeout, ok, busy, timeout, timeout, timeout, busy, timeout, timeout, ok, busy. Spare tool: timeout.\n5. stow: 9 min, undo 3 min, main tool results in order: timeout, busy, busy, ok, busy, busy, timeout, ok, timeout, timeout, timeout, busy, timeout, timeout, timeout, timeout. Spare tool: timeout.\n6. track: 6 min, undo 2 min, main tool results in order: timeout, ok, timeout, ok, timeout, ok, timeout, ok, timeout, timeout, ok, busy, busy, timeout, busy, timeout. No spare tool.\n7. launch: 3 min, undo 5 min, main tool results in order: timeout, timeout, timeout, ok, busy, ok, ok, ok, busy, timeout, ok, ok, timeout, timeout, busy, timeout. Spare tool: ok.\n8. seal: 7 min, undo 3 min, main tool results in order: timeout, timeout, timeout, timeout, timeout, busy, ok, timeout, busy, ok, ok, timeout, timeout, timeout, busy, busy. Spare tool: timeout.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- Two busy answers in a row in the same try count as one timeout towards ending the try, but cost only their own 5 minutes each. A third busy answer in a row starts a new pair.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- A step that was done and later undone takes 2 minutes less than it otherwise would when it is done again, with either tool.\n- There is a save point just before step 2 and just before step 4 and just before step 6 and just before step 7.\n- When a step fails, go back to the nearest save point. A save point just before the failed step itself counts, and then nothing is undone. Otherwise undo the finished steps back to that save point, newest first, each costing its undo minutes. With no save point that early, undo all finished steps. Then carry on from there. At the third failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "practice",
-    "expected": {
-     "state": "stopped",
-     "steps_done": 6,
-     "minutes": 218,
-     "calls": 23
-    }
-   },
-   "reference": "{\"state\":\"stopped\",\"steps_done\":6,\"minutes\":218,\"calls\":23}",
-   "wrong": "{\"state\":\"stoppedx\",\"steps_done\":6,\"minutes\":218,\"calls\":23}",
-   "malformed": "The answer is stopped"
-  },
-  {
-   "id": "queue-03",
-   "category": "queue",
-   "prompt": "A workshop has two benches and one press. 8 jobs arrive during the day. Minutes are counted from opening.\nA: arrives at minute 0, 40 minutes of work, priority 3, needs the press\nB: arrives at minute 3, 33 minutes of work, priority 2\nC: arrives at minute 5, 39 minutes of work, priority 1\nD: arrives at minute 8, 34 minutes of work, priority 1\nE: arrives at minute 54, 41 minutes of work, priority 2, needs the press\nF: arrives at minute 66, 22 minutes of work, priority 2\nG: arrives at minute 88, 44 minutes of work, priority 2\nH: arrives at minute 107, 19 minutes of work, priority 2\nRules:\n- Priority 1 is the most urgent, then 2, then 3.\n- In any minute things happen in this order: finished jobs leave, new jobs arrive, free open benches choose a job (bench 1 before bench 2), and then a priority 1 job may interrupt.\n- A free open bench takes the waiting job with the most urgent priority, and among equals the one that arrived first. A job that needs the press is passed over while a job that needs the press is on the other bench.\n- When a bench chooses, a job that arrived 40 or more minutes ago counts as one priority more urgent than listed, but never more urgent than 1.\n- If a priority 1 job has just arrived and no bench took it in that minute, it interrupts a job on an open bench at once. It interrupts the job with the least urgent listed priority, or the one on bench 2 if both are equal. A job with listed priority 1 is never interrupted.\n- An interrupted job waits again, with its old arrival time. It keeps the work already done, but needs 5 more minutes in all for each interruption. It needs the press again when it goes on.\n- Bench 2 is closed from minute 42 until minute 101, when it opens again. A job already on it goes on there and cannot be interrupted while the bench is closed, but no job may start there.\nIn which order do the jobs finish, when does the last one finish, and how many interruptions were there? You may show your work. End with one JSON object with exactly these keys: \"order\" (all job letters in the order they finish, joined by commas with no spaces), \"minute\" (integer, minute the last job finishes), \"interruptions\" (integer).",
-   "scorer": {
-    "kind": "json",
-    "reply": "last-object",
-    "partition": "practice",
-    "expected": {
-     "order": "D,C,B,A,F,E,G,H",
-     "minute": 177,
-     "interruptions": 2
-    }
-   },
-   "reference": "{\"order\":\"D,C,B,A,F,E,G,H\",\"minute\":177,\"interruptions\":2}",
-   "wrong": "{\"order\":\"D,C,B,A,F,E,G,Hx\",\"minute\":177,\"interruptions\":2}",
-   "malformed": "The answer is D,C,B,A,F,E,G,H"
+   "reference": "{\"order\":\"EBJMFCALHGKD\",\"fronts\":6}",
+   "wrong": "{\"order\":\"EBJMFCALHGKDx\",\"fronts\":6}",
+   "malformed": "The answer is EBJMFCALHGKD"
   },
   {
    "id": "recover-03",
@@ -118,6 +78,23 @@
    "reference": "{\"state\":\"stopped\",\"steps_done\":7,\"minutes\":202,\"calls\":24}",
    "wrong": "{\"state\":\"stoppedx\",\"steps_done\":7,\"minutes\":202,\"calls\":24}",
    "malformed": "The answer is stopped"
+  },
+  {
+   "id": "shelf-03",
+   "category": "shelf",
+   "prompt": "Twelve boxes stand in a row. From left to right, positions 1 to 12: E H J L D M K C F A B G\nCarry out these steps in order:\n1. E goes just right of G\n2. A and D trade places\n3. turn round positions 7 to 10\n4. A goes just right of C\n5. the box at position 6 goes to position 11\n6. the box at position 3 goes to position 1\n7. turn round positions 2 to 9\n8. F goes just right of B\n9. L goes just right of K\n10. C goes just right of D\n11. E and B trade places\n12. turn round positions 3 to 6\n13. if G is left of C, A goes to the far left, else to the far right\n14. J and A trade places\n15. if G is left of A, D goes to the far left, else to the far right\n16. H goes just right of M\n17. if C is left of H, E goes to the far left, else to the far right\n18. put the row back as it was just before step 13\n19. the box at position 7 goes to position 9\n20. C and E trade places\n21. the box at position 5 goes to position 12\n22. the box at position 11 goes to position 6\n23. if G is left of J, F goes to the far left, else to the far right\n24. A goes just right of E\n25. F goes just right of A\n26. M and E trade places\n27. the box at position 1 goes to position 11\n28. turn round positions 2 to 12\n29. M goes just right of F\n30. the box at position 4 goes to position 12\n31. turn round positions 2 to 4\n32. if J is left of E, B goes to the far left, else to the far right\n33. turn round positions 4 to 7\n34. put the row back as it was just before step 30\n35. M goes just right of A\n36. the box at position 6 goes to position 9\n37. J goes just right of G\n38. put the row back as it was just before step 31\n39. if J is left of D, G goes to the far left, else to the far right\n40. the box at position 5 goes to position 1\nRules:\n- A box that moves is taken out first, the gap closes, and then it is put in. \"Goes to position 5\" means it stands at position 5 afterwards.\n- Turning round positions 3 to 6 puts the boxes at those positions in the opposite order.\n- Putting the row back restores the whole row, and then the next step on the list follows. Steps are never repeated.\nHow does the row end, and in how many of the \"if\" steps did a box go to the far left? Count every \"if\" step that was carried out, also when the row was put back later. You may show your work. End with one JSON object with exactly these keys: \"order\" (the 12 letters from left to right with no spaces), \"fronts\" (integer).",
+   "scorer": {
+    "kind": "json",
+    "reply": "last-object",
+    "partition": "practice",
+    "expected": {
+     "order": "HEKDJBFMALCG",
+     "fronts": 1
+    }
+   },
+   "reference": "{\"order\":\"HEKDJBFMALCG\",\"fronts\":1}",
+   "wrong": "{\"order\":\"HEKDJBFMALCGx\",\"fronts\":1}",
+   "malformed": "The answer is HEKDJBFMALCG"
   },
   {
    "id": "queue-04",
@@ -157,41 +134,38 @@
    "malformed": "The answer is stopped"
   },
   {
-   "id": "queue-05",
-   "category": "queue",
-   "prompt": "A workshop has two benches and one press. 8 jobs arrive during the day. Minutes are counted from opening.\nA: arrives at minute 0, 14 minutes of work, priority 1\nB: arrives at minute 23, 31 minutes of work, priority 3\nC: arrives at minute 31, 16 minutes of work, priority 2\nD: arrives at minute 32, 28 minutes of work, priority 1\nE: arrives at minute 43, 29 minutes of work, priority 3, needs the press\nF: arrives at minute 53, 39 minutes of work, priority 2, needs the press\nG: arrives at minute 54, 17 minutes of work, priority 3, needs the press\nH: arrives at minute 64, 13 minutes of work, priority 1\nRules:\n- Priority 1 is the most urgent, then 2, then 3.\n- In any minute things happen in this order: finished jobs leave, new jobs arrive, free open benches choose a job (bench 1 before bench 2), and then a priority 1 job may interrupt.\n- A free open bench takes the waiting job with the most urgent priority, and among equals the one that arrived first. A job that needs the press is passed over while a job that needs the press is on the other bench.\n- When a bench chooses, a job that arrived 50 or more minutes ago counts as one priority more urgent than listed, but never more urgent than 1.\n- If a priority 1 job has just arrived and no bench took it in that minute, it interrupts a job on an open bench at once. It interrupts the job with the least urgent listed priority, or the one on bench 2 if both are equal. A job with listed priority 1 is never interrupted.\n- An interrupted job waits again, with its old arrival time. It keeps the work already done, but needs 5 more minutes in all for each interruption. It needs the press again when it goes on.\n- Bench 2 is closed from minute 37 until minute 107, when it opens again. A job already on it goes on there and cannot be interrupted while the bench is closed, but no job may start there.\nIn which order do the jobs finish, when does the last one finish, and how many interruptions were there? You may show your work. End with one JSON object with exactly these keys: \"order\" (all job letters in the order they finish, joined by commas with no spaces), \"minute\" (integer, minute the last job finishes), \"interruptions\" (integer).",
+   "id": "shelf-04",
+   "category": "shelf",
+   "prompt": "Twelve boxes stand in a row. From left to right, positions 1 to 12: F E H D G L B J A K M C\nCarry out these steps in order:\n1. L goes just right of J\n2. the box at position 12 goes to position 11\n3. turn round positions 2 to 5\n4. M goes just right of J\n5. the box at position 12 goes to position 1\n6. A goes just right of M\n7. if K is left of M, C goes to the far left, else to the far right\n8. the box at position 6 goes to position 4\n9. turn round positions 4 to 12\n10. if C is left of K, M goes to the far left, else to the far right\n11. if H is left of B, K goes to the far left, else to the far right\n12. K and J trade places\n13. if K is left of E, G goes to the far left, else to the far right\n14. if H is left of K, C goes to the far left, else to the far right\n15. C goes just right of D\n16. M and A trade places\n17. put the row back as it was just before step 11\n18. if A is left of B, L goes to the far left, else to the far right\n19. put the row back as it was just before step 17\n20. G goes just right of H\n21. turn round positions 1 to 12\n22. the box at position 3 goes to position 12\n23. E and J trade places\n24. if L is left of M, K goes to the far left, else to the far right\n25. the box at position 8 goes to position 7\n26. the box at position 3 goes to position 1\n27. turn round positions 1 to 3\n28. put the row back as it was just before step 25\n29. the box at position 6 goes to position 1\n30. M goes just right of A\n31. if G is left of E, F goes to the far left, else to the far right\n32. if E is left of G, F goes to the far left, else to the far right\n33. J and M trade places\n34. turn round positions 10 to 12\n35. L and B trade places\n36. E and L trade places\n37. turn round positions 2 to 12\n38. put the row back as it was just before step 35\n39. put the row back as it was just before step 30\n40. the box at position 2 goes to position 6\nRules:\n- A box that moves is taken out first, the gap closes, and then it is put in. \"Goes to position 5\" means it stands at position 5 afterwards.\n- Turning round positions 3 to 6 puts the boxes at those positions in the opposite order.\n- Putting the row back restores the whole row, and then the next step on the list follows. Steps are never repeated.\nHow does the row end, and in how many of the \"if\" steps did a box go to the far left? Count every \"if\" step that was carried out, also when the row was put back later. You may show your work. End with one JSON object with exactly these keys: \"order\" (the 12 letters from left to right with no spaces), \"fronts\" (integer).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "practice",
     "expected": {
-     "order": "A,C,D,H,B,F,E,G",
-     "minute": 190,
-     "interruptions": 2
+     "order": "CGJMLBDFAEHK",
+     "fronts": 5
     }
    },
-   "reference": "{\"order\":\"A,C,D,H,B,F,E,G\",\"minute\":190,\"interruptions\":2}",
-   "wrong": "{\"order\":\"A,C,D,H,B,F,E,Gx\",\"minute\":190,\"interruptions\":2}",
-   "malformed": "The answer is A,C,D,H,B,F,E,G"
+   "reference": "{\"order\":\"CGJMLBDFAEHK\",\"fronts\":5}",
+   "wrong": "{\"order\":\"CGJMLBDFAEHKx\",\"fronts\":5}",
+   "malformed": "The answer is CGJMLBDFAEHK"
   },
   {
-   "id": "recover-05",
-   "category": "recover",
-   "prompt": "A runbook has 8 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. report: 4 min, undo 2 min, main tool results in order: timeout, timeout, ok, timeout, busy, timeout, timeout, ok, timeout, ok, timeout, ok, timeout, timeout, busy, timeout. Spare tool: ok.\n2. track: 8 min, undo 6 min, main tool results in order: ok, ok, ok, timeout, timeout, ok, timeout, timeout, timeout, busy, busy, timeout, timeout, timeout, timeout, ok. No spare tool.\n3. launch: 4 min, undo 1 min, main tool results in order: ok, ok, timeout, timeout, timeout, timeout, timeout, busy, timeout, timeout, timeout, timeout, ok, timeout, ok, timeout. Spare tool: ok.\n4. seal: 8 min, undo 1 min, main tool results in order: timeout, busy, busy, ok, busy, timeout, timeout, ok, ok, ok, ok, ok, timeout, ok, ok, timeout. No spare tool.\n5. load: 6 min, undo 5 min, main tool results in order: timeout, ok, timeout, timeout, ok, timeout, timeout, timeout, ok, ok, ok, timeout, timeout, timeout, timeout, timeout. Spare tool: ok.\n6. stow: 5 min, undo 5 min, main tool results in order: ok, ok, busy, busy, timeout, timeout, ok, ok, timeout, timeout, timeout, timeout, timeout, busy, timeout, timeout. Spare tool: timeout.\n7. brief: 7 min, undo 6 min, main tool results in order: timeout, timeout, timeout, busy, ok, busy, timeout, ok, timeout, ok, timeout, timeout, ok, ok, timeout, timeout. Spare tool: ok.\n8. pack: 12 min, undo 6 min, main tool results in order: timeout, busy, timeout, timeout, timeout, ok, timeout, timeout, timeout, ok, busy, ok, busy, timeout, busy, timeout. No spare tool.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- Two busy answers in a row in the same try count as one timeout towards ending the try, but cost only their own 5 minutes each. A third busy answer in a row starts a new pair.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- A step that was done and later undone takes 2 minutes less than it otherwise would when it is done again, with either tool.\n- There is a save point just before step 2 and just before step 4 and just before step 5 and just before step 6.\n- When a step fails, go back to the nearest save point. A save point just before the failed step itself counts, and then nothing is undone. Otherwise undo the finished steps back to that save point, newest first, each costing its undo minutes. With no save point that early, undo all finished steps. Then carry on from there. At the third failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
+   "id": "shelf-05",
+   "category": "shelf",
+   "prompt": "Twelve boxes stand in a row. From left to right, positions 1 to 12: C L E J B G D A K H F M\nCarry out these steps in order:\n1. J and G trade places\n2. H goes just right of B\n3. turn round positions 3 to 11\n4. M goes just right of B\n5. E and F trade places\n6. B goes just right of F\n7. F and J trade places\n8. G goes just right of K\n9. E and C trade places\n10. the box at position 9 goes to position 4\n11. turn round positions 5 to 7\n12. D goes just right of L\n13. the box at position 9 goes to position 11\n14. if F is left of C, M goes to the far left, else to the far right\n15. if F is left of J, A goes to the far left, else to the far right\n16. if G is left of M, L goes to the far left, else to the far right\n17. put the row back as it was just before step 11\n18. if K is left of A, H goes to the far left, else to the far right\n19. if J is left of E, H goes to the far left, else to the far right\n20. H goes just right of J\n21. turn round positions 1 to 3\n22. the box at position 1 goes to position 3\n23. if B is left of H, M goes to the far left, else to the far right\n24. turn round positions 3 to 10\n25. the box at position 1 goes to position 2\n26. put the row back as it was just before step 19\n27. if J is left of A, D goes to the far left, else to the far right\n28. the box at position 9 goes to position 1\n29. A goes just right of K\n30. A goes just right of H\n31. turn round positions 1 to 8\n32. K goes just right of H\n33. the box at position 9 goes to position 4\n34. put the row back as it was just before step 25\n35. if L is left of E, B goes to the far left, else to the far right\n36. turn round positions 1 to 9\n37. if J is left of F, D goes to the far left, else to the far right\n38. if E is left of B, L goes to the far left, else to the far right\n39. K and E trade places\n40. turn round positions 2 to 9\nRules:\n- A box that moves is taken out first, the gap closes, and then it is put in. \"Goes to position 5\" means it stands at position 5 afterwards.\n- Turning round positions 3 to 6 puts the boxes at those positions in the opposite order.\n- Putting the row back restores the whole row, and then the next step on the list follows. Steps are never repeated.\nHow does the row end, and in how many of the \"if\" steps did a box go to the far left? Count every \"if\" step that was carried out, also when the row was put back later. You may show your work. End with one JSON object with exactly these keys: \"order\" (the 12 letters from left to right with no spaces), \"fronts\" (integer).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "practice",
     "expected": {
-     "state": "stopped",
-     "steps_done": 5,
-     "minutes": 213,
-     "calls": 24
+     "order": "LEBKHJFAGCMD",
+     "fronts": 4
     }
    },
-   "reference": "{\"state\":\"stopped\",\"steps_done\":5,\"minutes\":213,\"calls\":24}",
-   "wrong": "{\"state\":\"stoppedx\",\"steps_done\":5,\"minutes\":213,\"calls\":24}",
-   "malformed": "The answer is stopped"
+   "reference": "{\"order\":\"LEBKHJFAGCMD\",\"fronts\":4}",
+   "wrong": "{\"order\":\"LEBKHJFAGCMDx\",\"fronts\":4}",
+   "malformed": "The answer is LEBKHJFAGCMD"
   },
   {
    "id": "queue-06",
@@ -231,41 +205,38 @@
    "malformed": "The answer is stopped"
   },
   {
-   "id": "queue-07",
-   "category": "queue",
-   "prompt": "A workshop has two benches and one press. 8 jobs arrive during the day. Minutes are counted from opening.\nA: arrives at minute 0, 44 minutes of work, priority 3, needs the press\nB: arrives at minute 5, 45 minutes of work, priority 2, needs the press\nC: arrives at minute 12, 29 minutes of work, priority 2\nD: arrives at minute 16, 15 minutes of work, priority 1\nE: arrives at minute 25, 43 minutes of work, priority 1\nF: arrives at minute 53, 33 minutes of work, priority 1\nG: arrives at minute 77, 19 minutes of work, priority 2, needs the press\nH: arrives at minute 83, 19 minutes of work, priority 1\nRules:\n- Priority 1 is the most urgent, then 2, then 3.\n- In any minute things happen in this order: finished jobs leave, new jobs arrive, free open benches choose a job (bench 1 before bench 2), and then a priority 1 job may interrupt.\n- A free open bench takes the waiting job with the most urgent priority, and among equals the one that arrived first. A job that needs the press is passed over while a job that needs the press is on the other bench.\n- When a bench chooses, a job that arrived 30 or more minutes ago counts as one priority more urgent than listed, but never more urgent than 1.\n- If a priority 1 job has just arrived and no bench took it in that minute, it interrupts a job on an open bench at once. It interrupts the job with the least urgent listed priority, or the one on bench 2 if both are equal. A job with listed priority 1 is never interrupted.\n- An interrupted job waits again, with its old arrival time. It keeps the work already done, but needs 5 more minutes in all for each interruption. It needs the press again when it goes on.\n- Bench 2 is closed from minute 46 until minute 112, when it opens again. A job already on it goes on there and cannot be interrupted while the bench is closed, but no job may start there.\nIn which order do the jobs finish, when does the last one finish, and how many interruptions were there? You may show your work. End with one JSON object with exactly these keys: \"order\" (all job letters in the order they finish, joined by commas with no spaces), \"minute\" (integer, minute the last job finishes), \"interruptions\" (integer).",
+   "id": "shelf-06",
+   "category": "shelf",
+   "prompt": "Twelve boxes stand in a row. From left to right, positions 1 to 12: L M B H G J C D F A K E\nCarry out these steps in order:\n1. the box at position 4 goes to position 9\n2. if K is left of D, C goes to the far left, else to the far right\n3. the box at position 4 goes to position 12\n4. if C is left of K, M goes to the far left, else to the far right\n5. if B is left of C, D goes to the far left, else to the far right\n6. if B is left of F, A goes to the far left, else to the far right\n7. if E is left of G, C goes to the far left, else to the far right\n8. if L is left of J, D goes to the far left, else to the far right\n9. L goes just right of F\n10. if F is left of H, A goes to the far left, else to the far right\n11. G and E trade places\n12. the box at position 1 goes to position 9\n13. J goes just right of F\n14. if A is left of C, E goes to the far left, else to the far right\n15. J and G trade places\n16. J and D trade places\n17. if B is left of J, D goes to the far left, else to the far right\n18. put the row back as it was just before step 16\n19. turn round positions 2 to 12\n20. B and H trade places\n21. if E is left of D, F goes to the far left, else to the far right\n22. if A is left of E, G goes to the far left, else to the far right\n23. the box at position 8 goes to position 3\n24. the box at position 1 goes to position 11\n25. C goes just right of K\n26. K goes just right of E\n27. if D is left of H, M goes to the far left, else to the far right\n28. if G is left of A, D goes to the far left, else to the far right\n29. the box at position 8 goes to position 12\n30. if E is left of C, M goes to the far left, else to the far right\n31. K and E trade places\n32. if M is left of F, L goes to the far left, else to the far right\n33. A goes just right of G\n34. A and K trade places\n35. M and D trade places\n36. E goes just right of H\n37. B goes just right of L\n38. turn round positions 6 to 10\n39. turn round positions 3 to 6\n40. if A is left of G, F goes to the far left, else to the far right\nRules:\n- A box that moves is taken out first, the gap closes, and then it is put in. \"Goes to position 5\" means it stands at position 5 afterwards.\n- Turning round positions 3 to 6 puts the boxes at those positions in the opposite order.\n- Putting the row back restores the whole row, and then the next step on the list follows. Steps are never repeated.\nHow does the row end, and in how many of the \"if\" steps did a box go to the far left? Count every \"if\" step that was carried out, also when the row was put back later. You may show your work. End with one JSON object with exactly these keys: \"order\" (the 12 letters from left to right with no spaces), \"fronts\" (integer).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "practice",
     "expected": {
-     "order": "D,E,F,B,C,G,H,A",
-     "minute": 166,
-     "interruptions": 3
+     "order": "FLBMJADKGCHE",
+     "fronts": 8
     }
    },
-   "reference": "{\"order\":\"D,E,F,B,C,G,H,A\",\"minute\":166,\"interruptions\":3}",
-   "wrong": "{\"order\":\"D,E,F,B,C,G,H,Ax\",\"minute\":166,\"interruptions\":3}",
-   "malformed": "The answer is D,E,F,B,C,G,H,A"
+   "reference": "{\"order\":\"FLBMJADKGCHE\",\"fronts\":8}",
+   "wrong": "{\"order\":\"FLBMJADKGCHEx\",\"fronts\":8}",
+   "malformed": "The answer is FLBMJADKGCHE"
   },
   {
-   "id": "recover-07",
-   "category": "recover",
-   "prompt": "A runbook has 8 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. pack: 8 min, undo 5 min, main tool results in order: timeout, timeout, timeout, ok, ok, timeout, timeout, ok, timeout, timeout, timeout, busy, timeout, timeout. Spare tool: ok.\n2. seal: 12 min, undo 2 min, main tool results in order: busy, busy, timeout, timeout, busy, busy, timeout, ok, busy, ok, ok, busy, ok, busy. No spare tool.\n3. load: 10 min, undo 6 min, main tool results in order: timeout, ok, ok, busy, timeout, ok, timeout, ok, timeout, timeout, busy, timeout, ok, timeout. Spare tool: ok.\n4. track: 5 min, undo 1 min, main tool results in order: ok, ok, busy, timeout, ok, timeout, ok, ok, timeout, ok, busy, timeout, timeout, timeout. No spare tool.\n5. brief: 8 min, undo 1 min, main tool results in order: busy, timeout, busy, ok, timeout, timeout, busy, ok, timeout, timeout, timeout, timeout, timeout, timeout. Spare tool: ok.\n6. launch: 11 min, undo 6 min, main tool results in order: ok, timeout, timeout, ok, ok, timeout, timeout, ok, ok, ok, ok, ok, busy, timeout. No spare tool.\n7. stow: 6 min, undo 3 min, main tool results in order: busy, timeout, timeout, busy, timeout, timeout, timeout, ok, timeout, busy, timeout, timeout, busy, busy. Spare tool: timeout.\n8. report: 4 min, undo 6 min, main tool results in order: busy, ok, ok, timeout, ok, timeout, timeout, ok, timeout, timeout, timeout, busy, timeout, timeout. No spare tool.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- Two busy answers in a row in the same try count as one timeout towards ending the try, but cost only their own 5 minutes each. A third busy answer in a row starts a new pair.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- A step that was done and later undone takes 2 minutes less than it otherwise would when it is done again, with either tool.\n- There is a save point just before step 3 and just before step 4 and just before step 6 and just before step 7.\n- When a step fails, go back to the nearest save point. A save point just before the failed step itself counts, and then nothing is undone. Otherwise undo the finished steps back to that save point, newest first, each costing its undo minutes. With no save point that early, undo all finished steps. Then carry on from there. At the third failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
+   "id": "shelf-07",
+   "category": "shelf",
+   "prompt": "Twelve boxes stand in a row. From left to right, positions 1 to 12: G H B F K E A C L J M D\nCarry out these steps in order:\n1. if J is left of L, A goes to the far left, else to the far right\n2. D goes just right of E\n3. if B is left of L, A goes to the far left, else to the far right\n4. if M is left of G, B goes to the far left, else to the far right\n5. turn round positions 11 to 12\n6. the box at position 8 goes to position 3\n7. M and K trade places\n8. if L is left of C, F goes to the far left, else to the far right\n9. if F is left of D, H goes to the far left, else to the far right\n10. A and M trade places\n11. turn round positions 7 to 11\n12. if F is left of M, C goes to the far left, else to the far right\n13. if F is left of H, C goes to the far left, else to the far right\n14. put the row back as it was just before step 10\n15. K goes just right of A\n16. H and K trade places\n17. turn round positions 10 to 12\n18. F and D trade places\n19. J goes just right of G\n20. E goes just right of C\n21. K goes just right of H\n22. put the row back as it was just before step 13\n23. E and D trade places\n24. K and E trade places\n25. the box at position 4 goes to position 10\n26. if K is left of F, J goes to the far left, else to the far right\n27. M and F trade places\n28. turn round positions 4 to 6\n29. turn round positions 8 to 10\n30. if B is left of A, J goes to the far left, else to the far right\n31. M and H trade places\n32. the box at position 9 goes to position 11\n33. if K is left of H, C goes to the far left, else to the far right\n34. D goes just right of G\n35. the box at position 8 goes to position 7\n36. if J is left of M, D goes to the far left, else to the far right\n37. the box at position 9 goes to position 4\n38. L and K trade places\n39. G and J trade places\n40. if H is left of C, D goes to the far left, else to the far right\nRules:\n- A box that moves is taken out first, the gap closes, and then it is put in. \"Goes to position 5\" means it stands at position 5 afterwards.\n- Turning round positions 3 to 6 puts the boxes at those positions in the opposite order.\n- Putting the row back restores the whole row, and then the next step on the list follows. Steps are never repeated.\nHow does the row end, and in how many of the \"if\" steps did a box go to the far left? Count every \"if\" step that was carried out, also when the row was put back later. You may show your work. End with one JSON object with exactly these keys: \"order\" (the 12 letters from left to right with no spaces), \"fronts\" (integer).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "practice",
     "expected": {
-     "state": "stopped",
-     "steps_done": 6,
-     "minutes": 229,
-     "calls": 26
+     "order": "DFJHBLAKEMGC",
+     "fronts": 4
     }
    },
-   "reference": "{\"state\":\"stopped\",\"steps_done\":6,\"minutes\":229,\"calls\":26}",
-   "wrong": "{\"state\":\"stoppedx\",\"steps_done\":6,\"minutes\":229,\"calls\":26}",
-   "malformed": "The answer is stopped"
+   "reference": "{\"order\":\"DFJHBLAKEMGC\",\"fronts\":4}",
+   "wrong": "{\"order\":\"DFJHBLAKEMGCx\",\"fronts\":4}",
+   "malformed": "The answer is DFJHBLAKEMGC"
   },
   {
    "id": "queue-08",
@@ -305,22 +276,21 @@
    "malformed": "The answer is stopped"
   },
   {
-   "id": "queue-09",
-   "category": "queue",
-   "prompt": "A workshop has two benches and one press. 8 jobs arrive during the day. Minutes are counted from opening.\nA: arrives at minute 0, 29 minutes of work, priority 1\nB: arrives at minute 25, 35 minutes of work, priority 1\nC: arrives at minute 29, 45 minutes of work, priority 3\nD: arrives at minute 46, 28 minutes of work, priority 2\nE: arrives at minute 47, 23 minutes of work, priority 3, needs the press\nF: arrives at minute 59, 42 minutes of work, priority 2, needs the press\nG: arrives at minute 61, 35 minutes of work, priority 1\nH: arrives at minute 111, 29 minutes of work, priority 1\nRules:\n- Priority 1 is the most urgent, then 2, then 3.\n- In any minute things happen in this order: finished jobs leave, new jobs arrive, free open benches choose a job (bench 1 before bench 2), and then a priority 1 job may interrupt.\n- A free open bench takes the waiting job with the most urgent priority, and among equals the one that arrived first. A job that needs the press is passed over while a job that needs the press is on the other bench.\n- When a bench chooses, a job that arrived 40 or more minutes ago counts as one priority more urgent than listed, but never more urgent than 1.\n- If a priority 1 job has just arrived and no bench took it in that minute, it interrupts a job on an open bench at once. It interrupts the job with the least urgent listed priority, or the one on bench 2 if both are equal. A job with listed priority 1 is never interrupted.\n- An interrupted job waits again, with its old arrival time. It keeps the work already done, but needs 5 more minutes in all for each interruption. It needs the press again when it goes on.\n- Bench 2 is closed from minute 43 until minute 74, when it opens again. A job already on it goes on there and cannot be interrupted while the bench is closed, but no job may start there.\nIn which order do the jobs finish, when does the last one finish, and how many interruptions were there? You may show your work. End with one JSON object with exactly these keys: \"order\" (all job letters in the order they finish, joined by commas with no spaces), \"minute\" (integer, minute the last job finishes), \"interruptions\" (integer).",
+   "id": "shelf-08",
+   "category": "shelf",
+   "prompt": "Twelve boxes stand in a row. From left to right, positions 1 to 12: M J E A L K D H C F G B\nCarry out these steps in order:\n1. J goes just right of K\n2. B and D trade places\n3. J goes just right of D\n4. B goes just right of J\n5. H and A trade places\n6. L goes just right of M\n7. if C is left of A, K goes to the far left, else to the far right\n8. turn round positions 2 to 4\n9. the box at position 4 goes to position 10\n10. if D is left of K, F goes to the far left, else to the far right\n11. D and K trade places\n12. turn round positions 3 to 10\n13. turn round positions 2 to 4\n14. if M is left of H, G goes to the far left, else to the far right\n15. put the row back as it was just before step 10\n16. C goes just right of J\n17. B and G trade places\n18. E goes just right of L\n19. L and G trade places\n20. put the row back as it was just before step 11\n21. the box at position 10 goes to position 11\n22. turn round positions 3 to 7\n23. K goes just right of A\n24. the box at position 9 goes to position 2\n25. turn round positions 8 to 11\n26. if L is left of H, C goes to the far left, else to the far right\n27. put the row back as it was just before step 21\n28. D goes just right of K\n29. if E is left of M, L goes to the far left, else to the far right\n30. the box at position 4 goes to position 11\n31. the box at position 4 goes to position 1\n32. if G is left of C, M goes to the far left, else to the far right\n33. turn round positions 10 to 12\n34. D goes just right of F\n35. turn round positions 3 to 6\n36. put the row back as it was just before step 33\n37. B goes just right of M\n38. K and C trade places\n39. G goes just right of A\n40. turn round positions 11 to 12\nRules:\n- A box that moves is taken out first, the gap closes, and then it is put in. \"Goes to position 5\" means it stands at position 5 afterwards.\n- Turning round positions 3 to 6 puts the boxes at those positions in the opposite order.\n- Putting the row back restores the whole row, and then the next step on the list follows. Steps are never repeated.\nHow does the row end, and in how many of the \"if\" steps did a box go to the far left? Count every \"if\" step that was carried out, also when the row was put back later. You may show your work. End with one JSON object with exactly these keys: \"order\" (the 12 letters from left to right with no spaces), \"fronts\" (integer).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
-    "partition": "heldout",
+    "partition": "practice",
     "expected": {
-     "order": "A,B,C,G,D,H,F,E",
-     "minute": 175,
-     "interruptions": 2
+     "order": "AGFHKJCDELBM",
+     "fronts": 2
     }
    },
-   "reference": "{\"order\":\"A,B,C,G,D,H,F,E\",\"minute\":175,\"interruptions\":2}",
-   "wrong": "{\"order\":\"A,B,C,G,D,H,F,Ex\",\"minute\":175,\"interruptions\":2}",
-   "malformed": "The answer is A,B,C,G,D,H,F,E"
+   "reference": "{\"order\":\"AGFHKJCDELBM\",\"fronts\":2}",
+   "wrong": "{\"order\":\"AGFHKJCDELBMx\",\"fronts\":2}",
+   "malformed": "The answer is AGFHKJCDELBM"
   },
   {
    "id": "recover-09",
@@ -342,41 +312,38 @@
    "malformed": "The answer is finished"
   },
   {
-   "id": "queue-10",
-   "category": "queue",
-   "prompt": "A workshop has two benches and one press. 9 jobs arrive during the day. Minutes are counted from opening.\nA: arrives at minute 0, 35 minutes of work, priority 3\nB: arrives at minute 8, 25 minutes of work, priority 2\nC: arrives at minute 21, 42 minutes of work, priority 1\nD: arrives at minute 23, 14 minutes of work, priority 3, needs the press\nE: arrives at minute 30, 34 minutes of work, priority 2, needs the press\nF: arrives at minute 52, 22 minutes of work, priority 2, needs the press\nG: arrives at minute 70, 21 minutes of work, priority 2\nH: arrives at minute 92, 34 minutes of work, priority 2, needs the press\nI: arrives at minute 101, 25 minutes of work, priority 1\nRules:\n- Priority 1 is the most urgent, then 2, then 3.\n- In any minute things happen in this order: finished jobs leave, new jobs arrive, free open benches choose a job (bench 1 before bench 2), and then a priority 1 job may interrupt.\n- A free open bench takes the waiting job with the most urgent priority, and among equals the one that arrived first. A job that needs the press is passed over while a job that needs the press is on the other bench.\n- When a bench chooses, a job that arrived 40 or more minutes ago counts as one priority more urgent than listed, but never more urgent than 1.\n- If a priority 1 job has just arrived and no bench took it in that minute, it interrupts a job on an open bench at once. It interrupts the job with the least urgent listed priority, or the one on bench 2 if both are equal. A job with listed priority 1 is never interrupted.\n- An interrupted job waits again, with its old arrival time. It keeps the work already done, but needs 5 more minutes in all for each interruption. It needs the press again when it goes on.\n- Bench 2 is closed from minute 32 until minute 91, when it opens again. A job already on it goes on there and cannot be interrupted while the bench is closed, but no job may start there.\nIn which order do the jobs finish, when does the last one finish, and how many interruptions were there? You may show your work. End with one JSON object with exactly these keys: \"order\" (all job letters in the order they finish, joined by commas with no spaces), \"minute\" (integer, minute the last job finishes), \"interruptions\" (integer).",
+   "id": "shelf-09",
+   "category": "shelf",
+   "prompt": "Twelve boxes stand in a row. From left to right, positions 1 to 12: B K M J F D G E H L A C\nCarry out these steps in order:\n1. if C is left of H, E goes to the far left, else to the far right\n2. if F is left of E, D goes to the far left, else to the far right\n3. turn round positions 2 to 10\n4. turn round positions 7 to 11\n5. E goes just right of K\n6. C goes just right of A\n7. B and K trade places\n8. F goes just right of M\n9. put the row back as it was just before step 6\n10. B and K trade places\n11. if C is left of J, F goes to the far left, else to the far right\n12. G and B trade places\n13. put the row back as it was just before step 6\n14. put the row back as it was just before step 9\n15. K and H trade places\n16. D goes just right of B\n17. turn round positions 1 to 3\n18. F and G trade places\n19. F goes just right of G\n20. put the row back as it was just before step 15\n21. if K is left of F, B goes to the far left, else to the far right\n22. if B is left of C, H goes to the far left, else to the far right\n23. put the row back as it was just before step 20\n24. put the row back as it was just before step 15\n25. the box at position 4 goes to position 8\n26. E goes just right of C\n27. H and C trade places\n28. turn round positions 9 to 11\n29. G goes just right of A\n30. K and D trade places\n31. J and K trade places\n32. turn round positions 2 to 7\n33. put the row back as it was just before step 31\n34. the box at position 7 goes to position 3\n35. put the row back as it was just before step 27\n36. if G is left of E, D goes to the far left, else to the far right\n37. H and E trade places\n38. put the row back as it was just before step 32\n39. the box at position 8 goes to position 10\n40. if J is left of M, F goes to the far left, else to the far right\nRules:\n- A box that moves is taken out first, the gap closes, and then it is put in. \"Goes to position 5\" means it stands at position 5 afterwards.\n- Turning round positions 3 to 6 puts the boxes at those positions in the opposite order.\n- Putting the row back restores the whole row, and then the next step on the list follows. Steps are never repeated.\nHow does the row end, and in how many of the \"if\" steps did a box go to the far left? Count every \"if\" step that was carried out, also when the row was put back later. You may show your work. End with one JSON object with exactly these keys: \"order\" (the 12 letters from left to right with no spaces), \"fronts\" (integer).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "heldout",
     "expected": {
-     "order": "B,C,A,E,I,F,G,H,D",
-     "minute": 186,
-     "interruptions": 2
+     "order": "FJAGHECDMBLK",
+     "fronts": 5
     }
    },
-   "reference": "{\"order\":\"B,C,A,E,I,F,G,H,D\",\"minute\":186,\"interruptions\":2}",
-   "wrong": "{\"order\":\"B,C,A,E,I,F,G,H,Dx\",\"minute\":186,\"interruptions\":2}",
-   "malformed": "The answer is B,C,A,E,I,F,G,H,D"
+   "reference": "{\"order\":\"FJAGHECDMBLK\",\"fronts\":5}",
+   "wrong": "{\"order\":\"FJAGHECDMBLKx\",\"fronts\":5}",
+   "malformed": "The answer is FJAGHECDMBLK"
   },
   {
-   "id": "recover-10",
-   "category": "recover",
-   "prompt": "A runbook has 8 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. cool: 10 min, undo 3 min, main tool results in order: busy, timeout, busy, ok, ok, ok, timeout, timeout, ok, ok, timeout, timeout, busy, ok, ok, timeout. Spare tool: ok.\n2. scan: 3 min, undo 2 min, main tool results in order: ok, ok, ok, busy, timeout, ok, timeout, busy, timeout, busy, timeout, timeout, timeout, timeout, timeout, ok. Spare tool: ok.\n3. paint: 12 min, undo 1 min, main tool results in order: timeout, timeout, busy, busy, ok, timeout, busy, ok, timeout, timeout, ok, busy, ok, ok, ok, timeout. Spare tool: ok.\n4. clean: 4 min, undo 4 min, main tool results in order: ok, timeout, ok, timeout, timeout, ok, ok, timeout, timeout, ok, timeout, ok, timeout, ok, timeout, ok. Spare tool: ok.\n5. weld: 3 min, undo 3 min, main tool results in order: busy, busy, timeout, ok, timeout, timeout, timeout, ok, ok, ok, timeout, timeout, timeout, timeout, timeout, ok. Spare tool: ok.\n6. label: 6 min, undo 6 min, main tool results in order: timeout, timeout, timeout, ok, ok, timeout, timeout, timeout, timeout, timeout, timeout, ok, timeout, ok, timeout, timeout. No spare tool.\n7. test: 5 min, undo 4 min, main tool results in order: timeout, busy, timeout, timeout, timeout, busy, ok, timeout, timeout, busy, timeout, timeout, busy, busy, busy, ok. Spare tool: timeout.\n8. ship: 9 min, undo 5 min, main tool results in order: ok, timeout, ok, timeout, timeout, timeout, busy, timeout, ok, busy, timeout, timeout, timeout, ok, timeout, ok. No spare tool.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- Two busy answers in a row in the same try count as one timeout towards ending the try, but cost only their own 5 minutes each. A third busy answer in a row starts a new pair.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- A step that was done and later undone takes 2 minutes less than it otherwise would when it is done again, with either tool.\n- There is a save point just before step 4 and just before step 5 and just before step 7 and just before step 8.\n- When a step fails, go back to the nearest save point. A save point just before the failed step itself counts, and then nothing is undone. Otherwise undo the finished steps back to that save point, newest first, each costing its undo minutes. With no save point that early, undo all finished steps. Then carry on from there. At the third failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
+   "id": "shelf-10",
+   "category": "shelf",
+   "prompt": "Twelve boxes stand in a row. From left to right, positions 1 to 12: H K J L E D B M C A F G\nCarry out these steps in order:\n1. if K is left of F, G goes to the far left, else to the far right\n2. if B is left of C, M goes to the far left, else to the far right\n3. turn round positions 4 to 9\n4. if K is left of M, H goes to the far left, else to the far right\n5. E and L trade places\n6. if L is left of H, E goes to the far left, else to the far right\n7. if A is left of D, L goes to the far left, else to the far right\n8. if G is left of M, F goes to the far left, else to the far right\n9. J goes just right of L\n10. if L is left of E, J goes to the far left, else to the far right\n11. M goes just right of D\n12. if J is left of H, M goes to the far left, else to the far right\n13. E goes just right of L\n14. L and K trade places\n15. C goes just right of G\n16. the box at position 9 goes to position 8\n17. turn round positions 4 to 8\n18. put the row back as it was just before step 16\n19. turn round positions 5 to 12\n20. D goes just right of K\n21. if C is left of L, E goes to the far left, else to the far right\n22. L and F trade places\n23. if B is left of H, C goes to the far left, else to the far right\n24. if F is left of H, B goes to the far left, else to the far right\n25. turn round positions 7 to 11\n26. if A is left of D, H goes to the far left, else to the far right\n27. F and G trade places\n28. if B is left of F, G goes to the far left, else to the far right\n29. turn round positions 4 to 10\n30. turn round positions 3 to 10\n31. D and E trade places\n32. H goes just right of G\n33. the box at position 9 goes to position 6\n34. M and J trade places\n35. turn round positions 9 to 11\n36. J goes just right of A\n37. C and H trade places\n38. the box at position 7 goes to position 5\n39. if C is left of E, G goes to the far left, else to the far right\n40. put the row back as it was just before step 37\nRules:\n- A box that moves is taken out first, the gap closes, and then it is put in. \"Goes to position 5\" means it stands at position 5 afterwards.\n- Turning round positions 3 to 6 puts the boxes at those positions in the opposite order.\n- Putting the row back restores the whole row, and then the next step on the list follows. Steps are never repeated.\nHow does the row end, and in how many of the \"if\" steps did a box go to the far left? Count every \"if\" step that was carried out, also when the row was put back later. You may show your work. End with one JSON object with exactly these keys: \"order\" (the 12 letters from left to right with no spaces), \"fronts\" (integer).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "heldout",
     "expected": {
-     "state": "stopped",
-     "steps_done": 6,
-     "minutes": 212,
-     "calls": 25
+     "order": "CFMLDAJEGBKH",
+     "fronts": 6
     }
    },
-   "reference": "{\"state\":\"stopped\",\"steps_done\":6,\"minutes\":212,\"calls\":25}",
-   "wrong": "{\"state\":\"stoppedx\",\"steps_done\":6,\"minutes\":212,\"calls\":25}",
-   "malformed": "The answer is stopped"
+   "reference": "{\"order\":\"CFMLDAJEGBKH\",\"fronts\":6}",
+   "wrong": "{\"order\":\"CFMLDAJEGBKHx\",\"fronts\":6}",
+   "malformed": "The answer is CFMLDAJEGBKH"
   },
   {
    "id": "queue-11",
@@ -397,23 +364,21 @@
    "malformed": "The answer is A,D,F,C,B,G,E,H"
   },
   {
-   "id": "recover-11",
-   "category": "recover",
-   "prompt": "A runbook has 8 steps, done in order. Each step lists what its main tool answers on its first call, second call and so on. The list keeps its place if the step is run again later.\n1. scan: 6 min, undo 6 min, main tool results in order: timeout, busy, timeout, ok, timeout, ok, timeout, timeout, ok, ok, timeout, ok, timeout, busy, ok, busy. Spare tool: ok.\n2. paint: 6 min, undo 1 min, main tool results in order: ok, timeout, ok, timeout, timeout, timeout, ok, busy, timeout, busy, timeout, timeout, timeout, timeout, timeout, timeout. Spare tool: ok.\n3. test: 4 min, undo 1 min, main tool results in order: timeout, timeout, busy, timeout, timeout, ok, timeout, timeout, ok, busy, timeout, timeout, timeout, timeout, ok, timeout. Spare tool: ok.\n4. label: 10 min, undo 3 min, main tool results in order: timeout, timeout, ok, timeout, busy, busy, busy, timeout, timeout, ok, timeout, timeout, ok, timeout, ok, ok. No spare tool.\n5. cool: 7 min, undo 6 min, main tool results in order: timeout, timeout, timeout, ok, timeout, ok, timeout, ok, busy, busy, busy, busy, timeout, busy, ok, timeout. No spare tool.\n6. ship: 12 min, undo 5 min, main tool results in order: timeout, timeout, timeout, timeout, timeout, timeout, ok, timeout, ok, busy, ok, timeout, ok, timeout, ok, timeout. Spare tool: ok.\n7. weld: 11 min, undo 5 min, main tool results in order: ok, timeout, timeout, timeout, ok, busy, ok, busy, busy, timeout, ok, timeout, timeout, timeout, timeout, timeout. Spare tool: ok.\n8. clean: 4 min, undo 6 min, main tool results in order: timeout, busy, busy, ok, timeout, timeout, timeout, timeout, timeout, timeout, ok, timeout, timeout, timeout, timeout, timeout. Spare tool: ok.\nRules:\n- ok: the step is done and takes its listed minutes.\n- busy: costs 5 minutes, then call the same tool again.\n- timeout: costs 10 minutes. After the first timeout in a try of the step, call the tool again. The second timeout ends that try.\n- Two busy answers in a row in the same try count as one timeout towards ending the try, but cost only their own 5 minutes each. A third busy answer in a row starts a new pair.\n- When a try ends that way, call the spare tool once if there is one. If it answers ok, the step is done and takes twice its listed minutes. If it answers timeout, that costs 10 minutes and the step has failed. A step with no spare tool fails at once. A spare tool gives the same answer every time.\n- A step that was done and later undone takes 2 minutes less than it otherwise would when it is done again, with either tool.\n- There is a save point just before step 3 and just before step 5 and just before step 6 and just before step 8.\n- When a step fails, go back to the nearest save point. A save point just before the failed step itself counts, and then nothing is undone. Otherwise undo the finished steps back to that save point, newest first, each costing its undo minutes. With no save point that early, undo all finished steps. Then carry on from there. At the third failure of the whole run, undo in the same way and then stop for good.\nWork out how the run ends. You may show your work. End with one JSON object with exactly these keys: \"state\" (\"finished\" if every step was done, otherwise \"stopped\"), \"steps_done\" (integer, steps still done at the end), \"minutes\" (integer, total minutes), \"calls\" (integer, calls to main and spare tools together).",
+   "id": "shelf-11",
+   "category": "shelf",
+   "prompt": "Twelve boxes stand in a row. From left to right, positions 1 to 12: A J F H M B D C E G K L\nCarry out these steps in order:\n1. if H is left of E, J goes to the far left, else to the far right\n2. A goes just right of K\n3. H goes just right of A\n4. turn round positions 7 to 9\n5. the box at position 7 goes to position 9\n6. the box at position 12 goes to position 3\n7. the box at position 5 goes to position 12\n8. if K is left of H, G goes to the far left, else to the far right\n9. the box at position 9 goes to position 8\n10. C and A trade places\n11. if K is left of C, F goes to the far left, else to the far right\n12. if L is left of G, A goes to the far left, else to the far right\n13. the box at position 7 goes to position 2\n14. A goes just right of H\n15. turn round positions 5 to 11\n16. the box at position 12 goes to position 3\n17. if M is left of K, F goes to the far left, else to the far right\n18. if B is left of L, F goes to the far left, else to the far right\n19. K and D trade places\n20. if F is left of G, E goes to the far left, else to the far right\n21. the box at position 10 goes to position 4\n22. turn round positions 1 to 7\n23. turn round positions 8 to 12\n24. turn round positions 4 to 7\n25. E goes just right of J\n26. the box at position 5 goes to position 10\n27. if A is left of C, B goes to the far left, else to the far right\n28. turn round positions 9 to 11\n29. if D is left of F, L goes to the far left, else to the far right\n30. A goes just right of J\n31. the box at position 11 goes to position 3\n32. put the row back as it was just before step 24\n33. L goes just right of J\n34. put the row back as it was just before step 29\n35. turn round positions 8 to 10\n36. if L is left of G, K goes to the far left, else to the far right\n37. if M is left of E, L goes to the far left, else to the far right\n38. E and G trade places\n39. G goes just right of B\n40. if M is left of D, G goes to the far left, else to the far right\nRules:\n- A box that moves is taken out first, the gap closes, and then it is put in. \"Goes to position 5\" means it stands at position 5 afterwards.\n- Turning round positions 3 to 6 puts the boxes at those positions in the opposite order.\n- Putting the row back restores the whole row, and then the next step on the list follows. Steps are never repeated.\nHow does the row end, and in how many of the \"if\" steps did a box go to the far left? Count every \"if\" step that was carried out, also when the row was put back later. You may show your work. End with one JSON object with exactly these keys: \"order\" (the 12 letters from left to right with no spaces), \"fronts\" (integer).",
    "scorer": {
     "kind": "json",
     "reply": "last-object",
     "partition": "heldout",
     "expected": {
-     "state": "finished",
-     "steps_done": 8,
-     "minutes": 253,
-     "calls": 27
+     "order": "JEDMHACFBKLG",
+     "fronts": 6
     }
    },
-   "reference": "{\"state\":\"finished\",\"steps_done\":8,\"minutes\":253,\"calls\":27}",
-   "wrong": "{\"state\":\"finishedx\",\"steps_done\":8,\"minutes\":253,\"calls\":27}",
-   "malformed": "The answer is finished"
+   "reference": "{\"order\":\"JEDMHACFBKLG\",\"fronts\":6}",
+   "wrong": "{\"order\":\"JEDMHACFBKLGx\",\"fronts\":6}",
+   "malformed": "The answer is JEDMHACFBKLG"
   },
   {
    "id": "queue-12",
@@ -451,6 +416,23 @@
    "reference": "{\"state\":\"stopped\",\"steps_done\":4,\"minutes\":274,\"calls\":28}",
    "wrong": "{\"state\":\"stoppedx\",\"steps_done\":4,\"minutes\":274,\"calls\":28}",
    "malformed": "The answer is stopped"
+  },
+  {
+   "id": "shelf-12",
+   "category": "shelf",
+   "prompt": "Twelve boxes stand in a row. From left to right, positions 1 to 12: M C J F B K E A L D H G\nCarry out these steps in order:\n1. if K is left of E, H goes to the far left, else to the far right\n2. if L is left of H, E goes to the far left, else to the far right\n3. C and K trade places\n4. the box at position 10 goes to position 11\n5. turn round positions 5 to 12\n6. the box at position 3 goes to position 2\n7. if H is left of E, B goes to the far left, else to the far right\n8. L and K trade places\n9. turn round positions 5 to 7\n10. put the row back as it was just before step 3\n11. D goes just right of E\n12. if K is left of E, B goes to the far left, else to the far right\n13. put the row back as it was just before step 4\n14. B goes just right of E\n15. turn round positions 5 to 12\n16. if A is left of C, M goes to the far left, else to the far right\n17. the box at position 8 goes to position 10\n18. if K is left of D, G goes to the far left, else to the far right\n19. turn round positions 5 to 10\n20. turn round positions 6 to 8\n21. if G is left of J, B goes to the far left, else to the far right\n22. put the row back as it was just before step 14\n23. the box at position 3 goes to position 5\n24. F goes just right of M\n25. G and C trade places\n26. K goes just right of D\n27. if C is left of A, K goes to the far left, else to the far right\n28. B goes just right of G\n29. the box at position 10 goes to position 1\n30. if M is left of L, K goes to the far left, else to the far right\n31. J goes just right of M\n32. K goes just right of C\n33. D and H trade places\n34. if G is left of J, L goes to the far left, else to the far right\n35. if C is left of K, J goes to the far left, else to the far right\n36. C goes just right of B\n37. G and K trade places\n38. put the row back as it was just before step 34\n39. F goes just right of G\n40. turn round positions 5 to 10\nRules:\n- A box that moves is taken out first, the gap closes, and then it is put in. \"Goes to position 5\" means it stands at position 5 afterwards.\n- Turning round positions 3 to 6 puts the boxes at those positions in the opposite order.\n- Putting the row back restores the whole row, and then the next step on the list follows. Steps are never repeated.\nHow does the row end, and in how many of the \"if\" steps did a box go to the far left? Count every \"if\" step that was carried out, also when the row was put back later. You may show your work. End with one JSON object with exactly these keys: \"order\" (the 12 letters from left to right with no spaces), \"fronts\" (integer).",
+   "scorer": {
+    "kind": "json",
+    "reply": "last-object",
+    "partition": "heldout",
+    "expected": {
+     "order": "CKDMLABFGJHE",
+     "fronts": 8
+    }
+   },
+   "reference": "{\"order\":\"CKDMLABFGJHE\",\"fronts\":8}",
+   "wrong": "{\"order\":\"CKDMLABFGJHEx\",\"fronts\":8}",
+   "malformed": "The answer is CKDMLABFGJHE"
   }
  ]
 }
