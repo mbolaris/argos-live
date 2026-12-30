@@ -19,78 +19,79 @@
       <div>
         <h1>Practice runs</h1>
         <p id="practice-answer" class="adv-answer" role="status">Checking saved practice runs…</p>
+        <p id="status" class="adv-status">Loading…</p>
       </div>
       <div class="adv-head-actions">
-        <span id="status" class="adv-status" role="status">Loading…</span>
-        <label class="review-filter">Review
-          <select id="kind" aria-label="Filter by review type">
-            <option value="">All reviews</option>
-            <option value="human">Human only</option>
-            <option value="provisional-assistant">Provisional assistant</option>
-            <option value="handoff-transcription">From handoffs</option>
+        <label id="review-filter" class="review-filter" hidden>Graded by
+          <select id="kind">
+            <option value="">Anyone</option>
+            <option value="human">A person</option>
+            <option value="provisional-assistant">An assistant</option>
+            <option value="handoff-transcription">Copied from notes</option>
           </select>
         </label>
       </div>
     </div>
 
-    <p id="legend" class="practice-legend">
-      <span class="legend-item"><i class="pass"></i>Pass</span>
-      <span class="legend-item"><i class="partial"></i>Partial</span>
-      <span class="legend-item"><i class="error"></i>Fail</span>
-      <span class="legend-item"><i class="critical"></i>Critical failure</span>
-    </p>
-
     <section id="live-panel" class="adv-panel practice-section" hidden>
-      <h2 id="live-title">Live runs</h2>
-      <p class="adv-muted">Test queues on the model-drive gateway. The archive gateway must stay idle; any model seen there is a routing violation. Refreshes every 5 seconds.</p>
+      <h2>Running now</h2>
       <div id="live"></div>
-      <details id="live-older-fold" class="adv-details adv-fold" hidden>
-        <summary><span id="live-older-title" class="adv-summary-label">Older queues</span><span id="live-older-badge" class="adv-summary-meta"></span></summary>
-        <div class="adv-details-body">
-          <div id="live-older"></div>
-        </div>
-      </details>
     </section>
 
     <section id="models" class="practice-models" aria-label="Totals by model"></section>
+    <p id="legend" class="practice-legend" hidden>
+      <span class="legend-item"><i class="pass"></i>Passed</span>
+      <span class="legend-item"><i class="partial"></i>Partly right</span>
+      <span class="legend-item"><i class="error"></i>Failed</span>
+    </p>
 
-    <details id="suites-panel" class="adv-details" hidden>
-      <summary><span class="adv-summary-label">Other test sets by model</span><span id="suites-badge" class="adv-summary-meta"></span></summary>
-      <div class="adv-details-body">
-        <p class="adv-muted">Non-practice sets (refusal, challenge, math, archive). Each setup is listed separately: lab runs on port 11436 are not comparable with archive-gateway runs. Timeouts and run failures stay in the counts.</p>
-        <div id="suites" role="table"></div>
-      </div>
-    </details>
-
-    <details id="categories-panel" class="adv-details">
-      <summary><span>Types of mistakes</span><span id="categories-note" class="adv-status">All included runs</span></summary>
-      <div class="adv-details-body">
-        <p class="adv-muted">Steps tagged with each mistake type across all included runs. One step can carry several types.</p>
-        <div id="categories" role="table"></div>
-      </div>
-    </details>
-
-    <details id="dimensions-panel" class="adv-details">
-      <summary><span>What was checked</span><span class="adv-status">Each area rated on its own</span></summary>
-      <div class="adv-details-body">
-        <p class="adv-muted">Each area is rated on its own: a lookup miss does not change arithmetic, and citing a source does not excuse unsafe advice.</p>
-        <div id="dimensions"></div>
-      </div>
-    </details>
-
-    <section id="history-panel" class="adv-panel practice-section" hidden>
-      <h2>Run history</h2>
-      <div id="history" role="table"></div>
-      <details id="history-older-fold" class="adv-details adv-fold" hidden>
-        <summary><span id="history-older-title" class="adv-summary-label">Older runs</span><span id="history-older-badge" class="adv-summary-meta"></span></summary>
-        <div class="adv-details-body">
-          <div id="history-older" role="table"></div>
-        </div>
-      </details>
+    <section id="scenarios-panel" class="practice-section" hidden>
+      <h2>Scenario by scenario</h2>
+      <p class="adv-muted">Hardest first. Each one is a made-up situation, answered one step at a time.</p>
+      <div id="scenarios" class="scenarios"></div>
     </section>
 
+    <div class="practice-folds">
+      <details id="categories-panel" class="adv-details">
+        <summary><span>Types of mistakes</span><span id="categories-note" class="adv-status"></span></summary>
+        <div class="adv-details-body">
+          <p class="adv-muted">How many steps had each kind of mistake. One step can have several.</p>
+          <div id="categories" role="table"></div>
+        </div>
+      </details>
+
+      <details id="dimensions-panel" class="adv-details">
+        <summary><span>What was checked</span><span class="adv-status">Lookup, math, safety and more</span></summary>
+        <div class="adv-details-body">
+          <p class="adv-muted">Each area is graded on its own. A failed lookup does not change the math grade, and naming a source does not excuse unsafe advice.</p>
+          <div id="dimensions"></div>
+        </div>
+      </details>
+
+      <details id="history-panel" class="adv-details" hidden>
+        <summary><span>Every run</span><span id="history-note" class="adv-status"></span></summary>
+        <div class="adv-details-body"><div id="history" role="table"></div></div>
+      </details>
+
+      <details id="suites-panel" class="adv-details" hidden>
+        <summary><span>Other tests</span><span id="suites-badge" class="adv-summary-meta"></span></summary>
+        <div class="adv-details-body">
+          <p class="adv-muted">Math, refusal and challenge tests. Compare models only within the same test and the same way of running it. Timeouts and failed runs are counted.</p>
+          <div id="suites" role="table"></div>
+        </div>
+      </details>
+
+      <details id="queues-panel" class="adv-details" hidden>
+        <summary><span>Past test queues</span><span id="queues-note" class="adv-status"></span></summary>
+        <div class="adv-details-body">
+          <p class="adv-muted">Long test sessions that ran several tests in a row. A wrong-server warning means a model was loaded on a model server that had to stay idle for that test.</p>
+          <div id="queues"></div>
+        </div>
+      </details>
+    </div>
+
     <footer id="caveat" class="adv-note">
-      Counts only; prompts, answers and scoring rubrics are not shown. Missing attempts count as failures. Provisional assistant reviews are not independent human grades. Runs marked LAN used the local offline profile with the network still connected; none is a physical offline test.
+      Counts only: questions, answers and grading guides are not shown. The grading guide decides which mistakes are critical. Missing answers count as failures. None of these was a real offline test unless it is marked Offline.
     </footer>
   </main>
 </body>
