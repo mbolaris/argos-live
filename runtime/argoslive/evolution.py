@@ -21,6 +21,7 @@ PROJECTION_SCHEMA = 'argos-evolution-view/1'
 MAX_STORE_BYTES = 16 * 1024 * 1024
 MAX_EVENT_BYTES = 16 * 1024
 MAX_TEXT = 280
+MAX_IDEA = 1024  # The same room an instruction change has for its hypothesis.
 STALE_AFTER_S = 300
 
 ID_RE = re.compile(r'^[a-zA-Z0-9._:-]{1,96}$')
@@ -56,7 +57,17 @@ def _clean_text(value, limit=MAX_TEXT):
         return None
     cleaned = ''.join(ch for ch in value if ord(ch) >= 32 or ch in '\n\t').strip()
     cleaned = ' '.join(cleaned.split())
-    return cleaned[:limit] if cleaned else None
+    return shorten(cleaned, limit) if cleaned else None
+
+
+def shorten(text, limit):
+    """Cut long text after a whole word and say so with an ellipsis."""
+    if len(text) <= limit:
+        return text
+    head = text[:limit - 1]
+    if ' ' in head[limit // 2:]:
+        head = head.rsplit(' ', 1)[0]
+    return head.rstrip(' ,;:') + '…'
 
 
 def _valid_id(value):
@@ -101,7 +112,7 @@ def _sanitize_value(value, *, depth=0):
             low = k.lower()
             if low in FORBIDDEN_KEYS:
                 continue
-            out[k[:48]] = _sanitize_value(v, depth=depth + 1)
+            out[k[:48]] = _clean_text(v, MAX_IDEA) if low == 'hypothesis' else _sanitize_value(v, depth=depth + 1)
         return out
     return None
 
@@ -642,6 +653,9 @@ def project(events, *, experiment_id=None, at_seq=None, now=None, stale_after_s=
                   'previous_best', 'suite'):
             if f.get(k) is not None:
                 meta[k] = f[k]
+        idea = meta['hypothesis']
+        if idea and MAX_TEXT - 1 <= len(idea) <= MAX_TEXT and idea[-1] not in '.!?…':  # Saved before ideas had more room.
+            meta['hypothesis'] = idea.rsplit(' ', 1)[0].rstrip(' ,;:') + '…'
         if ev.get('parent_experiment_id'):
             meta['parent_experiment_id'] = ev['parent_experiment_id']
 

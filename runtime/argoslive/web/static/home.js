@@ -31,6 +31,80 @@
     return title + ' — ' + status + '.';
   }
 
+  const node = (tag, words, cls) => {
+    const made = document.createElement(tag);
+    if (cls) made.className = cls;
+    if (words !== undefined) made.textContent = words;
+    return made;
+  };
+  // The score of the last finished try, beside the score it needed.
+  function paintTry(evolution) {
+    const item = evolution?.latest;
+    const real = item && !item.synthetic_rehearsal ? item : null;
+    const idea = argos.shortIdea(real?.hypothesis, 210);
+    $('try-title').textContent = real?.state === 'running' ? 'What Argos is trying' : 'What Argos tried last';
+    $('try-idea').textContent = idea ? '“' + idea + '”' : '';
+    $('try-idea').hidden = !idea;
+    const score = argos.measureTry(real);
+    $('try-score').hidden = $('try-result').hidden = !score;
+    if (!score) return;
+    const verdict = item.verdict;
+    const got = score.summed ? 'With the change it got ' + score.after + ' of ' + score.total + ' practice questions right over ' + score.runs + ' runs.'
+      : 'Its lowest run with the change got ' + score.after + ' of ' + score.total + ' practice questions right.';
+    const why = !score.met ? ' It needed ' + score.needed + (score.needed > score.total ? ', more than there are.' : '.') : !score.guardMet ? ' That was enough, but it did worse on the held-out questions.'
+      : verdict === 'kept' ? ' That was enough, so Argos kept it.' : ' That was enough, but the change was put back for another reason.';
+    $('try-result').textContent = got + why;
+    const bar = (name, value, cls) => {
+      const track = node('span', undefined, 'try-track ' + cls);
+      const fill = node('i');
+      const mark = node('b');
+      track.setAttribute('aria-hidden', 'true');
+      fill.style.width = Math.min(100, value / score.total * 100) + '%';
+      mark.style.left = Math.min(100, score.needed / score.total * 100) + '%';
+      track.append(fill, mark);
+      const count = node('dd');
+      count.append(node('span', String(value)), track);
+      return [node('dt', name), count];
+    };
+    const need = node('dd', undefined, 'try-need');
+    need.append(node('span', String(score.needed)), node('b'));
+    $('try-bars').replaceChildren(...bar(score.summed ? 'Before' : 'Best run before', score.before, 'before'),
+      ...bar(score.summed ? 'With the change' : 'Lowest run after', score.after, 'after'), node('dt', 'Needed to keep it'), need);
+    const since = evolution.since ? new Date(evolution.since) : null;
+    $('try-record').textContent = evolution.measured > 1 && since && !isNaN(since)
+      ? evolution.measured + ' changes measured since ' + since.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ', ' + (evolution.kept || 'none') + ' kept.' : '';
+  }
+
+  // A long run in plain words. The time left assumes it uses every run it is allowed.
+  const roughTime = (seconds) => {
+    const minutes = Math.max(5, Math.round(seconds / 300) * 5);
+    const hours = Math.floor(minutes / 60);
+    return [hours && hours + ' hr', minutes % 60 && minutes % 60 + ' min'].filter(Boolean).join(' ');
+  };
+  const finishTime = (seconds) => {
+    const at = new Date(Math.round((Date.now() + seconds * 1000) / 300000) * 300000);
+    return at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  };
+  function paintCampaign(campaign) {
+    const test = campaign.suite ? argos.formatSuiteTitle(campaign.suite) : 'a test';
+    $('now').textContent = campaign.changed ? 'Argos is testing a change to its own instructions on ' + test + '.'
+      : 'Argos is measuring itself on ' + test + ' before it changes anything.';
+    const parts = [];
+    if (campaign.run && campaign.runs > 1) parts.push('Run ' + campaign.run + ' of ' + campaign.runs);
+    if (campaign.total > 0 && campaign.completed !== null) {
+      parts.push(campaign.completed + ' of ' + campaign.total + ' questions done');
+      const runs = campaign.runs || 1;
+      $('test-progress').max = runs * campaign.total;
+      $('test-progress').value = ((campaign.run || 1) - 1) * campaign.total + campaign.completed;
+      $('test-progress').hidden = false;
+    }
+    if (campaign.seconds_left) parts.push('about ' + roughTime(campaign.seconds_left) + ' left');
+    $('now-more').textContent = parts.join(' · ');
+    $('who').textContent = 'Chat is paused while Argos tests itself.' + (campaign.seconds_left ? ' It should be back around ' + finishTime(campaign.seconds_left) + '.' : '');
+    $('to-test').href = argos.href('watch');
+    $('to-test').textContent = 'Watch live';
+  }
+
   function paint(data, evoPeers) {
     const latest = data?.evolution?.latest;
     const experimenting = latest?.state === 'running' && !latest.synthetic_rehearsal;
@@ -39,6 +113,15 @@
     $('to-experiments').href = experiment.href;
     $('to-experiments').textContent = experimenting ? 'Follow experiment' : 'Review experiments';
     $('experiment').textContent = experimentSummary(data?.evolution, evoPeers);
+    paintTry(data?.evolution);
+    // While something runs, its progress comes before the puzzle.
+    const busy = Boolean(data && ((data.runs || []).some((run) => run.status === 'running') || data.campaign));
+    const panel = $('right-now');
+    if (busy !== panel.classList.contains('is-busy')) {
+      panel.classList.toggle('is-busy', busy);
+      if (busy) $('challenge').before(panel);
+      else document.querySelector('.split').prepend(panel);
+    }
     $('test-progress').hidden = true;
     $('to-test').href = argos.href('watch') + '#recent-title';
     $('to-test').textContent = 'View test results';
@@ -65,7 +148,9 @@
     }
     const model = last && String(last.model || '').split(',').map((tag) => tag.trim()).filter((tag) => tag && tag.toLowerCase() !== 'see watch').map((tag) => argos.friendlyModel(tag)).filter(Boolean).join(' and ');
     const count = last && argos.formatRunProgress(last);
-    if (running) {
+    if (data.campaign) {
+      paintCampaign(data.campaign);
+    } else if (running) {
       $('to-test').textContent = 'Watch live';
       if (running.total > 0 && Number.isFinite(running.completed)) {
         $('test-progress').max = running.total;

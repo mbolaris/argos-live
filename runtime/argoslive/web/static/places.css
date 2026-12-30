@@ -36,8 +36,25 @@
 .cover { display: flex; flex: none; gap: 9px; padding: 16px; border-radius: 16px; background: #0d0a05; }
 .cover i, .dial output { background: linear-gradient(#0f0b06, #57401c 50%, #0f0b06); color: #ffe9c4; font: 600 44px/1 var(--serif); }
 .cover i { display: grid; place-items: center; width: 58px; height: 98px; border-radius: 10px; }
-.split { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 48px; }
-.split p { color: var(--soft); }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 32px 48px; }
+.split p, #right-now p { color: var(--soft); }
+#right-now.is-busy { margin-top: 32px; padding: 22px 26px; border: 1px solid #355066; border-left: 4px solid var(--teal); border-radius: 16px; background: #101d2b; }
+#right-now.is-busy #now { color: #edf4fa; }
+.try { display: flex; flex-wrap: wrap; gap: 22px 44px; margin: 0 0 40px; padding: 26px 30px; border-radius: 20px; background: #101d2b; }
+.try p { color: var(--soft); }
+.try-words { flex: 3 1 380px; min-width: 0; }
+.try .try-idea { color: #edf4fa; font: italic 19px/1.45 var(--serif); }
+.try-score { flex: 2 1 280px; min-width: 0; align-self: center; }
+.try .try-key, .try #try-record { margin: 0; font-size: 15px; }
+#try-bars { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 14px; align-items: center; margin: 12px 0; font-size: 16px; }
+#try-bars dt { color: #dce7f0; }
+#try-bars dd { display: grid; grid-template-columns: 2.2ch minmax(0, 1fr); gap: 12px; align-items: center; margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.try-track { position: relative; height: 12px; border-radius: 4px; background: #1c2f42; }
+.try-track i { display: block; height: 100%; border-radius: 4px; background: var(--teal); }
+.try-track.after i { background: var(--amber); }
+.try-more { flex: 1 0 100%; } .try .try-more { margin: -8px 0 0; }
+.try-need b { width: 2px; height: 18px; background: #edf4fa; }
+.try-track b { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #edf4fa; }
 
 .score { display: flex; flex-wrap: wrap; gap: 14px 44px; margin: 26px 0; }
 .score div { display: flex; flex-direction: column-reverse; }
@@ -501,6 +518,8 @@
   .pair, .duel, .dials { grid-template-columns: minmax(0, 1fr); } .standings :is(th, td) { padding-right: 14px; }
   .place main { padding: 26px 18px 40px; }
   .split, .duty { grid-template-columns: 1fr; }
+  .try { margin-bottom: 28px; padding: 18px; gap: 16px; } .try .try-idea { font-size: 17px; }
+  #right-now.is-busy { margin-top: 22px; padding: 16px 18px; }
   .duty { padding: 22px 20px; }
   .duty.m-hero { padding: 16px; }
   .m-hero-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }

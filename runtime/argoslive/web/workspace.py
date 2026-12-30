@@ -58,6 +58,30 @@ def _monitor(rows, monitor):
                          updated=datetime.now(timezone.utc).isoformat(), issues=0))
 
 
+def campaign_now(campaign):
+    """How far a running campaign is, or None. Counts only: no question, answer or score."""
+    if campaign.get('active') is not True:
+        return None
+    progress = campaign.get('progress') if isinstance(campaign.get('progress'), dict) else {}
+    runs = progress.get('evaluation_runs') if isinstance(progress.get('evaluation_runs'), list) else []
+    run = runs[-1] if runs and isinstance(runs[-1], dict) else {}
+    steps = progress.get('campaign_steps') if isinstance(progress.get('campaign_steps'), list) else []
+
+    def count(value):
+        return value if type(value) is int and value >= 0 else None
+    limit, number = count(campaign.get('evaluation_limit')), count(run.get('round_number'))
+    done, total, elapsed = count(run.get('completed')), count(run.get('total')), count(campaign.get('elapsed_seconds'))
+    left = None
+    if limit and number and total and done is not None and elapsed and number <= limit and done <= total:
+        share = (number - 1 + done / total) / limit
+        if share >= .08:  # The first few questions say little about the pace.
+            left = round(elapsed * (1 - share) / share)
+    return dict(suite=campaign.get('measurement_suite'), run=number, runs=limit, completed=done, total=total,
+                changed=any(isinstance(step, dict) and step.get('tool') == 'edit' and step.get('step_status') == 'changed'
+                            for step in steps),
+                seconds_left=left)
+
+
 def snapshot(server, watch=None):
     rows = activity.snapshot()['runs']
     gaps = []
@@ -110,10 +134,15 @@ def snapshot(server, watch=None):
         owner_home = getattr(server, 'owner_home', None)
         evo_snap = evolution.snapshot(owner_home, include_rehearsals=True)
         exps = evo_snap.get('experiments') or []
+        # Tries whose saved runs show both sides of the keep rule. A skipped proposal is not one.
+        measured = [item for item in exps if not item.get('synthetic_rehearsal') and item.get('verdict') and item.get('keep_check')]
         evo_summary = dict(
             has_live_experiments=evo_snap.get('has_live_experiments', False),
             count=len(exps),
             corrupt_lines=evo_snap.get('corrupt_lines', 0),
+            measured=len(measured),
+            kept=sum(item['verdict'] == 'kept' for item in measured),
+            since=min((item['last_event_at'] for item in measured if item.get('last_event_at')), default=None),
             latest=exps[0] if exps else None,
         )
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
@@ -139,6 +168,7 @@ def snapshot(server, watch=None):
                 activeExperiment=active_proposal(Path.home()),
                 arena=arena_data,
                 evolution=evo_summary,
+                campaign=campaign_now(campaign),
                 health=attention,
                 gameMode=playing,
                 summary=' '.join([summary] + gaps))
