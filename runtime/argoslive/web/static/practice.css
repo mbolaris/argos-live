@@ -15,7 +15,7 @@
 .practice-page #live-panel, .practice-page #live { min-width: 0; }
 .practice-page .practice-models { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 22px 0 0; }
 .practice-page .model { background: #101d2b; border: 1px solid var(--rule); border-top: 3px solid #65d3c5; border-radius: 14px; padding: 18px 20px; }
-.practice-page .model h3 { margin: 0 0 6px; font-size: 20px; }
+.practice-page .model h2 { margin: 0 0 6px; font-size: 20px; }
 .practice-page .model b { display: block; font: 600 32px/1.1 var(--serif); color: #edf4fa; }
 .practice-page .model p { margin: 6px 0 0; color: var(--soft); font-size: 15px; }
 .practice-page .stack { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: #1f3144; margin: 10px 0; }
@@ -33,7 +33,7 @@
 .practice-page .dim strong { font-size: 15px; color: #edf4fa; }
 .practice-page .dim div span.t { font-size: 14px; color: var(--soft); }
 .practice-page .dim .stack .m { background: #65d3c5; }
-.practice-page .dim .stack .pm { background: #f2b45a; }
+.practice-page .dim .stack .pm { background: #9ab6ff; }
 .practice-page .dim .stack .n { background: #f08a70; }
 
 .practice-page .row { display: grid; grid-template-columns: 110px 1.5fr 1.4fr 90px 1.5fr 70px 150px; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
@@ -55,9 +55,22 @@
 .practice-page .lrow.now { background: #13263a; padding-inline: 8px; border-radius: 8px; }
 .practice-page .muted { color: #a9bac9; }
 
-.practice-page .srow { display: grid; grid-template-columns: 1.8fr 1.3fr 72px 1.2fr 56px 60px 52px 68px 80px 2fr; gap: 8px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+.practice-page .srow { display: grid; grid-template-columns: 1.8fr 1.3fr 72px 1.2fr 56px 60px 68px 80px 2fr; gap: 8px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
 .practice-page .srow.head { color: #a9bac9; font-size: 13px; font-weight: 600; }
 .practice-page .srow .stack { margin: 0; }
+
+.practice-page .srow .name small { display: block; color: #a9bac9; font-size: 13px; font-weight: 400; }
+.practice-page .model p.crit { color: #ffb4a8; }
+.practice-page .scenarios { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; margin-top: 14px; }
+.practice-page .scenario { padding: 16px 18px; border: 1px solid var(--rule); border-radius: 14px; background: #101d2b; }
+.practice-page .scenario h3 { margin: 0; font-size: 18px; }
+.practice-page .scenario > p { margin: 2px 0 0; font-size: 14px; }
+.practice-page .scenario-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 10px; margin-top: 12px; font-size: 15px; }
+.practice-page .scenario-row .stack { grid-column: 1 / -1; height: 8px; margin: 3px 0; }
+.practice-page .scenario-row .crit { font-size: 14px; }
+.practice-page .practice-folds { display: grid; gap: 10px; margin-top: 24px; }
+.practice-page .practice-folds > .adv-details { margin: 0; min-width: 0; }
+.practice-page .grid .none { color: #8fa3b5; }
 
 @media (max-width: 780px) {
   .practice-page .practice-legend { gap: 6px 14px; margin-top: 12px; }
@@ -71,7 +84,12 @@
   .practice-page .row.head span:last-child { display: none; }
   .practice-page .row .opt, .practice-page .lrow .opt { display: none; }
   .practice-page .lrow { grid-template-columns: minmax(0, 1.2fr) auto 64px minmax(0, 1fr); }
-  .practice-page .srow { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 56px minmax(0, 1fr); }
+  .practice-page .srow { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 72px minmax(0, .8fr); }
   .practice-page .srow span:nth-child(n+5) { display: none; }
   .practice-page .dim { grid-template-columns: 1fr; }
+  .practice-page .model b { display: inline; }
+  .practice-page .model .stack { margin: 8px 0 6px; }
+  .practice-page .scenarios { gap: 10px; margin-top: 10px; }
+  .practice-page .scenario { padding: 12px 14px; }
+  .practice-page .scenario-row { margin-top: 6px; gap: 0 10px; font-size: 14px; }
 }

@@ -289,7 +289,9 @@
       label.textContent = runName + ' · ' + (desc || record.stage || 'starting');
       status.textContent = runName + ' is running now' + (desc ? ' (' + desc + ')' : '') + '. Follow it in Live tests or cancel below.';
     } else if (record.state === 'completed' && record.complete) {
-      label.textContent = wholeId ? argos.formatSuiteTitle(wholeId) + ' complete.' : `${record.size} test complete.`;
+      const at = new Date(record.started_at || NaN);
+      const when = Number.isNaN(at.getTime()) ? '' : ' on ' + at.toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+      label.textContent = `Last started here: ${wholeId ? argos.formatSuiteTitle(wholeId) : 'basic tests, ' + (record.size || 'quick') + ' size'}${when}. It finished.`;
     } else {
       label.textContent = wholeId
         ? argos.formatSuiteTitle(wholeId) + ' ' + (record.outcome || record.state) + '.'
@@ -308,7 +310,7 @@
     }
     const size = byId('lap-size').value;
     const estimate = state.data?.lap_estimates?.[size];
-    byId('lap-estimate').textContent = estimate ? `Estimated time: ${estimate.label}.` : 'Time estimate: unknown until after the first test.';
+    byId('lap-estimate').textContent = estimate?.known ? `Estimated time: ${estimate.label}.` : 'Not timed yet with the current settings.';
   }
   async function pollLap() {
     state.polling = true;
@@ -671,10 +673,17 @@
       options.append(label);
     }
   }
+  // Who takes the test, and what it costs. A running test keeps its own message.
+  function sayReady() {
+    if (state.data?.empty || state.lapRecord?.state === 'running') return;
+    const current = state.data?.loadouts?.find(item => item.id === state.data.current_loadout_id)?.model;
+    const model = argos?.activity?.assistant || current;
+    status.textContent = `${model ? argos.friendlyModel(model) : 'Your chat model'} takes the test you pick. Chat is paused while it runs.`;
+  }
   async function load() {
     if (state.loading) return;
     state.loading = true;
-    status.textContent = 'Loading saved runs…';
+    if (!state.data && state.lapRecord?.state !== 'running') status.textContent = 'Checking saved tests…';
     try {
       state.data = await get(scorecardUrl());
       byId('bench').hidden = state.data.empty;
@@ -695,8 +704,7 @@
           ? status.textContent
           : 'No saved tests yet. Start a quick test below to get your first speed and ability scores.';
       } else {
-        const setups = state.data.loadouts?.length || 0;
-        status.textContent = `Showing ${state.data.rows.length} saved result rows${setups ? ` for ${setups} model ${setups === 1 ? 'setup' : 'setups'}` : ''}, stored on this computer.`;
+        sayReady();
         renderControls();
         renderTable();
       }

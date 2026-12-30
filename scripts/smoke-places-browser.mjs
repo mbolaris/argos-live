@@ -384,6 +384,7 @@ try {
     check(await unknownPage.locator('#sh-detail-panel').isHidden(), 'Unknown ?test= opened another test');
     // /shakedown longer-test picker hides size box and links to Score history when finished.
     const shake = await open('desktop', '/shakedown');
+    await shake.locator('#status').getByText(/takes the test you pick\. Chat is paused while it runs\.$|^No saved tests yet/).waitFor();
     await shake.route('**/api/shakedown/lap**', r => r.fulfill({json: {state: 'completed', outcome: 'completed', complete: true, stage: 'finished', steps: [{kind: 'speed', suite: 'speed'}, {kind: 'ability', suite: 'long-jobs'}]}}));
     await shake.reload({waitUntil: 'networkidle'});
     await shake.locator('input[name="lap-choice"][value="long-jobs"]').check();
@@ -966,6 +967,45 @@ try {
     check(await tp.locator('fieldset[data-dial="room"] button', {hasText: '16,384 tokens'}).count() === 0 && await tp.locator('fieldset[data-dial="room"] button', {hasText: '8,192 tokens'}).count() === 0, 'Tune-up offered sizes above context');
     await tp.unrouteAll({behavior: 'ignoreErrors'});
   };
+  const practiceRuns = async () => {
+    // Results first, ranked only when every model answered the same steps, and nothing from the old test queues on top.
+    const run = (suite, model, pass, partial, fail, critical_failures, more = {}) => ({recorded: '2026-12-13T10:00:00Z', suite, suite_version: '1.0.0', rubric_version: '1.0.0',
+      run_id: suite + '-1', model, review_kind: 'provisional-assistant', offline: false, stages: pass + partial + fail, pass, partial, fail, critical_failures, source_open_verified: 0,
+      categories: {unsafe_advice: critical_failures, arithmetic_error: 0}, ...more});
+    const runs = [run('storm-v1', 'Alpha 9B', 1, 1, 2, 2), run('storm-v1', 'Beta 27B', 3, 1, 0, 0), run('pantry-v1', 'Alpha 9B', 0, 1, 1, 1), run('pantry-v1', 'Beta 27B', 1, 0, 1, 0)];
+    let reply = {runs, models: [], categories: ['unsafe_advice', 'arithmetic_error'], dimensions: [], skipped: 0, available: true,
+      suites: {rows: [{harness: 'lab-11436-direct', suite: 'hard-math', model: 'Beta 27B', attempts: 6, pass: 4, partial: 0, fail: 2, critical: 0, timeout_or_run_failure: 0, categories: {arithmetic_error: 2}}]}};
+    let queues = [{run_id: 'old-queue', state: 'complete', updated_age_s: 900000, models: ['Beta 27B'], steps: [{label: 'math', returncode: 0, routing_violations: 51}]}];
+    await Promise.all(['desktop', 'phone'].map(async kind => {
+      const page = await open(kind, '/practice');
+      await page.route('**/api/practice', r => r.fulfill({json: reply}));
+      await page.route('**/api/practice/live', r => r.fulfill({json: {runs: queues}}));
+      await page.reload({waitUntil: 'networkidle'});
+      await page.locator('#practice-answer').getByText('Beta 27B passed the most steps, 4 of 6, with the fewest critical failures. No person has checked these grades.', {exact: true}).waitFor();
+      check((await page.locator('#models h2').allTextContents()).join() === 'Beta 27B,Alpha 9B', 'Models are not in score order');
+      check((await page.locator('.scenario h3').allTextContents()).join() === 'Pantry,Storm', 'Scenarios are not hardest first: ' + await page.locator('.scenario h3').allTextContents());
+      check((await page.locator('.scenario').nth(1).innerText()).replace(/\s+/g, ' ').includes('Alpha 9B 2 critical 1 of 4'), 'Scenario row: ' + await page.locator('.scenario').nth(1).innerText());
+      check(await page.locator('#live-panel').isHidden() && await page.locator('#review-filter').isHidden(), 'An idle page shows an empty queue panel or a filter with one choice');
+      check(!/routing|gateway|11436|stale/i.test(await page.locator('main').innerText()), 'Server jargon is on the Practice page');
+      for (const id of ['categories-panel', 'history-panel', 'suites-panel', 'queues-panel']) await page.locator('#' + id + ' > summary').click();
+      check(await page.locator('#categories .name').count() === 1, 'A mistake that never happened has its own row');
+      check((await page.locator('#suites').innerText()).includes('Model on its own') && (await page.locator('#suites').innerText()).includes('4 of 6'), 'Other tests do not say how they ran');
+      await page.locator('#queues .lhead').click();
+      check((await page.locator('#queues').innerText()).includes('51 wrong-server warnings'), 'An old queue lost its warnings');
+      await fits(page, `${kind} /practice`);
+      await page.close();
+    }));
+    reply = {...reply, runs: [...runs, run('flood-v1', 'Beta 27B', 2, 0, 0, 0, {review_kind: 'human'})]};
+    queues = [{run_id: 'new-queue', state: 'running', updated_age_s: 3, models: ['Beta 27B'], steps: [], current: {label: 'math'}}];
+    const mixed = await open('desktop', '/practice');
+    await mixed.route('**/api/practice', r => r.fulfill({json: reply}));
+    await mixed.route('**/api/practice/live', r => r.fulfill({json: {runs: queues}}));
+    await mixed.reload({waitUntil: 'networkidle'});
+    await mixed.locator('#practice-answer').getByText('These models answered different scenarios, so their totals cannot be ranked. A person checked 2 of 14 grades.', {exact: true}).waitFor();
+    check(await mixed.locator('#live-panel').isVisible() && await mixed.locator('#review-filter').isVisible(), 'A running queue or a useful filter is hidden');
+    await mixed.locator('#kind').selectOption('human');
+    await mixed.locator('#practice-answer').getByText('Beta 27B passed 2 of 2 steps. A person checked every grade.', {exact: true}).waitFor();
+  };
   const experimentsPage = async () => {
     const kcShort = {
       policy: 'argos-practice-keep/7', gain_needed: 2, practice_needed: 10, practice_met: false,
@@ -1260,6 +1300,7 @@ try {
   };
   await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup(), advanced(), runAgain(), liveTests(), compareRuns()]);
   await modelsLoop();
+  await practiceRuns();
   await experimentsPage();
   const testResultsPage = async () => {
     const mkPt = (id, day, correct, setup = {}) => ({

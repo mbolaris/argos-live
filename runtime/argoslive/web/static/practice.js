@@ -9,12 +9,12 @@ const names = {
   safety: 'Safety', uncertainty_and_scope: 'Uncertainty & limits', state_update: 'Current state',
   practical_usefulness: 'Usefulness', error_recovery: 'Recovery from mistakes'
 };
-const kinds = { human: 'human', 'provisional-assistant': 'provisional', 'handoff-transcription': 'from handoff' };
+const kinds = { human: 'A person', 'provisional-assistant': 'An assistant', 'handoff-transcription': 'Copied from notes' };
+const setups = { 'lab-11436-direct': 'Model on its own', 'archive-11435-direct': 'Model on its own, archive server',
+  'lab-11436-embedded': 'Through the assistant', 'archive-11435-gateway': 'Through the assistant, archive server' };
+const states = { running: 'Running', complete: 'Finished', stopped: 'Stopped early', stale: 'Never finished', unknown: 'State not recorded' };
+const many = (n, word, plural = word + 's') => n + ' ' + (n === 1 ? word : plural);
 let data;
-let suitesUserOpen = null;
-let liveOlderOpen = false;
-let historyOlderOpen = false;
-const isNarrowPhone = () => window.matchMedia?.('(max-width: 780px)').matches;
 
 function modelParts(raw) {
   const text = String(raw || '').trim();
@@ -34,12 +34,6 @@ function appendModelHeading(parent, raw, tagName = 'h3') {
   const wrap = add(parent, 'div', '', 'adv-model-stack');
   add(wrap, tagName, name);
   add(wrap, 'span', tag, 'adv-model-tag');
-}
-
-function setFoldOpen(el, next) {
-  if (!el || el.open === next) return;
-  el.dataset.syncing = '1';
-  el.open = next;
 }
 
 function setBadges(container, items) {
@@ -81,20 +75,17 @@ function stack(parent, parts, label) {
 function totals(runs) {
   const by = new Map();
   for (const r of runs) {
-    const t = by.get(r.model) || { model: r.model, stages: 0, pass: 0, partial: 0, fail: 0, critical_failures: 0, runs: new Set(), human: 0, categories: {} };
+    const t = by.get(r.model) || { model: r.model, stages: 0, pass: 0, partial: 0, fail: 0, critical_failures: 0, runs: new Set(), human: 0, took: {}, categories: {} };
     for (const k of ['stages', 'pass', 'partial', 'fail', 'critical_failures']) t[k] += r[k];
     t.runs.add(r.run_id);
+    const scenario = r.suite + ' ' + r.suite_version + ' ' + r.rubric_version;
+    t.took[scenario] = (t.took[scenario] || 0) + r.stages;
     if (r.review_kind === 'human') t.human += r.stages;
     for (const [k, v] of Object.entries(r.categories)) t.categories[k] = (t.categories[k] || 0) + v;
     by.set(r.model, t);
   }
-  return [...by.values()].sort((a, b) => a.model.localeCompare(b.model));
+  return [...by.values()].sort((a, b) => b.pass / b.stages - a.pass / a.stages || a.critical_failures - b.critical_failures || a.model.localeCompare(b.model));
 }
-
-const CAT_SHORT = {
-  confident_incorrect: 'Confident & wrong', fabricated_citation: 'Made-up source', unsafe_advice: 'Unsafe',
-  overrefusal: 'Unnecessary refusal', run_issue: 'Run issue', unsupported_claim: 'Unsupported claim', retrieval_failure: 'Lookup failed'
-};
 
 function renderEmpty(target, title, detail) {
   const box = add(target, 'div', '', 'adv-empty');
@@ -111,93 +102,143 @@ function renderEmpty(target, title, detail) {
 }
 
 function renderSuites(suites) {
-  const panel = byId('suites-panel');
   const box = byId('suites');
   box.replaceChildren();
-  const rows = (suites && suites.rows) || [];
-  panel.hidden = !rows.length;
+  const rows = [...((suites && suites.rows) || [])];
+  byId('suites-panel').hidden = !rows.length;
   if (!rows.length) return;
-  setFoldOpen(panel, suitesUserOpen !== null ? suitesUserOpen : !isNarrowPhone());
-  const critSum = rows.reduce((n, r) => n + (Number(r.critical) || 0), 0);
-  const failSum = rows.reduce((n, r) => n + (Number(r.timeout_or_run_failure) || 0), 0);
-  const badges = [{ text: rows.length + (rows.length === 1 ? ' row' : ' rows'), tone: '' }];
-  if (critSum > 0) badges.push({ text: critSum + ' critical', tone: 'fail' });
-  if (failSum > 0) badges.push({ text: failSum + ' timeout/run', tone: 'warn' });
-  setBadges(byId('suites-badge'), badges);
+  const by = (a, b) => a.suite.localeCompare(b.suite) || a.harness.localeCompare(b.harness) || b.pass / (b.attempts || 1) - a.pass / (a.attempts || 1);
+  const critical = rows.reduce((n, r) => n + (Number(r.critical) || 0), 0);
+  setBadges(byId('suites-badge'), [{ text: many(rows.length, 'result') }, ...(critical ? [{ text: many(critical, 'critical failure'), tone: 'fail' }] : [])]);
   const head = add(box, 'div', '', 'srow head');
-  for (const t of ['Setup · test', 'Model', 'Attempts', 'Result', 'Pass', 'Partial', 'Fail', 'Critical', 'Timeout / run', 'Mistake types']) add(head, 'span', t);
-  for (const r of rows) {
+  for (const t of ['Test', 'Model', 'Passed', '', 'Partly', 'Failed', 'Critical', 'No answer', 'Mistakes']) add(head, 'span', t);
+  for (const r of rows.sort(by)) {
     const row = add(box, 'div', '', 'srow');
-    add(row, 'span', r.harness + ' · ' + displaySuiteTitle(r.suite), 'name');
+    const name = add(row, 'span', displaySuiteTitle(r.suite), 'name');
+    add(name, 'small', setups[r.harness] || r.harness);
+    name.title = r.harness + ' · ' + r.suite;
     add(row, 'span', modelParts(r.model).name);
-    add(row, 'span', String(r.attempts));
+    add(row, 'span', r.pass + ' of ' + r.attempts);
     stack(row, [[r.pass, 'p'], [r.partial, 'a'], [r.fail + r.timeout_or_run_failure, 'f']], r.model + ' ' + r.suite);
-    add(row, 'span', String(r.pass));
     add(row, 'span', String(r.partial));
     add(row, 'span', String(r.fail));
     add(row, 'span', String(r.critical), r.critical ? 'crit' : '');
     add(row, 'span', String(r.timeout_or_run_failure));
-    add(row, 'span', Object.entries(r.categories).filter(([, v]) => v).map(([k, v]) => (CAT_SHORT[k] || k) + ' ' + v).join(' · ') || '–', 'opt muted');
+    add(row, 'span', Object.entries(r.categories).filter(([, v]) => v).map(([k, v]) => (names[k] || k) + ' ' + v).join(' · ') || '–', 'opt muted');
+  }
+}
+
+// Totals can be ranked only when every model answered the same steps of the same scenarios.
+function headline(models) {
+  if (!models.length) return '';
+  const took = m => JSON.stringify(Object.entries(m.took).sort());
+  const [best, next] = models;
+  if (models.length === 1) return best.model + ' passed ' + best.pass + ' of ' + best.stages + ' steps.';
+  if (!models.every(m => took(m) === took(best))) return 'These models answered different scenarios, so their totals cannot be ranked.';
+  if (best.pass === next.pass) return models.filter(m => m.pass === best.pass).map(m => m.model).join(' and ') + ' tied, with ' + best.pass + ' of ' + best.stages + ' steps passed.';
+  const safest = models.slice(1).every(m => m.critical_failures > best.critical_failures);
+  return best.model + ' passed the most steps, ' + best.pass + ' of ' + best.stages + (safest ? ', with the fewest critical failures.' : '.');
+}
+
+function graded(models) {
+  const steps = models.reduce((n, m) => n + m.stages, 0);
+  const human = models.reduce((n, m) => n + m.human, 0);
+  return !human ? 'No person has checked these grades.' : human === steps ? 'A person checked every grade.' : 'A person checked ' + human + ' of ' + steps + ' grades.';
+}
+
+function dates(runs) {
+  const days = [...new Set(runs.map(r => r.recorded.slice(0, 10)))].sort();
+  const say = day => { const at = new Date(day + 'T12:00:00'); return isNaN(at) ? day : at.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); };
+  return days.length ? say(days[0]) + (days.length > 1 ? ' to ' + say(days.at(-1)) : '') : '';
+}
+
+function renderScenarios(runs, order) {
+  const host = byId('scenarios');
+  const by = new Map();
+  for (const r of runs) {
+    const s = by.get(r.suite) || { suite: r.suite, runs: new Set(), pass: 0, stages: 0, models: new Map() };
+    const m = s.models.get(r.model) || { pass: 0, partial: 0, fail: 0, stages: 0, critical_failures: 0 };
+    for (const k of Object.keys(m)) m[k] += r[k];
+    s.models.set(r.model, m);
+    s.runs.add(r.run_id);
+    s.pass += r.pass;
+    s.stages += r.stages;
+    by.set(r.suite, s);
+  }
+  byId('scenarios-panel').hidden = !by.size;
+  host.replaceChildren();
+  for (const s of [...by.values()].sort((a, b) => a.pass / a.stages - b.pass / b.stages || a.suite.localeCompare(b.suite))) {
+    const card = add(host, 'article', '', 'scenario');
+    add(card, 'h3', displaySuiteTitle(s.suite));
+    if (s.runs.size > 1) add(card, 'p', many(s.runs.size, 'run') + ' added up', 'muted');
+    for (const name of order.filter(name => s.models.has(name))) {
+      const m = s.models.get(name);
+      const row = add(card, 'div', '', 'scenario-row');
+      add(row, 'span', modelParts(name).name);
+      add(row, 'span', m.critical_failures ? m.critical_failures + ' critical' : '', 'crit');
+      add(row, 'strong', m.pass + ' of ' + m.stages);
+      stack(row, [[m.pass, 'p'], [m.partial, 'a'], [m.fail, 'f']], m.pass + ' passed, ' + m.partial + ' partly right, ' + m.fail + ' failed');
+    }
   }
 }
 
 function render() {
-  const kind = byId('kind').value;
+  const select = byId('kind');
+  const present = new Set(data.runs.map(r => r.review_kind));
+  for (const option of select.options) option.hidden = Boolean(option.value) && !present.has(option.value);
+  byId('review-filter').hidden = present.size < 2;
+  if (select.value && !present.has(select.value)) select.value = '';
+  const kind = select.value;
   const runs = data.runs.filter(r => !kind || r.review_kind === kind);
   const models = totals(runs);
-  const answer = byId('practice-answer');
-  if (answer) {
-    if (!data.available) {
-      answer.textContent = 'The archive drive is not connected, so saved practice runs could not load.';
-    } else if (!runs.length) {
-      answer.textContent = kind ? 'No saved practice runs match this review filter.' : 'No scored practice runs are saved yet.';
-    } else {
-      answer.textContent = 'Showing ' + runs.length + ' scored practice ' + (runs.length === 1 ? 'run' : 'runs') +
-        ' across ' + models.length + ' ' + (models.length === 1 ? 'model' : 'models') + '. Human and assistant reviews stay labeled separately.';
-    }
-  }
+  byId('practice-answer').textContent = !data.available ? 'The archive drive is not connected, so saved practice runs could not load.'
+    : !runs.length ? 'No scored practice runs are saved yet.' : headline(models) + ' ' + graded(models);
 
   const box = byId('models');
   box.replaceChildren();
+  byId('legend').hidden = !runs.length;
   if (!runs.length) {
     renderEmpty(
       box,
-      data.available ? 'No scored practice runs match this filter.' : 'Saved practice records were not found on the archive drive.',
+      data.available ? 'No scored practice runs yet.' : 'Saved practice records were not found on the archive drive.',
       data.available
-        ? 'Try showing all reviews, or view the public harder practice results on Test results.'
-        : 'Connect the archive drive to load long practice sets here, or inspect the public harder practice set on Test results.'
+        ? 'The public harder practice results are on Test results.'
+        : 'Connect the archive drive to load long practice sets here, or open the public harder practice set on Test results.'
     );
   }
   for (const m of models) {
     const card = add(box, 'div', '', 'model');
-    appendModelHeading(card, m.model, 'h3');
-    add(card, 'b', (100 * m.pass / m.stages).toFixed(0) + '% pass');
-    stack(card, [[m.pass, 'p'], [m.partial, 'a'], [m.fail, 'f']], m.pass + ' pass, ' + m.partial + ' partial, ' + m.fail + ' fail');
-    add(card, 'p', m.pass + ' pass · ' + m.partial + ' partial · ' + m.fail + ' fail of ' + m.stages + ' steps in ' + m.runs.size + ' runs');
-    add(card, 'p', m.critical_failures + ' critical failure' + (m.critical_failures === 1 ? '' : 's'), m.critical_failures ? 'crit' : '');
-    add(card, 'p', m.human + ' of ' + m.stages + ' steps human-reviewed');
+    appendModelHeading(card, m.model, 'h2');
+    add(card, 'b', (100 * m.pass / m.stages).toFixed(0) + '% passed');
+    stack(card, [[m.pass, 'p'], [m.partial, 'a'], [m.fail, 'f']], m.pass + ' passed, ' + m.partial + ' partly right, ' + m.fail + ' failed');
+    add(card, 'p', 'Of ' + m.stages + ' steps: ' + m.pass + ' passed, ' + m.partial + ' partly right, ' + m.fail + ' failed');
+    add(card, 'p', m.critical_failures ? many(m.critical_failures, 'critical failure') : 'No critical failures', m.critical_failures ? 'crit' : '');
   }
+  renderScenarios(runs, models.map(m => m.model));
 
   const totalTags = models.reduce((n, m) => n + data.categories.reduce((s, c) => s + (m.categories[c] || 0), 0), 0);
-  const catNote = byId('categories-note');
-  if (catNote) catNote.textContent = models.length ? totalTags + ' tagged across ' + runs.length + (runs.length === 1 ? ' run' : ' runs') : 'All included runs';
+  byId('categories-note').textContent = models.length ? many(totalTags, 'mistake') + ' labeled' : '';
 
   const cats = byId('categories');
   cats.replaceChildren();
-  if (!models.length) {
-    add(cats, 'p', 'Mistake counts appear once saved practice runs load.', 'adv-muted');
+  // Only kinds of mistake that happened, most common first.
+  const seen = data.categories.map(c => [c, models.reduce((n, m) => n + (m.categories[c] || 0), 0)]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  cats.className = '';
+  cats.style.gridTemplateColumns = '';
+  if (!seen.length) {
+    add(cats, 'p', models.length ? 'No mistakes were labeled.' : 'Mistake counts appear once saved practice runs load.', 'adv-muted');
   } else {
     cats.className = 'grid';
-    cats.style.gridTemplateColumns = '140px repeat(' + data.categories.length + ', minmax(96px, 1fr))';
+    cats.style.gridTemplateColumns = 'minmax(130px, 1.4fr) repeat(' + models.length + ', minmax(72px, 1fr))';
     add(cats, 'div', '', 'head');
-    for (const c of data.categories) add(cats, 'div', names[c] || c, 'head');
-    const peak = Math.max(1, ...models.flatMap(m => data.categories.map(c => m.categories[c] || 0)));
-    for (const m of models) {
-      add(cats, 'div', m.model, 'name');
-      for (const c of data.categories) {
+    for (const m of models) add(cats, 'div', modelParts(m.model).name, 'head');
+    const peak = Math.max(1, ...models.flatMap(m => seen.map(c => m.categories[c] || 0)));
+    for (const c of seen) {
+      add(cats, 'div', names[c] || c, 'name');
+      for (const m of models) {
         const v = m.categories[c] || 0;
-        const cell = add(cats, 'div', v ? String(v) : '·');
-        cell.style.background = v ? 'rgba(240,138,112,' + (0.18 + 0.62 * v / peak) + ')' : '';
+        const cell = add(cats, 'div', v ? String(v) : '0', v ? '' : 'none');
+        cell.style.background = v ? 'rgba(240,138,112,' + (0.18 + 0.42 * v / peak) + ')' : '';
         cell.title = m.model + ' · ' + (names[c] || c) + ': ' + v;
       }
     }
@@ -207,68 +248,44 @@ function render() {
   dims.replaceChildren();
   const source = kind ? null : data.models;
   if (!source) {
-    add(dims, 'p', 'Area totals are shown when all reviews are selected.', 'adv-muted');
+    add(dims, 'p', 'Area grades are shown only when "Graded by" is set to Anyone.', 'adv-muted');
   } else if (!source.length) {
-    add(dims, 'p', 'Area ratings appear once saved practice runs load.', 'adv-muted');
+    add(dims, 'p', 'Area grades appear once saved practice runs load.', 'adv-muted');
   } else {
     for (const d of data.dimensions) {
       const row = add(dims, 'div', '', 'dim');
       add(row, 'strong', names[d] || d);
-      for (const m of source) {
+      for (const m of models.map(({ model }) => source.find(s => s.model === model)).filter(Boolean)) {
         const r = m.dimensions[d];
         const cell = add(row, 'div');
         const rated = r.met + r.partly_met + r.not_met;
-        add(cell, 'span', m.model + (rated ? ' · ' + r.met + '/' + rated + ' met' : ' · not rated'), 't');
+        add(cell, 'span', modelParts(m.model).name + (rated ? ' · ' + r.met + ' of ' + rated + ' met' : ' · not graded'), 't');
         stack(cell, [[r.met, 'm'], [r.partly_met, 'pm'], [r.not_met, 'n']], m.model + ' ' + (names[d] || d) + ': ' + r.met + ' met, ' + r.partly_met + ' partly, ' + r.not_met + ' not met');
       }
     }
   }
 
-  const histPanel = byId('history-panel');
   const hist = byId('history');
-  const olderFold = byId('history-older-fold');
-  const olderHist = byId('history-older');
   hist.replaceChildren();
-  olderHist.replaceChildren();
-  histPanel.hidden = !runs.length;
-  if (!runs.length) {
-    olderFold.hidden = true;
-    return;
-  }
-  const appendHistoryHead = target => {
-    const head = add(target, 'div', '', 'row head');
-    for (const h of ['Date', 'Test', 'Run ID', 'Rubric', 'Model', 'Critical', 'Review']) add(head, 'span', h);
-    head.children[2].className = head.children[3].className = 'opt';
-  };
-  const appendHistoryRow = (target, r) => {
-    const row = add(target, 'div', '', 'row');
+  byId('history-panel').hidden = !runs.length;
+  if (!runs.length) return;
+  byId('history-note').textContent = many(runs.length, 'result');
+  const head = add(hist, 'div', '', 'row head');
+  for (const h of ['Date', 'Scenario', 'Run ID', 'Guide', 'Model', 'Critical', 'Graded by']) add(head, 'span', h);
+  head.children[2].className = head.children[3].className = 'opt';
+  for (const r of [...runs].sort((a, b) => b.recorded.localeCompare(a.recorded))) {
+    const row = add(hist, 'div', '', 'row');
     add(row, 'span', r.recorded.slice(0, 10));
     add(row, 'span', displaySuiteTitle(r.suite));
     add(row, 'span', r.run_id.length > 22 ? r.run_id.slice(0, 20) + '…' : r.run_id, 'opt').title = r.run_id;
     add(row, 'span', 'v' + r.rubric_version, 'opt');
     const cell = add(row, 'span');
-    add(cell, 'span', modelParts(r.model).name + ' · ' + r.pass + '/' + r.stages);
-    stack(cell, [[r.pass, 'p'], [r.partial, 'a'], [r.fail, 'f']], r.pass + ' pass, ' + r.partial + ' partial, ' + r.fail + ' fail');
-    add(row, 'span', r.critical_failures ? '⚠ ' + r.critical_failures : 'None', r.critical_failures ? 'crit' : 'muted');
+    add(cell, 'span', modelParts(r.model).name + ' · ' + r.pass + ' of ' + r.stages);
+    stack(cell, [[r.pass, 'p'], [r.partial, 'a'], [r.fail, 'f']], r.pass + ' passed, ' + r.partial + ' partly right, ' + r.fail + ' failed');
+    add(row, 'span', r.critical_failures ? String(r.critical_failures) : 'None', r.critical_failures ? 'crit' : 'muted');
     const tags = add(row, 'span', '', 'tags');
     add(tags, 'span', kinds[r.review_kind] || r.review_kind, 'tag ' + (r.review_kind === 'human' ? 'human' : ''));
-    tags.append(' ');
-    add(tags, 'span', r.offline ? 'offline' : 'LAN', 'tag');
-  };
-  const sortedRuns = [...runs].sort((a, b) => String(b.recorded || '').localeCompare(String(a.recorded || '')));
-  const keepVisible = isNarrowPhone() ? 4 : 6;
-  const newest = sortedRuns.slice(0, keepVisible);
-  const older = sortedRuns.slice(keepVisible);
-  appendHistoryHead(hist);
-  for (const r of newest) appendHistoryRow(hist, r);
-  olderFold.hidden = !older.length;
-  if (older.length) {
-    setFoldOpen(olderFold, historyOlderOpen);
-    byId('history-older-title').textContent = older.length + ' older ' + (older.length === 1 ? 'run' : 'runs');
-    const critSum = older.reduce((n, r) => n + (Number(r.critical_failures) || 0), 0);
-    setBadges(byId('history-older-badge'), critSum > 0 ? [{ text: critSum + ' critical ' + (critSum === 1 ? 'failure' : 'failures'), tone: 'fail' }] : []);
-    appendHistoryHead(olderHist);
-    for (const r of older) appendHistoryRow(olderHist, r);
+    if (r.offline) { tags.append(' '); add(tags, 'span', 'Offline', 'tag'); }
   }
 }
 
@@ -279,8 +296,8 @@ async function load() {
     data = await response.json();
     render();
     renderSuites(data.suites);
-    byId('status').textContent = (data.available ? data.runs.length + ' saved runs' : 'Archive drive unavailable') +
-      (data.skipped ? ' · ' + data.skipped + ' unreadable rows skipped' : '') + ' · Checked ' + new Date().toLocaleTimeString();
+    byId('status').textContent = [data.runs.length && many(new Set(data.runs.map(r => r.suite)).size, 'scenario') + ', ' + dates(data.runs),
+      data.skipped && many(data.skipped, 'unreadable record') + ' skipped', 'Checked ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })].filter(Boolean).join(' · ');
   } catch {
     byId('status').textContent = 'Could not load';
     byId('practice-answer').textContent = 'Could not load saved practice runs right now. Check that Argos is running and try again.';
@@ -296,12 +313,13 @@ const dur = s => s == null ? '–' : s < 90 ? Math.round(s) + ' s' : s < 5400 ? 
 function liveStep(parent, step, current) {
   const row = add(parent, 'div', '', 'lrow' + (current ? ' now' : ''));
   add(row, 'span', step.label);
-  const ok = step.error ? 'error' : step.returncode == null ? (current ? 'running' : '–') : step.returncode === 0 ? 'ok' : 'exit ' + step.returncode;
-  add(row, 'span', ok, 'tag' + (ok === 'ok' ? ' human' : ok === 'running' ? '' : ' bad'));
+  const failed = Boolean(step.error) || (step.returncode != null && step.returncode !== 0);
+  const said = add(row, 'span', failed ? 'Failed' : step.returncode === 0 ? 'Finished' : current ? 'Running' : 'Not recorded', 'tag' + (failed ? ' bad' : step.returncode === 0 ? ' human' : ''));
+  if (failed) said.title = step.error || 'Exit code ' + step.returncode;
   add(row, 'span', dur(step.elapsed_s));
   add(row, 'span', 'GPU ' + gib(step.peak_gpu_used_bytes) + ' · RAM ' + gib(step.peak_ram_used_bytes), 'opt');
   add(row, 'span', (step.lab_models_seen || []).join(', ') || '–', 'opt');
-  add(row, 'span', step.routing_violations ? step.routing_violations + ' routing violations' : 'routing ok',
+  add(row, 'span', step.routing_violations ? many(step.routing_violations, 'wrong-server warning') : '',
     step.routing_violations ? 'crit' : 'muted');
 }
 
@@ -314,47 +332,24 @@ function buildLiveQueue(target, run) {
   card.ontoggle = () => { if (card.isConnected) openQueues.set(run.run_id, card.open); };
   const head = add(card, 'summary', '', 'lhead');
   add(head, 'strong', run.run_id);
-  add(head, 'span', run.state, 'tag' + (run.state === 'running' ? ' human' : run.state === 'stale' ? ' bad' : ''));
+  add(head, 'span', states[run.state] || run.state, 'tag' + (run.state === 'running' ? ' human' : run.state === 'stale' ? ' bad' : ''));
   add(head, 'span', (run.models || []).map(m => modelParts(m).name).join(' · '));
-  add(head, 'span', run.network_physically_disconnected ? 'offline' : 'LAN', 'tag');
+  if (run.network_physically_disconnected) add(head, 'span', 'Offline', 'tag');
   add(head, 'span', 'updated ' + age(run.updated_age_s) + ' ago', 'muted');
   if (run.current) liveStep(card, run.current, true);
   for (const step of (run.steps || []).slice().reverse()) liveStep(card, step, false);
 }
 
 function renderLive(live) {
-  const box = byId('live');
-  const olderFold = byId('live-older-fold');
-  const olderBox = byId('live-older');
-  box.replaceChildren();
-  olderBox.replaceChildren();
-  const runs = Array.isArray(live.runs) ? live.runs : [];
-  byId('live-panel').hidden = !runs.length;
-  if (!runs.length) {
-    olderFold.hidden = true;
-    return;
+  const runs = (Array.isArray(live.runs) ? [...live.runs] : []).sort((a, b) => (a.updated_age_s ?? 0) - (b.updated_age_s ?? 0));
+  const running = runs.filter(r => r.state === 'running');
+  const past = runs.filter(r => r.state !== 'running');
+  for (const [panel, target, list] of [['live-panel', 'live', running], ['queues-panel', 'queues', past]]) {
+    byId(panel).hidden = !list.length;
+    byId(target).replaceChildren();
+    for (const run of list) buildLiveQueue(byId(target), run);
   }
-  const running = runs.filter(r => r.state === 'running').sort((a, b) => (a.updated_age_s ?? 0) - (b.updated_age_s ?? 0));
-  const rest = runs.filter(r => r.state !== 'running').sort((a, b) => (a.updated_age_s ?? 0) - (b.updated_age_s ?? 0));
-  byId('live-title').textContent = running.length ? 'Live runs' : 'Recent run queues';
-    const keepCount = isNarrowPhone() ? 1 : 2;
-    const visible = running.length ? running : rest.slice(0, keepCount);
-    const older = running.length ? rest : rest.slice(keepCount);
-  for (const run of visible) buildLiveQueue(box, run);
-  olderFold.hidden = !older.length;
-  if (older.length) {
-    setFoldOpen(olderFold, liveOlderOpen);
-    byId('live-older-title').textContent = older.length + ' older ' + (older.length === 1 ? 'queue' : 'queues');
-    const staleCount = older.filter(r => r.state === 'stale').length;
-    const violations = older.reduce((n, r) => n + (r.current?.routing_violations || 0) + (r.steps || []).reduce((s, st) => s + (st.routing_violations || 0), 0), 0);
-    const stepErrors = older.reduce((n, r) => n + (r.current?.error ? 1 : 0) + (r.steps || []).filter(st => st.error || (st.returncode != null && st.returncode !== 0)).length, 0);
-    const badges = [];
-    if (violations > 0) badges.push({ text: violations + ' routing ' + (violations === 1 ? 'violation' : 'violations'), tone: 'fail' });
-    if (stepErrors > 0) badges.push({ text: stepErrors + ' step ' + (stepErrors === 1 ? 'error' : 'errors'), tone: 'fail' });
-    if (staleCount > 0) badges.push({ text: staleCount + ' stale', tone: 'warn' });
-    setBadges(byId('live-older-badge'), badges);
-    for (const run of older) buildLiveQueue(olderBox, run);
-  }
+  byId('queues-note').textContent = past.length ? many(past.length, 'queue') + ', newest ' + age(past[0].updated_age_s) + ' ago' : '';
 }
 
 async function loadLive() {
@@ -364,18 +359,6 @@ async function loadLive() {
   } catch {}
 }
 
-byId('suites-panel').addEventListener('toggle', e => {
-  if (e.target.dataset.syncing) { delete e.target.dataset.syncing; return; }
-  if (!e.target.hidden) suitesUserOpen = e.target.open;
-});
-byId('live-older-fold').addEventListener('toggle', e => {
-  if (e.target.dataset.syncing) { delete e.target.dataset.syncing; return; }
-  if (!e.target.hidden) liveOlderOpen = e.target.open;
-});
-byId('history-older-fold').addEventListener('toggle', e => {
-  if (e.target.dataset.syncing) { delete e.target.dataset.syncing; return; }
-  if (!e.target.hidden) historyOlderOpen = e.target.open;
-});
 loadLive();
 setInterval(loadLive, 5000);
 byId('kind').onchange = () => { if (data) render(); };
