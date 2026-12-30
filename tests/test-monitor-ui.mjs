@@ -892,3 +892,29 @@ test('safe preserves full 256-char model tags without silent truncation at 160 c
   const longTag = 'community/' + 'a'.repeat(180) + ':35b-a3b-q4_K_M';
   assert.equal(api.safe(longTag), longTag);
 });
+
+test('campaign strip, answered shares and earlier runs say only what the counts support', () => {
+  const slice = source.slice(source.indexOf('// Where a campaign is, from counts'), source.indexOf('function renderCampaign('))
+    + source.slice(source.indexOf('// Shares of the answered questions'), source.indexOf('function announceWatch('))
+    + source.slice(source.indexOf('function formatApproxLeft('), source.indexOf('function activityTestKey('));
+  const live = runInNewContext(`const isCount = value => Number.isInteger(value) && value >= 0;\n${slice}\n({campaignProgress, answeredShares, earlierRunsText})`);
+  const plain = value => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain(live.campaignProgress({run: 2, runs: 3, completed: 6, total: 24, changed: true, seconds_left: 3600})), {
+    line: 'Run 2 of up to 3: testing a change Argos made to its own instructions', fills: [1, .25, 0],
+    left: 'About 60 minutes left for the whole campaign. It can end sooner.'});
+  const early = live.campaignProgress({run: 1, runs: 6, completed: null, total: null, changed: false, seconds_left: null});
+  assert.equal(early.left, '');
+  assert.match(early.line, /measuring before Argos changes anything/);
+  for (const odd of [null, {}, {run: 0, runs: 6}, {run: 7, runs: 6}, {run: 2, runs: null}]) assert.equal(live.campaignProgress(odd), null);
+
+  assert.deepEqual(plain(live.answeredShares({done: 10, graded: 8, correct: 6})), {right: 60, graded: 80});
+  for (const unknown of [{done: 0, graded: 0, correct: 0}, {done: 5, graded: null, correct: 3}, {done: 5, graded: 3, correct: 4}, {done: 3, graded: 5, correct: 4}]) {
+    assert.deepEqual(plain(live.answeredShares(unknown)), {right: 100, graded: 100});
+  }
+
+  const line = {total: 24, points: [{correct: 14}, {correct: null}, {correct: 18}]};
+  assert.equal(live.earlierRunsText({total: 24}, line), 'The 2 runs before this one finished with 14 to 18 of 24.');
+  assert.equal(live.earlierRunsText({total: 24}, {total: 24, points: [{correct: 18}]}), 'The run before this one finished with 18 of 24.');
+  assert.equal(live.earlierRunsText({total: 10}, line), '', 'a different question count is not comparable');
+  assert.equal(live.earlierRunsText({total: 24}, null), '');
+});

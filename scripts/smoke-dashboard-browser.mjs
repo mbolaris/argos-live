@@ -689,7 +689,7 @@ try {
   await phone.goto(url);
   const home = new URL(url);
   home.pathname = '/models';
-  for (const name of ['Run a test', 'Live tests', 'Test results', 'Archive search', 'Flight deck', 'Guided missions', 'Self-improvement', 'Change models and settings']) {
+  for (const name of ['Run a test', 'Live tests', 'Test results', 'Archive search', 'Guided missions', 'Self-improvement', 'Change models and settings']) {
     await phone.goto(home.href);
     const link = phone.locator('main').getByRole('link', {name});
     if (!(await link.isVisible())) {
@@ -700,28 +700,24 @@ try {
     const where = name === 'Change models and settings' ? 'Settings' : name === 'Self-improvement' ? 'Guided missions' : name;
     await phone.locator('#argos-trail').getByText(where, {exact: true}).waitFor();
     if (await phone.locator('#argos-workspace-nav a[aria-current]').count() !== 1) throw new Error(name + ' did not mark one place');
-    if (name === 'Flight deck') await phone.locator('#mission-return').waitFor({state: 'visible'});
     if (await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth))
       throw new Error(name + ' overflows the phone viewport');
     if (['Settings', 'Self-improvement'].includes(name) && !await phone.locator('#workbench').evaluate(node => node.open))
       throw new Error(name + ' landed in a collapsed panel');
   }
   await phone.close();
-  // Verify Flight Deck return path on desktop as well.
-  const deckPage = await browser.newPage({viewport: {width: 1200, height: 900}});
-  deckPage.on('pageerror', error => errors.push(error.message));
-  await deckPage.route('**/api/activity', route => route.fulfill({json: activityFixture}));
-  await deckPage.goto(new URL('/deck?token=' + new URL(url).searchParams.get('token'), url).href);
-  await deckPage.locator('#mission-return').waitFor({state: 'visible'});
-  await deckPage.locator('#argos-trail').getByText('Flight deck').waitFor();
-  await deckPage.locator('#mission-return').click();
-  await deckPage.waitForFunction(() => location.pathname === '/' &&
-    document.getElementById('argos-trail')?.textContent.includes('Guided missions'));
+  // The retired Flight deck's old address opens Home.
+  const desktopPage = await browser.newPage({viewport: {width: 1200, height: 900}});
+  desktopPage.on('pageerror', error => errors.push(error.message));
+  await desktopPage.route('**/api/activity', route => route.fulfill({json: activityFixture}));
+  await desktopPage.goto(new URL('/deck?token=' + new URL(url).searchParams.get('token'), url).href);
+  await desktopPage.locator('#argos-workspace-nav a[aria-current]').getByText('Home').waitFor();
+  if (await desktopPage.getByText('Flight deck').count()) throw new Error('Flight deck is still named on Home');
   // A page that loses its stylesheet still loads, as black text on the dark background.
   const pageToken = new URL(url).searchParams.get('token');
-  for (const path of ['/home', '/play', '/models', '/deck', '/', '/monitor', '/shakedown', '/arena', '/evolution', '/tests', '/practice', '/archive', '/atlas']) {
-    await deckPage.goto(new URL(`${path}?token=${pageToken}`, url).href);
-    const contrast = await deckPage.evaluate(() => {
+  for (const path of ['/home', '/play', '/models', '/', '/monitor', '/shakedown', '/arena', '/evolution', '/tests', '/practice', '/archive', '/atlas']) {
+    await desktopPage.goto(new URL(`${path}?token=${pageToken}`, url).href);
+    const contrast = await desktopPage.evaluate(() => {
       const luminance = color => {
         const [r, g, b] = color.match(/[\d.]+/g).slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
         return .2126 * r + .7152 * g + .0722 * b;
@@ -732,7 +728,7 @@ try {
     });
     if (!(contrast >= 4.5)) throw new Error(`${path} heading is unreadable: contrast ${contrast.toFixed(1)}`);
   }
-  await deckPage.close();
+  await desktopPage.close();
   if (errors.length) throw new Error('Managed browser script failed');
   console.log('PASS: dashboard cards, explicit chat action, one-click SSH recovery bound to signed status/boot, healthy/unavailable states fail closed, live Proctor question/timer/answer/score/latency, Home ready/approval fixtures, keyboard-operated collapsed recovery disclosure, polling-preserved disclosure and focus, responsive layout, no script errors. Chromium proxy; Firefox/physical acceptance pending.');
 } finally {

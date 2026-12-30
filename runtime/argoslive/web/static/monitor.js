@@ -1349,7 +1349,7 @@ function showDuel(row, live) {
   if (!best || !row) return;
   const plainModel = tag => window.argosWorkspace?.friendlyModel?.(tag) || safe(tag, 256);
   const delta = row.correct - best.matched;
-  put('benchmark-name', `Against the best earlier run at the same point (${plainModel(best.model)}, which finished with ${best.correct} of ${best.total})`);
+  put('benchmark-name', `At this point in the best earlier run (${plainModel(best.model)}, ${best.correct} of ${best.total} at the end)`);
   for (const [id, name, value] of [['own', 'This run', row.correct], ['best', 'Best earlier', best.matched]]) {
     const bar = byId(`${id}-bar`);
     bar.max = best.count;
@@ -1358,7 +1358,8 @@ function showDuel(row, live) {
     put(`${id}-count`, `${name} ${value}/${best.count}`);
   }
   const gap = delta ? `${Math.abs(delta)} ${delta > 0 ? 'ahead' : 'behind'}` : 'Tied';
-  put('margin', `${gap} on the first ${best.count} matching questions · ${best.runs} earlier ${best.runs === 1 ? 'run' : 'runs'}`);
+  put('margin', `${gap} after ${best.count} matching ${best.count === 1 ? 'question' : 'questions'} · best of ${best.runs} earlier ${best.runs === 1 ? 'run' : 'runs'}`);
+  byId('margin').classList.toggle('behind', delta < 0);
 }
 
 function fillMissList(ul, items, cssClass = '') {
@@ -1668,6 +1669,8 @@ function lastTimedRunFor(activity) {
   return null;
 }
 
+let watchCampaign = null;
+
 function computeLiveEta(activity, nowMs, { hasConflict = false, recovery = false } = {}) {
   const tracked = updateEtaTracker(etaTracker, hasConflict ? null : activity, nowMs, { hasConflict, recovery });
   if (hasConflict) return { text: 'No estimate', note: 'Paused during conflicting status' };
@@ -1715,6 +1718,52 @@ function computeLiveEta(activity, nowMs, { hasConflict = false, recovery = false
     return { text: formatApproxLeft(rem), note: `${scope}Based on last run (${dur})` };
   }
   return { text: 'Time left not known', note: 'No earlier timed run for this test and model' };
+}
+
+// Where a campaign is, from counts the host reports. Null when there is nothing true to say.
+function campaignProgress(campaign) {
+  if (!campaign || !isCount(campaign.run) || !isCount(campaign.runs) || campaign.run < 1 || campaign.run > campaign.runs) return null;
+  const share = isCount(campaign.completed) && isCount(campaign.total) && campaign.total > 0
+    ? Math.min(1, campaign.completed / campaign.total) : 0;
+  const left = Number.isFinite(campaign.seconds_left) && campaign.seconds_left > 0
+    ? `${formatApproxLeft(campaign.seconds_left)} left for the whole campaign. It can end sooner.` : '';
+  return {
+    line: `Run ${campaign.run} of up to ${campaign.runs}: ${campaign.changed ? 'testing a change Argos made to its own instructions' : 'measuring before Argos changes anything'}`,
+    fills: Array.from({length: campaign.runs}, (_, i) => i + 1 < campaign.run ? 1 : i + 1 === campaign.run ? share : 0),
+    left,
+  };
+}
+
+function renderCampaign(activity) {
+  const box = byId('campaign-now');
+  const found = activity?.kind === 'campaign' ? campaignProgress(watchCampaign) : null;
+  box.hidden = !found;
+  if (!found) return;
+  put('campaign-line', found.line);
+  put('campaign-left', found.left);
+  const track = byId('campaign-track');
+  track.setAttribute('aria-label', found.line);
+  track.replaceChildren(...found.fills.map((fill) => {
+    const cell = document.createElement('span');
+    cell.style.setProperty('--fill', `${Math.round(fill * 100)}%`);
+    return cell;
+  }));
+}
+
+// Shares of the answered questions, so the bar can show right and missed apart.
+function answeredShares(scores) {
+  const {done, graded, correct} = scores;
+  if (!done || correct === null || graded === null || correct > graded || graded > done) return {right: 100, graded: 100};
+  return {right: correct / done * 100, graded: graded / done * 100};
+}
+
+function earlierRunsText(activity, line) {
+  const scores = (line?.points || []).map(p => p?.correct).filter(isCount);
+  if (!scores.length || !isCount(line.total) || line.total !== activity?.total) return '';
+  const low = Math.min(...scores), high = Math.max(...scores);
+  const range = low === high ? `${low}` : `${low} to ${high}`;
+  return scores.length === 1 ? `The run before this one finished with ${range} of ${line.total}.`
+    : `The ${scores.length} runs before this one finished with ${range} of ${line.total}.`;
 }
 
 function announceWatch(text) {
@@ -1958,7 +2007,7 @@ function showWatch(data, nowMs = Date.now()) {
   byId('running-details').hidden = !activity;
   if (runHead) runHead.hidden = !activity && !conflicts.length && !recovery;
   byId('activity-stage').hidden = !activity && !conflicts.length && !recovery;
-  put('watch-note', 'Updates every 5 seconds. Prompts and answers stay on this computer.');
+  put('watch-note', 'Prompts and answers stay on this computer.');
 
   const eta = computeLiveEta(conflicts.length ? null : activity, nowMs, {
     hasConflict: Boolean(conflicts.length),
@@ -2003,7 +2052,8 @@ function showWatch(data, nowMs = Date.now()) {
     const rawTitleEl = byId('watch-raw-title');
     if (rawTitleEl) {
       const plain = (text) => text.toLowerCase().replace(/^ability\W+/, '').replace(/[^a-z0-9]+/g, ' ').trim();
-      rawTitleEl.hidden = !rawTitle || plain(rawTitle) === plain(friendlyTest);
+      const key = argos?.suiteKey?.(rawTitle) || '';
+      rawTitleEl.hidden = !rawTitle || plain(rawTitle) === plain(friendlyTest) || (Boolean(key) && friendlySuiteText(key) === friendlyTest);
       rawTitleEl.textContent = rawTitle;
     }
     put('watch-model-name', friendlyModel);
@@ -2013,7 +2063,8 @@ function showWatch(data, nowMs = Date.now()) {
       rawModelEl.textContent = rawModel;
     }
 
-    const stageClean = safe(activity.stage, 120).replaceAll('-', ' ').replaceAll(':', ' · ').trim();
+    // The campaign strip and the question count already say this.
+    const stageClean = safe(activity.stage === 'evaluation-question' ? '' : activity.stage, 120).replaceAll('-', ' ').replaceAll(':', ' · ').trim();
     const rawNorm = rawTitle.replaceAll('-', ' ').replaceAll(':', ' · ').trim().toLowerCase();
     const stageEl = byId('activity-stage');
     if (stageEl) {
@@ -2024,6 +2075,7 @@ function showWatch(data, nowMs = Date.now()) {
       stageEl.hidden = !showStage;
     }
 
+    renderCampaign(activity);
     const speed = isSpeedActivity(activity);
     let qLine;
     if (scores.done !== null && scores.total !== null) {
@@ -2039,7 +2091,8 @@ function showWatch(data, nowMs = Date.now()) {
     if (speed) sLine = 'No score (speed test)';
     else if (scores.graded === 0) sLine = 'No graded answers yet';
     else if (scores.correct !== null) {
-      sLine = `${scores.correct} right so far` + (scores.graded !== null && scores.done !== null && scores.graded < scores.done ? ` · ${scores.graded} graded` : '');
+      const missed = scores.graded !== null && scores.graded >= scores.correct ? scores.graded - scores.correct : null;
+      sLine = `${scores.correct} right` + (missed === null ? ' so far' : `, ${missed} missed`) + (scores.graded !== null && scores.done !== null && scores.graded < scores.done ? ` · ${scores.graded} graded` : '');
     } else {
       sLine = 'Score not reported';
     }
@@ -2056,25 +2109,34 @@ function showWatch(data, nowMs = Date.now()) {
       ? ['Held-out question', safeId(current.category, 40, true)].filter(Boolean)
       : [safeId(current.item_id, 64, false), safeId(current.category, 40, true)].filter(Boolean);
     const curState = safeId(current.state, 32, false);
+    if (curParts.length === 1) curParts[0] = curParts[0].replace(/^[a-z](?=[a-z -]*$)/, c => c.toUpperCase());
     put('live-item', curParts.join(' · ') || (speed ? 'Speed check' : 'Between questions'));
     const stateLabel = safe(activity.state, 80).replaceAll('-', ' ') || 'running';
     const doing = { asking: 'Answering', thinking: 'Answering', scored: 'Scored', grading: 'Checking the answer' }[curState] || curState;
     put('live-phase', [stateLabel === 'running' && doing ? '' : stateLabel.replace(/^./, (c) => c.toUpperCase()), doing].filter(Boolean).join(' · '));
     put('pass-streak', isCount(activity.pass_streak) ? activity.pass_streak : '—');
     put('miss-streak', isCount(activity.miss_streak) ? activity.miss_streak : '—');
+    byId('pass-streak-chip').hidden = !(activity.pass_streak >= 2);
+    byId('miss-streak-chip').hidden = !(activity.miss_streak >= 2);
+    const earlier = byId('benchmark').hidden && !speed ? earlierRunsText(activity, lastTimedRunFor(activity)?.line) : '';
+    put('watch-earlier', earlier);
+    byId('watch-earlier').hidden = !earlier;
 
     const bar = byId('run-progress');
     bar.max = scores.total || 1;
     bar.value = scores.total && scores.done !== null ? Math.min(scores.done, scores.total) : 0;
     bar.setAttribute('aria-valuetext', `${qLine}, ${sLine}`);
+    const shares = speed ? {right: 100, graded: 100} : answeredShares(scores);
+    bar.style.setProperty('--right', `${shares.right}%`);
+    bar.style.setProperty('--graded', `${shares.graded}%`);
 
     const caveatEl = byId('watch-campaign-caveat');
     if (caveatEl) {
       if (activity.kind === 'campaign' || activity.kind === 'auto-climb') {
         caveatEl.hidden = false;
         caveatEl.textContent = activity.kind === 'campaign'
-          ? 'Campaign rule: held-out question IDs, prompts, and answers stay hidden during and after the run.'
-          : 'Auto Climb rule: held-out question IDs, prompts, and answers stay hidden.';
+          ? 'Questions held out from practice (held-out questions) stay hidden during and after the run.'
+          : 'Questions held out from practice (held-out questions) stay hidden.';
       } else {
         caveatEl.hidden = true;
       }
@@ -3225,7 +3287,7 @@ function showRecent(rows) {
     ];
     if (row.complete && row.prior_best) {
       const delta = row.correct - row.prior_best.correct;
-      detailBits.push(`${delta === 0 ? 'Tied' : `${delta > 0 ? '+' : ''}${delta}`} vs best before`);
+      detailBits.push(delta === 0 ? 'Same as the best before it' : `${Math.abs(delta)} ${delta > 0 ? 'above' : 'below'} the best before it`);
     }
     const detail = document.createElement('small');
     detail.textContent = detailBits.filter(Boolean).join(' · ');
@@ -3265,6 +3327,8 @@ function showTelemetry(t) {
   put('gpu-util', Number.isFinite(gpu?.utilization_percent) ? `${gpu.utilization_percent}` : '—');
   put('gpu-vram', Number.isFinite(gpu?.vram_used_mib) ? `${(gpu.vram_used_mib / 1024).toFixed(1)} GiB` : '—');
   put('gpu-vram-total', Number.isFinite(gpu?.vram_total_mib) ? `of ${(gpu.vram_total_mib / 1024).toFixed(1)} GiB` : 'VRAM');
+  put('live-gpu', Number.isFinite(gpu?.temperature_c) ? `${gpu.temperature_c} °C` : '—');
+  put('live-gpu-note', Number.isFinite(gpu?.utilization_percent) ? `${gpu.utilization_percent}% busy` : 'Not reported');
   put('gpu-power', Number.isFinite(gpu?.power_w) ? `${gpu.power_w}` : '—');
   put('gpu-power-limit', Number.isFinite(gpu?.power_limit_w) ? `of ${gpu.power_limit_w} W` : 'watts');
   const sensors = t.cpu_temperature_sensors;
@@ -3294,6 +3358,9 @@ async function refresh() {
   if (!watchHistoryLoaded) await loadWatchHistory();
   const [watch, telemetry] = await Promise.allSettled([api('/api/monitor/watch'), api('/api/telemetry')]);
   if (watch.status === 'fulfilled') {
+    // Counts only. If they can't be read, the strip stays away rather than showing old progress.
+    watchCampaign = watch.value?.activity?.kind === 'campaign'
+      ? (await api('/api/activity').catch(() => null))?.campaign || null : null;
     showWatch(watch.value);
     put('updated', `Updated ${new Date().toLocaleTimeString()}`);
   } else {

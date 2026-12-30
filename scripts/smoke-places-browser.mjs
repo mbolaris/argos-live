@@ -465,6 +465,29 @@ try {
       if (activity.kind === 'command-run') check((await page.locator('#watch-stop-bar').textContent()).includes('can’t be stopped from here'), 'command-run missing non-stoppable explanation');
     }
 
+    // A campaign shows which run it is on and how much is left. If those counts can't be read, the strip stays away.
+    let campaignCounts = {suite: 'challenge', run: 2, runs: 6, completed: 2, total: 20, changed: true, seconds_left: 5400};
+    await page.route('**/api/activity**', async r => r.fulfill({json: {...await (await r.fetch()).json(), campaign: campaignCounts}}));
+    await page.route('**/api/telemetry**', r => r.fulfill({json: {gpu: [{temperature_c: 71, utilization_percent: 98}]}}));
+    watchBody = {...emptyWatch, recent_results: sampleRecent, activity: kinds[2][0]};
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#campaign-now').getByText('Run 2 of up to 6: testing a change Argos made to its own instructions').waitFor();
+    check((await page.locator('#campaign-left').textContent()).startsWith('About 1 hour 30 minutes left'), 'The campaign strip has no time left');
+    check(await page.locator('#campaign-track span').count() === 6, 'The campaign strip does not show every run');
+    check(await page.locator('#watch-score-line').textContent() === '1 right, 1 missed', 'Live tests does not count misses');
+    check((await page.locator('.watch-facts').innerText()).includes('71 °C'), 'Live tests does not show the graphics card');
+    check(!(await page.locator('.hero').innerText()).includes('evaluation question'), 'Live tests shows an internal stage name');
+    await fits(page, 'desktop /monitor campaign');
+    campaignCounts = null;
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#watch-question-line').getByText('Question 3 of 20').waitFor();
+    check(await page.locator('#campaign-now').isHidden(), 'The campaign strip showed without any counts');
+    watchBody = {...emptyWatch, recent_results: sampleRecent, activity: kinds[1][0]};
+    await page.reload({waitUntil: 'networkidle'});
+    await page.locator('#watch-earlier').getByText('before this one finished with').waitFor();
+    await page.unroute('**/api/activity**');
+    await page.route('**/api/telemetry**', r => r.fulfill({json: {}}));
+
     // 3. Desktop stop confirmation on lap (Keep running sends nothing; Stop test sends one cancel).
     watchBody = {...emptyWatch, recent_results: sampleRecent, activity: kinds[0][0]};
     await page.reload({waitUntil: 'networkidle'});

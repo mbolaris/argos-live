@@ -99,7 +99,7 @@ test('activeKey names each page, and the phone root is Home', () => {
   assert.equal(getActiveKey('/', '#assistant-status', true), 'settings');
   assert.equal(getActiveKey('/', '#models-title', true), 'settings');
   assert.equal(getActiveKey('/', '#improve-title', true), 'selfImprove');
-  assert.equal(getActiveKey('/deck', '', true), 'deck');
+  assert.equal(getActiveKey('/deck', '', true), 'home');
   assert.equal(getActiveKey('/play', '', false), 'play');
   assert.equal(getActiveKey('/faceoff', '', true), 'faceoff');
   assert.equal(getActiveKey('/tuneup', '', true), 'tuneup');
