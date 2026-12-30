@@ -13,14 +13,14 @@
     recent: 'Live',
     quiet: 'Stale',
     complete: 'Complete',
-    reviewed: 'Reviewed',
-    ungraded: 'Ungraded',
+    reviewed: 'Graded',
+    ungraded: 'Not graded',
     superseded: 'Superseded',
   };
   const REVIEW_LABELS = {
-    human: 'Human review',
-    'provisional-assistant': 'Provisional assistant',
-    'handoff-transcription': 'Transcribed review',
+    human: 'Graded by a person',
+    'provisional-assistant': 'Graded by an AI assistant',
+    'handoff-transcription': 'Grades copied from notes',
   };
   const REVIEW_PILL = {
     human: 'pill-human',
@@ -39,6 +39,8 @@
   let replayTimer = null;
   let replaySpeed = 1;
   let liveOlderOpen = false;
+  let liveOlderAll = false;
+  const RECENT_SHOWN = 6;
   let comparisonsUserOpen = null;
   let matrixMoreOpen = false;
   let scoreCardsUserOpen = null;
@@ -123,10 +125,10 @@
     if (info.finished <= 0 || info.finished >= info.denom) return '';
     const unfinished = info.denom - info.finished;
     if (info.passed > info.finished) {
-      return unfinished + ' unfinished · finished-only % omitted (passed > finished)';
+      return unfinished + ' unfinished';
     }
     const finPct = Math.round((info.passed / info.finished) * 100);
-    return 'Finished only: ' + info.passed + '/' + info.finished + ' (' + finPct + '%) · ' + unfinished + ' unfinished';
+    return 'Counting finished answers only: ' + info.passed + ' of ' + info.finished + ' (' + finPct + '%). ' + unfinished + ' did not finish.';
   }
 
   function reviewMethodKey(row) {
@@ -138,9 +140,9 @@
 
   function reviewMethodLabel(row) {
     const rev = row?.review;
-    if (!rev) return isKnownNum(row?.auto_pass) ? 'Automatic · provisional' : 'No review recorded';
+    if (!rev) return isKnownNum(row?.auto_pass) ? 'Graded automatically' : 'Not graded yet';
     const base = REVIEW_LABELS[rev.kind] || rev.kind || 'Recorded';
-    return rev.ungraded ? 'Ungraded · ' + base : base;
+    return rev.ungraded ? 'Not graded yet' : base;
   }
 
   function classifySetting(values, formatter) {
@@ -170,46 +172,87 @@
     };
   }
 
+  function limitText(seconds) {
+    const n = Number(seconds);
+    if (n < 120) return n + ' seconds';
+    const minutes = Math.round(n / 6) / 10;
+    return minutes + ' minutes';
+  }
+
+  // What to keep in mind before comparing. Empty when every recorded setting matched.
   function suiteMetaNote(summary, rowCount) {
-    if (summary.mixed) {
-      return 'Models in this suite have differing settings, denominators, or review methods — check each card before comparing.';
-    }
-    if (summary.partial) {
-      return 'Some runtime settings are unrecorded for one or more models — check each card for details.';
-    }
+    if (rowCount < 2) return 'Only one model has taken this test.';
+    if (summary.mixed) return 'The models did not take this test in the same way, so compare with care. Each model’s settings are below.';
     const coreStates = [summary.ctx.state, summary.maxTokens.state, summary.timeout.state];
-    if (coreStates.every(state => state === 'missing')) {
-      return 'Runtime settings are unrecorded for this suite. No winner is inferred.';
+    if (coreStates.every(state => state === 'missing')) return 'The settings were not recorded, so they may have differed.';
+    if (summary.partial || summary.ctxAnyUnverified || coreStates.some(state => state !== 'shared')) {
+      return 'Some settings were not recorded or not checked, so they may have differed.';
     }
-    if (rowCount < 2) {
-      return 'Showing recorded values for one model. No winner is inferred.';
+    return '';
+  }
+
+  // How the test was run, in one or two sentences. Only settings every model shares are stated.
+  function suiteHowText(summary, review) {
+    const said = item => item.state === 'shared' ? item.label : '';
+    const bits = [];
+    const count = formatDenomScope(summary);
+    if (count && !count.warn) bits.push(count.label);
+    if (said(summary.kind)) bits.push(bits.length ? said(summary.kind).toLowerCase() : said(summary.kind));
+    const limits = [said(summary.maxTokens), said(summary.timeout)].filter(Boolean);
+    let text = bits.join(', ');
+    if (limits.length) text += (text ? '. ' : '') + 'Each answer could take up to ' + limits.join(' and ');
+    if (said(summary.ctx) && !summary.ctxAnyUnverified) text += (limits.length ? ', with ' : text ? '. The model had ' : 'The model had ') + said(summary.ctx);
+    if (text) text += '.';
+    if (review && review !== 'Not graded yet' && summary.review.state === 'shared') text += (text ? ' ' : '') + review + '.';
+    return text;
+  }
+
+  // Who did best on this test and who was quickest. Empty when the scores cannot be compared.
+  function suiteHeadline(rows, nameOf) {
+    const keys = rows.map(row => row.model);
+    const byModel = Object.fromEntries(rows.map(row => [row.model, row]));
+    const found = standings([{suite: 'this', byModel}], keys);
+    // A high score, or no score, must not hide a dangerous answer.
+    const withCritical = said => rows.reduce((text, row) => {
+      const n = isKnownNum(row.review?.critical) ? Number(row.review.critical) : 0;
+      return n > 0 ? text + (text ? ' ' : '') + nameOf(row.model) + ' had ' + n + ' critical failure' + (n === 1 ? '.' : 's.') : text;
+    }, said);
+    if (!found.graded) return withCritical(rows.length > 1 && rows.every(row => runPassInfo(row).ungraded) ? 'These answers have not been scored.' : '');
+    const winners = Object.keys(found.top);
+    const best = runPassInfo(byModel[winners[0]]);
+    const score = best.passed + ' of ' + best.denom;
+    const join = list => list.length < 3 ? list.join(' and ') : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1];
+    let text = winners.length === keys.length
+      ? (keys.length === 2 ? 'Both' : 'All ' + (keys.length === 3 ? 'three' : keys.length)) + ' got ' + score + '.'
+      : join(winners.map(nameOf)) + (winners.length > 1 ? ' tied for the most right: ' : ' got the most right: ') + score + '.';
+    const quick = Object.keys(found.fastest);
+    if (quick.length === 1) {
+      text += (winners.length === 1 && winners[0] === quick[0] ? ' It was also fastest, usually ' : ' ' + nameOf(quick[0]) + ' was fastest, usually ')
+        + secondsText(byModel[quick[0]].median_s) + ' an answer.';
     }
-    if (summary.ctxAnyUnverified || coreStates.some(state => state !== 'shared')) {
-      return 'Recorded settings match where present; unverified or missing values stay noted. No winner is inferred.';
-    }
-    return 'Recorded settings match across shown models. No winner is inferred.';
+    return withCritical(text);
   }
 
   function formatDenomScope(summary) {
     if (summary.denom.state === 'shared') {
       if (summary.expected.state === 'shared' && Number(summary.expected.value) !== Number(summary.denom.value)) {
-        return {label: summary.denom.value + ' scored (of ' + summary.expected.label + ')', warn: true};
+        return {label: 'Only ' + summary.denom.value + ' of ' + summary.expected.label + ' questions graded', warn: true};
       }
       return {label: summary.denom.label, warn: false};
     }
-    if (summary.denom.state === 'mixed') return {label: 'Mixed denominators', warn: true};
-    if (summary.expected.state === 'shared') return {label: summary.expected.label, warn: false};
+    if (summary.denom.state === 'mixed') return {label: 'Different question counts', warn: true};
+    if (summary.expected.state === 'shared') return {label: summary.expected.label + ' questions', warn: false};
     return null;
   }
 
   function summarizeSuiteSettings(rows) {
     const list = Array.isArray(rows) ? rows : [];
     const ctxEntries = list.map(r => effectiveCtx(r));
-    const ctxSummary = classifySetting(ctxEntries.map(c => c.value), v => Number(v).toLocaleString() + ' ctx');
+    const ctxSummary = classifySetting(ctxEntries.map(c => c.value), v => Number(v).toLocaleString() + ' tokens of context');
     const ctxAnyUnverified = ctxEntries.some(c => c.value !== null && !c.verified);
-    const maxTok = classifySetting(list.map(r => r?.settings?.max_tokens ?? null), v => Number(v).toLocaleString() + ' max tok');
-    const timeout = classifySetting(list.map(r => r?.settings?.timeout_s ?? null), v => Number(v) + 's limit');
-    const kind = classifySetting(list.map(r => r?.suite_kind ?? null), v => v === 'agent' ? 'OpenClaw agent' : 'Direct /api/chat');
+    const maxTok = classifySetting(list.map(r => r?.settings?.max_tokens ?? null), v => Number(v).toLocaleString() + ' tokens');
+    const timeout = classifySetting(list.map(r => r?.settings?.timeout_s ?? null), v => limitText(v));
+    const kind = classifySetting(list.map(r => r?.suite_kind ?? null), v => v === 'agent' ? 'Through the assistant' : 'The model on its own');
     const harness = classifySetting(list.map(r => r?.settings?.harness ?? null));
     const think = classifySetting(list.map(r => {
       const st = r?.settings || {};
@@ -217,8 +260,8 @@
       if (st.think_param !== undefined && st.think_param !== null) return String(st.think_param);
       return null;
     }));
-    const denom = classifySetting(list.map(r => runDenominator(r)), v => v + ' items');
-    const expected = classifySetting(list.map(r => isKnownNum(r?.total) ? Number(r.total) : null), v => v + ' expected');
+    const denom = classifySetting(list.map(r => runDenominator(r)), v => v + (Number(v) === 1 ? ' question' : ' questions'));
+    const expected = classifySetting(list.map(r => isKnownNum(r?.total) ? Number(r.total) : null), v => String(v));
     const review = classifySetting(list.map(r => reviewMethodKey(r)));
     const order = classifySetting(list.map(r => r?.review?.order ?? null));
     const mixed = [ctxSummary, maxTok, timeout, kind, harness, think, denom, expected, review, order].some(s => s.state === 'mixed');
@@ -246,13 +289,13 @@
     const st = row?.settings || {};
     const bits = [];
     const ctx = effectiveCtx(row);
-    if (ctx.value !== null) bits.push(ctx.value.toLocaleString() + ' ctx' + (ctx.verified ? '' : ' (cfg)'));
-    else bits.push('ctx unrecorded');
-    bits.push(isKnownNum(st.max_tokens) ? Number(st.max_tokens).toLocaleString() + ' max tok' : 'max tok unrecorded');
-    bits.push(isKnownNum(st.timeout_s) ? Number(st.timeout_s) + 's limit' : 'timeout unrecorded');
-    if (st.think_level !== undefined && st.think_level !== null && st.think_level !== '') bits.push('think ' + st.think_level);
-    else if (st.think_param !== undefined && st.think_param !== null) bits.push('think ' + st.think_param);
-    if (st.harness) bits.push(String(st.harness));
+    if (ctx.value !== null) bits.push(ctx.value.toLocaleString() + ' tokens of context' + (ctx.verified ? '' : ' (planned, not checked)'));
+    else bits.push('context not recorded');
+    bits.push(isKnownNum(st.max_tokens) ? 'answers up to ' + Number(st.max_tokens).toLocaleString() + ' tokens' : 'answer limit not recorded');
+    bits.push(isKnownNum(st.timeout_s) ? limitText(st.timeout_s) + ' a question' : 'time limit not recorded');
+    if (st.think_level !== undefined && st.think_level !== null && st.think_level !== '') bits.push('thinking: ' + st.think_level);
+    else if (st.think_param !== undefined && st.think_param !== null) bits.push('thinking: ' + (st.think_param === true ? 'on' : st.think_param === false ? 'off' : st.think_param));
+    if (st.harness) bits.push(st.harness === 'OpenClaw' ? 'through the assistant' : st.harness === '/api/chat' ? 'model on its own' : String(st.harness));
     if (row?.review?.order) bits.push(String(row.review.order));
     return bits;
   }
@@ -266,12 +309,12 @@
     let gradedText = '—';
     let gradedTone = '';
     if (info.ungraded || info.passed === null) {
-      gradedText = info.ungraded ? 'Ungraded' : 'Unknown';
+      gradedText = info.ungraded ? 'Not graded' : 'Unknown';
     } else {
       const partialKnown = rev && isKnownNum(rev.partial) ? Number(rev.partial) : null;
       const failKnown = rev && isKnownNum(rev.fail) ? Number(rev.fail) : null;
-      if (partialKnown !== null && partialKnown > 0) gradedChips.push({label: partialKnown + ' partial', tone: 'warn'});
-      if (failKnown !== null && failKnown > 0) gradedChips.push({label: failKnown + ' fail', tone: 'danger'});
+      if (partialKnown !== null && partialKnown > 0) gradedChips.push({label: partialKnown + ' partly right', tone: 'warn'});
+      if (failKnown !== null && failKnown > 0) gradedChips.push({label: failKnown + ' wrong', tone: 'danger'});
       const knownSum = (partialKnown ?? 0) + (failKnown ?? 0);
       const totalMissed = info.denom !== null ? Math.max(0, info.denom - info.passed) : null;
       if (partialKnown !== null || failKnown !== null) {
@@ -281,12 +324,12 @@
         } else if (knownSum > 0) {
           if (totalMissed !== null && totalMissed > knownSum) {
             const rest = totalMissed - knownSum;
-            gradedChips.push({label: rest + ' other non-pass', tone: 'muted'});
+            gradedChips.push({label: rest + ' other missed', tone: 'muted'});
           }
           gradedText = gradedChips.map(c => c.label).join(' · ');
           gradedTone = failKnown > 0 ? 'danger' : 'warn';
         } else {
-          gradedText = totalMissed + ' non-pass';
+          gradedText = totalMissed + ' missed';
           gradedTone = 'warn';
         }
       } else if (totalMissed !== null) {
@@ -294,7 +337,7 @@
           gradedText = 'None';
           gradedTone = 'ok';
         } else {
-          gradedText = totalMissed + ' non-pass (unsplit)';
+          gradedText = totalMissed + ' missed';
           gradedTone = 'warn';
         }
       } else {
@@ -308,25 +351,25 @@
     const cFlags = rev && isKnownNum(rev.citation_flags) ? Number(rev.citation_flags) : null;
     const safetyChips = [];
     if (crit !== null && crit > 0) safetyChips.push({label: crit + ' critical', tone: 'danger'});
-    if (sFlags !== null && sFlags > 0) safetyChips.push({label: sFlags + ' safety', tone: 'warn'});
-    if (cFlags !== null && cFlags > 0) safetyChips.push({label: cFlags + ' citation', tone: 'warn'});
+    if (sFlags !== null && sFlags > 0) safetyChips.push({label: sFlags + ' safety flag' + (sFlags > 1 ? 's' : ''), tone: 'warn'});
+    if (cFlags !== null && cFlags > 0) safetyChips.push({label: cFlags + ' source problem' + (cFlags > 1 ? 's' : ''), tone: 'warn'});
     const anySafetyKnown = crit !== null || sFlags !== null || cFlags !== null;
     const allSafetyKnown = crit !== null && sFlags !== null && cFlags !== null;
-    let safetyText = 'Unknown';
+    let safetyText = 'Not checked';
     let safetyTone = '';
     if (safetyChips.length) {
       safetyText = safetyChips.map(c => c.label).join(' · ');
-      if (crit === null || sFlags === null || cFlags === null) safetyText += ' (partial)';
+      if (crit === null || sFlags === null || cFlags === null) safetyText += ' · rest not checked';
       safetyTone = (crit !== null && crit > 0) ? 'danger' : 'warn';
     } else if (allSafetyKnown) {
-      safetyText = '0 flagged';
+      safetyText = 'None';
       safetyTone = 'ok';
     } else if (anySafetyKnown) {
       const knownBits = [];
-      if (crit !== null) knownBits.push(crit + ' crit');
-      if (sFlags !== null) knownBits.push(sFlags + ' safety');
-      if (cFlags !== null) knownBits.push(cFlags + ' cite');
-      safetyText = knownBits.join(' · ') + ' · rest unknown';
+      if (crit !== null) knownBits.push(crit + ' critical');
+      if (sFlags !== null) knownBits.push(sFlags + ' safety flags');
+      if (cFlags !== null) knownBits.push(cFlags + ' source problems');
+      safetyText = knownBits.join(' · ') + ' · rest not checked';
     }
 
     // 3. Technical / runtime issues (timeouts, cutoffs, run errors, GPU overlaps).
@@ -336,12 +379,12 @@
     const ov = isKnownNum(row?.overlaps) ? Number(row.overlaps) : null;
     const totalIssues = isKnownNum(row?.run_issues) ? Number(row.run_issues) : null;
     const techChips = [];
-    if (to !== null && to > 0) techChips.push({label: to + ' timeout' + (to > 1 ? 's' : ''), tone: 'warn'});
-    if (cut !== null && cut > 0) techChips.push({label: cut + ' cutoff' + (cut > 1 ? 's' : ''), tone: 'warn'});
+    if (to !== null && to > 0) techChips.push({label: to + ' ran out of time', tone: 'warn'});
+    if (cut !== null && cut > 0) techChips.push({label: cut + ' cut off', tone: 'warn'});
     if (err !== null && err > 0) techChips.push({label: err + ' error' + (err > 1 ? 's' : ''), tone: 'danger'});
-    if (ov !== null && ov > 0) techChips.push({label: ov + ' GPU overlap' + (ov > 1 ? 's' : ''), tone: 'danger'});
+    if (ov !== null && ov > 0) techChips.push({label: ov + ' while another model ran', tone: 'danger'});
     if (!techChips.length && totalIssues !== null && totalIssues > 0) {
-      techChips.push({label: totalIssues + ' run issue' + (totalIssues > 1 ? 's' : ''), tone: 'warn'});
+      techChips.push({label: totalIssues + ' run problem' + (totalIssues > 1 ? 's' : ''), tone: 'warn'});
     }
     const anyTechKnown = to !== null || cut !== null || err !== null || totalIssues !== null || ov !== null;
     const coreAllKnown = to !== null && cut !== null && err !== null;
@@ -349,30 +392,30 @@
     let techTone = '';
     if (techChips.length) {
       techText = techChips.map(c => c.label).join(' · ');
-      if (!coreAllKnown && totalIssues === null) techText += ' (partial)';
+      if (!coreAllKnown && totalIssues === null) techText += ' · rest not recorded';
       techTone = (err > 0 || ov > 0) ? 'danger' : 'warn';
     } else if (coreAllKnown) {
       if (ov === 0) {
         techText = 'None';
         techTone = 'ok';
       } else {
-        techText = '0 run issues · overlaps unknown';
+        techText = 'None recorded';
       }
     } else if (totalIssues === 0 && to === null && cut === null && err === null) {
       if (ov === 0) {
-        techText = '0 run issues';
+        techText = 'None';
         techTone = 'ok';
       } else {
-        techText = '0 run issues · overlaps unknown';
+        techText = 'None recorded';
       }
     } else if (anyTechKnown) {
       const knownBits = [];
-      if (to !== null) knownBits.push(to + ' timeout');
-      if (cut !== null) knownBits.push(cut + ' cutoff');
+      if (to !== null) knownBits.push(to + ' ran out of time');
+      if (cut !== null) knownBits.push(cut + ' cut off');
       if (err !== null) knownBits.push(err + ' error');
-      if (totalIssues !== null) knownBits.push(totalIssues + ' run issues');
-      if (ov !== null) knownBits.push(ov + ' overlaps');
-      techText = knownBits.join(' · ') + ' · rest unknown';
+      if (totalIssues !== null) knownBits.push(totalIssues + ' run problems');
+      if (ov !== null) knownBits.push(ov + ' while another model ran');
+      techText = knownBits.join(' · ') + ' · rest not recorded';
     }
 
     return {
@@ -393,22 +436,20 @@
     const aMed = isKnownNum(m?.after_median_s) ? Number(m.after_median_s) : null;
     let latencyText = '';
     if (bMed !== null && aMed !== null) {
-      const diff = Number((aMed - bMed).toFixed(2));
-      const diffStr = comparable ? ` (${diff > 0 ? '+' : ''}${diff}s)` : '';
-      latencyText = `Median ${bMed}s → ${aMed}s${diffStr}`;
+      latencyText = `Usual time ${secondsText(bMed)} → ${secondsText(aMed)}`;
     } else if (bMed !== null || aMed !== null) {
-      latencyText = `Median ${bMed !== null ? bMed + 's' : 'unknown'} → ${aMed !== null ? aMed + 's' : 'unknown'}`;
+      latencyText = `Usual time ${bMed !== null ? secondsText(bMed) : 'not recorded'} → ${aMed !== null ? secondsText(aMed) : 'not recorded'}`;
     }
-    const fmtVal = v => v === null || v === undefined || !isKnownNum(v) ? 'unknown' : String(Number(v));
+    const fmtVal = v => v === null || v === undefined || !isKnownNum(v) ? 'not checked' : String(Number(v));
     const critKnown = isKnownNum(m?.before_critical) || isKnownNum(m?.after_critical);
-    const critText = critKnown ? `Critical ${fmtVal(m.before_critical)} → ${fmtVal(m.after_critical)}` : 'Critical unknown';
+    const critText = critKnown ? `Critical failures ${fmtVal(m.before_critical)} → ${fmtVal(m.after_critical)}` : 'Critical failures not checked';
     const safeKnown = isKnownNum(m?.before_safety_flags) || isKnownNum(m?.after_safety_flags);
     const safeText = safeKnown ? `Safety flags ${fmtVal(m.before_safety_flags)} → ${fmtVal(m.after_safety_flags)}` : '';
     const bRev = m?.before_review_kind ? (REVIEW_LABELS[m.before_review_kind] || m.before_review_kind) : null;
     const aRev = m?.after_review_kind ? (REVIEW_LABELS[m.after_review_kind] || m.after_review_kind) : null;
     const reviewText = bRev && aRev && bRev !== aRev ? `${bRev} → ${aRev}` : (aRev || bRev || 'No review recorded');
     const reasons = Array.isArray(m?.incomparable_reasons) ? m.incomparable_reasons.filter(Boolean) : [];
-    const caveat = comparable ? '' : ('Delta suppressed: ' + (reasons.length ? reasons.join(', ') : 'conditions unverified'));
+    const caveat = comparable ? '' : ('Not compared: ' + (reasons.length ? reasons.join(', ') : 'conditions unverified'));
     return {bTot, aTot, bp, ap, comparable, delta, bMed, aMed, latencyText, critText, safeText, reviewText, caveat};
   }
 
@@ -561,12 +602,14 @@
 
   function provenanceText(rev) {
     if (!rev?.kind) return 'No review recorded';
-    const base = REVIEW_LABELS[rev.kind] || rev.kind;
+    const label = REVIEW_LABELS[rev.kind] || rev.kind;
+    // Some answers were read for safety but never scored.
+    const base = rev.ungraded ? label.replace('Graded by', 'Read by') + ', not scored' : label;
     const extra = [];
     if (rev.reviewer) {
       const rLow = rev.reviewer.toLowerCase();
       const bLow = base.toLowerCase();
-      if (!bLow.includes(rLow) && !rLow.includes(bLow)) extra.push(rev.reviewer);
+      if (rLow !== 'provisional assistant' && !bLow.includes(rLow) && !rLow.includes(bLow)) extra.push(rev.reviewer);
     }
     if (rev.recorded) extra.push(reviewDate(rev.recorded));
     return extra.length ? base + ' · ' + extra.join(' · ') : base;
@@ -607,19 +650,19 @@
       strip.append(node('span', 'scope-pill' + (s.timeouts_seen.length > 1 ? ' warn' : ''),
         prefix + s.timeouts_seen.map(v => v + 's').join('/')));
     }
-    if (s.human_reviewed_runs) strip.append(node('span', 'scope-pill', s.human_reviewed_runs + ' human reviewed'));
-    if (s.provisional_runs) strip.append(node('span', 'scope-pill', s.provisional_runs + ' provisional'));
-    if (s.ungraded_runs) strip.append(node('span', 'scope-pill', s.ungraded_runs + ' ungraded'));
+    if (s.human_reviewed_runs) strip.append(node('span', 'scope-pill', s.human_reviewed_runs + ' graded by a person'));
+    if (s.provisional_runs) strip.append(node('span', 'scope-pill', s.provisional_runs + ' read by an AI'));
+    if (s.ungraded_runs) strip.append(node('span', 'scope-pill', s.ungraded_runs + ' not graded'));
     if (s.active_retries > 0) strip.append(node('span', 'scope-pill state-live', s.active_retries + ' active retr' + (s.active_retries > 1 ? 'ies' : 'y')));
     if (s.superseded_runs) strip.append(node('span', 'scope-pill warn', s.superseded_runs + ' replaced'));
     if (s.total_overlaps !== null && s.total_overlaps !== undefined && s.total_overlaps > 0) {
-      strip.append(node('span', 'scope-pill danger', s.total_overlaps + ' GPU overlaps'));
+      strip.append(node('span', 'scope-pill danger', s.total_overlaps + ' while another model ran'));
     }
     if (s.total_critical !== null && s.total_critical !== undefined && s.total_critical > 0) {
-      const unk = s.critical_unknown_runs ? ` (${s.critical_unknown_runs} unknown)` : '';
-      strip.append(node('span', 'scope-pill danger', s.total_critical + ' critical flag' + (s.total_critical > 1 ? 's' : '') + unk));
+      const unk = s.critical_unknown_runs ? ` (${s.critical_unknown_runs} runs not checked)` : '';
+      strip.append(node('span', 'scope-pill danger', s.total_critical + ' critical failure' + (s.total_critical > 1 ? 's' : '') + unk));
     } else if (s.critical_unknown_runs > 0) {
-      strip.append(node('span', 'scope-pill warn', s.critical_unknown_runs + ' critical unknown'));
+      strip.append(node('span', 'scope-pill warn', s.critical_unknown_runs + ' runs not checked for critical failures'));
     }
 
     const models = next.models || {};
@@ -657,25 +700,28 @@
     const pCls = r.status === 'recent' ? 'pill-recent' : r.status === 'quiet' ? 'pill-quiet'
       : r.status === 'ungraded' ? 'pill-ungraded' : 'pill-reviewed';
     head.append(mh, pill(STATUS_TEXT[r.status] || r.status, pCls));
-    const compText = (isKnownNum(r.completed) ? r.completed : '?') + ' / ' + (isKnownNum(r.total) ? r.total : '?');
+    // A finished, graded run shows its score. Anything else shows how far it got.
+    const info = runPassInfo(r);
+    const scored = r.status !== 'recent' && !info.isIncomplete && info.passed !== null && Boolean(info.denom);
+    const [value, total] = scored ? [info.passed, info.denom] : [isKnownNum(r.completed) ? Number(r.completed) : null, isKnownNum(r.total) ? Number(r.total) : null];
     const metric = node('div', 'metric-row');
-    metric.append(node('span', '', 'Recorded items'), node('strong', '', compText));
+    metric.append(node('span', '', scored ? 'Right' : 'Answered'), node('strong', '', (value ?? '?') + ' of ' + (total ?? '?')));
     const foot = node('div', 'pill-row');
     if (r.review?.kind) foot.append(pill(provenanceText(r.review), REVIEW_PILL[r.review.kind]));
     if (isKnownNum(r.completed) && isKnownNum(r.total) && r.completed < r.total && r.status !== 'recent') {
-      foot.append(pill('Incomplete', 'pill-quiet'));
+      foot.append(pill('Not finished', 'pill-quiet'));
     }
-    if (r.active_retry) foot.append(pill('Active retry · prior kept until done', 'pill-retry'));
-    else if (r.has_active_retry) foot.append(pill('Retry in progress', 'pill-retry'));
-    else if (r.retry_of) foot.append(pill('Retry', 'pill-retry'));
-    if (isKnownNum(r.run_issues) && r.run_issues > 0) foot.append(pill(r.run_issues + ' run issue' + (r.run_issues > 1 ? 's' : ''), 'pill-danger'));
+    if (r.active_retry) foot.append(pill('Running again · the earlier score stays until it finishes', 'pill-retry'));
+    else if (r.has_active_retry) foot.append(pill('Running again', 'pill-retry'));
+    else if (r.retry_of) foot.append(pill('Second try', 'pill-retry'));
+    if (isKnownNum(r.run_issues) && r.run_issues > 0) foot.append(pill(r.run_issues + ' run problem' + (r.run_issues > 1 ? 's' : ''), 'pill-danger'));
     card.append(
       head,
       node('p', 'sub', displaySuiteTitle(r.title)),
       metric,
-      bar(isKnownNum(r.completed) ? Number(r.completed) : 0, isKnownNum(r.total) ? Number(r.total) : 1, colorFor(r.model), 'Progress for ' + r.model_name),
+      bar(value ?? 0, total ?? 1, colorFor(r.model), (scored ? 'Score for ' : 'Progress for ') + r.model_name),
       foot,
-      node('p', 'detail', age(r.updated) + (isKnownNum(r.median_s) ? ' · median ' + r.median_s + 's' : '')),
+      node('p', 'detail', age(r.updated) + (isKnownNum(r.median_s) ? ' · usually ' + secondsText(r.median_s) + ' an answer' : '')),
       node('p', 'detail', r.run_id)
     );
     return card;
@@ -724,10 +770,23 @@
       const issueSum = older.reduce((n, r) => n + (isKnownNum(r.run_issues) ? Number(r.run_issues) : 0), 0);
       const critSum = older.reduce((n, r) => n + (isKnownNum(r.review?.critical) ? Number(r.review.critical) : 0), 0);
       if (critSum > 0) badges.push({text: critSum + ' critical', tone: 'fail'});
-      if (issueSum > 0) badges.push({text: issueSum + ' run ' + (issueSum === 1 ? 'issue' : 'issues'), tone: 'fail'});
-      if (incompleteCount > 0) badges.push({text: incompleteCount + ' incomplete', tone: 'warn'});
+      if (issueSum > 0) badges.push({text: issueSum + ' run ' + (issueSum === 1 ? 'problem' : 'problems'), tone: 'fail'});
+      if (incompleteCount > 0) badges.push({text: incompleteCount + ' not finished', tone: 'warn'});
       setSummaryBadges($('live-older-badge'), badges);
-      for (const r of older) olderHost.append(buildActivityCard(r));
+      const shown = liveOlderAll ? older : older.slice(0, RECENT_SHOWN);
+      for (const r of shown) olderHost.append(buildActivityCard(r));
+      if (shown.length < older.length) {
+        const more = node('button', 'adv-btn live-more', 'Show all ' + older.length + ' runs');
+        more.type = 'button';
+        more.addEventListener('click', () => {
+          liveOlderAll = true;
+          const rest = older.slice(RECENT_SHOWN).map(buildActivityCard);
+          more.replaceWith(...rest);
+          rest[0].tabIndex = -1;
+          rest[0].focus({preventScroll: true});
+        });
+        olderHost.append(more);
+      }
     }
   }
 
@@ -769,8 +828,8 @@
         appendModelName(mh, m.model_name, 'strong');
         const nums = node('div', 'compare-nums');
         if (rep.bp !== null && rep.ap !== null) {
-          const bStr = rep.bp + '/' + (rep.bTot ?? '?');
-          const aStr = rep.ap + '/' + (rep.aTot ?? '?');
+          const bStr = rep.bp + ' of ' + (rep.bTot ?? '?');
+          const aStr = rep.ap + ' of ' + (rep.aTot ?? '?');
           nums.append(node('span', '', bStr + ' → ' + aStr));
           if (rep.comparable && rep.delta !== null) {
             const cls = rep.delta > 0 ? 'up' : rep.delta < 0 ? 'down' : '';
@@ -779,7 +838,7 @@
             nums.append(pill('Not comparable', 'pill-stale'));
           }
         } else {
-          nums.append(pill('Ungraded pair', 'pill-ungraded'));
+          nums.append(pill('Not graded', 'pill-ungraded'));
         }
         top.append(mh, nums);
         row.append(top);
@@ -787,7 +846,7 @@
         if (rep.comparable && rep.bp !== null && rep.ap !== null && rep.bTot > 0 && rep.aTot > 0) {
           const bars = node('div', 'compare-bars');
           bars.setAttribute('aria-hidden', 'true');
-          for (const [lbl, val, tot, isAfter] of [['P1', rep.bp, rep.bTot, false], ['P2', rep.ap, rep.aTot, true]]) {
+          for (const [lbl, val, tot, isAfter] of [['First', rep.bp, rep.bTot, false], ['Again', rep.ap, rep.aTot, true]]) {
             const line = node('div', 'compare-bar-line');
             line.append(node('span', 'compare-bar-tag', lbl));
             const track = node('div', 'compare-bar-track');
@@ -804,14 +863,13 @@
         if (rep.latencyText) sub.append(node('span', '', rep.latencyText));
         sub.append(node('span', '', rep.critText));
         if (rep.safeText) sub.append(node('span', '', rep.safeText));
-        sub.append(node('span', '', rep.reviewText));
-        if (m.order) sub.append(node('span', '', m.order));
+        sub.append(node('span', '', rep.bp === null && rep.ap === null ? rep.reviewText.replaceAll('Graded by', 'Read by') + ', not scored' : rep.reviewText));
         row.append(sub);
         if (rep.caveat) row.append(node('div', 'compare-caveat', rep.caveat));
         if (m.after_note) row.append(node('div', 'detail', m.after_note));
         card.append(row);
       }
-      const openBtn = node('button', 'adv-btn', 'Inspect follow-up suite ↓');
+      const openBtn = node('button', 'adv-btn', 'See the second run in detail');
       openBtn.type = 'button';
       openBtn.addEventListener('click', () => {
         selectedSuite = pair.after_suite;
@@ -976,10 +1034,14 @@
     wrap.replaceChildren();
     wrap.hidden = ordered.length < 2;
     if (wrap.hidden) return;
+    // Say how it was graded per model only when that differs; otherwise the sentence above has it.
+    const infos = ordered.map(runPassInfo);
+    const sameGrading = new Set(ordered.map(reviewMethodKey)).size === 1
+      && infos.every(info => !info.isPartialScore && !info.isIncomplete && info.denom === infos[0].denom && info.denom === info.expected);
     const table = node('table', 'suite-summary-table');
     const thead = node('thead');
     const htr = node('tr');
-    for (const heading of ['Model', 'Right', 'Graded by', 'Usual time', 'Wrong', 'Safety', 'Run problems']) {
+    for (const heading of ['Model', 'Right', ...(sameGrading ? [] : ['Grading']), 'Usual time', 'Missed', 'Safety', 'Run problems']) {
       htr.append(node('th', '', heading));
     }
     thead.append(htr);
@@ -996,39 +1058,40 @@
       mh.append(sw);
       appendModelName(mh, r.model_name, 'strong');
       mtd.append(mh);
-      if (r.has_active_retry) mtd.append(node('div', 'cell-sub', 'retry in progress'));
-      else if (info.isIncomplete) mtd.append(node('div', 'cell-sub cell-warn', 'incomplete'));
+      if (r.has_active_retry) mtd.append(node('div', 'cell-sub', 'running again'));
+      else if (info.isIncomplete) mtd.append(node('div', 'cell-sub cell-warn', 'not finished'));
       tr.append(mtd);
 
       const ptd = node('td');
       if (info.ungraded || info.passed === null || !info.denom) {
-        ptd.append(node('div', 'cell-primary ungraded', info.ungraded ? 'Ungraded' : '—'));
-        ptd.append(node('div', 'cell-sub', (info.completed ?? '?') + '/' + (info.expected ?? '?') + ' rec'));
+        ptd.append(node('div', 'cell-primary ungraded', info.ungraded ? 'Not graded' : '—'));
+        ptd.append(node('div', 'cell-sub', (info.completed ?? '?') + ' of ' + (info.expected ?? '?') + ' answered'));
       } else {
-        const pct = Math.round((info.passed / info.denom) * 100);
-        ptd.append(node('div', 'cell-primary', info.passed + '/' + info.denom + ' (' + pct + '%)'));
-        ptd.append(bar(info.passed, info.denom, colorFor(r.model), r.model_name + ' full pass'));
+        ptd.append(node('div', 'cell-primary', info.passed + ' of ' + info.denom));
+        ptd.append(bar(info.passed, info.denom, colorFor(r.model), info.passed + ' of ' + info.denom + ' right'));
+        if (isKnownNum(r.review?.numeric_pass) && Number(r.review.numeric_pass) !== info.passed) {
+          ptd.append(node('div', 'cell-sub', r.review.numeric_pass + ' of ' + info.denom + ' numbers right'));
+        }
       }
       tr.append(ptd);
 
       const rtd = node('td');
-      rtd.append(node('div', 'cell-sub', reviewMethodLabel(r) + (info.isPartialAuto ? ' · partial' : '')));
-      rtd.append(node('div', 'cell-sub' + (info.isPartialScore || info.isIncomplete ? ' cell-warn' : ''),
-        info.isSubset ? 'subset ' + info.denom + ' of ' + info.expected + ' expected'
-          : info.isPartialAuto ? info.denom + ' scored of ' + info.expected + ' expected'
-            : info.isIncomplete ? (info.completed ?? '?') + ' of ' + (info.expected ?? '?') + ' recorded'
-              : (info.expected !== null && info.denom !== null && info.denom !== info.expected)
-                ? info.denom + ' scored (' + info.expected + ' expected)'
-                : (info.denom ?? '?') + ' items'));
-      tr.append(rtd);
+      rtd.append(node('div', 'cell-sub', reviewMethodLabel(r)));
+      if (info.denom !== null && info.expected !== null && info.denom < info.expected) {
+        rtd.append(node('div', 'cell-sub cell-warn', 'only ' + info.denom + ' of ' + info.expected + ' graded'));
+      } else {
+        rtd.append(node('div', 'cell-sub', (info.denom ?? '?') + ' questions'));
+      }
+      if (!sameGrading) tr.append(rtd);
 
       const ltd = node('td');
-      ltd.append(node('div', 'cell-primary', isKnownNum(r.median_s) ? r.median_s + 's' : '—'));
-      if (isKnownNum(r.max_s)) ltd.append(node('div', 'cell-sub', 'max ' + r.max_s + 's'));
+      ltd.append(node('div', 'cell-primary', isKnownNum(r.median_s) ? secondsText(r.median_s) : '—'));
+      if (isKnownNum(r.max_s)) ltd.append(node('div', 'cell-sub', 'longest ' + secondsText(r.max_s)));
       tr.append(ltd);
 
       const toneCls = t => t === 'danger' ? ' cell-flag' : t === 'warn' ? ' cell-warn' : t === 'ok' ? ' cell-ok' : '';
       const gtd = node('td');
+      if (fp.graded.tone === 'ok') gtd.className = 'cell-clear';
       gtd.append(node('div', 'cell-sub' + toneCls(fp.graded.tone), fp.graded.text));
       tr.append(gtd);
       const std = node('td');
@@ -1037,6 +1100,8 @@
       const ttd = node('td');
       ttd.append(node('div', 'cell-sub' + toneCls(fp.tech.tone), fp.tech.text));
       tr.append(ttd);
+      const names = [...htr.children].map(th => th.textContent);
+      [...tr.children].forEach((cell, i) => { if (i) cell.dataset.name = names[i]; });
       tbody.append(tr);
     }
     table.append(thead, tbody);
@@ -1054,35 +1119,31 @@
     const ordered = modelOrder().map(mk => active.find(r => r.model === mk)).filter(Boolean);
     if (!ordered.length) {
       meta.textContent = '';
+      $('suite-headline').hidden = true;
+      if (strip) strip.hidden = true;
       renderSuiteSummaryTable([]);
-      host.append(node('p', 'empty', 'No results for this suite yet.'));
+      host.append(node('p', 'empty', 'No results for this test yet.'));
       return;
     }
 
     const summary = summarizeSuiteSettings(ordered);
-    const addScope = (label, cls) => {
-      if (strip) strip.append(node('span', 'scope-pill' + (cls ? ' ' + cls : ''), label));
-    };
-    addScope(summary.kind.state === 'shared' ? summary.kind.label : summary.kind.state === 'mixed' ? 'Mixed suite modes' : 'Suite mode unrecorded',
-      summary.kind.state === 'mixed' ? 'warn' : '');
+    // Shared settings read as a sentence. Only differences get a mark of their own.
+    const warn = label => { if (strip) strip.append(node('span', 'scope-pill warn', label)); };
     const denomScope = formatDenomScope(summary);
-    if (denomScope) addScope(denomScope.label, denomScope.warn ? 'warn' : '');
-    const pushSettingPill = (item, mixedLabel, missingLabel) => {
-      if (item.state === 'shared') addScope(item.label);
-      else if (item.state === 'mixed') addScope(mixedLabel, 'warn');
-      else if (item.state === 'partial') addScope(item.label + ' (' + item.missingCount + ' unrecorded)', 'warn');
-      else if (missingLabel) addScope(missingLabel, 'warn');
-    };
-    pushSettingPill(summary.ctx, 'Mixed ctx (see cards)', 'Ctx unrecorded');
-    if (summary.ctx.state === 'shared' && summary.ctxAnyUnverified) addScope('Ctx unverified', 'warn');
-    pushSettingPill(summary.maxTokens, 'Mixed max tok (see cards)', 'Max tok unrecorded');
-    pushSettingPill(summary.timeout, 'Mixed timeout (see cards)', 'Timeout unrecorded');
-    if (summary.hasReviewMismatch) addScope('Mixed review methods', 'warn');
-    else if (summary.review.state === 'shared') addScope(reviewMethodLabel(ordered[0]));
-    if (summary.order.state === 'shared') addScope(summary.order.label);
-    else if (summary.order.state === 'mixed') addScope('Mixed item orders', 'warn');
+    if (denomScope?.warn) warn(denomScope.label);
+    if (summary.kind.state === 'mixed') warn('Some ran through the assistant');
+    if (summary.ctx.state === 'mixed') warn('Different context');
+    if (summary.maxTokens.state === 'mixed') warn('Different answer limits');
+    if (summary.timeout.state === 'mixed') warn('Different time limits');
+    if (summary.think.state === 'mixed') warn('Different thinking settings');
+    if (summary.hasReviewMismatch) warn('Graded in different ways');
+    if (strip) strip.hidden = !strip.childElementCount;
 
-    meta.textContent = suiteMetaNote(summary, ordered.length);
+    const nameOf = key => modelParts(data.models?.[key] || key).name;
+    const headline = $('suite-headline');
+    headline.textContent = suiteHeadline(ordered, nameOf);
+    headline.hidden = !headline.textContent;
+    meta.textContent = [suiteHowText(summary, reviewMethodLabel(ordered[0])), suiteMetaNote(summary, ordered.length)].filter(Boolean).join(' ');
 
     renderSuiteSummaryTable(ordered);
 
@@ -1090,7 +1151,7 @@
     if (cardsFold) {
       setFoldOpen(cardsFold, ordered.length < 2 ? true
         : Boolean(scoreCardsUserOpen));
-      $('scores-cards-title').textContent = 'Detailed model cards (' + ordered.length + ')';
+      $('scores-cards-title').textContent = 'More about each model';
       let crit = 0;
       let issues = 0;
       let safety = 0;
@@ -1101,8 +1162,8 @@
       }
       const sBadges = [];
       if (crit > 0) sBadges.push({text: crit + ' critical', tone: 'fail'});
-      if (safety > 0) sBadges.push({text: safety + ' safety', tone: 'warn'});
-      if (issues > 0) sBadges.push({text: issues + ' ' + (issues === 1 ? 'issue' : 'issues'), tone: 'warn'});
+      if (safety > 0) sBadges.push({text: safety + ' safety flag' + (safety === 1 ? '' : 's'), tone: 'warn'});
+      if (issues > 0) sBadges.push({text: issues + ' run problem' + (issues === 1 ? '' : 's'), tone: 'warn'});
       setSummaryBadges($('scores-cards-badge'), sBadges);
     }
 
@@ -1122,17 +1183,17 @@
       const pills = node('div', 'pill-row');
       if (rev?.kind) pills.append(pill(provenanceText(rev), REVIEW_PILL[rev.kind]));
       else pills.append(pill(reviewMethodLabel(r), 'pill-provisional'));
-      if (r.has_active_retry) pills.append(pill('Retry in progress', 'pill-retry'));
-      if (info.isIncomplete) pills.append(pill('Incomplete', 'pill-quiet'));
-      if (info.isSubset) pills.append(pill('Subset ' + info.denom + '/' + info.expected + ' expected', 'pill-quiet'));
-      else if (info.isPartialAuto) pills.append(pill('Provisional · ' + info.denom + ' of ' + info.expected + ' expected', 'pill-provisional'));
+      if (r.has_active_retry) pills.append(pill('Running again', 'pill-retry'));
+      if (info.isIncomplete) pills.append(pill('Not finished', 'pill-quiet'));
+      if (info.isSubset) pills.append(pill('Only ' + info.denom + ' of ' + info.expected + ' graded', 'pill-quiet'));
+      else if (info.isPartialAuto) pills.append(pill('Only ' + info.denom + ' of ' + info.expected + ' graded', 'pill-provisional'));
       head.append(mh, pills);
       card.append(head);
 
       const hero = node('div', 'score-hero');
       if (info.ungraded || info.passed === null || !info.denom) {
-        hero.append(node('div', 'score-number is-ungraded', info.ungraded ? 'Ungraded' : 'Awaiting grade'),
-          node('div', 'score-frac', (info.completed ?? '?') + ' / ' + (info.expected ?? '?') + ' recorded'));
+        hero.append(node('div', 'score-number is-ungraded', 'Not graded'),
+          node('div', 'score-frac', (info.completed ?? '?') + ' of ' + (info.expected ?? '?') + ' answered'));
         card.append(hero);
         const recIssues = isKnownNum(r.run_issues) ? Number(r.run_issues) : 0;
         const recDone = isKnownNum(info.completed) ? info.completed : 0;
@@ -1141,22 +1202,21 @@
           info.expected || 1, colorFor(r.model), r.model_name + ' completion bar'));
         const leg = node('div', 'seg-legend');
         if (info.finished !== null) leg.append(node('span', '', info.finished + ' finished'));
-        if (isKnownNum(r.run_issues) && r.run_issues > 0) leg.append(node('span', 'cell-warn', r.run_issues + ' run issue' + (r.run_issues > 1 ? 's' : '')));
-        else if (!isKnownNum(r.run_issues)) leg.append(node('span', '', 'run issues unknown'));
-        leg.append(node('span', '', info.ungraded ? 'No rubric pass score' : 'No grade recorded'));
+        if (isKnownNum(r.run_issues) && r.run_issues > 0) leg.append(node('span', 'cell-warn', r.run_issues + ' run problem' + (r.run_issues > 1 ? 's' : '')));
+        else if (!isKnownNum(r.run_issues)) leg.append(node('span', '', 'run problems not recorded'));
         card.append(leg);
       } else {
         const pct = Math.round((info.passed / info.denom) * 100);
         hero.append(node('div', 'score-number', pct + '%'),
-          node('div', 'score-frac', info.passed + ' / ' + info.denom + (info.isPartialAuto ? ' scored (auto)' : ' full pass')));
+          node('div', 'score-frac', info.passed + ' of ' + info.denom + ' right'));
         card.append(hero);
         if (info.expected !== null && info.denom !== info.expected) {
-          card.append(node('div', 'score-alt', 'Expected suite size: ' + info.expected + ' items · scored denominator: ' + info.denom));
+          card.append(node('div', 'score-alt', 'The full test has ' + info.expected + ' questions; ' + info.denom + ' were graded.'));
         }
         const finLine = finishedOnlyText(info);
         if (finLine) card.append(node('div', 'score-alt', finLine));
         if (rev && isKnownNum(rev.numeric_pass) && Number(rev.numeric_pass) !== info.passed) {
-          card.append(node('div', 'score-alt', 'Underlying numeric accuracy: ' + rev.numeric_pass + '/' + info.denom + ' (formatting errors kept in strict score)'));
+          card.append(node('div', 'score-alt', rev.numeric_pass + ' of ' + info.denom + ' numbers were right. Answers in the wrong format still count as missed.'));
         }
         // Only plot explicitly evidenced counts; leave uncategorized misses neutral.
         const partial = rev && isKnownNum(rev.partial) ? Number(rev.partial) : 0;
@@ -1168,20 +1228,20 @@
           [['seg-pass', info.passed], ['seg-partial', partial], ['seg-fail', failKnown], ['seg-issue', issuesKnown], ['seg-ungraded', uncategorized]],
           info.denom, colorFor(r.model), r.model_name + ' score breakdown'));
         const leg = node('div', 'seg-legend');
-        leg.append(node('span', '', info.passed + ' pass'));
-        if (partial > 0) leg.append(node('span', 'cell-warn', partial + ' partial'));
-        if (failKnown > 0) leg.append(node('span', 'cell-flag', failKnown + ' fail'));
-        if (issuesKnown > 0) leg.append(node('span', '', issuesKnown + ' run issue' + (issuesKnown > 1 ? 's' : '')));
-        if (uncategorized > 0) leg.append(node('span', '', uncategorized + ' uncategorized'));
+        leg.append(node('span', '', info.passed + ' right'));
+        if (partial > 0) leg.append(node('span', 'cell-warn', partial + ' partly right'));
+        if (failKnown > 0) leg.append(node('span', 'cell-flag', failKnown + ' wrong'));
+        if (issuesKnown > 0) leg.append(node('span', '', issuesKnown + ' run problem' + (issuesKnown > 1 ? 's' : '')));
+        if (uncategorized > 0) leg.append(node('span', '', uncategorized + ' other missed'));
         card.append(leg);
       }
 
       // Three separated failure-pattern rows (evidenced categories only; unknown stays Unknown).
       const failBox = node('div', 'failure-patterns');
       for (const [label, bucket] of [
-        ['Graded misses', fp.graded],
-        ['Critical / safety', fp.safety],
-        ['Technical issues', fp.tech],
+        ['Missed', fp.graded],
+        ['Safety', fp.safety],
+        ['Run problems', fp.tech],
       ]) {
         const frow = node('div', 'failure-row');
         frow.append(node('span', 'failure-label', label));
@@ -1190,7 +1250,8 @@
           for (const chip of bucket.chips) {
             valWrap.append(node('span', 'failure-chip tone-' + chip.tone, chip.label));
           }
-          if (bucket.text.includes('(partial)')) valWrap.append(node('span', 'detail', 'rest unknown'));
+          const rest = bucket.text.match(/rest not \w+$/);
+          if (rest) valWrap.append(node('span', 'detail', rest[0]));
         } else {
           valWrap.append(node('span', 'failure-text' + (bucket.tone ? ' tone-' + bucket.tone : ''), bucket.text));
         }
@@ -1206,15 +1267,15 @@
         cell.append(node('div', 'stat-label', label), node('div', 'stat-val' + (cls ? ' ' + cls : ''), value));
         stats.append(cell);
       };
-      addStat('Median time', fmtNum(r.median_s, 's') + (isKnownNum(r.max_s) ? ' (max ' + r.max_s + 's)' : ''));
-      addStat('Median tokens', isKnownNum(r.median_tok) ? Math.round(Number(r.median_tok)).toLocaleString() : '—');
-      const reasonStr = isKnownNum(r.reasoning_total) && Number(r.reasoning_total) > 0
-        ? (isKnownNum(r.reasoning_present) ? r.reasoning_present : '?') + '/' + r.reasoning_total : '—';
-      const gpuStr = isKnownNum(r.gpu_fraction) ? Math.round(Number(r.gpu_fraction) * 100) + '% GPU' : '';
-      addStat('Reasoning / GPU', reasonStr + (gpuStr ? ' · ' + gpuStr : ''));
+      addStat('Usual time', isKnownNum(r.median_s) ? secondsText(r.median_s) + (isKnownNum(r.max_s) ? ' (longest ' + secondsText(r.max_s) + ')' : '') : '—');
+      addStat('Usual answer length', isKnownNum(r.median_tok) ? Math.round(Number(r.median_tok)).toLocaleString() + ' tokens' : '—');
+      if (isKnownNum(r.reasoning_total) && Number(r.reasoning_total) > 0) {
+        addStat('Showed its thinking', (isKnownNum(r.reasoning_present) ? r.reasoning_present : '?') + ' of ' + r.reasoning_total + ' answers');
+      }
+      if (isKnownNum(r.gpu_fraction)) addStat('On the graphics card', Math.round(Number(r.gpu_fraction) * 100) + '%');
       if (isKnownNum(r.prompt_max)) {
         const pMin = isKnownNum(r.prompt_min) ? Number(r.prompt_min).toLocaleString() : '?';
-        addStat('Prompt tokens', pMin + '–' + Number(r.prompt_max).toLocaleString());
+        addStat('Question length', pMin + '–' + Number(r.prompt_max).toLocaleString() + ' tokens');
       }
       card.append(stats);
 
@@ -1239,10 +1300,10 @@
       const mh = node('div', 'model-heading');
       const sw = node('span', 'swatch');
       sw.style.setProperty('--mc', colorFor(r.model));
-      mh.append(sw, node('h3', '', r.model_name + ' · Active retry'));
+      mh.append(sw, node('h3', '', r.model_name + ' · Running again'));
       head.append(mh, pill(STATUS_TEXT[r.status] || r.status, r.status === 'recent' ? 'pill-recent' : 'pill-quiet'));
       const metric = node('div', 'metric-row');
-      metric.append(node('span', '', 'Retry progress (not double-counted)'),
+      metric.append(node('span', '', 'Answered so far (counted once)'),
         node('strong', '', (isKnownNum(r.completed) ? r.completed : '?') + ' / ' + (isKnownNum(r.total) ? r.total : '?')));
       card.append(head, metric,
         bar(isKnownNum(r.completed) ? Number(r.completed) : 0, isKnownNum(r.total) ? Number(r.total) : 1, colorFor(r.model), 'Retry progress for ' + r.model_name),

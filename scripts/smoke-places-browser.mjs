@@ -186,7 +186,7 @@ try {
     await results.locator('#sh-headline').getByText('Quick check: 13 of 20 on the latest run. The best run before it was 20.', {exact: true}).waitFor();
     check(!results.url().includes('test='), 'Desktop default selection changed the URL');
     const quickStretches = await results.locator('#sh-stretches').textContent();
-    for (const phrase of ['First runs saved', 'Scores overlap', 'Every run after scored lower', 'Thinking off']) {
+    for (const phrase of ['First setup', 'No clear change', 'Worse since the change', 'Thinking off']) {
       check(quickStretches.includes(phrase), `Score history missing "${phrase}" on Quick check`);
     }
     await results.locator('.sh-pick', {hasText: 'Long jobs'}).click();
@@ -750,7 +750,7 @@ try {
     check(await page.locator('#tools .m-group').count() === 3 && await page.locator('#tools .m-group[open]').count() === 3, 'Desktop did not show 3 open tool groups');
     check(await page.locator('#tools a', {hasText: 'Face-off'}).count() === 1, 'Face-off missing from desktop Models groups');
     check(await page.locator('#tools a', {hasText: 'Compare models'}).count() === 1, 'Compare models missing from desktop Models groups');
-    check(await page.locator('#last-change-verdict').textContent() === 'Every run after scored higher' || await page.locator('#last-change-verdict').textContent() === 'Too few runs to tell',
+    check(await page.locator('#last-change-verdict').textContent() === 'Better since the change' || await page.locator('#last-change-verdict').textContent() === 'Too few runs to tell',
       'Unexpected last-change verdict: ' + await page.locator('#last-change-verdict').textContent());
     check(await page.locator('#last-change-who').textContent() === 'Not recorded who made this change.', 'Rehearsal or unknown change was attributed to Argos');
     check(await page.locator('#kept-change').isHidden(), 'Kept line appeared with no kept change');
@@ -1047,11 +1047,27 @@ try {
       check(await page.locator('#matrix-body .cell-top').count() === 1, 'The top score is not marked once');
       check((await page.locator('#matrix-body .matrix-row').nth(1).innerText()).includes('Not graded'), 'An ungraded test looks graded');
       check(await page.locator('#live-section').isHidden() && !await page.locator('#live-older-fold').evaluate(el => el.open), 'Old runs come before the scores');
-      const box = page.locator('#matrix').locator('..');
-      check(await box.evaluate(el => el.scrollWidth <= el.clientWidth + 1), `${kind} Compare table is cut off`);
+      for (const id of ['#matrix', '.suite-summary-table']) {
+        const box = page.locator(id).locator('..');
+        check(await box.evaluate(el => el.scrollWidth <= el.clientWidth + 1), `${kind} ${id} is cut off`);
+      }
+      // One test in detail: the answer first, then how it was run, with problems still in plain sight.
+      await page.locator('#suite-headline').getByText('Muse Glimmer 1.5 got the most right: 9 of 10. Qwen4 35B-A3B was fastest, usually 4.2 s an answer.', {exact: true}).waitFor();
+      const how = await page.locator('#suite-meta').textContent();
+      check(how.startsWith('10 questions, the model on its own. Graded by an AI assistant.') && how.includes('settings were not recorded'), 'Compare detail says: ' + how);
+      check(await page.locator('#suite-settings-strip').isHidden(), 'Matching settings were marked as different');
+      check((await page.locator('.suite-summary-table').innerText()).includes('1 run problem'), 'The detail table hides a run problem');
+      await page.locator('#suite').selectOption('refusal');
+      await page.locator('#suite-headline').getByText('These answers have not been scored.', {exact: true}).waitFor();
       await page.locator('#live-older-fold > summary').click();
       check(await page.locator('#live-older .card, #live-older article').count() === 4, 'Recent runs lost a run');
       await fits(page, `${kind} /arena`);
+      await page.route('**/api/arena', r => r.fulfill({json: {...reply, runs: [...runs, ...Array.from({length: 5}, (_, i) => run('old-' + i, 'muse', 5, 9))]}}));
+      await page.reload({waitUntil: 'networkidle'});
+      await page.locator('#live-older-fold > summary').click();
+      check(await page.locator('#live-older article').count() === 6, 'Every old run was shown at once');
+      await page.locator('#live-older .live-more').getByText('Show all 9 runs').click();
+      check(await page.locator('#live-older article').count() === 9 && await page.locator('#live-older .live-more').count() === 0, 'Show all runs did not show them');
       await page.route('**/api/arena', r => r.fulfill({json: {...reply, runs: [{...runs[0], status: 'recent', completed: 4}, ...runs.slice(1)]}}));
       await page.reload({waitUntil: 'networkidle'});
       await page.locator('#live-section').getByText('Running now').waitFor();
@@ -1418,7 +1434,7 @@ try {
     check(!/\b(helped|hurt|caused)\b/i.test(await page.locator('#score-history').innerText()), 'Forbidden causal claim on /tests');
     check((await page.locator('#sh-notes').textContent()).includes('2 incomplete') && (await page.locator('#sh-notes').textContent()).includes('nothing was run'), 'Missing notes/limitations');
     await page.locator('.sh-pick:not(.is-older)', {hasText: 'Long jobs'}).click();
-    check((await page.locator('#sh-stretches').textContent()).includes('First runs saved') && await page.locator('#sh-stretches .sh-stretch-cmp').count() === 0, 'One-run test offered a comparison');
+    check((await page.locator('#sh-stretches').textContent()).includes('First setup') && await page.locator('#sh-stretches .sh-stretch-cmp').count() === 0, 'One-run test offered a comparison');
     await page.locator('#sh-model').selectOption('ollama/solo:7b');
     check((await page.locator('#sh-overview-count').textContent()) === '1 test saved. 1 newest run under 90%, 0 at 90% or higher.', 'Single-test model count wrong');
     await page.setViewportSize({width: 1280, height: 500});

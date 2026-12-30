@@ -70,11 +70,12 @@
         </div>
         <label class="picker">Test <select id="suite" aria-label="Choose a test"></select></label>
       </div>
-      <div id="suite-settings-strip" class="scope-strip suite-settings-strip" aria-label="Selected test settings"></div>
+      <p id="suite-headline" class="suite-headline" hidden></p>
       <p id="suite-meta" class="hint"></p>
+      <div id="suite-settings-strip" class="scope-strip suite-settings-strip" aria-label="What differed between the models"></div>
       <div id="suite-summary" class="matrix-scroll suite-summary-wrap" role="region" aria-label="Selected test side-by-side comparison" tabindex="0" hidden></div>
       <details id="scores-cards-fold" class="adv-details adv-fold">
-        <summary><span id="scores-cards-title" class="adv-summary-label">Detailed model cards</span><span id="scores-cards-badge" class="adv-summary-meta"></span></summary>
+        <summary><span id="scores-cards-title" class="adv-summary-label">More about each model</span><span id="scores-cards-badge" class="adv-summary-meta"></span></summary>
         <div class="adv-details-body">
           <div id="scores" class="score-grid"></div>
         </div>
@@ -90,7 +91,7 @@
           <span id="comparisons-badge" class="adv-summary-meta"></span>
         </summary>
         <div class="adv-details-body">
-          <p class="hint">Pairs compare the same model across repeat runs with matching context and question limits. Runs with different settings are flagged and never merged.</p>
+          <p class="hint">The same model took the same questions twice with matching settings. A point or two either way can be luck. Runs with different settings say so and are not compared.</p>
           <div id="comparisons" class="compare-grid"></div>
         </div>
       </details>

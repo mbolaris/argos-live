@@ -12,11 +12,11 @@
     return base + sep + 'token=' + encodeURIComponent(argos.token) + (hash ? '#' + hash : '');
   };
   const VERDICT_TEXT = {
-    'every-run-higher': 'Every run after scored higher',
-    'every-run-lower': 'Every run after scored lower',
-    overlaps: 'Scores overlap',
+    'every-run-higher': 'Better since the change',
+    'every-run-lower': 'Worse since the change',
+    overlaps: 'No clear change',
     'too-few-runs': 'Too few runs to tell',
-    first: 'First runs saved'
+    first: 'First setup'
   };
   const VERDICT_TONE = {
     'every-run-higher': 'pass',
