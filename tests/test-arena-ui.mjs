@@ -13,7 +13,7 @@ const reviewLabelsSlice = source.slice(
   source.indexOf('  const REVIEW_PILL = {'),
 );
 const api = runInNewContext(
-  `${reviewLabelsSlice}\n${helpersSlice}\n({ isKnownNum, runDenominator, runPassInfo, finishedOnlyText, summarizeSuiteSettings, suiteMetaNote, formatDenomScope, formatPerModelSettings, summarizeFailurePatterns, summarizeRepeatModel, formatMatrixRowMeta })`,
+  `${reviewLabelsSlice}\n${helpersSlice}\n({ isKnownNum, runDenominator, runPassInfo, finishedOnlyText, summarizeSuiteSettings, suiteMetaNote, formatDenomScope, formatPerModelSettings, summarizeFailurePatterns, summarizeRepeatModel, formatMatrixRowMeta, standings, standingsText, secondsText })`,
 );
 
 test('summarizeSuiteSettings never promotes first model settings when mixed or partially unrecorded', () => {
@@ -51,9 +51,9 @@ test('summarizeSuiteSettings never promotes first model settings when mixed or p
 
   const matrixMeta = api.formatMatrixRowMeta({total: 10, kind: 'agent', byModel: {muse: rows[0], q4: rows[1]}});
   assert.equal(matrixMeta.hasCaveat, true);
-  assert.ok(matrixMeta.text.includes('mixed reviews'));
-  assert.ok(matrixMeta.text.includes('mixed denom'));
-  assert.ok(matrixMeta.text.includes('mixed settings'));
+  assert.ok(matrixMeta.text.includes('graded in different ways'));
+  assert.ok(matrixMeta.text.includes('different question counts'));
+  assert.ok(matrixMeta.text.includes('settings differ'));
 });
 
 test('summarizeSuiteSettings marks partial settings without claiming uniform coverage', () => {
@@ -237,4 +237,31 @@ test('suiteMetaNote avoids verified claim when missing, unverified, single-model
     {completed: 10, total: 10, settings: {ctx_verified: 65536, max_tokens: 4096, timeout_s: 120}, review: {total: 10, passed: 8, ungraded: false, kind: 'human'}},
   ];
   assert.equal(api.suiteMetaNote(api.summarizeSuiteSettings(matchedRows), 2), 'Recorded settings match across shown models. No winner is inferred.');
+});
+
+test('standings count only tests every model finished and had graded on the same questions', () => {
+  const run = (passed, total, median_s, more = {}) => ({completed: total, finished: total, total, median_s, review: {passed, total, kind: 'provisional-assistant'}, ...more});
+  const tests = [
+    {suite: 'math', byModel: {a: run(8, 10, 5), b: run(9, 10, 40)}},
+    {suite: 'tied', byModel: {a: run(6, 6, 3), b: run(6, 6, 20)}},
+    {suite: 'missing', byModel: {a: run(9, 10, 5)}},
+    {suite: 'ungraded', byModel: {a: run(9, 10, 5), b: {...run(1, 10, 5), review: {ungraded: true, total: 10}}}},
+    {suite: 'subset', byModel: {a: run(9, 10, 5), b: {...run(5, 5, 5), total: 10, completed: 10}}},
+    {suite: 'other-count', byModel: {a: run(9, 10, 5), b: run(19, 20, 5)}},
+  ];
+  const found = JSON.parse(JSON.stringify(api.standings(tests, ['a', 'b'])));
+  assert.deepEqual(found, {graded: 2, timed: 2, top: {a: 1, b: 2}, fastest: {a: 2}, topOf: {math: ['b'], tied: []}});
+  const names = {a: 'Alpha', b: 'Beta'};
+  assert.equal(api.standingsText(found, key => names[key]), 'Beta had the top score on 2 of 2 graded tests, counting ties. Alpha was fastest on all 2.');
+  assert.equal(api.standingsText(api.standings(tests.slice(2), ['a', 'b']), key => names[key]), '');
+  const even = api.standings([tests[1]], ['a', 'b']);
+  assert.ok(api.standingsText(even, key => names[key]).startsWith('Alpha and Beta each had the top score on 1 of 1 graded test, counting ties.'));
+});
+
+test('standings without times leave speed out', () => {
+  const run = passed => ({completed: 10, finished: 10, total: 10, review: {passed, total: 10}});
+  assert.equal(api.standingsText(api.standings([{suite: 'x', byModel: {a: run(1), b: run(2)}}], ['a', 'b']), key => key),
+    'b had the top score on 1 of 1 graded test, counting ties.');
+  assert.equal(api.secondsText(2.85), '2.9 s');
+  assert.equal(api.secondsText(77.67), '78 s');
 });

@@ -1006,6 +1006,35 @@ try {
     await mixed.locator('#kind').selectOption('human');
     await mixed.locator('#practice-answer').getByText('Beta 27B passed 2 of 2 steps. A person checked every grade.', {exact: true}).waitFor();
   };
+  const compareModels = async () => {
+    // Scores first: who leads, who is fastest, and what a cell means, with nothing cut off on a phone.
+    const run = (suite, model, passed, median_s, more = {}) => ({run_id: suite + '-' + model, suite, title: suite === 'hard-math' ? 'Hard math' : 'Refusal', suite_kind: 'direct', model, model_name: model === 'muse' ? 'Muse Glimmer 1.5' : 'Qwen4 35B-A3B',
+      completed: 10, finished: 10, total: 10, median_s, run_issues: 0, status: 'reviewed', updated: 1797769759, settings: {}, superseded: false, active_retry: false,
+      review: {passed, total: 10, kind: 'provisional-assistant', critical: 0, safety_flags: 0, ungraded: passed === null}, ...more});
+    const runs = [run('hard-math', 'muse', 9, 40), run('hard-math', 'q4', 7, 4.24, {run_issues: 1}), run('refusal', 'muse', null, 9), run('refusal', 'q4', null, 9)];
+    const reply = {available: true, checked: 1797769759, summary: {state: 'idle'}, models: {muse: 'Muse Glimmer 1.5', q4: 'Qwen4 35B-A3B'}, suites_catalog: [], comparisons: [], timeline: [], runs};
+    await Promise.all(['desktop', 'phone'].map(async kind => {
+      const page = await open(kind, '/arena');
+      await page.route('**/api/arena', r => r.fulfill({json: reply}));
+      await page.reload({waitUntil: 'networkidle'});
+      await page.locator('#arena-answer').getByText('Muse Glimmer 1.5 had the top score on 1 of 1 graded test, counting ties. Qwen4 35B-A3B was fastest on 1. No person has checked the grades.', {exact: true}).waitFor();
+      const row = page.locator('#matrix-body .matrix-row').first();
+      const said = (await row.innerText()).replace(/\s+/g, ' ');
+      check(/9 of 10 ?Top/.test(said) && said.includes('40 s') && said.includes('4.2 s · 1 run problem'), 'Compare row: ' + said);
+      check(await page.locator('#matrix-body .cell-top').count() === 1, 'The top score is not marked once');
+      check((await page.locator('#matrix-body .matrix-row').nth(1).innerText()).includes('Not graded'), 'An ungraded test looks graded');
+      check(await page.locator('#live-section').isHidden() && !await page.locator('#live-older-fold').evaluate(el => el.open), 'Old runs come before the scores');
+      const box = page.locator('#matrix').locator('..');
+      check(await box.evaluate(el => el.scrollWidth <= el.clientWidth + 1), `${kind} Compare table is cut off`);
+      await page.locator('#live-older-fold > summary').click();
+      check(await page.locator('#live-older .card, #live-older article').count() === 4, 'Recent runs lost a run');
+      await fits(page, `${kind} /arena`);
+      await page.route('**/api/arena', r => r.fulfill({json: {...reply, runs: [{...runs[0], status: 'recent', completed: 4}, ...runs.slice(1)]}}));
+      await page.reload({waitUntil: 'networkidle'});
+      await page.locator('#live-section').getByText('Running now').waitFor();
+      await page.close();
+    }));
+  };
   const experimentsPage = async () => {
     const kcShort = {
       policy: 'argos-practice-keep/7', gain_needed: 2, practice_needed: 10, practice_met: false,
@@ -1301,6 +1330,7 @@ try {
   await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup(), advanced(), runAgain(), liveTests(), compareRuns()]);
   await modelsLoop();
   await practiceRuns();
+  await compareModels();
   await experimentsPage();
   const testResultsPage = async () => {
     const mkPt = (id, day, correct, setup = {}) => ({
