@@ -62,7 +62,7 @@ def _clean(value, limit=evolution.MAX_TEXT):
     if not isinstance(value, str):
         return None
     cleaned = ' '.join(''.join(ch for ch in value if ord(ch) >= 32 or ch in '\n\t').split())
-    return cleaned[:limit] if cleaned else None
+    return evolution.shorten(cleaned, limit) if cleaned else None
 
 
 def _sha256_text(text):
@@ -522,7 +522,7 @@ def record_auto_climb(home, session, *, event=None, history_item=None, restore_i
         'title': _clean(candidate.get('title') or candidate_id, 120),
     }
     if candidate.get('rationale'):
-        hyp_facts['hypothesis'] = _clean(candidate['rationale'])
+        hyp_facts['hypothesis'] = _clean(candidate['rationale'], evolution.MAX_IDEA)
         hyp_facts['summary'] = _clean(candidate['rationale'])
     elif candidate.get('title'):
         hyp_facts['summary'] = f"Proposal recorded: {_clean(candidate['title'], 120)}"
@@ -950,7 +950,7 @@ def record_instruction_change(home, change_id, *, event=None, restore_info=None,
         actor, proposer_label = _actor_from_proposed_by(raw_author, default_label='Instruction journal')
         implementer_label = 'Managed instruction tool'
         title = f'Instruction change {change_id[:8]}'
-        hyp_text = _clean(intent.get('hypothesis'))
+        hyp_text = _clean(intent.get('hypothesis'), evolution.MAX_IDEA)
 
     hyp_facts = {'title': title, 'change_kind': 'prompt', 'implementer': implementer_label}
     if proposer_label:

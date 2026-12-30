@@ -83,6 +83,15 @@
           </div>
         </section>
 
+        <details id="tries" class="adv-details" hidden>
+          <summary><span>How close each try came</span></summary>
+          <div class="adv-details-body">
+            <p class="tries-note">Share of practice questions right, from none to all. To be kept, a change has to reach the white line without doing worse on the held-out questions or adding format errors. Tries before Dec 29 show their best run before and their lowest run after.</p>
+            <p class="tries-key" aria-hidden="true"><span class="tries-dot is-before"></span>Before <span class="tries-dot is-after"></span>With the change <span class="tries-need"></span>Needed</p>
+            <div id="tries-list"></div>
+          </div>
+        </details>
+
         <div id="evo-empty" class="adv-empty evo-empty" hidden>
           <strong>No real experiments recorded yet.</strong>
           <p>Argos creates an experiment when it tries a change to its own instructions during a self-improvement run. Invented examples stay in the closed section beside or above this card.</p>

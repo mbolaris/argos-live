@@ -208,6 +208,22 @@
 .evo-page .ev-row.is-current { border-color: var(--amber); background: #16283a; color: #edf4fa; }
 .evo-page .ev-seq { font-weight: 700; color: var(--amber); }
 
+.evo-page .tries-note { margin: 0; font-size: 14px; color: var(--soft); }
+.evo-page .tries-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 10px 0 8px; font-size: 13px; color: #dce7f0; }
+.evo-page .tries-key span:not(:first-child) { margin-left: 10px; }
+.evo-page .tries-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.evo-page .tries-dot.is-before { box-sizing: border-box; width: 18px; height: 18px; border: 3px solid #65d3c5; background: #101d2b; }
+.evo-page .tries-dot.is-after { background: var(--amber); }
+.evo-page .tries-need { display: inline-block; flex: none; width: 2px; height: 18px; background: #edf4fa; }
+.evo-page .tries-row { display: grid; grid-template-columns: minmax(150px, 1.3fr) minmax(120px, 2fr) 132px; gap: 4px 16px; align-items: center; width: 100%; min-height: 44px; padding: 4px 10px; border: 1px solid transparent; border-radius: 8px; background: none; color: #edf4fa; font-size: 14px; text-align: left; }
+.evo-page .tries-row:hover { background: #142436; }
+.evo-page .tries-row.is-active { border-color: var(--amber); }
+.evo-page .tries-result { color: var(--soft); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.evo-page .tries-track { position: relative; height: 20px; margin: 0 9px; }
+.evo-page .tries-track::before { content: ""; position: absolute; inset: 9px -9px; border-radius: 1px; background: #2a4258; }
+.evo-page .tries-track > * { position: absolute; top: 50%; transform: translate(-50%, -50%); }
+.evo-page .tries-track > i { height: 2px; background: #9ab0c3; transform: translateY(-50%); }
+
 @media (max-width: 980px) {
   .evo-page .evo-layout { grid-template-columns: minmax(0, 1fr); }
   .evo-page .evo-drawers { grid-template-columns: minmax(0, 1fr); }
@@ -248,8 +264,10 @@
   .evo-page .evo-bar-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
   .evo-page .evo-bar-svg { grid-column: 1 / -1; order: 3; height: 10px; }
   .evo-page .evo-bar-row.is-compact .evo-bar-svg { height: 7px; }
+  .evo-page .tries-row { grid-template-columns: minmax(0, 1fr) auto; padding: 8px; }
+  .evo-page .tries-track { grid-column: 1 / -1; order: 3; }
   .evo-page .evo-drawers { gap: 6px; margin-top: 8px; }
-  .evo-page .evo-drawers .adv-details > summary { min-height: 44px; padding: 6px 12px; font-size: 14px; }
+  .evo-page :is(.evo-drawers .adv-details, #tries) > summary { min-height: 44px; padding: 6px 12px; font-size: 14px; }
   .evo-page .evo-drawers .adv-details > summary :is(.adv-status, #settings-badge) { display: none; }
   .evo-page .adv-note { margin-top: 10px; padding-top: 8px; font-size: 13px; }
   .evo-page .picker { flex: 1 1 100%; width: 100%; }

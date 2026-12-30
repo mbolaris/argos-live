@@ -81,11 +81,7 @@
     const d = item.last_event_at ? new Date(item.last_event_at) : null;
     return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
   }
-  function shortIdea(text) {
-    const clean = String(text || '').replace(/\s+/g, ' ').trim();
-    if (!clean) return 'No idea recorded.';
-    return clean.length > 96 ? clean.slice(0, 96).replace(/\s+\S*$/, '').trim() + '…' : clean;
-  }
+  const shortIdea = (text) => argos.shortIdea(text, 96) || 'No idea recorded.';
   function makeListRow(item, reals) {
     const btn = el('button', 'evo-item');
     btn.type = 'button';
@@ -123,6 +119,41 @@
     const scText = shortBarScores(item) || (item.synthetic_rehearsal ? 'Invented example' : item.state === 'running' ? 'In progress' : 'No per-run scores');
     if (scoresEl.textContent !== scText) scoresEl.textContent = scText;
     scoresEl.hidden = !scText;
+  }
+  let triesSig = '';
+  $('tries').open = !window.matchMedia('(max-width: 980px)').matches;
+  // Every measured change on one scale: where it started, where it got to, and where it had to get.
+  function renderTries(reals) {
+    const tries = reals.map(item => ({ item, score: argos.measureTry(item) })).filter(row => row.score && row.score.total);
+    $('tries').hidden = tries.length < 2;
+    const sig = JSON.stringify([selectedId, tries.map(({ item, score }) => [item.experiment_id, item.verdict, score])]);
+    if (sig === triesSig) return;
+    triesSig = sig;
+    const focused = document.activeElement?.dataset?.tryId;
+    $('tries-list').replaceChildren(...tries.map(({ item, score }) => {
+      const at = value => Math.max(0, Math.min(100, value / score.total * 100)) + '%';
+      const row = el('button', 'tries-row' + (item.experiment_id === selectedId ? ' is-active' : ''));
+      row.type = 'button';
+      row.dataset.tryId = item.experiment_id;
+      if (item.experiment_id === selectedId) row.setAttribute('aria-current', 'true');
+      const name = argos.formatExperimentTitle(item, reals).replace(/^New instructions for /, '');
+      const track = el('span', 'tries-track');
+      track.setAttribute('aria-hidden', 'true');
+      const line = el('i');
+      line.style.left = at(Math.min(score.before, score.after));
+      line.style.width = Math.abs(score.after - score.before) / score.total * 100 + '%';
+      const need = el('span', 'tries-need'), before = el('span', 'tries-dot is-before'), after = el('span', 'tries-dot is-after');
+      need.style.left = at(score.needed); before.style.left = at(score.before); after.style.left = at(score.after);
+      track.append(line, need, before, after);
+      const result = score.after + ' of ' + score.total + ', needed ' + score.needed + (score.needed > score.total ? ' (impossible)' : '');
+      row.title = (score.summed ? 'All ' + score.runs + ' runs added up. Before: ' : 'Best run before: ') + score.before + '. ' +
+        (score.summed ? 'With the change: ' : 'Lowest run with the change: ') + score.after + '. Needed: ' + score.needed + ' of ' + score.total + (score.needed > score.total ? ', which was impossible.' : '.');
+      row.setAttribute('aria-label', name + '. ' + row.title + ' ' + verdictLabelOf(item) + '.');
+      row.append(el('span', 'tries-name', name), track, el('span', 'tries-result', result));
+      row.addEventListener('click', () => { selectExperiment(item.experiment_id); $('evo-open-card').scrollIntoView({ block: 'nearest' }); });
+      return row;
+    }));
+    if (focused) [...$('tries-list').children].find(row => row.dataset.tryId === focused)?.focus();
   }
   function syncList(host, items, allReals) {
     const existing = new Map([...host.children].map(node => [node.dataset.expId, node]));
@@ -183,6 +214,7 @@
     const reals = listData.filter(i => !i.synthetic_rehearsal);
     const rehs = listData.filter(i => i.synthetic_rehearsal);
     syncList($('evo-real-list'), reals, reals);
+    renderTries(reals);
     syncList($('evo-rehearsal-list'), rehs, reals);
     loadExperimentOnly();
   }
@@ -252,6 +284,7 @@
     }
     $('evo-list-empty').hidden = reals.length > 0;
     syncList($('evo-real-list'), reals, reals);
+    renderTries(reals);
     $('evo-rehearsal-drawer').hidden = !rehs.length;
     $('evo-rehearsal-summary').textContent = 'Invented examples (rehearsals, ' + rehs.length + ')';
     syncList($('evo-rehearsal-list'), rehs, reals);

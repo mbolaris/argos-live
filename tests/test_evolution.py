@@ -243,6 +243,28 @@ class EvolutionHonestyTests(unittest.TestCase):
                 self.event(2, 'decision', facts)
 
 
+class IdeaTextTests(unittest.TestCase):
+    def test_long_text_ends_after_a_whole_word(self):
+        text = 'word ' * 100
+        cut = evolution.shorten(text.strip(), evolution.MAX_TEXT)
+        self.assertLessEqual(len(cut), evolution.MAX_TEXT)
+        self.assertTrue(cut.endswith('word…'))
+        self.assertEqual(evolution.shorten('short', 280), 'short')
+        self.assertEqual(len(evolution.shorten('x' * 400, 280)), 280)
+
+    def test_ideas_keep_more_room_and_older_cut_ones_say_so(self):
+        idea = ' '.join(['reason'] * 120)
+        self.assertEqual(evolution._sanitize_value({'hypothesis': idea, 'summary': idea})['hypothesis'], idea)
+        self.assertLessEqual(len(evolution._sanitize_value({'summary': idea})['summary']), evolution.MAX_TEXT)
+        for saved, shown in ((('ab ' + idea)[:280], None), ('Done. ' * 46 + 'End.', 'same')):
+            self.assertEqual(len(saved), 280)
+            event = dict(schema=evolution.EVENT_SCHEMA, event_id='e1', experiment_id='x1', seq=1, time='2026-12-30T00:00:00Z',
+                         phase='weakness', state='running', kind='hypothesis', actor={'role': 'argos', 'label': 'Argos'},
+                         facts={'hypothesis': saved}, evidence_refs=[])
+            view = evolution.project([evolution.validate_event(event)])['meta']['hypothesis']
+            self.assertEqual(view, saved if shown else saved.rsplit(' ', 1)[0] + '…')
+
+
 class EvolutionServerTests(unittest.TestCase):
     def test_desktop_routes_auth_replay_and_main_preservation(self):
         with server.DashboardServer(port=0) as app:

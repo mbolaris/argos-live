@@ -204,6 +204,33 @@ class WorkspaceTests(unittest.TestCase):
             if '/tests.css' in head:
                 self.assertRegex(text, r'<body[^>]*class="[^"]*hp-tests-page', page.name)
 
+    def test_a_running_campaign_reports_its_run_and_time_left_without_content(self):
+        campaign = dict(active=True, measurement_suite='long-jobs', evaluation_limit=6, elapsed_seconds=6900, progress=dict(
+            current={'question': 'secret'}, campaign_steps=[dict(tool='edit', step_status='changed')],
+            evaluation_runs=[dict(round_number=3, completed=24, total=24), dict(round_number=4, completed=6, total=24, items=['secret'])]))
+        now = workspace.campaign_now(campaign)
+        # 3.25 of 6 runs took 6,900 s, so the other 2.75 should take about 5,838 s.
+        self.assertEqual(now, dict(suite='long-jobs', run=4, runs=6, completed=6, total=24, changed=True, seconds_left=5838))
+        self.assertIsNone(workspace.campaign_now(dict(campaign, active=False)))
+        self.assertIsNone(workspace.campaign_now({}))
+        # Too early for an honest estimate, and records that say nothing.
+        early = dict(campaign, progress=dict(evaluation_runs=[dict(round_number=1, completed=2, total=24)]))
+        self.assertIsNone(workspace.campaign_now(early)['seconds_left'])
+        self.assertFalse(workspace.campaign_now(early)['changed'])
+        for odd in (None, [], {'evaluation_runs': [None], 'campaign_steps': 'x'}, {'evaluation_runs': [dict(round_number=9, completed=1, total=24)]}):
+            self.assertIsNone(workspace.campaign_now(dict(campaign, progress=odd))['seconds_left'])
+
+    def test_measured_tries_leave_out_rehearsals_and_skipped_proposals(self):
+        def item(at, verdict='restored', check=True, **more):
+            return dict(experiment_id=at, last_event_at=at, verdict=verdict, keep_check={'x': 1} if check else None, **more)
+        items = [item('2026-12-30'), item('2026-12-28', 'kept'), item('2026-12-24', check=False),
+                 item('2026-12-31', verdict=None), item('2026-12-20', synthetic_rehearsal=True)]
+        app = SimpleNamespace(owner_home=Path('no-such-home'), startup=None, proctor_campaign=None)
+        with patch.object(workspace.activity, 'snapshot', return_value={'runs': []}), patch.object(
+                workspace.evolution, 'snapshot', return_value={'experiments': items}), patch.object(workspace.health, 'check', return_value={}):
+            summary = workspace.snapshot(app, lambda _: {})['evolution']
+        self.assertEqual((summary['measured'], summary['kept'], summary['since']), (2, 1, '2026-12-28'))
+
     def test_review_identity_and_separate_assistant(self):
         row = dict(id='x', model='test', status='complete', updated='2026-01-01')
         review = dict(run_id='x', model='test', review_kind='human', partial=0,

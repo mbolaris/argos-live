@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const source = readFileSync(new URL('../runtime/argoslive/web/static/workspace.js', import.meta.url), 'utf8');
 const helpersSlice = source.slice(source.indexOf('  function parseCount('), source.indexOf('  function withToken('));
-const helpers = runInNewContext(`${helpersSlice}\n({ parseCount, formatModelLabel, formatSuiteTitle, formatRunStatus, formatRunScore, formatRunProgress })`);
+const helpers = runInNewContext(`${helpersSlice}\n({ parseCount, formatModelLabel, formatSuiteTitle, formatRunStatus, formatRunScore, formatRunProgress, measureTry, shortIdea })`);
 
 const activeSlice = source.slice(source.indexOf('  function activeKey()'), source.indexOf('  // Every page belongs to one of the four places.'));
 function getActiveKey(pathname, hash, desktopMode) {
@@ -14,6 +14,22 @@ function getActiveKey(pathname, hash, desktopMode) {
     window: { location: { pathname, hash } },
   });
 }
+
+test('measureTry compares a change with the score its keep rule needed', () => {
+  const run = (practice, total = 16) => ({ practice, practice_total: total });
+  const totals = helpers.measureTry({ keep_check: { compare: 'totals', before: [10, 9, 11].map((n) => run(n)), after: [10, 9, 13].map((n) => run(n)),
+    practice_needed: 38, practice_met: false, heldout_met: true } });
+  assert.deepEqual({ ...totals }, { summed: true, runs: 3, needed: 38, met: false, guardMet: true, before: 30, after: 32, total: 48 });
+  const single = helpers.measureTry({ keep_check: { before: [run(9, 12), run(8, 12)], after: [run(10, 12), run(8, 12)], practice_needed: 10, practice_met: false, heldout_met: true } });
+  assert.deepEqual([single.before, single.after, single.total], [9, 8, 12]);
+  for (const nothing of [null, {}, { keep_check: null }, { keep_check: { before: [], after: [] } }]) assert.equal(helpers.measureTry(nothing), null);
+});
+
+test('shortIdea cuts after a whole word', () => {
+  assert.equal(helpers.shortIdea('  one   two  ', 20), 'one two');
+  assert.equal(helpers.shortIdea('one two, three four', 10), 'one two…');
+  assert.equal(helpers.shortIdea(null, 10), '');
+});
 
 test('formatSuiteTitle replaces raw suite identifiers with readable labels', () => {
   assert.equal(helpers.formatSuiteTitle('ability/quick/1.0.0'), 'Quick check');

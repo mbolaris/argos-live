@@ -130,6 +130,22 @@
     }
     return full;
   }
+  // One finished try against its keep rule. Newer rules add the runs up. Older ones need every run
+  // with the change to beat the best run before it, so those compare that best run with the lowest one after.
+  function measureTry(item) {
+    const kc = item && item.keep_check;
+    if (!kc || !kc.before?.length || !kc.after?.length) return null;
+    const summed = kc.compare === 'totals';
+    const sum = (runs, key) => runs.reduce((total, run) => total + run[key], 0);
+    const pick = (runs, key, best) => summed ? sum(runs, key) : Math[best ? 'max' : 'min'](...runs.map((run) => run[key]));
+    return { summed, runs: kc.after.length, needed: kc.practice_needed, met: kc.practice_met, guardMet: kc.heldout_met,
+      before: pick(kc.before, 'practice', true), after: pick(kc.after, 'practice', false),
+      total: summed ? sum(kc.after, 'practice_total') : kc.after[0].practice_total };
+  }
+  function shortIdea(text, limit) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    return clean.length > limit ? clean.slice(0, limit).replace(/\s+\S*$/, '').replace(/[\s,;:.…]+$/, '') + '…' : clean;
+  }
   function formatRunStatus(status) {
     const key = String(status || '').toLowerCase();
     return { running: 'Live', complete: 'Complete', incomplete: 'Incomplete', stale: 'Stale' }[key] || 'Recorded';
@@ -715,6 +731,8 @@
   window.argosWorkspace.formatSuiteTitle = formatSuiteTitle;
   window.argosWorkspace.formatExperimentTitle = formatExperimentTitle;
   window.argosWorkspace.formatRunProgress = formatRunProgress;
+  window.argosWorkspace.measureTry = measureTry;
+  window.argosWorkspace.shortIdea = shortIdea;
   window.argosWorkspace.formatDuration = formatDuration;
   window.argosWorkspace.normModel = normModel;
   window.argosWorkspace.suiteKey = suiteKey;

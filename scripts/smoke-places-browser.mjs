@@ -560,6 +560,28 @@ try {
       await homeLive.locator('#now').getByText(expected, {exact: true}).waitFor();
       await homeLive.unroute('**/api/activity**');
     }
+
+    // 10. During a campaign, Home says which run it is on, how long is left and that chat waits. When it ends, both go back.
+    let campaign = {suite: 'long-jobs', run: 4, runs: 6, completed: 6, total: 24, changed: true, seconds_left: 5838};
+    await homeLive.route('**/api/activity**', async route => {
+      const body = await (await route.fetch()).json();
+      return route.fulfill({json: {...body, campaign, runs: campaign ? [{id: 'campaign', title: 'long-jobs', model: 'ollama/qwen3.8:27b', status: 'running', completed: 6, total: 24, updated: '2026-12-27T12:00:00Z', issues: 0}] : []}});
+    });
+    await homeLive.reload({waitUntil: 'networkidle'});
+    await homeLive.locator('#now').getByText('Argos is testing a change to its own instructions on Long jobs.', {exact: true}).waitFor();
+    check(await homeLive.locator('#now-more').textContent() === 'Run 4 of 6 · 6 of 24 questions done · about 1 hr 35 min left', 'Campaign progress: ' + await homeLive.locator('#now-more').textContent());
+    check(/^Chat is paused while Argos tests itself\. It should be back around .+\.$/.test(await homeLive.locator('#who').textContent()), 'Home did not say chat is paused');
+    check(await homeLive.locator('#test-progress').evaluate(bar => bar.max === 144 && bar.value === 78), 'The bar does not cover the whole campaign');
+    check(await homeLive.locator('#right-now + #challenge').count() === 1, 'A running campaign is not above the puzzle');
+    campaign = {...campaign, run: 1, changed: false, seconds_left: null};
+    await homeLive.reload({waitUntil: 'networkidle'});
+    await homeLive.locator('#now').getByText('Argos is measuring itself on Long jobs before it changes anything.', {exact: true}).waitFor();
+    check(!(await homeLive.locator('#now-more').textContent()).includes('left'), 'Home guessed a finish time too early');
+    campaign = null;
+    await homeLive.reload({waitUntil: 'networkidle'});
+    await homeLive.locator('#who').getByText('will answer').waitFor();
+    check(await homeLive.locator('.split > #right-now:first-child').count() === 1, 'An idle Home left Right now above the puzzle');
+    await homeLive.unroute('**/api/activity**');
   };
   const compareRuns = async () => {
     const page = await open('desktop', '/tests?test=long-jobs');
@@ -1073,6 +1095,15 @@ try {
     check(strip.includes('Verdict: put back') && !/live/i.test(strip) && await page.locator('#mode-pill').textContent() === 'Newest step', 'A finished experiment was called live, or its verdict had two names: ' + strip);
     check(!/All passed/.test(await page.locator('#arms-grid').textContent()), '26 of 48 was labelled as all passed');
     check(await page.locator('#evo-real-list').getByRole('button').count() === 5, 'Experiments are not announced as buttons');
+    // Every measured try on one scale. Its row says the numbers and opens the experiment.
+    const measured = listItems.filter(item => !item.synthetic_rehearsal && item.keep_check);
+    check(await page.locator('.tries-row').count() === measured.length && measured.length > 1, 'The chart does not show each measured try');
+    check(/^Long jobs · Dec 27.*8 of 12, needed 10$/.test(await page.locator('.tries-row').first().innerText().then(t => t.replace(/\s+/g, ' ').trim())), 'Chart row: ' + await page.locator('.tries-row').first().innerText());
+    check((await page.locator('.tries-row').first().getAttribute('aria-label')).includes('Lowest run with the change: 8. Needed: 10 of 12. Put back.'), 'Chart row is not explained to screen readers');
+    await page.locator('.tries-row').nth(1).click();
+    check(await page.locator('.tries-row').nth(1).getAttribute('aria-current') === 'true', 'The chart does not mark the open experiment');
+    await page.locator('.tries-row').first().click();
+    await page.locator('#evo-title').getByText('New instructions for Long jobs · Dec 27').waitFor();
     // Space opens the section in focus instead of starting playback.
     await page.locator('#meta-drawer > summary').focus();
     await page.keyboard.press('Space');
@@ -1083,7 +1114,7 @@ try {
     check(!visibleText.includes('secret-held-id-99'), 'Held-out question id leaked');
     check(await page.locator('#evo-open-card [style], .evo-list-panel [style]').count() === 0, 'Inline style found on /evolution');
     const deskH = await page.evaluate(() => document.documentElement.scrollHeight);
-    check(deskH < 1376, `Desktop /evolution too tall: ${deskH}px (limit 1376px)`);
+    check(deskH < 1720, `Desktop /evolution too tall: ${deskH}px (limit 1720px)`);
     await fits(page, 'desktop /evolution');
 
     // A rule that adds up its runs shows one total per side, and never blames the lowest run.
@@ -1223,6 +1254,8 @@ try {
     await homePage.reload({waitUntil: 'networkidle'});
     check((await homePage.locator('#experiment').textContent()).includes('New instructions for Long jobs · Dec 27'), 'Home did not use plain experiment title');
     check((await homePage.locator('#to-experiments').getAttribute('href')).includes('id=exp-short-a'), 'Home experiment link missing ?id=');
+    check((await homePage.locator('#try-result').textContent()) === 'Its lowest run with the change got 8 of 12 practice questions right. It needed 10.', 'Home result: ' + await homePage.locator('#try-result').textContent());
+    check(await homePage.locator('#try-bars dt').count() === 3 && await homePage.locator('#try-score').isVisible(), 'Home does not show the score beside the one needed');
     await homePage.unrouteAll({behavior: 'ignoreErrors'});
   };
   await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup(), advanced(), runAgain(), liveTests(), compareRuns()]);
@@ -1427,7 +1460,7 @@ try {
       return r.fulfill({json: feed});
     });
     await page.reload({waitUntil: 'networkidle'});
-    // 12 past tests: desktop height < 1.6 screens (1376px), no overflow at 1280 or 360.
+    // 12 past tests: desktop height < 1.6 screens (1505px), no overflow at 1280 or 360.
     const h12 = await page.evaluate(() => document.documentElement.scrollHeight);
     check(h12 < 1376, `Tune-up 12 past too tall: ${h12}px (limit 1376px)`);
     await fits(page, 'desktop /tuneup 12 past');
@@ -2105,7 +2138,7 @@ try {
       {tag: 'qwen3:8b', parameter_label: '8.2B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 5225388164, weight_bytes: 5225374496, license: 'Apache-2.0', capabilities: ['text', 'tools', 'thinking'], curated: true, curated_label: 'Balanced', rationale: 'Useful accuracy and balanced speed on midrange machines', description: 'Balanced model', downloadable: true, cpu_fit: {status: 'fits'}, gpu_fit: {status: 'fits'}},
       {tag: 'qwen3:14b', parameter_label: '14.8B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 9276198565, weight_bytes: 9276184896, license: 'Apache-2.0', capabilities: ['text', 'tools', 'thinking'], curated: true, curated_label: 'More capacity', rationale: 'Larger candidate when memory and speed allow', description: 'Larger model', downloadable: true, cpu_fit: {status: 'fits'}, gpu_fit: {status: 'tight'}},
       {tag: 'qwen3.8:27b', parameter_label: '27.3B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 17741872154, weight_bytes: 17741860480, license: 'Apache-2.0', capabilities: ['text', 'tools', 'thinking', 'vision'], curated: true, curated_label: 'High capacity', rationale: 'Largest curated local candidate; check free VRAM and storage', description: 'High capacity model', downloadable: true, cpu_fit: {status: 'tight'}, gpu_fit: {status: "won't fit"}},
-      {tag: 'qwen4:35b-a3b-q4_K_M', parameter_label: '56.4B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 36981025364, weight_bytes: 36981013760, license: 'Apache-2.0', capabilities: ['text', 'tools', 'thinking', 'vision'], curated: true, curated_label: 'Qwen4 35B-A3B', rationale: 'Latest Qwen4 mixture-of-experts model', description: 'Large MoE model', downloadable: true, cpu_fit: {status: 'tight'}, gpu_fit: {status: "won't fit"}},
+      {tag: 'qwen4:35b-a3b-q4_K_M', parameter_label: '56.4B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 36981025364, weight_bytes: 36981015050, license: 'Apache-2.0', capabilities: ['text', 'tools', 'thinking', 'vision'], curated: true, curated_label: 'Qwen4 35B-A3B', rationale: 'Latest Qwen4 mixture-of-experts model', description: 'Large MoE model', downloadable: true, cpu_fit: {status: 'tight'}, gpu_fit: {status: "won't fit"}},
       {tag: 'qwen3:30b', parameter_label: '30.5B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 18556699314, weight_bytes: 18556685856, license: 'Apache-2.0', capabilities: ['text', 'tools'], curated: false, curated_label: null, rationale: null, description: 'Larger community model', downloadable: true, cpu_fit: {status: 'tight'}, gpu_fit: {status: "won't fit"}},
       {tag: 'qwen3-vl:4b', parameter_label: '4.0B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 3336619180, weight_bytes: 3336607584, license: 'Apache-2.0', capabilities: ['text', 'tools', 'thinking', 'vision'], curated: false, curated_label: null, rationale: null, description: 'Image-capable local model', downloadable: true, cpu_fit: {status: 'fits'}, gpu_fit: {status: 'fits'}},
       {tag: 'qwen2.5-coder:7b', parameter_label: '7.6B', quantization: 'Q4_K_M', context_tokens: 32768, total_download_bytes: 4683087561, weight_bytes: 4683074048, license: 'Apache-2.0', capabilities: ['text', 'tools'], curated: false, curated_label: null, rationale: null, description: 'Code-focused local model', downloadable: true, cpu_fit: {status: 'fits'}, gpu_fit: {status: 'fits'}},
