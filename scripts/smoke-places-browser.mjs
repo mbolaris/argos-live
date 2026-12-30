@@ -114,7 +114,9 @@ try {
     const light = page.locator('#argos-health');
     await light.getByText('All good').waitFor();
     await page.route('**/api/activity', async route => {
-      const body = await (await route.fetch()).json();
+      const response = await route.fetch().catch(() => null);
+      if (!response) return;  // The page closed first.
+      const body = await response.json();
       body.health = {state: 'attention', count: 1, unchecked: [], items: [{kind: 'experiment', view: 'evolution', when: null,
         title: 'An experiment stopped early', name: 'Fixture', detail: 'It did not finish'}]};
       return route.fulfill({json: body});
@@ -170,7 +172,8 @@ try {
     await Promise.all(Object.entries(names).flatMap(([path, name]) => (onlyDesktop.has(path) ? ['desktop'] : onlyPhone.has(path) ? ['phone'] : ['desktop', 'phone']).map(async kind => {
       const page = await open(kind, path);
       await page.locator('h1:visible').getByText(name, {exact: true}).waitFor();
-      check(await page.locator('h1:visible').count() === 1 && (await page.title()).startsWith(name), `${kind} ${path} does not use its menu name`);
+      const heads = await page.locator('h1:visible').allTextContents(), title = await page.title();
+      check(heads.length === 1 && title.startsWith(name), `${kind} ${path} does not use its menu name: headings ${JSON.stringify(heads)}, title ${JSON.stringify(title)}`);
       await fits(page, `${kind} ${path}`);
     })));
     // Guided missions is retired: its address opens Home, and the parts that moved open where they are now.

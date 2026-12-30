@@ -159,6 +159,9 @@ class ServerTests(unittest.TestCase):
             self.assertIn(b'data-view="' + view + b'"', raw)
             self.assertIn(b'id="workbench" open', raw)
             self.assertNotIn(b'__SESSION_TOKEN__', raw)
+        # The right title is there before any script runs. The image's start-up check needs the old one on Model Lab.
+        for path, title in (('/improve?', 'Self-improvement'), ('/settings?', 'Settings'), ('/?view=lab&', 'Mission control')):
+            self.assertIn(f'<title>{title} · Argos Live</title>'.encode(), self.call('GET', path + token)[1])
 
 
 if __name__ == '__main__':
