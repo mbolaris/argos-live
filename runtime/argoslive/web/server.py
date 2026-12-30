@@ -29,6 +29,7 @@ from argoslive.proctor.exam_room import View as ProctorExamRoomView
 ASSETS = Path(__file__).with_name('static')
 FILES = {**workspace.ASSETS, '/': ('index.html', 'text/html; charset=utf-8'),
          '/settings': ('index.html', 'text/html; charset=utf-8'),
+         '/improve': ('index.html', 'text/html; charset=utf-8'),
          '/faceoff': ('faceoff.html', 'text/html; charset=utf-8'),
          '/faceoff.js': ('faceoff.js', 'text/javascript; charset=utf-8'),
          '/tuneup': ('tuneup.html', 'text/html; charset=utf-8'),
@@ -658,13 +659,23 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, result, head=head)
         elif path in FILES:
             filename, mime = FILES[path]
+            # index.html holds several pages. Each address shows only its own part.
+            view = {'/settings': b'settings', '/improve': b'improve'}.get(path)
+            if path == '/':
+                wanted = parse_qs(urlsplit(self.path).query, max_num_fields=20).get('view', [''])[0]
+                # Guided missions is retired; its browser checks still open it by name until its code is removed.
+                view = b'lab' if wanted == 'lab' else None
+                if wanted not in ('lab', 'missions'):
+                    filename, mime = FILES['/home']
             try:
                 body = (ASSETS / filename).read_bytes()
-                if path == '/settings':  # The same controls as the main page, without the rest of it.
-                    body = body.replace(b'<body', b'<body data-view="settings"', 1).replace(
-                        b'id="workbench"', b'id="workbench" open', 1).replace(
+                if view:
+                    body = body.replace(b'<body', b'<body data-view="' + view + b'"', 1).replace(
+                        b'id="workbench"', b'id="workbench" open', 1)
+                if view in (b'settings', b'improve'):
+                    body = body.replace(
                         b'</head>', b'  <link rel="stylesheet" href="/places.css?token=__SESSION_TOKEN__">\n</head>', 1)
-                if path in ('/', '/settings', '/home', '/play', '/faceoff', '/tuneup', '/models', '/deck', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
+                if path in ('/', '/settings', '/improve', '/home', '/play', '/faceoff', '/tuneup', '/models', '/deck', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
                     body = body.replace(b'__SESSION_TOKEN__', quote(self.server.token).encode('ascii'))
                     body = body.replace(b'/navigation.js', b'/workspace.js').replace(b'/navigation.css', b'/workspace.css')
             except OSError:

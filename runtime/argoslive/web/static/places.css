@@ -1143,3 +1143,35 @@ body[data-view="settings"] #catalog-panel > :last-child { margin-bottom: 18px; }
   body[data-view="settings"] .settings-models-actions .assistant-route-link { font-size: 14px; }
   body[data-view="settings"] .settings-fold-body { padding: 12px 14px 14px; }
 }
+
+/* Self-improvement (/improve is the campaign part of index.html). */
+body[data-view="improve"] { margin: 0; background: #070d15 !important; color: #edf4fa !important; font: 16px/1.55 var(--argos-sans) !important; overflow-wrap: break-word; }
+body[data-view="improve"] main { max-width: 1080px; margin: 0 auto; padding: 28px 32px 48px; }
+body[data-view="improve"] #improve { margin: 0; padding: 0; }
+#improve > h1 { margin: 0; font: 600 clamp(32px, 4.5vw, 44px)/1.12 var(--serif); letter-spacing: -.015em; }
+#improve h2 { margin: 0; font: 600 24px/1.2 var(--serif); }
+#improve .auto-climb-badge { white-space: nowrap; }
+#improve :is(.proctor-live-timeline, .proctor-match-ids, .proctor-live-boundary, .proctor-match-replays label) { font-size: 14px; }
+.improve-links { margin: 4px 0 0; }
+.improve-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 600; }
+body[data-view="improve"] #improve .proctor-campaign-card { margin: 14px 0 0; padding: 20px; border: 1px solid var(--rule); border-radius: 14px; background: #101d2b; }
+#proctor-campaign-form > p { margin: 10px 0 0; max-width: 68ch; color: var(--soft); font-size: 16px; }
+#proctor-campaign-form label { display: block; margin: 16px 0 6px; font-size: 15px; font-weight: 600; }
+#proctor-campaign-form :is(textarea, select, input) { box-sizing: border-box; width: 100%; min-height: 48px; margin: 0; padding: 12px; border: 1px solid #56708a; border-radius: 10px; background: #0a1420; color: #edf4fa; font: 16px/1.45 var(--argos-sans); }
+.improve-form-row { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 0 18px; }
+.improve-hint { margin: 8px 0 0; color: #a9bac9; font-size: 14px; }
+body[data-view="improve"] .proctor-campaign-actions { margin-top: 18px; }
+body[data-view="improve"] #proctor-campaign-start { min-height: 48px; padding: 0 22px; border: 0; background: var(--amber); color: #1c1406; font-size: 16px; font-weight: 700; }
+body[data-view="improve"] #proctor-campaign-start:disabled { border: 1px solid #56708a; background: none; color: #a9bac9; }
+body[data-view="improve"] #proctor-campaign-message { margin: 10px 0 0; color: #a9bac9; font-size: 15px; }
+body[data-view="improve"] #improve .adv-details-body > p { margin: 0 0 10px; color: var(--soft); font-size: 15px; line-height: 1.55; }
+body[data-view="improve"] #improve .improve-items { margin: 0; font-size: 15px; }
+body[data-view="improve"] #improve .improve-items li { font-size: 15px; }
+body[data-view="improve"] #improve .improve-items li span { font-size: 14px; }
+@media (max-width: 700px) {
+  body[data-view="improve"] main { padding: 20px 16px 110px; }
+  .improve-form-row { grid-template-columns: minmax(0, 1fr); }
+}
+body[data-view="improve"] .proctor-live-step strong { font-size: 14px; }
+body[data-view="improve"] .proctor-live-step span, body[data-view="improve"] .proctor-live-id-details > summary { font-size: 13px; }
+body[data-view="settings"] #ssh-recovery :is(p, strong, span, summary, li) { font-size: 14px; }

@@ -6629,26 +6629,49 @@ refreshAutoClimb();
 
 // Self-improvement: live diagnostic probes, per-run history and the agent's journal.
 const improveModel = value => String(value || '-').replace(/^ollama\//, '');
+const suiteName = raw => window.argosWorkspace?.formatSuiteTitle?.(raw) || humanSuiteLabel(raw);
+// One plain answer to "what happened last time?". The full record stays below it.
+function campaignAnswer(data) {
+  if (!data.available) return 'Campaigns are not available here.';
+  if (data.active) return 'A campaign is running now. Chat comes back when it finishes.';
+  if (data.recovery_required || data.can_recover) return 'The last campaign stopped partway. Argos needs to recover before another one can start.';
+  const campaign = data.result?.campaign, room = campaign?.change_room;
+  if (!data.result) return 'No campaign has run yet. Tell Argos what to get better at to start one.';
+  const suite = data.result.measurement_suite ? suiteName('argos-openclaw-ability/' + data.result.measurement_suite + '/') : '';
+  const on = suite ? ' on ' + suite : '';
+  const audited = campaign?.audit_status === 'verified' ? '' : ' Its records could not be verified.';
+  if (campaign?.outcome === 'kept') return `Last time, Argos changed one of its instructions${on} and kept the change.${audited}`;
+  if (campaign?.outcome === 'restored') {
+    const scores = room && [room.best, room.needed, room.total].every(Number.isInteger)
+      ? ` It scored ${room.best} of ${room.total} before the change, and needed ${room.needed} to keep it.` : '';
+    return `Last time, Argos tried a change${on}, then put its old instructions back.${scores}${audited}`;
+  }
+  if (campaign?.outcome === 'no_room_for_a_gain' && room)
+    return `Last time, Argos already scored ${room.best} of ${room.total}${on}, so no change could score high enough to be kept.`;
+  if (campaign?.outcome === 'task-not-measured') return 'Last time, no test measured the goal, so Argos could not show an improvement.';
+  if (data.result.failure_code || ['failed', 'incomplete', 'recovery-failed'].includes(data.phase)) return 'The last campaign stopped early. Its details below say where.';
+  return 'The last campaign finished. Its details are below.';
+}
 function renderImproveHistory(runs) {
   const list = document.getElementById('improve-run-history');
   const shown = runs.slice(-12).reverse();
   list.replaceChildren();
   if (!shown.length) {
     const empty = document.createElement('li');
-    empty.textContent = 'No diagnostic runs yet.';
+    empty.textContent = 'No test runs yet.';
     list.append(empty);
     return;
   }
   for (const run of shown) {
     const row = document.createElement('li');
     const heading = document.createElement('strong');
-    const suite = String(run.suite || 'unknown suite').replace(/^openclaw-/, '');
-    const score = run.total ? `${run.correct ?? 0}/${run.total} correct` : 'no scored items';
-    heading.textContent = `${suite} · ${score} · ${run.complete ? 'complete' : 'incomplete'}`;
+    const score = run.total ? `${run.correct ?? 0} of ${run.total} right` : 'no scored answers';
+    heading.textContent = `${suiteName(run.suite_version || run.suite)} · ${score}${run.complete ? '' : ' · stopped early'}`;
     const detail = document.createElement('span');
-    const version = run.suite_version ? ` · ${run.suite_version}` : '';
-    const created = run.created ? ` · ${new Date(run.created).toLocaleString()}` : '';
-    detail.textContent = `${improveModel(run.model)}${version}${created}${Number.isInteger(run.no_answers) ? ` · ${run.no_answers} budget no-answers · ${run.wrong_answers ?? 0} wrong · ${run.format_errors ?? 0} malformed` : ''}`;
+    const faults = [[run.no_answers, 'ran out of room'], [run.format_errors, 'in the wrong format']]
+      .filter(([count]) => Number.isInteger(count) && count > 0).map(([count, words]) => ` · ${count} ${words}`).join('');
+    const created = run.created ? new Date(run.created).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) : 'time unknown';
+    detail.textContent = `${improveModel(run.model)} · ${created}${faults}`;
     row.append(heading, detail);
     list.append(row);
   }
@@ -6656,7 +6679,8 @@ function renderImproveHistory(runs) {
 
 function renderImproveLive(live) {
   const card = document.getElementById('improve-live');
-  if (!live || !['starting', 'running', 'completed', 'failed', 'stale'].includes(live.phase)) { card.hidden = true; return; }
+  // A finished test is in the list below; this card is for one that is still going.
+  if (!live || !['starting', 'running', 'stale'].includes(live.phase)) { card.hidden = true; return; }
   card.hidden = false;
   const items = live.items || [], total = live.total || items.length || 20;
   const running = live.phase === 'running' || live.phase === 'starting';
@@ -6686,8 +6710,7 @@ async function refreshImprove() {
   let data;
   try { data = await api('/api/improve'); } catch (_) { return; }
   const runs = data.runs || [];
-  document.getElementById('improve-model').textContent = improveModel(data.model);
-  document.getElementById('improve-count').textContent = String(runs.length);
+  document.getElementById('improve-count').textContent = `${runs.length} saved`;
   renderImproveLive(data.live);
   renderImproveHistory(runs);
   const journal = document.getElementById('improve-journal');
@@ -6841,12 +6864,17 @@ function renderProctorLiveEvaluation(progress) {
       : 'Fixed-suite score · useful for these questions, but it does not prove the owner’s recurring task got easier.';
   const timeline = document.getElementById('proctor-live-timeline');
   if (timeline) {
-    const names = {inspect: 'Read current instructions', audit: 'Check experiment journal',
-      edit: 'Apply reversible instruction change', adopt: 'Record external change',
-      resolve: 'Keep or restore change', evaluation: 'Run fixed-suite evaluation',
-      evaluation_wait: 'Wait for evaluation result', compare: 'Compare saved runs',
-      log: 'Append campaign note', ssh_status: 'Check recovery state'};
-    timeline.replaceChildren(...steps.map(step => {
+    const names = {inspect: 'Read its instructions', audit: 'Records check',
+      edit: 'Changed an instruction', adopt: 'Recorded an outside change',
+      resolve: 'Keep or put back', evaluation: 'Test run',
+      evaluation_wait: 'Test run', compare: 'Compared test runs',
+      log: 'Wrote a note', ssh_status: 'Checked remote access'};
+    // Argos checks on a test several times. Only the newest check, or the saved result, says anything.
+    const isTest = step => step.tool === 'evaluation' || step.tool === 'evaluation_wait';
+    const lastTest = steps.findLastIndex(isTest);
+    const shownSteps = steps.filter((step, index) => !(isTest(step) && index < lastTest && !step.result_id &&
+      (step.status === 'running' || step.step_status === 'running') && step.status !== 'failed'));
+    timeline.replaceChildren(...shownSteps.map(step => {
       const item = document.createElement('li');
       item.className = `proctor-live-step ${step.status || ''}`;
       const heading = document.createElement('strong');
@@ -6865,18 +6893,18 @@ function renderProctorLiveEvaluation(progress) {
           ? ` (requested ${step.requested_suite}${step.owner_suite ? `, owner ${step.owner_suite}` : ''})` : '';
         detail.textContent = `Needs attention${step.error_class ? ` · ${step.error_class}` : ''}${refusal}${suites}`;
       }
-      else if (step.tool === 'audit') detail.textContent = step.passed === true ? 'Host audit passed' : 'Host audit finished';
+      else if (step.tool === 'audit') detail.textContent = step.passed === true ? 'Everything matched' : 'Finished';
       else if (step.tool === 'resolve' && step.resolution) detail.textContent =
-        step.resolution === 'kept' ? 'Kept after host checks' : 'Restored prior instructions';
+        step.resolution === 'kept' ? 'Kept the change' : 'Old instructions put back';
       else if (step.tool === 'evaluation' || step.tool === 'evaluation_wait') {
         const progressText = Number.isInteger(step.completed) && Number.isInteger(step.total)
           ? ` · ${step.completed}/${step.total}` : '';
         const scoreText = Number.isInteger(step.correct) && Number.isInteger(step.total)
-          ? ` · ${step.correct}/${step.total} correct` : '';
+          ? `${step.correct} of ${step.total} right` : 'Saved';
         const savedState = step.run_state && step.run_state !== 'completed'
           ? ` (${step.run_state})` : '';
         if (step.result_id) {
-          detail.textContent = `Saved result${savedState}${scoreText}${step.coverage_complete ? ' · full coverage' : ''}`;
+          detail.textContent = `${scoreText}${savedState}${step.coverage_complete === false ? ' · some questions missing' : ''}`;
           const idWrap = document.createElement('details');
           idWrap.className = 'proctor-live-id-details';
           const idSummary = document.createElement('summary');
@@ -6889,9 +6917,9 @@ function renderProctorLiveEvaluation(progress) {
           return item;
         }
         detail.textContent = `${step.step_status === 'running' ? 'Running' : 'Evaluation requested'}${progressText}`;
-      } else if (step.step_status === 'changed') detail.textContent = 'Change applied · snapshot saved';
+      } else if (step.step_status === 'changed') detail.textContent = 'Old version saved first';
       else if (step.step_status === 'adopted') detail.textContent = 'Change recorded · not a qualified experiment';
-      else detail.textContent = step.status === 'completed' ? 'Recorded' : 'In progress';
+      else detail.textContent = step.status === 'completed' ? 'Done' : 'In progress';
       item.append(heading, detail);
       return item;
     }));
@@ -6959,7 +6987,7 @@ function renderProctorLiveEvaluation(progress) {
     }
   }
   const question = document.getElementById('proctor-live-question');
-  if (question) question.textContent = (current?.question || 'Waiting for the next question…') +
+  if (question) question.textContent = (current?.question || (current?.state === 'scored' ? 'Last question answered' : 'Waiting for the next question…')) +
     (current?.question_truncated ? '\n[Question excerpt truncated in the live view]' : '');
   const status = document.getElementById('proctor-live-status');
   const answer = document.getElementById('proctor-live-answer');
@@ -7045,18 +7073,26 @@ async function refreshProctorCampaign() {
   try {
     const data = await api('/api/proctor-campaign');
     card.hidden = !data.available;
+    document.getElementById('improve-answer').textContent = campaignAnswer(data);
     if (!data.available) return;
     if (data.active) {
       const workbench = document.getElementById('workbench');
       if (workbench) workbench.open = true;
     }
-    const labels = {idle: 'Ready', pausing: 'Pausing chat', stopping: 'Stopping', practice: 'Practice', campaign: 'Campaign',
+    const watch = document.getElementById('improve-watch');
+    if (data.active && !watch.dataset.live) watch.open = true;
+    watch.dataset.live = data.active ? 'true' : '';
+    document.getElementById('improve-watch-title').textContent = data.active ? 'What Argos is doing now' : 'The last campaign, step by step';
+    document.getElementById('proctor-campaign-heading').textContent = data.active ? 'Campaign running' : 'Start a campaign';
+    document.getElementById('proctor-campaign-form').hidden = data.active;
+    document.getElementById('proctor-campaign-start').hidden = data.active;
+    const labels = {idle: 'Ready', pausing: 'Pausing chat', stopping: 'Stopping', practice: 'Practice', campaign: 'Running',
       restarting: 'Restarting Argos', completed: 'Complete', incomplete: 'Incomplete', failed: 'Failed',
       'recovery-failed': 'Recovery needed'};
     const taskNotMeasured = data.phase === 'incomplete' &&
       data.result?.campaign?.outcome === 'task-not-measured';
     document.getElementById('proctor-campaign-phase').textContent =
-      taskNotMeasured ? 'Task not measured' : (labels[data.phase] || 'Checking');
+      taskNotMeasured ? 'Task not measured' : data.phase === 'completed' && data.can_start ? 'Ready' : (labels[data.phase] || 'Checking');
     const button = document.getElementById('proctor-campaign-start');
     button.disabled = proctorCampaignStarting || !data.can_start;
     const recoverButton = document.getElementById('proctor-campaign-recover');
@@ -7072,8 +7108,8 @@ async function refreshProctorCampaign() {
     stopButton.disabled = proctorCampaignStarting || !data.active || data.phase === 'stopping';
     const measurementNote = data.active
       ? (data.measurement_suite
-          ? ` Owner-approved evaluation suite: ${data.measurement_suite}; limit ${data.evaluation_limit} evaluations.`
-          : ' No evaluation suite selected; no quiz score can justify a change.')
+          ? ` It is using ${suiteName('argos-openclaw-ability/' + data.measurement_suite + '/')}, for ${data.evaluation_limit} test runs at most.`
+          : ' No test was chosen, so no score can justify a change.')
       : '';
     const lifecycleLabels = {
       completed_verified: 'saved and audited', saved_unverified: 'saved; audit not verified',
@@ -7083,12 +7119,16 @@ async function refreshProctorCampaign() {
       running: 'running', incomplete: 'incomplete', completed: 'completed', idle: 'idle', active: 'active',
     };
     const lifecycleLabel = value => lifecycleLabels[value] || 'unverified';
-    document.getElementById('proctor-campaign-message').textContent =
-      (data.message || 'Proctor status unavailable.') + measurementNote +
+    // After a finished campaign the answer above says what happened, so this line is only about starting again.
+    document.getElementById('proctor-campaign-message').textContent = data.phase === 'completed' && data.can_start
+      ? 'Ready to start.' : (data.message || 'Proctor status unavailable.') + measurementNote;
+    const technical = document.getElementById('proctor-campaign-technical');
+    technical.textContent = (data.phase === 'completed' ? data.message || '' : '') +
       (data.evaluation_status ? ` Evaluation: ${lifecycleLabel(data.evaluation_status)}. Controller: ${lifecycleLabel(data.controller_status)}. Workload: ${lifecycleLabel(data.reservation_status)}.` : '');
+    technical.hidden = !technical.textContent;
     document.getElementById('proctor-campaign-elapsed').textContent = data.active && Number.isFinite(data.elapsed_seconds)
       ? `${Math.floor(data.elapsed_seconds / 60)}m ${data.elapsed_seconds % 60}s` : '';
-    renderProctorCampaignProgress(data.progress);
+    renderProctorCampaignProgress(data.active ? data.progress : null);
     // The match view (match.js) wraps the live watch with the clock, score reveal,
     // comparison and replay. Without it the plain live watch still renders.
     if (window.proctorMatch) window.proctorMatch.onLive(data);
@@ -7214,7 +7254,16 @@ async function refreshSshRecovery() {
       job?.state === 'failed' || job?.state === 'refused'
     );
     if (card) {
-      card.dataset.state = canApprove ? 'approval' : isRunning ? 'active' : isAlert ? 'alert' : 'routine';
+      const state = canApprove ? 'approval' : isRunning ? 'active' : isAlert ? 'alert' : 'routine';
+      const fold = document.getElementById('settings-remote-section');
+      if (fold && state !== card.dataset.state && state !== 'routine') fold.open = true;
+      card.dataset.state = state;
+      const answer = document.getElementById('settings-remote-summary');
+      if (answer) {
+        answer.textContent = canApprove ? 'Off · one safe start needs your approval' : isRunning ? 'Starting…'
+          : isAlert ? 'Needs attention' : isHealthy ? 'On' : 'Status not available';
+        answer.dataset.tone = isAlert ? 'fail' : canApprove || isRunning ? 'warn' : '';
+      }
     }
     const jobId = typeof job?.job_id === 'string' && /^[a-f0-9]{32}$/.test(job.job_id) ? job.job_id : null;
     const signedOperation = job?.receipt?.signature_status === 'signed'
@@ -7288,6 +7337,8 @@ async function refreshSshRecovery() {
     }
   } catch (_) {
     if (card) card.dataset.state = 'routine';
+    const answer = document.getElementById('settings-remote-summary');
+    if (answer) { answer.textContent = 'Status not available'; answer.dataset.tone = ''; }
     statusNode.textContent = 'Paired SSH status is temporarily unavailable.';
     if (approvalEffectNode) approvalEffectNode.hidden = true;
     if (evidenceNode) evidenceNode.textContent = 'No verified recovery outcome is available.';

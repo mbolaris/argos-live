@@ -502,7 +502,7 @@
       box.append(note);
     }
     const runLink = document.createElement('a');
-    runLink.href = `/?token=${encodeURIComponent(token || '')}#replay=${encodeURIComponent(cell.run_id)}`;
+    runLink.href = `/improve?token=${encodeURIComponent(token || '')}#replay=${encodeURIComponent(cell.run_id)}`;
     runLink.textContent = 'Open run';
     runLink.className = 'run-link';
     box.append(runLink);

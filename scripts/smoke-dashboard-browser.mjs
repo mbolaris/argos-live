@@ -47,7 +47,10 @@ try {
     value.selected_source = 'bundled';
     await route.fulfill({response, json: value});
   });
-  const response = await page.goto(url);
+  // One long file holds Settings, Self-improvement and the test records. This view shows all of it.
+  const wholePage = url + '&view=missions';
+  const at = path => new URL(path + '?token=' + new URL(url).searchParams.get('token'), url).href;
+  const response = await page.goto(wholePage);
   await page.locator('#workbench > summary').click();
   if (response.status() !== 200) throw new Error('Dashboard page did not load');
   await page.getByText('Live measurements refreshed. Missing measurements remain unknown.', {exact: true}).waitFor({timeout: 60000});
@@ -355,11 +358,11 @@ try {
     throw new Error('Model lab view was redirected into chat');
   }
   await page.screenshot({path: 'work/dashboard-model-lab.png', fullPage: true});
-  await page.goto(url);
+  await page.goto(wholePage);
   await page.locator('#workbench > summary').click();
   await page.waitForFunction(() => !document.getElementById('chat-fallback').disabled);
   await page.waitForTimeout(3500);
-  if (chatHandoffs.length || explicitChats.length || page.url() !== url) {
+  if (chatHandoffs.length || explicitChats.length || page.url() !== wholePage) {
     throw new Error('Normal startup navigated away from the workspace');
   }
   await page.locator('#chat-fallback').click();
@@ -398,15 +401,13 @@ try {
   });
   await page.route('**/api/ssh-recovery', route => route.fulfill({json: recovery}));
   await page.route('**/api/command-center', route => route.fulfill({json: {available: false}}));
-  const exposeRecoveryCard = async () => {
-    await page.waitForFunction(() => document.getElementById('command-center')?.dataset.commandUnavailable === 'true');
-    // The unconfigured test server intentionally hides Mission Control; expose
-    // the isolated recovery card to exercise its real browser controls.
-    await page.locator('#command-center').evaluate(section => { section.hidden = false; });
-    await page.locator('#ssh-recovery').evaluate(card => { card.hidden = false; card.style.display = 'block'; });
+  // Remote access lives in Settings, folded until it needs the owner.
+  const openRecoveryCard = async () => {
+    await page.locator('#settings-remote-section').evaluate(fold => { fold.open = true; });
+    await page.locator('#ssh-recovery').waitFor({state: 'visible'});
   };
-  await page.goto(url);
-  await exposeRecoveryCard();
+  await page.goto(at('/settings'));
+  await openRecoveryCard();
   const recoveryButton = page.locator('#ssh-recovery-start');
   await page.waitForFunction(() => {
     const text = document.getElementById('ssh-recovery-status')?.textContent || '';
@@ -428,7 +429,7 @@ try {
   // Healthy and unavailable snapshots must never offer a stale recovery click.
   recovery = {...recovery, can_restart: false};
   await page.reload();
-  await exposeRecoveryCard();
+  await openRecoveryCard();
   await recoveryButton.waitFor({state: 'hidden'});
   if (!(await page.locator('#ssh-recovery-status').textContent()).includes('SSH is active and listening')) {
     throw new Error('Healthy SSH state was not reported clearly');
@@ -441,7 +442,7 @@ try {
     ssh_active: false, port22_listening: true, restart_eligible: false, failure_code: 'listener-conflict'},
     receipt: null, can_restart: false, active: false, job: null};
   await page.reload();
-  await exposeRecoveryCard();
+  await openRecoveryCard();
   await recoveryButton.waitFor({state: 'hidden'});
   await page.waitForFunction(() => document.getElementById('ssh-recovery')?.getAttribute('data-state') === 'alert');
   if (!(await page.locator('#ssh-recovery-status').textContent()).includes('Port 22 is listening')) {
@@ -449,7 +450,7 @@ try {
   }
   recovery = unavailable;
   await page.reload();
-  await exposeRecoveryCard();
+  await openRecoveryCard();
   await recoveryButton.waitFor({state: 'hidden'});
   if (!(await page.locator('#ssh-recovery-status').textContent()).includes('status is unavailable')) {
     throw new Error('Unavailable SSH status did not fail closed');
@@ -486,7 +487,7 @@ try {
     }
     await route.fulfill({json: liveWatch});
   });
-  await page.reload();
+  await page.goto(at('/improve'));
   try {
     await page.waitForFunction(() => document.getElementById('workbench')?.open === true &&
       document.getElementById('proctor-live-evaluation')?.hidden === false,
@@ -577,7 +578,7 @@ try {
     await route.fulfill({response, json: {...value, assistant: chatReady ? 'ready' : 'not-configured', chat_available: chatReady}});
   });
   await page.setViewportSize({width: 390, height: 844});
-  await page.goto(url);
+  await page.goto(wholePage);
   await page.getByText('Chat setup needed', {exact: true}).first().waitFor();
   await page.locator('.chat-help').click();
   await page.waitForFunction(() => document.activeElement.id === 'assistant-status' &&
@@ -600,10 +601,9 @@ try {
   }]};
   await page.route('**/api/activity', route => route.fulfill({json: activityFixture}));
   await page.setViewportSize({width: 1200, height: 1000});
-  await page.goto(url);
+  await page.goto(wholePage);
   await page.waitForFunction(() => !document.getElementById('command-center')?.hidden &&
     document.getElementById('cc-chat-status')?.textContent === 'Chat ready' &&
-    document.getElementById('ssh-recovery-details')?.open === false &&
     document.querySelector('.workspace-activity')?.dataset.state === 'complete');
   const activityRowText = await page.locator('.workspace-activity-row').textContent();
   if (!activityRowText.includes('Complete') || !activityRowText.includes('Quick check') ||
@@ -622,8 +622,8 @@ try {
   if (await page.locator('#chat').isDisabled()) throw new Error('Ready Home fixture did not enable chat');
   const desktopActive = await page.locator('#argos-workspace-nav a[aria-current]').evaluateAll(nodes =>
     nodes.map(node => node.dataset.workspaceKey));
-  if (desktopActive.join() !== 'models' || !(await page.locator('#argos-trail').textContent()).includes('Guided missions'))
-    throw new Error('Mission control did not say where it is: ' + JSON.stringify(desktopActive));
+  if (desktopActive.join() !== 'models' || !(await page.locator('#argos-trail').textContent()).includes('Model Lab'))
+    throw new Error('Model Lab did not say where it is: ' + JSON.stringify(desktopActive));
   if (await page.locator('#curriculum-map').evaluate(node => node.open) ||
       await page.locator('#cc-diagnostics-disclosure').evaluate(node => node.open)) {
     throw new Error('Secondary disclosures should start collapsed');
@@ -657,6 +657,9 @@ try {
   }
 
   await page.setViewportSize({width: 1200, height: 1000});
+  await page.goto(at('/settings'));
+  // A step that needs the owner opens the fold by itself.
+  await page.locator('#ssh-recovery-start').waitFor({state: 'visible'});
   await page.waitForFunction(() => !document.getElementById('ssh-recovery-start')?.hidden &&
     !document.getElementById('ssh-recovery-approval-effect')?.hidden &&
     document.getElementById('ssh-recovery-status')?.textContent.includes('One safe start is available'));
@@ -689,7 +692,7 @@ try {
   await phone.goto(url);
   const home = new URL(url);
   home.pathname = '/models';
-  for (const name of ['Run a test', 'Live tests', 'Test results', 'Archive search', 'Guided missions', 'Self-improvement', 'Change models and settings']) {
+  for (const name of ['Run a test', 'Live tests', 'Test results', 'Archive search', 'Self-improvement', 'Change models and settings']) {
     await phone.goto(home.href);
     const link = phone.locator('main').getByRole('link', {name});
     if (!(await link.isVisible())) {
@@ -697,7 +700,7 @@ try {
       if (await closedGroup.count()) await closedGroup.first().locator('summary').tap();
     }
     await link.tap();
-    const where = name === 'Change models and settings' ? 'Settings' : name === 'Self-improvement' ? 'Guided missions' : name;
+    const where = name === 'Change models and settings' ? 'Settings' : name;
     await phone.locator('#argos-trail').getByText(where, {exact: true}).waitFor();
     if (await phone.locator('#argos-workspace-nav a[aria-current]').count() !== 1) throw new Error(name + ' did not mark one place');
     if (await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth))

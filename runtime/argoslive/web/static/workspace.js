@@ -25,8 +25,8 @@
     evolution: { desktop: '/evolution', phone: '/evolution', label: 'Argos experiments' },
     lab: { desktop: '/tests', phone: '/tests', label: 'Test results' },
     practice: { desktop: '/practice', phone: '/practice', label: 'Practice runs' },
-    mission: { desktop: '/#mission', phone: null, label: 'Guided missions' },
-    selfImprove: { desktop: '/#improve-title', phone: '/watch', label: 'Self-improvement' },
+    modelLab: { desktop: '/?view=lab', phone: null, label: 'Model Lab' },
+    selfImprove: { desktop: '/improve', phone: '/watch', label: 'Self-improvement' },
     library: { desktop: '/archive', phone: '/atlas', label: desktopMode ? 'Archive search' : 'Archive map' },
     // Read-only viewer mounted at /model-arena/ beside Argos on the phone's address.
     modelArena: { desktop: null, phone: '/model-arena/', label: 'Model Arena' }
@@ -194,17 +194,23 @@
   function activeKey() {
     const path = window.location.pathname;
     const hash = window.location.hash;
-    const pages = { '/play': 'play', '/faceoff': 'faceoff', '/tuneup': 'tuneup', '/models': 'models', '/settings': 'settings', '/deck': 'home', '/shakedown': 'evaluate',
+    const pages = { '/play': 'play', '/faceoff': 'faceoff', '/tuneup': 'tuneup', '/models': 'models', '/settings': 'settings', '/improve': 'selfImprove', '/deck': 'home', '/shakedown': 'evaluate',
       '/arena': 'arena', '/evolution': 'evolution', '/tests': 'lab', '/archive': 'library', '/archive.html': 'library',
       '/atlas': 'library', '/practice': 'practice', '/watch': 'watch', '/monitor': 'watch', '/home': 'home', '/home.html': 'home' };
     if (pages[path]) return pages[path];
     if (path === '/controls') return hash === '#message' ? 'chat' : 'settings';
     if (path === '/' || path === '' || path === '/index.html') {
-      if (!desktopMode) return 'home';
-      if (hash === '#improve-title') return 'selfImprove';
-      return hash === '#models-title' || hash === '#assistant-status' || hash === '#chat' ? 'settings' : 'mission';
+      return desktopMode && /[?&]view=(lab|missions)\b/.test(window.location.search || '') ? 'modelLab' : 'home';
     }
     return '';
+  }
+
+  // The main address used to hold every page at once. Old links to a part of it open that part's own page.
+  function movedSection(hash) {
+    if (hash === '#improve-title' || /^#replay=/.test(hash)) return '/improve' + hash;
+    if (hash === '#benchmarks-title') return '/?view=lab' + hash;
+    if (hash === '#chat') return '/settings#assistant-status';
+    return ['#assistant-status', '#models-title', '#storage-title', '#capabilities-title', '#hardware-title'].includes(hash) ? '/settings' + hash : '';
   }
 
   // Every page belongs to one of the four places. Face-off belongs to Play, archive pages to Library, advanced pages to Models.
@@ -279,7 +285,7 @@
     // Outer five section folds start closed; inner folds stay open inside them (except model catalogs).
     for (const id of [
       'settings-assistant-section', 'settings-models-section', 'settings-storage-section',
-      'settings-capabilities-section', 'settings-hardware-section',
+      'settings-capabilities-section', 'settings-remote-section', 'settings-hardware-section',
       'settings-curated-details', 'catalog-panel'
     ]) {
       const node = document.getElementById(id);
@@ -309,6 +315,7 @@
         'storage-title': ['settings-storage-section', 'settings-storage-details'],
         'reboot-check': ['settings-storage-section', 'settings-storage-details'],
         'capabilities-title': ['settings-capabilities-section', 'settings-capabilities-details'],
+        'ssh-recovery': ['settings-remote-section'],
         'hardware-title': ['settings-hardware-section', 'settings-hardware-details'],
         'settings-curated-details': ['settings-models-section', 'settings-curated-details'],
         'catalog-panel': ['settings-models-section', 'catalog-panel'],
@@ -549,6 +556,8 @@
 
   function renderNav() {
     if (!document.body) return;
+    const moved = desktopMode && window.location.pathname === '/' && activeKey() === 'home' && movedSection(window.location.hash);
+    if (moved) window.location.replace(withToken(moved));
     const existing = document.getElementById('argos-workspace-nav');
     if (existing) existing.remove();
     const active = activeKey();
@@ -585,19 +594,13 @@
       main.prepend(trail);
     }
     const pageLabel = window.location.pathname === '/atlas' ? 'Archive map'
-      : window.location.pathname === '/' ? 'Guided missions'
-        : routes[active].label;
+      : routes[active].label;
     trail.lastElementChild.textContent = pageLabel;
     // The image's start-up check recognizes the main page by its title.
     if (window.location.pathname !== '/') document.title = pageLabel + ' · Argos Live';
   }
 
   function followSectionHash() {
-    if (window.location.hash === '#mission') {
-      const heading = document.querySelector('main > header') || document.getElementById('command-center');
-      if (heading) heading.scrollIntoView({ block: 'start' });
-      return;
-    }
     const targetId = { '#watch': 'arena' }[window.location.hash];
     if (targetId) {
       let target = document.getElementById(targetId);
@@ -739,8 +742,8 @@
   refreshHealth();
   window.setInterval(() => { if (!document.hidden && latest !== false) refreshHealth(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshHealth(); });
-  // Mission Control shows the compact latest-run strip.
-  if (desktopMode && location.pathname === '/') {
+  // Model Lab shows the compact latest-run strip.
+  if (activeKey() === 'modelLab') {
     const main = document.querySelector('main');
     if (main && !main.querySelector('.workspace-activity')) {
       const banner = document.createElement('section');

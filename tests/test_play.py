@@ -145,6 +145,20 @@ class ServerTests(unittest.TestCase):
         self.assertIn(b'data-view="settings"', raw)
         self.assertIn(b'id="workbench" open', raw)
         self.assertNotIn(b'data-view="settings"', self.call('GET', '/?token=' + self.app.token)[1])
+        self.assertIn(b'id="settings-remote-section"', raw)
+
+    def test_the_main_address_is_home_and_old_parts_have_their_own(self):
+        token = 'token=' + self.app.token
+        home = self.call('GET', '/home?' + token)[1]
+        for path in ('/?' + token, '/?view=anything&' + token):
+            self.assertEqual(self.call('GET', path)[1], home)
+        self.assertNotIn(b'id="command-center"', home)
+        for path, view in (('/improve?' + token, b'improve'), ('/?view=lab&' + token, b'lab')):
+            response, raw = self.call('GET', path)
+            self.assertEqual(response.status, 200)
+            self.assertIn(b'data-view="' + view + b'"', raw)
+            self.assertIn(b'id="workbench" open', raw)
+            self.assertNotIn(b'__SESSION_TOKEN__', raw)
 
 
 if __name__ == '__main__':

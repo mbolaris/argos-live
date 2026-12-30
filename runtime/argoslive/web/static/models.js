@@ -58,7 +58,6 @@
     ['evolution', 'What Argos tried to improve, and whether it helped.', 'improve'],
     ['lab', 'Every saved score, question by question.', 'results'],
     ['practice', 'Long practice sets and their reviews.', 'test'],
-    ['mission', 'Step-by-step training for a new setup.', 'test'],
     ['selfImprove', 'Let Argos test one change to itself.', 'improve'],
     ['library', argos.desktop ? 'Check the archive files Argos reads.' : 'Check what is on the archive drives.', 'improve'],
     ['modelArena', 'A read-only view of the model comparison.', 'results']

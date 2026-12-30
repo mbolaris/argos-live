@@ -59,7 +59,7 @@ async function captureViewport(vp, browser) {
   };
 
   try {
-    await page.goto(url);
+    await page.goto(url + '&view=missions');
     await attachBanner();
 
     // -------------------------------------------------------------

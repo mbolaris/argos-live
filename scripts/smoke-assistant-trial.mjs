@@ -83,7 +83,7 @@ try {
       value = await status();
     }
   };
-  await page.goto(url);
+  await page.goto(url + '&view=missions');
   await page.locator('#cc-next-go').waitFor({state: 'visible'});
   assert.equal(await page.locator('#cc-next-go').getAttribute('data-action'), 'documents',
     'The first GO starts the required foundation mission');

@@ -22,7 +22,7 @@ IPv4 addresses, private LAN listeners, and forwarding disabled. Missing keys,
 unsafe policy or unknown/unencrypted storage skip startup. Guest sessions also
 skip startup. The gate never generates or replaces keys or modifies pairing.
 
-Mission Control also shows a signed SSH readiness status. The owner-approved
+Settings, under Remote access, also shows a signed SSH readiness status. The owner-approved
 one-click start appears only when encrypted persistence and the paired policy
 pass and `ssh.service` is enabled but inactive. If port 22 is already listening,
 Argos reports the conflict and blocks recovery unless the active systemd socket

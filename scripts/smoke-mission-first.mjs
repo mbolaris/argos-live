@@ -34,7 +34,7 @@ try {
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error' && !m.text().includes('503')) errors.push('console: ' + m.text()); });
 
-  await page.goto(url);
+  await page.goto(url + '&view=missions');
 
   // The page also polls startup every 3 s and skips a refresh while one is in flight, so wait for that one first.
   const refreshStartupNow = () => page.evaluate(async () => {
