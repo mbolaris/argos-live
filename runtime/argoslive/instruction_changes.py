@@ -135,10 +135,17 @@ _POLICY_V9['partition_keep_rules']['argos-openclaw-ability/long-jobs/1.2.0'] = {
     'compare': 'totals', 'repeats_each': 3, 'practice_minimum_delta': 7,
     'heldout_nonregression': True, 'heldout_slack': 1, 'format_error_slack': 2,
     'partition_totals': {'practice': 16, 'heldout': 8}}
-POLICY = _POLICY_V9
+_POLICY_V10 = copy.deepcopy(_POLICY_V9)
+_POLICY_V10['id'] = 'argos-practice-keep/10'
+# long-jobs 1.3.0 is harder: about 10 of 16 practice answers should be right, against 12 to 14 in 1.2.0. That leaves more
+# room for a gain and more luck, so the bar is one higher. A simulation from twelve runs of the old questions and
+# eight trial answers to the new ones keeps about 68% of changes that halve the mistakes and 3% of useless ones.
+_moved = _POLICY_V10['partition_keep_rules'].pop('argos-openclaw-ability/long-jobs/1.2.0')
+_POLICY_V10['partition_keep_rules']['argos-openclaw-ability/long-jobs/1.3.0'] = {**_moved, 'practice_minimum_delta': 8}
+POLICY = _POLICY_V10
 KEEP_POLICIES = {policy['id']: policy for policy in
                  (_POLICY_V1, _POLICY_V2, _POLICY_V3, _POLICY_V4, _POLICY_V5, _POLICY_V6, _POLICY_V7,
-                  _POLICY_V8, POLICY)}
+                  _POLICY_V8, _POLICY_V9, POLICY)}
 
 
 class Refused(ValueError):

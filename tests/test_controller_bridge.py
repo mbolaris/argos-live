@@ -1855,7 +1855,7 @@ class ControllerBridgeTests(unittest.TestCase):
             score = next(scores)
             return {'status': 'completed', 'value': {'path': 'saved.json', 'result': {
                 'id': f'{len(started):032x}', 'state': 'completed', 'suite': 'openclaw-long-jobs',
-                'suite_version': 'argos-openclaw-ability/long-jobs/1.2.0',
+                'suite_version': 'argos-openclaw-ability/long-jobs/1.3.0',
                 'coverage': {'completed': 24, 'total': 24, 'complete': True},
                 'prompt_fingerprint': {'workspace_agents_sha256':
                                        controller_bridge.instruction_changes.digest(agents.read_bytes())},
@@ -1881,7 +1881,7 @@ class ControllerBridgeTests(unittest.TestCase):
                 self.assertTrue(call('evaluation')['value']['change_room']['possible'])
             value = call('evaluation')['value']
             self.assertEqual(value['change_room'], {'possible': False, 'scored': 'practice',
-                                                    'best': 42, 'needed': 49, 'total': 48})
+                                                    'best': 42, 'needed': 50, 'total': 48})
             self.assertEqual(bridge.outcomes[-1]['change_room'], value['change_room'])
             with patch.object(bridge, '_validate_task_scope'):
                 for kind, params in (('evaluation', {}), ('edit', self.EDIT)):

@@ -288,7 +288,7 @@ class InstructionChangeTests(unittest.TestCase):
                 self.assertEqual(kept['status'], 'kept', kept)
                 self.assertEqual(kept['minimum_correct_gain'], expected_delta)
                 self.assertTrue(kept['heldout_validation']['nonregression_met'])
-                self.assertEqual(kept['policy']['id'], 'argos-practice-keep/9')
+                self.assertEqual(kept['policy']['id'], 'argos-practice-keep/10')
 
     def long_jobs(self, before, after, *, take=None):
         baselines = [self.evaluate(misses=misses, suite='long-jobs') for misses in before]
@@ -298,27 +298,27 @@ class InstructionChangeTests(unittest.TestCase):
                                     candidate_ids=[run['id'] for run in candidates][:take])
 
     def test_long_jobs_adds_up_three_runs_on_each_side(self):
-        # One candidate run scores below the best baseline, and the total still gains seven.
-        edited, kept = self.long_jobs((4, 1, 5), (2, 1, 0))
+        # One candidate run scores below the best baseline, and the total still gains eight.
+        edited, kept = self.long_jobs((4, 1, 6), (2, 1, 0))
         self.assertEqual(kept['status'], 'kept', kept)
-        self.assertEqual((kept['minimum_correct_gain'], kept['gain_kind']), (7, 'practice_total_with_heldout_guard'))
+        self.assertEqual((kept['minimum_correct_gain'], kept['gain_kind']), (8, 'practice_total_with_heldout_guard'))
         self.assertEqual(kept['heldout_validation'], {'baseline_total_correct': 24, 'candidate_total_correct': 24,
                                                       'allowed_drop': 1, 'nonregression_met': True})
         audit = self.op('audit')
         self.assertTrue(audit['passed'], audit)
 
     def test_long_jobs_refuses_a_smaller_total_or_fewer_runs(self):
-        edited, short = self.long_jobs((4, 1, 5), (2, 1, 1))
+        edited, short = self.long_jobs((4, 1, 6), (2, 1, 1))
         self.assertEqual((short['status'], short['code']), ('rejected', 'repeated-practice-gain-rule-not-met'))
         self.assertEqual(self.resolve(edited)['status'], 'restored')
         _edited, two = self.long_jobs((5, 5, 5), (0, 0, 0), take=2)
         self.assertEqual((two['status'], two['code']), ('rejected', 'keep-needs-the-exact-number-of-runs'))
 
     def test_long_jobs_total_rule_guards_heldout_and_format(self):
-        rule = changes.POLICY['partition_keep_rules']['argos-openclaw-ability/long-jobs/1.2.0']
+        rule = changes.POLICY['partition_keep_rules']['argos-openclaw-ability/long-jobs/1.3.0']
         part = lambda practice, heldout, errors: {'practice': practice, 'heldout': heldout, 'format_errors': errors}
         before = [part(12, 6, 0), part(11, 4, 1), part(12, 5, 0)]
-        self.assertEqual(changes.totals_keep(rule, before, [part(14, 5, 1)] * 3)['minimum_correct_gain'], 7)
+        self.assertEqual(changes.totals_keep(rule, before, [part(14, 5, 1), part(14, 5, 1), part(15, 5, 1)])['minimum_correct_gain'], 8)
         for after, code in (([part(16, 4, 0)] * 3, 'heldout-partition-regression'),
                             ([part(16, 6, 2)] * 3, 'repeated-format-nonregression-rule-not-met')):
             with self.assertRaisesRegex(changes.Refused, code):
@@ -649,11 +649,11 @@ class ChangeRoomTests(unittest.TestCase):
 
     def test_long_jobs_room_is_judged_on_all_three_runs_together(self):
         def room(*scores):
-            return changes.change_room([self.partitioned('long-jobs', '1.2.0', n, 6, (16, 8)) for n in scores])
+            return changes.change_room([self.partitioned('long-jobs', '1.3.0', n, 6, (16, 8)) for n in scores])
         # Two high runs say nothing final, because the third still counts.
         self.assertTrue(room(16, 16)['possible'])
-        self.assertEqual(room(14, 14, 13), {'possible': True, 'scored': 'practice', 'best': 41, 'needed': 48, 'total': 48})
-        self.assertFalse(room(14, 14, 14)['possible'])
+        self.assertEqual(room(14, 13, 13), {'possible': True, 'scored': 'practice', 'best': 40, 'needed': 48, 'total': 48})
+        self.assertFalse(room(14, 14, 13)['possible'])
 
     def test_a_perfect_score_that_would_qualify_still_counts_as_room(self):
         run = self.partitioned('pc-admin', '1.2.0', 13, 8, (15, 10))
@@ -675,7 +675,7 @@ class ChangeRoomTests(unittest.TestCase):
         self.assertTrue(changes.change_room([run(18, 0)])['possible'])
 
     def test_unknown_evidence_never_claims_there_is_no_room(self):
-        good = self.partitioned('long-jobs', '1.2.0', 16, 8, (16, 8))
+        good = self.partitioned('long-jobs', '1.3.0', 16, 8, (16, 8))
         no_rule = {**good, 'suite': 'openclaw-mission-ops', 'suite_version': 'argos-openclaw-ability/mission-ops/1'}
         for runs in ([], [no_rule], [{**good, 'summary': {}}], [{**good, 'coverage': {}}], [good, no_rule]):
             self.assertIsNone(changes.change_room(runs))

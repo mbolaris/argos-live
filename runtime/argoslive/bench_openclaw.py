@@ -379,12 +379,14 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                               no_reply=True, latency_seconds=max(0, clock() - item_started),
                               measurement={'source': 'OpenClaw CLI elapsed time', 'elapsed_seconds': None},
                               session_id=None)
+                if exc.usage is not None:
+                    # Counters only. They show whether the answer limit cut the thinking short.
+                    scored['generation_usage'] = {'last_output_tokens': exc.usage['output_tokens'],
+                        'total_output_tokens': exc.usage['total_output_tokens'],
+                        'assistant_turns': exc.usage['assistant_turns']}
                 if evidence is not None:
                     scored.update(outcome='no_answer', budget_tokens=budgeted.OUTPUT_TOKENS,
-                                  budget_evidence=evidence, session_id=evidence['session_id'],
-                                  generation_usage={'last_output_tokens': evidence['output_tokens'],
-                                      'total_output_tokens': evidence['total_output_tokens'],
-                                      'assistant_turns': evidence['assistant_turns']})
+                                  budget_evidence=evidence, session_id=evidence['session_id'])
                     identity = evidence['provider'] + '/' + evidence['model']
                     if identity != configuration['model']['primary']:
                         raise TrialTurnError('model-mismatch')
@@ -441,6 +443,7 @@ def _run(*, suite='quick', home=None, runner=None, progress=None, clock=time.mon
                 session_id=answer['session_id'])
             if suite == budgeted.SUITE:
                 scored['budget_tokens'] = budgeted.OUTPUT_TOKENS
+            if suite == budgeted.SUITE or budgeted.valid_generation_usage(answer.get('generation_usage')):
                 scored['generation_usage'] = answer.get('generation_usage')
             if (isinstance(data.get('benchmark_pack'), dict) and
                     task['scorer'].get('kind') == 'numeric' and scored['outcome'] == 'format_error'):

@@ -17,10 +17,13 @@ SUITE_KINDS = {'tool-schema': {'tool-call'}, 'tool-plan': {'tool-call'},
                'tool-sequence': {'tool-sequence'}, 'mission-ops': {'numeric', 'choice', 'json', 'tool-sequence'},
                'mission-budget': {'json'}, 'long-jobs': {'json'}, 'pc-admin': {'json'}}
 # Suites written by scripts/build-worked-suites.py: each item names its family as its category.
-WORKED_FAMILIES = {'long-jobs': ('queue', 'recover'),
+WORKED_FAMILIES = {'long-jobs': ('queue', 'recover', 'shelf'),
                    'pc-admin': ('storage', 'access', 'network', 'backup', 'incident')}
-# Before 1.2.0, long-jobs had other question types.
-EARLY_LONG_JOBS_FAMILIES = ('dossier', 'plan', 'recover', 'repair')
+# Practice and held-out questions of each type. Before 1.3.0, long-jobs had other question types.
+LONG_JOBS_COUNTS = {'queue': (4, 2), 'recover': (4, 2), 'shelf': (8, 4)}
+EARLY_LONG_JOBS_COUNTS = {
+    '1.2.0': dict.fromkeys(('queue', 'recover'), (8, 4)),
+    **dict.fromkeys(('1.0.0', '1.1.0'), dict.fromkeys(('dossier', 'plan', 'recover', 'repair'), (3, 3)))}
 # mission-ops item families (ID prefix -> scorer kind), balanced by partition.
 MISSION_OPS_FAMILIES = {'ledger': 'numeric', 'gonogo': 'choice', 'replay': 'json',
                         'manifest': 'json', 'procedure': 'tool-sequence'}
@@ -305,8 +308,9 @@ def validate(data):
     if data['suite'] == 'mission-ops':
         _validate_mission_ops(data['items'], per_partition=MISSION_OPS_COUNTS[data['version']] // 10)
     if data['suite'] in WORKED_FAMILIES:
-        early = data['suite'] == 'long-jobs' and data['version'] in {'1.0.0', '1.1.0'}
-        _validate_worked(data['items'], EARLY_LONG_JOBS_FAMILIES if early else WORKED_FAMILIES[data['suite']])
+        families = WORKED_FAMILIES[data['suite']]
+        _validate_worked(data['items'], EARLY_LONG_JOBS_COUNTS.get(data['version'], LONG_JOBS_COUNTS) if data['suite'] == 'long-jobs'
+                         else dict.fromkeys(families, (3, len(data['items']) // len(families) - 3)))
     if data['suite'] == 'mission-budget':
         from . import budgeted
         from math import gcd
@@ -392,9 +396,8 @@ def validate(data):
     return data
 
 
-def _validate_worked(items, families):
-    """The same number of practice items for every family, the rest held out evenly, and prompts that name each output key."""
-    practice = 8 if len(families) == 2 else 3
+def _validate_worked(items, wanted):
+    """The wanted number of practice and held-out items for every family, and prompts that name each output key."""
     counts = {}
     for item in items:
         family, rule = item.get('category'), item['scorer']
@@ -402,9 +405,8 @@ def _validate_worked(items, families):
                 or any(f'"{key}"' not in item['prompt'] for key in rule['expected'])):
             raise ValueError('Invalid worked item family or output keys')
         counts[family, rule.get('partition')] = counts.get((family, rule.get('partition')), 0) + 1
-    if counts != {(family, side): practice if side == 'practice' else len(items) // len(families) - practice
-                  for family in families for side in ('practice', 'heldout')}:
-        raise ValueError('Worked suites need the same practice and held-out counts for every family')
+    if counts != {(family, side): number for family, numbers in wanted.items() for side, number in zip(('practice', 'heldout'), numbers)}:
+        raise ValueError('Worked suites need their set practice and held-out counts for every family')
 
 
 def _validate_mission_ops(items, *, per_partition):
@@ -450,6 +452,7 @@ ARCHIVED_SUITE_FILES = {('mission-ops', '1.0.0'): 'archive/mission-ops-1.0.0.jso
                         ('mission-budget', '1.0.0'): 'archive/mission-budget-1.0.0.json',
                         ('long-jobs', '1.0.0'): 'archive/long-jobs-1.0.0.json',
                         ('long-jobs', '1.1.0'): 'archive/long-jobs-1.1.0.json',
+                        ('long-jobs', '1.2.0'): 'archive/long-jobs-1.2.0.json',
                         ('pc-admin', '1.0.0'): 'archive/pc-admin-1.0.0.json',
                         ('pc-admin', '1.1.0'): 'archive/pc-admin-1.1.0.json'}
 

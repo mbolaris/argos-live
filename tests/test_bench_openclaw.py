@@ -423,6 +423,26 @@ class OpenClawBenchmarkTests(unittest.TestCase):
         self.assertEqual((silent['score'], silent['outcome']), (0, 'format_error'))
         self.assertEqual(result['summary']['correct'], 19)
 
+    def test_token_counts_are_saved_for_blank_and_finished_answers(self):
+        blank = dict(session_id='s-1', provider='ollama', model='qwen3.8:27b', output_tokens=16384, total_output_tokens=16384,
+                     assistant_turns=1, incomplete_turn=True, no_visible_reply=True, replay_invalid=True)
+        spent = {'last_output_tokens': 40, 'total_output_tokens': 90, 'assistant_turns': 2}
+
+        class Counting(FakeOpenClaw):
+            def turn(self, prompt):
+                if self.calls in (3, 4):
+                    self.calls += 1
+                    raise TrialTurnError('empty-reply', usage=blank if self.calls == 4 else None)
+                answer = super().turn(prompt)
+                return dict(answer, generation_usage={6: spent, 7: {'last_output_tokens': 'many'}}.get(self.calls))
+
+        items = bench_openclaw.run(runner=Counting())['items']
+        self.assertEqual((items[3]['no_reply'], items[3]['outcome'], items[3]['generation_usage']),
+                         (True, 'format_error', {'last_output_tokens': 16384, 'total_output_tokens': 16384, 'assistant_turns': 1}))
+        self.assertTrue(items[4]['no_reply'])
+        self.assertEqual(items[5]['generation_usage'], spent)
+        self.assertEqual([i for i, item in enumerate(items) if 'generation_usage' in item], [3, 5])
+
     def test_infrastructure_errors_still_stop_the_run(self):
         result = bench_openclaw.run(runner=FakeOpenClaw(fail_at=3))
         self.assertEqual((result['state'], result['failure_code']), ('failed', 'assistant-error'))
