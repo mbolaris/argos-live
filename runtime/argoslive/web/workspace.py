@@ -10,11 +10,11 @@ from argoslive.web import activity, arena_view, health, practice_view
 ASSETS = {f'/{name}': (name, mime + '; charset=utf-8')
           for name, mime in (('workspace.js', 'text/javascript'), ('workspace.css', 'text/css'),
                              ('home.js', 'text/javascript'), ('places.css', 'text/css'),
-                             ('play.js', 'text/javascript'), ('models.js', 'text/javascript'),
-                             ('deck.js', 'text/javascript'), ('deck.css', 'text/css'))}
-# Home, Play and Models are the everyday places. The older Home is kept as the flight deck.
-for _page in ('home', 'play', 'models', 'deck'):
+                             ('play.js', 'text/javascript'), ('models.js', 'text/javascript'))}
+# Home, Play and Models are the everyday places.
+for _page in ('home', 'play', 'models'):
     ASSETS[f'/{_page}'] = (f'{_page}.html', 'text/html; charset=utf-8')
+ASSETS['/deck'] = ASSETS['/home']  # The retired Flight deck. Old bookmarks open Home.
 ASSETS.update({'/arena': ('arena.html', 'text/html; charset=utf-8'),
                '/arena.js': ('arena.js', 'text/javascript; charset=utf-8'),
                '/arena.css': ('arena.css', 'text/css; charset=utf-8'),

@@ -60,6 +60,11 @@
         <div id="activity-stage" class="muted">Waiting for the latest update from this computer.</div>
         <div id="concurrent-alert" class="alert" role="alert" hidden></div>
         <div id="running-details" hidden>
+          <div id="campaign-now" class="campaign-now" hidden>
+            <p id="campaign-line" class="campaign-line"></p>
+            <div id="campaign-track" class="campaign-track" role="img"></div>
+            <p id="campaign-left" class="campaign-left"></p>
+          </div>
           <div class="watch-glance-counts">
             <strong id="watch-question-line" class="watch-big-count">—</strong>
             <span id="watch-score-line" class="watch-big-score">—</span>
@@ -67,10 +72,12 @@
           <div class="progress-block watch-progress-block">
             <progress id="run-progress" max="1" value="0" aria-labelledby="watch-question-line" aria-describedby="watch-score-line"></progress>
           </div>
+          <p id="watch-earlier" class="watch-earlier" hidden></p>
           <div class="facts watch-facts">
             <div><span id="live-clock-label">Running for</span><strong id="live-clock">—</strong><small id="live-clock-scope" class="fact-sub"></small></div>
             <div><span id="live-eta-label">Time left</span><strong id="live-eta">—</strong><small id="live-eta-note" class="fact-sub"></small></div>
             <div><span>Now</span><strong id="live-item">—</strong><small id="live-phase" class="fact-sub"></small></div>
+            <div><span>Graphics card</span><strong id="live-gpu">—</strong><small id="live-gpu-note" class="fact-sub"></small></div>
           </div>
           <div id="benchmark" class="watch-benchmark" hidden>
             <p id="benchmark-name"></p>
@@ -78,7 +85,7 @@
             <div class="watch-bench-row"><span id="best-count"></span><progress id="best-bar"></progress></div>
             <p id="margin"></p>
           </div>
-          <div class="streaks watch-streaks"><span>Right in a row <strong id="pass-streak">—</strong></span><span>Missed in a row <strong id="miss-streak">—</strong></span></div>
+          <div class="streaks watch-streaks"><span id="pass-streak-chip"><strong id="pass-streak">—</strong> right in a row</span><span id="miss-streak-chip"><strong id="miss-streak">—</strong> missed in a row</span></div>
           <div id="trouble-spots" class="trouble-spots" hidden>
             <div class="trouble-head"><strong>Trouble spots</strong><span id="trouble-summary"></span></div>
             <div id="trouble-live-misses" class="trouble-live-misses" hidden>

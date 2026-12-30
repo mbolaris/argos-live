@@ -29,8 +29,7 @@
     selfImprove: { desktop: '/#improve-title', phone: '/watch', label: 'Self-improvement' },
     library: { desktop: '/archive', phone: '/atlas', label: desktopMode ? 'Archive search' : 'Archive map' },
     // Read-only viewer mounted at /model-arena/ beside Argos on the phone's address.
-    modelArena: { desktop: null, phone: '/model-arena/', label: 'Model Arena' },
-    deck: { desktop: '/deck', phone: '/deck', label: 'Flight deck' }
+    modelArena: { desktop: null, phone: '/model-arena/', label: 'Model Arena' }
   };
   const tabs = ['home', 'play', 'models', 'books'];
 
@@ -195,7 +194,7 @@
   function activeKey() {
     const path = window.location.pathname;
     const hash = window.location.hash;
-    const pages = { '/play': 'play', '/faceoff': 'faceoff', '/tuneup': 'tuneup', '/models': 'models', '/settings': 'settings', '/deck': 'deck', '/shakedown': 'evaluate',
+    const pages = { '/play': 'play', '/faceoff': 'faceoff', '/tuneup': 'tuneup', '/models': 'models', '/settings': 'settings', '/deck': 'home', '/shakedown': 'evaluate',
       '/arena': 'arena', '/evolution': 'evolution', '/tests': 'lab', '/archive': 'library', '/archive.html': 'library',
       '/atlas': 'library', '/practice': 'practice', '/watch': 'watch', '/monitor': 'watch', '/home': 'home', '/home.html': 'home' };
     if (pages[path]) return pages[path];

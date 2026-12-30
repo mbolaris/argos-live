@@ -97,7 +97,7 @@ class WorkspaceTests(unittest.TestCase):
         from argoslive.web import phone_workspace, remote_monitor
         script = (server.ASSETS / 'workspace.js').read_text(encoding='utf-8')
         links = set(re.findall(r"phone: '([^'#]+)", script))
-        self.assertTrue({'/', '/play', '/models', '/deck', '/watch', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/controls'} <= links)
+        self.assertTrue({'/', '/play', '/models', '/watch', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/controls'} <= links)
         # Argos Library and Model Arena answer under their own Tailscale Serve mounts, not this server.
         links.discard('/library/')
         links.discard('/model-arena/')
@@ -180,7 +180,7 @@ class WorkspaceTests(unittest.TestCase):
             self.assertTrue(link.startswith('/') and not link.startswith('//'))
             self.assertNotIn(':', link)
 
-    def test_flight_deck_names_the_model_that_answers_chat(self):
+    def test_activity_names_the_model_that_answers_chat(self):
         with tempfile.TemporaryDirectory() as home:
             config = Path(home) / '.openclaw/openclaw.json'
             config.parent.mkdir()
