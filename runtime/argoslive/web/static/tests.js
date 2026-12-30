@@ -1176,11 +1176,17 @@ if (byId('rings')) {
 /* Score history from GET /api/score-history (first on Test results). */
 if (byId('score-history')) {
   const VERDICT_TEXT = {
-    'every-run-higher': 'Every run after scored higher',
-    'every-run-lower': 'Every run after scored lower',
-    overlaps: 'Scores overlap',
+    'every-run-higher': 'Better since the change',
+    'every-run-lower': 'Worse since the change',
+    overlaps: 'No clear change',
     'too-few-runs': 'Too few runs to tell',
-    first: 'First runs saved'
+    first: 'First setup'
+  };
+  // The closest comparison is not always the setup just before, so it says which side did better.
+  const NEAR_TEXT = {
+    'every-run-higher': 'Every run with the newer setup scored higher',
+    'every-run-lower': 'Every run with the newer setup scored lower',
+    overlaps: 'The scores overlap, so there is no clear difference'
   };
   const VERDICT_TONE = {
     'every-run-higher': 'pass',
@@ -2369,7 +2375,7 @@ if (byId('score-history')) {
       const scores = near.lowest === near.highest ? String(near.lowest) : near.lowest + '–' + near.highest;
       add(btn, 'span', 'Closest comparison: setup ' + (near.stretch + 1) + ', where only this differs: ' + formatChange(near.change) +
         '. It scored ' + scores + ' of ' + line.total + ' over ' + (near.runs === 1 ? '1 run' : near.runs + ' runs') +
-        '. ' + (VERDICT_TEXT[near.verdict] || near.verdict) + '.', 'sh-stretch-near');
+        '. ' + (NEAR_TEXT[near.verdict] || VERDICT_TEXT[near.verdict] || near.verdict) + '.', 'sh-stretch-near');
     }
     btn.onclick = () => {
       selectPoint(line, s.last, false);
@@ -2476,8 +2482,8 @@ if (byId('score-history')) {
     const dateText = formatDateShort(last?.created);
     add(btn, 'span', dateText, 'sh-cell-date');
     const mobileSub = [
-      rangeText,
       vWord,
+      !showTagMeta && /^every-run-/.test(vKey) && stretch.changes?.length >= 2 ? stretch.changes.length + ' things changed' : '',
       dateText !== '—' ? dateText : ''
     ].filter(Boolean).join(' · ');
     add(btn, 'span', mobileSub, 'sh-pick-mobile-meta');

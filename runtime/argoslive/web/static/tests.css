@@ -15,6 +15,7 @@ body.hp-tests-page #pause[aria-pressed="true"]{background:#f5f0e4;border-color:#
 /* Score history section (first on Test results). Uses calm places.css palette and components. */
 body.hp-tests-page .sh-section{margin:10px 0 0;font-variant-numeric:tabular-nums;min-width:0}
 body.hp-tests-page .sh-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px;margin-bottom:8px}
+body.hp-tests-page .sh-head>div:first-child{flex:1 1 360px;min-width:0}
 body.hp-tests-page .sh-head h2{font-size:22px;margin:0}
 body.hp-tests-page .sh-overview-count{margin:2px 0 0;font-size:15px;color:#edf4fa;line-height:1.35}
 body.hp-tests-page .sh-headline{margin:4px 0 0;font-size:16px;line-height:1.35;color:#edf4fa;max-width:64ch}
@@ -350,6 +351,7 @@ body.hp-tests-page #comparison progress::-webkit-progress-value{background:#65d3
   body.hp-tests-page .sh-pick-sub .sh-verdict-chip{display:none}
   body.hp-tests-page .sh-pick-name,body.hp-tests-page .sh-pick-sub{white-space:normal;overflow:visible;text-overflow:clip}
   body.hp-tests-page .sh-pick-sub{font-size:13px;line-height:1.15;margin-top:0}
+  body.hp-tests-page .sh-pick:not(.is-older) .sh-pick-sub{display:none}
   body.hp-tests-page .sh-pick-mobile-meta{display:block;grid-column:1/-1;font-size:13px;line-height:1.2;color:#b9c8d6;margin-top:1px}
   body.hp-tests-page .sh-spark{width:46px;height:15px}
   body.hp-tests-page .sh-notes{margin-top:6px}
