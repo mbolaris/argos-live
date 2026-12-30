@@ -331,7 +331,7 @@ def main():
         dashboard_seconds = time.monotonic() - started
         stage('firefox')
         # Test-only profile and loopback driver; fail before slow TCG inference.
-        browser = ready_firefox(session_env, base + '/?token=' + token)
+        browser = ready_firefox(session_env, base + '/?view=lab&token=' + token)
         stage('cpu-inference')
         from argoslive import bench_speed
         # Only this disposable VM process uses eight tokens: TCG is instruction

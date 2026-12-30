@@ -73,7 +73,7 @@ try {
   };
 
   console.log('Navigating to', url);
-  await page.goto(url);
+  await page.goto(url + '&view=missions');
   await page.waitForTimeout(2000);
   const debugState = await page.evaluate(() => ({
     autoClimbCardHidden: document.querySelector('#auto-climb')?.hidden,

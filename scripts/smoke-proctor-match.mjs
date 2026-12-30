@@ -68,7 +68,7 @@ try {
     .then(() => true, () => false);
   const stageNow = () => page.locator('#proctor-match-stages li[data-state="current"]').getAttribute('data-stage');
 
-  await page.goto(url);
+  await page.goto(url.replace('/?', '/improve?'));
 
   // 1. Watch the round: setup, question, clock, progress; then refresh and rejoin.
   await start('round');

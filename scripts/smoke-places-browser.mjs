@@ -163,9 +163,9 @@ try {
   };
   const advanced = async () => {
     const names = {'/tests': 'Test results', '/shakedown': 'Run a test', '/monitor': 'Live tests', '/watch': 'Live tests',
-      '/arena': 'Compare models', '/evolution': 'Argos experiments', '/practice': 'Practice runs',
+      '/arena': 'Compare models', '/evolution': 'Argos experiments', '/improve': 'Self-improvement', '/practice': 'Practice runs',
       '/settings': 'Settings', '/archive': 'Archive search', '/atlas': 'Archive map', '/controls': 'Phone controls'};
-    const onlyDesktop = new Set(['/shakedown', '/monitor', '/settings', '/archive']);
+    const onlyDesktop = new Set(['/shakedown', '/monitor', '/settings', '/improve', '/archive']);
     const onlyPhone = new Set(['/watch', '/controls']);
     await Promise.all(Object.entries(names).flatMap(([path, name]) => (onlyDesktop.has(path) ? ['desktop'] : onlyPhone.has(path) ? ['phone'] : ['desktop', 'phone']).map(async kind => {
       const page = await open(kind, path);
@@ -173,10 +173,14 @@ try {
       check(await page.locator('h1:visible').count() === 1 && (await page.title()).startsWith(name), `${kind} ${path} does not use its menu name`);
       await fits(page, `${kind} ${path}`);
     })));
+    // Guided missions is retired: its address opens Home, and the parts that moved open where they are now.
     const mission = await open('desktop', '/#mission');
-    await mission.locator('h1:visible').getByText('Guided missions', {exact: true}).waitFor();
-    check(await mission.locator('h1:visible').count() === 1, 'desktop /#mission does not show one Guided missions heading');
-    await fits(mission, 'desktop /#mission');
+    await mission.locator('#argos-workspace-nav a[aria-current]').getByText('Home').waitFor();
+    check(!await mission.locator('#command-center').count(), 'The old address still opens Guided missions');
+    for (const [old, path] of [['/#improve-title', '/improve'], ['/#models-title', '/settings']]) {
+      const moved = await open('desktop', old);
+      await moved.waitForURL(url => url.pathname === path);
+    }
     const results = await open('desktop', '/tests');
     // Another check may have a run going on this shared server, and the page looks again only every 30 seconds.
     const lastTest = results.locator('#tests-last').getByText('Last test: Quick check with');
@@ -275,6 +279,28 @@ try {
     const page = await open('desktop', '/settings');
     await page.locator('#assistant-status').waitFor({state: 'visible'});
     check(!await page.locator('.mission-heading').isVisible(), 'Settings still shows the long page');
+    check(await page.locator('#settings-remote-section').count() === 1 && !await page.locator('#improve').isVisible(), 'Settings lost Remote access or shows the campaign form');
+  };
+  const improve = async () => {
+    const page = await open('desktop', '/improve');
+    let campaign = {available: true, active: false, phase: 'completed', message: 'Done.', can_start: true, can_recover: false, progress: null,
+      result: {measurement_suite: 'long-jobs', evaluation_ids: [], campaign: {outcome: 'restored', audit_status: 'verified', change_room: {best: 30, needed: 38, total: 48}}}};
+    await page.route('**/api/proctor-campaign', route => route.fulfill({json: campaign}));
+    await page.reload();
+    const answer = page.locator('#improve-answer');
+    await answer.getByText('Last time, Argos tried a change on Long jobs, then put its old instructions back. It scored 30 of 48 before the change, and needed 38 to keep it.', {exact: true}).waitFor();
+    check(await page.locator('#proctor-campaign-start').isVisible() && !await page.locator('#improve-watch').evaluate(node => node.open), 'The campaign form is not first');
+    await page.locator('#proctor-measurement-suite').selectOption('long-jobs');
+    check(await page.locator('#proctor-evaluation-limit').inputValue() === '6', 'Long jobs did not raise the run limit to six');
+    for (const [outcome, words] of [['kept', 'kept the change'], ['no_room_for_a_gain', 'already scored 30 of 48'], ['task-not-measured', 'no test measured the goal']]) {
+      campaign = {...campaign, result: {...campaign.result, campaign: {...campaign.result.campaign, outcome}}};
+      await answer.getByText(words).waitFor();
+    }
+    campaign = {...campaign, active: true, phase: 'campaign', can_start: false, result: null, measurement_suite: 'long-jobs', evaluation_limit: 6};
+    await answer.getByText('A campaign is running now.').waitFor();
+    check(await page.locator('#proctor-campaign-stop').isVisible() && !await page.locator('#proctor-campaign-form').isVisible(), 'A running campaign still shows the start form');
+    check(await page.locator('#improve-watch').evaluate(node => node.open), 'A running campaign did not open its live view');
+    await fits(page, 'Self-improvement');
   };
   const runAgain = async () => {
     const page = await open('desktop', '/tests?test=long-jobs');
@@ -1366,7 +1392,7 @@ try {
     check(await homePage.locator('#try-bars dt').count() === 3 && await homePage.locator('#try-score').isVisible(), 'Home does not show the score beside the one needed');
     await homePage.unrouteAll({behavior: 'ignoreErrors'});
   };
-  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), faceoff(), tuneup(), advanced(), runAgain(), liveTests(), compareRuns()]);
+  await Promise.all([phonePlay(), desktopPlay(), homes(), health(), settings(), improve(), faceoff(), tuneup(), advanced(), runAgain(), liveTests(), compareRuns()]);
   await modelsLoop();
   await practiceRuns();
   await compareModels();

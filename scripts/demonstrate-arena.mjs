@@ -33,7 +33,7 @@ try {
 
   // 1. Desktop Experience & Live Streaming (Browser UI validation with simulated backend)
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  await page.goto(url);
+  await page.goto(url + '&view=missions');
 
   // Start the baseline trial
   await page.waitForFunction(() => !document.getElementById('lab-start').disabled, null, { timeout: 30000 });

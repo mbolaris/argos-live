@@ -45,7 +45,7 @@ try {
   const waitForResultNavigation=()=>page.waitForFunction(()=>
     document.getElementById('session-result').getAttribute('aria-disabled')==='false');
   const scrollTo=id=>page.evaluate(id=>{const el=document.getElementById(id);window.scrollTo(0,el.getBoundingClientRect().top+scrollY-12);},id);
-  await page.goto(url);
+  await page.goto(url + '&view=missions');
   await page.locator('#cc-next-go').waitFor({state:'visible'});
   await page.waitForFunction(()=>document.getElementById('cc-next-title').textContent==='Read this brief');
   for (const id of ['workbench','curriculum-map','full-skill-map','example-missions']) {

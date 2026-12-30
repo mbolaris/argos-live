@@ -311,7 +311,8 @@
     else if (roundDone) stage = state.matches.get(run.run_id)?.round.state === 'completed' ? 'compare' : 'score';
     setStage(stage);
     if (!data.active && showing) $('proctor-live-title').textContent = !run ? 'Campaign finished · no round was run'
-      : stage === 'compare' ? 'Round finished · result and comparison below' : 'Round stopped before it finished';
+      : stage === 'compare' ? 'Round finished · result and comparison below'
+        : run.total && run.completed >= run.total ? 'Round finished' : 'Round stopped before it finished';
     if (roundDone) {
       // The saved run exists once its step reports a result ID (or the campaign has ended).
       // Ask then, and after a miss wait a while before asking again.
@@ -493,6 +494,7 @@
       const workbench = $('workbench');
       if (workbench) workbench.open = true;
       $('proctor-campaign-card').hidden = false;
+      $('improve-watch').open = true;
       state.replay = {match, index: 0, phase: 'thinking', playing: true, ended: false, speed: 1, shownSeconds: 0,
         timer: null, ownerActions: options.ownerActions};
       $('proctor-match-speed').value = '1';

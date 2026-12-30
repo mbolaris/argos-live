@@ -8,10 +8,11 @@ const helpersSlice = source.slice(source.indexOf('  function parseCount('), sour
 const helpers = runInNewContext(`${helpersSlice}\n({ parseCount, formatModelLabel, formatSuiteTitle, formatRunStatus, formatRunScore, formatRunProgress, measureTry, shortIdea })`);
 
 const activeSlice = source.slice(source.indexOf('  function activeKey()'), source.indexOf('  // Every page belongs to one of the four places.'));
-function getActiveKey(pathname, hash, desktopMode) {
+function getActiveKey(pathname, hash, desktopMode, search = '') {
   return runInNewContext(`${activeSlice}\nactiveKey()`, {
     desktopMode,
-    window: { location: { pathname, hash } },
+    URLSearchParams,
+    window: { location: { pathname, hash, search } },
   });
 }
 
@@ -91,14 +92,14 @@ test('formatRunProgress distinguishes completion from scored accuracy and avoids
 });
 
 test('activeKey names each page, and the phone root is Home', () => {
-  assert.equal(getActiveKey('/', '', true), 'mission');
-  assert.equal(getActiveKey('/', '#mission', true), 'mission');
+  assert.equal(getActiveKey('/', '', true), 'home');
+  assert.equal(getActiveKey('/', '#mission', true), 'home');
+  assert.equal(getActiveKey('/', '', true, '?view=lab'), 'modelLab');
+  assert.equal(getActiveKey('/', '', false, '?view=lab'), 'home');
+  assert.equal(getActiveKey('/improve', '', true), 'selfImprove');
+  assert.equal(getActiveKey('/settings', '', true), 'settings');
   assert.equal(getActiveKey('/home', '', true), 'home');
   assert.equal(getActiveKey('/home.html', '', true), 'home');
-  assert.equal(getActiveKey('/', '#chat', true), 'settings');
-  assert.equal(getActiveKey('/', '#assistant-status', true), 'settings');
-  assert.equal(getActiveKey('/', '#models-title', true), 'settings');
-  assert.equal(getActiveKey('/', '#improve-title', true), 'selfImprove');
   assert.equal(getActiveKey('/deck', '', true), 'home');
   assert.equal(getActiveKey('/play', '', false), 'play');
   assert.equal(getActiveKey('/faceoff', '', true), 'faceoff');
@@ -108,4 +109,15 @@ test('activeKey names each page, and the phone root is Home', () => {
   assert.equal(getActiveKey('/', '', false), 'home');
   assert.equal(getActiveKey('/controls', '', false), 'settings');
   assert.equal(getActiveKey('/controls', '#message', false), 'chat');
+});
+
+test('old addresses inside the long page open the page that has that part now', () => {
+  const slice = source.slice(source.indexOf('  function movedSection('), source.indexOf('  // Every page belongs to one of the four places.'));
+  const movedSection = runInNewContext(`${slice}\nmovedSection`);
+  assert.equal(movedSection('#improve-title'), '/improve#improve-title');
+  assert.equal(movedSection('#replay=abc'), '/improve#replay=abc');
+  assert.equal(movedSection('#benchmarks-title'), '/?view=lab#benchmarks-title');
+  assert.equal(movedSection('#chat'), '/settings#assistant-status');
+  assert.equal(movedSection('#models-title'), '/settings#models-title');
+  for (const other of ['', '#mission', '#anything']) assert.equal(movedSection(other), '');
 });

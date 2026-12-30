@@ -163,7 +163,7 @@ class WorkspaceTests(unittest.TestCase):
         models = (server.ASSETS / 'models.js').read_text(encoding='utf-8')
         advanced = set(re.findall(r"^    \['(\w+)',", models, re.M))
         routes = set(re.findall(r'^    (\w+): \{ desktop:', script, re.M))
-        self.assertEqual(routes - advanced, {'home', 'play', 'faceoff', 'tuneup', 'models', 'books', 'settings', 'chat'})
+        self.assertEqual(routes - advanced, {'home', 'play', 'faceoff', 'tuneup', 'models', 'modelLab', 'books', 'settings', 'chat'})
         self.assertIn("argos.route('faceoff')", (server.ASSETS / 'play.js').read_text(encoding='utf-8'))
         self.assertIn("argos.route('tuneup')", models)
         self.assertIn('if (!route', models)

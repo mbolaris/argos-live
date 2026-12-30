@@ -44,7 +44,7 @@ try {
     console.log(`[PAGE ${m.type().toUpperCase()}]`, m.text());
   });
 
-  await page.goto(url);
+  await page.goto(url + '&view=missions');
 
   // Helper to attach prominent fixture label across all screenshots
   const attachFixtureBanner = async () => {
@@ -677,7 +677,7 @@ try {
     })});
   });
 
-  await clockPage.goto(url);
+  await clockPage.goto(url + '&view=missions');
 
   // Render model recommendation
   await clockPage.evaluate(() => {
@@ -797,7 +797,7 @@ try {
   // 8. Regression: Confirmed POST rejection restores controls and allows resubmission
   console.log('--- Testing browser regression: confirmed POST rejection restores controls ---');
   const rejectPage = await browser.newPage({viewport: {width: 1200, height: 1100}});
-  await rejectPage.goto(url);
+  await rejectPage.goto(url + '&view=missions');
 
   let rejectSelectCalls = 0;
   await rejectPage.route('**/api/models/select', async route => {
@@ -854,7 +854,7 @@ try {
   // 9. Regression: Lost POST response reconciled with controller
   console.log('--- Testing browser regression: lost POST response reconciled with controller ---');
   const lostPage = await browser.newPage({viewport: {width: 1200, height: 1100}});
-  await lostPage.goto(url);
+  await lostPage.goto(url + '&view=missions');
 
   let lostSelectCalls = 0;
   await lostPage.route('**/api/models/select', async route => {

@@ -15,7 +15,7 @@
 </head>
 <body>
   <main>
-    <header><h1 class="mission-heading">Guided missions</h1><div class="header-actions"><a class="setup-link" href="#models-title">Models &amp; setup ↗</a></div></header>
+    <header><h1 class="mission-heading">Model Lab</h1><div class="header-actions"><a class="setup-link" href="#models-title">Models &amp; setup ↗</a></div></header>
     <section id="command-center" aria-labelledby="cc-title" hidden>
       <h2 id="cc-title">Mission progress</h2>
       <nav class="session-path" aria-label="Mission progress">
@@ -82,22 +82,6 @@
           </div>
         </aside>
       </article>
-      <section id="ssh-recovery" class="notice ssh-recovery-card" aria-label="Remote access recovery" data-state="checking">
-        <strong>Paired remote access</strong>
-        <div class="ssh-recovery-action">
-          <div class="ssh-recovery-action-copy">
-            <p id="ssh-recovery-status" role="status" aria-live="polite">Checking encrypted storage and SSH pairing…</p>
-            <p id="ssh-recovery-approval-effect" class="ssh-recovery-approval-effect" hidden></p>
-          </div>
-          <button id="ssh-recovery-start" type="button" hidden>Approve one safe SSH start</button>
-        </div>
-        <details id="ssh-recovery-details" class="ssh-recovery-details">
-          <summary>Setup and verification details</summary>
-          <p class="ssh-recovery-detail">After encrypted persistence and the paired key-only policy pass, Argos can start the existing service. If systemd’s SSH socket is holding port 22, approval stops that socket for this boot before starting the paired service. Keys and persistent SSH settings are unchanged.</p>
-          <p id="ssh-recovery-evidence" class="ssh-recovery-evidence">Waiting for a signed recovery status.</p>
-          <p class="ssh-recovery-measure-note">This records accepted dashboard approvals and when the page observes verification. It cannot count terminal commands outside this page.</p>
-        </details>
-      </section>
         <div id="arena" class="arena-deck" hidden aria-live="polite">
           <div class="watch-heading"><div><p class="mission-label">Live mission</p><h3>Watch your AI work</h3></div><button id="lab-cancel" type="button" disabled>Stop test</button></div>
           <p id="watch-status" class="watch-status" role="status">Getting ready…</p>
@@ -655,52 +639,60 @@
       </summary>
       <div id="settings-assistant-section-body" class="settings-section-body"></div>
     </details>
-    <nav class="lab-nav" aria-label="Workspace sections"><a href="#improve-title">Self-improvement</a><a href="#cc-title">Guided missions</a><a href="#benchmarks-title">Test performance</a><a href="/shakedown?token=__SESSION_TOKEN__">Run a test</a><a href="#storage-title">Choose model storage</a><a href="#models-title">Explore models</a><a href="#capabilities-title">Add a capability</a><a href="#hardware-title">Hardware details</a></nav>
+    <nav class="lab-nav" aria-label="Workspace sections"><a href="/improve?token=__SESSION_TOKEN__">Self-improvement</a><a href="#benchmarks-title">Test performance</a><a href="/shakedown?token=__SESSION_TOKEN__">Run a test</a><a href="#storage-title">Choose model storage</a><a href="#models-title">Explore models</a><a href="#capabilities-title">Add a capability</a><a href="#hardware-title">Hardware details</a></nav>
     <section aria-labelledby="improve-title" id="improve">
-      <h2 id="improve-title">Self-improvement</h2>
-      <p>Tell your assistant <strong>"improve yourself"</strong> in chat. Start with a task you care about, define what a good result looks like, and verify one reversible change at a time. Fit estimates and Argos-authored practice scores do not establish that an upgrade helps your work.</p>
+      <h1 id="improve-title">Self-improvement</h1>
+      <p id="improve-answer" class="adv-answer" role="status">Checking the last campaign…</p>
+      <p class="improve-links"><a href="/evolution?token=__SESSION_TOKEN__">See every change Argos tried →</a></p>
       <article class="card proctor-campaign-card" id="proctor-campaign-card" hidden>
         <div class="proctor-campaign-header">
-          <div><p class="mission-label">Owner task and evidence</p><h3>Task-focused self-improvement</h3></div>
+          <h2 id="proctor-campaign-heading">Start a campaign</h2>
           <span id="proctor-campaign-phase" class="auto-climb-badge">Ready</span>
         </div>
-        <p>Describe one recurring task you want Argos to improve and how you will recognize success. The campaign uses that goal directly; it does not require the fixed Proctor quiz. If available measures cannot test your task, Argos reports the gap instead of claiming improvement. Proctor practice remains a separate coaching check.</p>
-        <p class="proctor-campaign-disclosure">The task and success measure are sent to Argos for this local run. Starting pauses everyday chat and writes benchmark records and any reversible instruction trial to verified encrypted persistent Argos storage. Argos may keep a change only through the existing evidence and host-resolution rules. The dashboard restarts Argos and verifies a reply afterward. No terminal commands or reboot are needed.</p>
-        <label for="proctor-owner-task">Recurring task</label>
-        <textarea id="proctor-owner-task" maxlength="1200" rows="3" placeholder="Describe the recurring outcome you want Argos to improve."></textarea>
-        <label for="proctor-success-criteria">What counts as success?</label>
-        <textarea id="proctor-success-criteria" maxlength="1200" rows="2" placeholder="State what observable result would count as success."></textarea>
-        <label for="proctor-evaluation-limit">Maximum evaluations for this campaign (1–8)</label>
-        <input id="proctor-evaluation-limit" type="number" min="1" max="8" step="1" value="4" inputmode="numeric">
-          <label for="proctor-measurement-suite">Optional fixed suite (leave at None unless it directly measures this task)</label>
-          <select id="proctor-measurement-suite">
-            <option value="">None fits / not sure — do not use benchmark scores</option>
-            <option value="quick">Quick — 20 synthetic arithmetic, choice, instruction, JSON, and tool-call items</option>
-            <option value="standard">Standard — 70 synthetic arithmetic, choice, instruction, JSON, and tool-call items</option>
-            <option value="challenge">Challenge — 40 harder synthetic arithmetic, choice, instruction, JSON, and tool-call items</option>
-            <option value="tool-schema">Tool schema — 40 synthetic tool name and argument formatting items</option>
-            <option value="tool-plan">Tool plan — 40 synthetic multi-constraint tool selection items</option>
-            <option value="tool-sequence">Tool sequence — 40 synthetic ordered call-planning items; calls are not executed</option>
-            <option value="documents-short">Read this brief — 32 short-document tasks (answers, quotes, “not stated,” summaries)</option>
-            <option value="long-jobs">Long jobs — 24 worked problems: a busy workshop, a failing runbook and a long list of changes, followed step by step</option>
-            <option value="pc-admin">PC administrator — 25 worked problems: drives, permissions, networks, backups, outages</option>
-            <option value="owner-recovery-decision">Owner recovery decisions — 8 simulated receipts; decision-only, uncalibrated, no real recovery</option>
-          </select>
-          <p>These fixed tasks are bundled with Argos. “Read this brief” covers only its short passages; it does not measure long-document or file-reading work. Leave the selector at None unless a suite’s exact tasks directly test the recurring goal above. With “None fits,” Argos will inspect and report what task-specific evaluation is missing without changing instructions or using quiz scores.</p>
+        <div id="proctor-campaign-form">
+          <p>Argos takes a test, changes one of its own instructions, and takes the test again. The change stays only if the scores rise enough. Chat pauses until it finishes, which can take hours.</p>
+          <label for="proctor-owner-task">What should Argos get better at?</label>
+          <textarea id="proctor-owner-task" maxlength="1200" rows="3" placeholder="For example: follow long lists of steps without missing one."></textarea>
+          <label for="proctor-success-criteria">How will you know it worked?</label>
+          <textarea id="proctor-success-criteria" maxlength="1200" rows="2" placeholder="For example: it finishes more of the long problems correctly."></textarea>
+          <div class="improve-form-row">
+            <div>
+              <label for="proctor-measurement-suite">Which test measures that?</label>
+          <select id="proctor-measurement-suite" aria-describedby="proctor-suite-help">
+            <option value="">Not sure, or none of these</option>
+            <option value="long-jobs">Long jobs: 24 problems with many steps to follow</option>
+            <option value="documents-long">Long documents: 40 questions on long documents</option>
+            <option value="pc-admin">PC administrator: 25 problems on drives, networks and backups</option>
+            <option value="challenge-hard">Hard challenge: 80 harder questions</option>
+            <option value="documents-short">Read this brief: 32 questions on short documents</option>
+            <option value="quick">Quick check: 20 short questions</option>
+            <option value="standard">Standard check: 70 short questions</option>
+            <option value="challenge">Challenge: 40 harder short questions</option>
+            <option value="tool-schema">Tool format: 40 questions on filling in tool requests</option>
+            <option value="tool-plan">Tool choice: 40 questions on picking the right tool</option>
+            <option value="tool-sequence">Tool order: 40 questions on planning steps, with no tools run</option>
+            <option value="owner-recovery-decision">Recovery decisions: 8 simulated cases, nothing really recovered</option>
+              </select>
+              <p id="proctor-suite-help" class="improve-hint">Pick one only if its questions really test your goal. Without a test, Argos reports what is missing and changes nothing.</p>
+            </div>
+            <div>
+              <label for="proctor-evaluation-limit">Most test runs (1 to 8)</label>
+              <input id="proctor-evaluation-limit" type="number" min="1" max="8" step="1" value="4" inputmode="numeric">
+            </div>
+          </div>
+        </div>
         <div class="proctor-campaign-actions">
-          <button id="proctor-campaign-start" type="button">Start task-focused campaign</button>
+          <button id="proctor-campaign-start" type="button">Start campaign</button>
           <button id="proctor-campaign-stop" type="button" hidden>Stop after current operation</button>
           <button id="proctor-campaign-recover" type="button" hidden>Retry Argos recovery</button>
           <span id="proctor-campaign-elapsed"></span>
         </div>
         <p id="proctor-campaign-message" role="status" aria-live="polite">Checking Argos and storage readiness…</p>
         <p id="proctor-campaign-progress" class="proctor-campaign-progress" aria-live="polite" hidden></p>
-        <div id="proctor-match-replays" class="proctor-match-replays" hidden>
-          <label for="proctor-match-picker">Replays</label>
-          <select id="proctor-match-picker"><option value="">Choose a saved round or campaign…</option></select>
-          <button id="proctor-match-open" type="button">Open replay</button>
-          <span id="proctor-match-picker-status" role="status"></span>
-        </div>
+      </article>
+      <details id="improve-watch" class="adv-details">
+        <summary id="improve-watch-title">The last campaign, step by step</summary>
+        <div class="adv-details-body">
         <section id="proctor-live-evaluation" class="proctor-live-evaluation" aria-label="Live evaluation watch" hidden>
           <ol id="proctor-match-stages" class="proctor-match-stages" aria-label="Where this round is">
             <li data-stage="setup">Setup</li><li data-stage="round">Round</li><li data-stage="score">Score</li><li data-stage="compare">What changed</li>
@@ -739,27 +731,41 @@
           <div class="proctor-live-rounds-wrap"><h5>Score shifts · same test only</h5><p>We compare only matching suite versions and question order. A score shift is a clue, not proof the real owner task got easier.</p><div id="proctor-live-rounds" class="proctor-live-rounds"></div></div>
           <div class="proctor-live-scoreboard"><h5>Round by round</h5><ol id="proctor-live-results"></ol></div>
         </section>
+        <div id="proctor-match-replays" class="proctor-match-replays" hidden>
+          <label for="proctor-match-picker">Watch an earlier one</label>
+          <select id="proctor-match-picker"><option value="">Choose a saved round or campaign…</option></select>
+          <button id="proctor-match-open" type="button">Open replay</button>
+          <span id="proctor-match-picker-status" role="status"></span>
+        </div>
+        <p id="proctor-campaign-technical" class="improve-hint" hidden></p>
         <p id="proctor-campaign-result" class="proctor-campaign-result" hidden></p>
-      </article>
-      <div class="improve-stats">
-        <div class="improve-stat"><span>Model</span><strong id="improve-model">-</strong></div>
-        <div class="improve-stat"><span>Diagnostic runs</span><strong id="improve-count">0</strong></div>
-      </div>
+        </div>
+      </details>
       <article class="card improve-live" id="improve-live" hidden>
         <h3 id="improve-live-title">Live test</h3>
         <div class="improve-bar" aria-hidden="true"><div id="improve-bar-fill"></div></div>
         <p id="improve-live-status" aria-live="polite"></p>
         <ol id="improve-live-items" class="improve-items"></ol>
       </article>
-      <article class="card">
-        <h3>Diagnostic history</h3>
-        <p>Each row is one fixed probe run. Different suites or suite versions measure different things, so these scores are not a shared progress scale and do not establish owner-task performance.</p>
-        <ol id="improve-run-history" class="improve-items"></ol>
-      </article>
-      <article class="card">
-        <h3>Agent journal</h3>
-        <pre id="improve-journal" class="improve-journal">The agent's IMPROVEMENT-LOG.md appears here once it starts a campaign.</pre>
-      </article>
+      <details class="adv-details">
+        <summary>Recent test runs<span id="improve-count" class="adv-summary-meta"></span></summary>
+        <div class="adv-details-body">
+          <ol id="improve-run-history" class="improve-items"></ol>
+          <p class="improve-links"><a href="/tests?token=__SESSION_TOKEN__">See all test results →</a></p>
+        </div>
+      </details>
+      <details class="adv-details">
+        <summary>Argos’s own notes</summary>
+        <div class="adv-details-body"><pre id="improve-journal" class="improve-journal">Argos’s notes appear here once it starts a campaign.</pre></div>
+      </details>
+      <details class="adv-details">
+        <summary>What a campaign can and can’t show</summary>
+        <div class="adv-details-body">
+          <p>Your goal and how you will judge it are sent to Argos on this computer only. Starting pauses chat, and saves the test records and any trial change to encrypted storage. Afterwards Argos restarts and answers a check message. You don’t need a terminal or a restart of the computer.</p>
+          <p>A change is kept only by the fixed keep rule, never by Argos’s own opinion. A better score shows Argos did better on those questions. It does not prove your own task got easier.</p>
+          <p>The tests are built into Argos. “Read this brief” covers only its short passages; it does not measure long-document or file-reading work.</p>
+        </div>
+      </details>
     </section>
     <section aria-labelledby="benchmarks-title">
       <h2 id="benchmarks-title">Detailed test records</h2>
@@ -907,6 +913,30 @@
         </div>
       </details>
     </section>
+      </div>
+    </details>
+    <details id="settings-remote-section" class="settings-section-fold" open>
+      <summary class="settings-section-summary">
+        <span class="settings-section-title">Remote access</span>
+        <span id="settings-remote-summary" class="settings-summary-answer">Checking…</span>
+      </summary>
+      <div class="settings-section-body">
+      <section id="ssh-recovery" class="notice ssh-recovery-card" aria-label="Remote access recovery" data-state="checking">
+        <strong>Paired remote access</strong>
+        <div class="ssh-recovery-action">
+          <div class="ssh-recovery-action-copy">
+            <p id="ssh-recovery-status" role="status" aria-live="polite">Checking encrypted storage and SSH pairing…</p>
+            <p id="ssh-recovery-approval-effect" class="ssh-recovery-approval-effect" hidden></p>
+          </div>
+          <button id="ssh-recovery-start" type="button" hidden>Approve one safe SSH start</button>
+        </div>
+        <details id="ssh-recovery-details" class="ssh-recovery-details">
+          <summary>Setup and verification details</summary>
+          <p class="ssh-recovery-detail">After encrypted persistence and the paired key-only policy pass, Argos can start the existing service. If systemd’s SSH socket is holding port 22, approval stops that socket for this boot before starting the paired service. Keys and persistent SSH settings are unchanged.</p>
+          <p id="ssh-recovery-evidence" class="ssh-recovery-evidence">Waiting for a signed recovery status.</p>
+          <p class="ssh-recovery-measure-note">This records accepted dashboard approvals and when the page observes verification. It cannot count terminal commands outside this page.</p>
+        </details>
+      </section>
       </div>
     </details>
     <details id="settings-hardware-section" class="settings-section-fold" open>
