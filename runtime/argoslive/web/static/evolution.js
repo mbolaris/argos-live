@@ -69,31 +69,23 @@
     const parts = [...counts.entries()].map(([word, n]) => n + ' ' + word);
     return reals.length + (reals.length === 1 ? ' experiment: ' : ' experiments: ') + parts.join(', ') + '.';
   }
-  function shortBarScores(item) {
-    const kc = item.keep_check;
-    if (!kc || !Array.isArray(kc.after) || !kc.after.length) return '';
-    const after = addsUp(kc) ? asOneRun(kc).after : kc.after;
-    const p = after.map(r => r.practice).join(', ');
-    const h = after.map(r => r.heldout).join(', ');
-    return 'Practice ' + p + ' (need ' + kc.practice_needed + ') · Held-out ' + h + ' (need ' + kc.heldout_needed + ')';
-  }
-  function listDateText(item) {
-    const d = item.last_event_at ? new Date(item.last_event_at) : null;
-    return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
-  }
-  const shortIdea = (text) => argos.shortIdea(text, 96) || 'No idea recorded.';
+  // One row per experiment: what it was for, how it ended, and where it landed on the scale of its own test.
   function makeListRow(item, reals) {
     const btn = el('button', 'evo-item');
     btn.type = 'button';
     btn.dataset.expId = item.experiment_id;
-    btn.addEventListener('click', () => selectExperiment(item.experiment_id));
-    const head = el('div', 'evo-item-head');
-    const title = el('strong', 'evo-item-title', '');
-    const badge = pill('', '');
-    head.append(title, badge);
-    const idea = el('span', 'evo-item-idea', '');
-    const scores = el('span', 'evo-item-scores', '');
-    btn.append(head, idea, scores);
+    btn.addEventListener('click', async () => {
+      await selectExperiment(item.experiment_id);
+      // The experiment opens beside the list, or under it on a narrow screen. Bring its top into view if it is not.
+      const top = $('evo-open-card').getBoundingClientRect().top;
+      if (selectedId === item.experiment_id && (top < 0 || top > window.innerHeight / 3)) $('evo-open-card').scrollIntoView({ block: 'start' });
+    });
+    const head = el('span', 'evo-item-head');
+    head.append(el('strong', 'evo-item-title'), pill('', ''));
+    const track = el('span', 'tries-track');
+    track.setAttribute('aria-hidden', 'true');
+    track.append(el('i'), el('span', 'tries-need'), el('span', 'tries-dot is-before'), el('span', 'tries-dot is-after'));
+    btn.append(head, track, el('span', 'evo-item-scores'));
     updateListRow(btn, item, reals);
     return btn;
   }
@@ -102,58 +94,54 @@
     btn.classList.toggle('is-active', active);
     if (active) btn.setAttribute('aria-current', 'true');
     else btn.removeAttribute('aria-current');
-    const titleText = argos?.formatExperimentTitle
-      ? argos.formatExperimentTitle(item, item.synthetic_rehearsal ? [] : reals)
-      : (item.title || item.experiment_id);
-    const titleEl = btn.querySelector('.evo-item-title');
-    if (titleEl.textContent !== titleText) titleEl.textContent = titleText;
-    const badgeEl = btn.querySelector('.pill');
-    const vText = verdictLabelOf(item);
-    const vCls = 'pill ' + verdictPillCls(item);
-    if (badgeEl.textContent !== vText) badgeEl.textContent = vText;
-    if (badgeEl.className !== vCls) badgeEl.className = vCls;
-    const ideaText = shortIdea(item.hypothesis);
-    const ideaEl = btn.querySelector('.evo-item-idea');
-    if (ideaEl.textContent !== ideaText) ideaEl.textContent = ideaText;
-    const scoresEl = btn.querySelector('.evo-item-scores');
-    const scText = shortBarScores(item) || (item.synthetic_rehearsal ? 'Invented example' : item.state === 'running' ? 'In progress' : 'No per-run scores');
-    if (scoresEl.textContent !== scText) scoresEl.textContent = scText;
-    scoresEl.hidden = !scText;
+    const score = argos.measureTry(item);
+    const measured = Boolean(score && score.total);
+    const sig = JSON.stringify([item.verdict, item.state, score, item.synthetic_rehearsal, item.last_event_at, reals.length]);
+    if (btn.dataset.sig === sig) return;
+    btn.dataset.sig = sig;
+    const name = argos.formatExperimentTitle(item, item.synthetic_rehearsal ? [] : reals).replace(/^New instructions for /, '');
+    btn.querySelector('.evo-item-title').textContent = name;
+    const badge = btn.querySelector('.pill');
+    badge.textContent = verdictLabelOf(item);
+    badge.className = 'pill ' + verdictPillCls(item);
+    const track = btn.querySelector('.tries-track');
+    const result = btn.querySelector('.evo-item-scores');
+    track.hidden = !measured;
+    if (!measured) {
+      result.textContent = item.synthetic_rehearsal ? 'Invented example' : item.state === 'running' ? 'In progress' : 'No scores in this record';
+      btn.removeAttribute('title');
+      btn.removeAttribute('aria-label');
+      return;
+    }
+    const at = value => Math.max(0, Math.min(100, value / score.total * 100)) + '%';
+    const [line, need, before, after] = track.children;
+    line.style.left = at(Math.min(score.before, score.after));
+    line.style.width = Math.abs(score.after - score.before) / score.total * 100 + '%';
+    need.style.left = at(score.needed); before.style.left = at(score.before); after.style.left = at(score.after);
+    result.textContent = score.after + ' of ' + score.total + ', needed ' + score.needed +
+      (score.needed > score.total ? ' (impossible)' : score.met && score.guardMet === false ? ' · held-out short' : '');
+    btn.title = (score.summed ? 'All ' + score.runs + ' runs added up. Before: ' : 'Best run before: ') + score.before + '. ' +
+      (score.summed ? 'With the change: ' : 'Lowest run with the change: ') + score.after + '. Needed: ' + score.needed + ' of ' + score.total + (score.needed > score.total ? ', which was impossible.' : '.');
+    btn.setAttribute('aria-label', name + '. ' + btn.title + ' ' + verdictLabelOf(item) + '.');
   }
-  let triesSig = '';
-  $('tries').open = !window.matchMedia('(max-width: 980px)').matches;
-  // Every measured change on one scale: where it started, where it got to, and where it had to get.
-  function renderTries(reals) {
-    const tries = reals.map(item => ({ item, score: argos.measureTry(item) })).filter(row => row.score && row.score.total);
-    $('tries').hidden = tries.length < 2;
-    const sig = JSON.stringify([selectedId, tries.map(({ item, score }) => [item.experiment_id, item.verdict, score])]);
-    if (sig === triesSig) return;
-    triesSig = sig;
-    const focused = document.activeElement?.dataset?.tryId;
-    $('tries-list').replaceChildren(...tries.map(({ item, score }) => {
-      const at = value => Math.max(0, Math.min(100, value / score.total * 100)) + '%';
-      const row = el('button', 'tries-row' + (item.experiment_id === selectedId ? ' is-active' : ''));
-      row.type = 'button';
-      row.dataset.tryId = item.experiment_id;
-      if (item.experiment_id === selectedId) row.setAttribute('aria-current', 'true');
-      const name = argos.formatExperimentTitle(item, reals).replace(/^New instructions for /, '');
-      const track = el('span', 'tries-track');
-      track.setAttribute('aria-hidden', 'true');
-      const line = el('i');
-      line.style.left = at(Math.min(score.before, score.after));
-      line.style.width = Math.abs(score.after - score.before) / score.total * 100 + '%';
-      const need = el('span', 'tries-need'), before = el('span', 'tries-dot is-before'), after = el('span', 'tries-dot is-after');
-      need.style.left = at(score.needed); before.style.left = at(score.before); after.style.left = at(score.after);
-      track.append(line, need, before, after);
-      const result = score.after + ' of ' + score.total + ', needed ' + score.needed + (score.needed > score.total ? ' (impossible)' : '');
-      row.title = (score.summed ? 'All ' + score.runs + ' runs added up. Before: ' : 'Best run before: ') + score.before + '. ' +
-        (score.summed ? 'With the change: ' : 'Lowest run with the change: ') + score.after + '. Needed: ' + score.needed + ' of ' + score.total + (score.needed > score.total ? ', which was impossible.' : '.');
-      row.setAttribute('aria-label', name + '. ' + row.title + ' ' + verdictLabelOf(item) + '.');
-      row.append(el('span', 'tries-name', name), track, el('span', 'tries-result', result));
-      row.addEventListener('click', () => { selectExperiment(item.experiment_id); $('evo-open-card').scrollIntoView({ block: 'nearest' }); });
-      return row;
-    }));
-    if (focused) [...$('tries-list').children].find(row => row.dataset.tryId === focused)?.focus();
+  // The newest few are enough to start with. The open experiment is never left out of the list.
+  let showAll = false;
+  const phone = window.matchMedia('(max-width: 700px)');
+  function renderListLength(reals) {
+    const rows = [...$('evo-real-list').children];
+    let cap = phone.matches ? 4 : 8;
+    if (rows.length === cap + 1) cap = rows.length; // A button that shows one more row is no shorter than the row.
+    if (rows.findIndex(row => row.dataset.expId === selectedId) >= cap) showAll = true;
+    rows.forEach((row, i) => { row.hidden = !showAll && i >= cap; });
+    $('evo-show-all').hidden = showAll || rows.length <= cap;
+    $('evo-show-all').textContent = 'Show all ' + rows.length;
+    const measured = reals.some(item => argos.measureTry(item)?.total);
+    $('evo-key').hidden = !measured;
+    $('tries-help').hidden = !measured;
+  }
+  function renderList(reals) {
+    syncList($('evo-real-list'), reals, reals);
+    renderListLength(reals);
   }
   function syncList(host, items, allReals) {
     const existing = new Map([...host.children].map(node => [node.dataset.expId, node]));
@@ -178,11 +166,10 @@
   function clearStory(title, problem) {
     view = null;
     $('evo-title').textContent = title;
-    $('evo-raw-meta').textContent = '';
     $('status-strip').replaceChildren();
     $('evo-story').hidden = true;
     $('evo-bar-panel').hidden = true;
-    $('evo-drawers').hidden = true;
+    $('evo-record').hidden = true;
     $('halt-banner').hidden = true;
     $('rehearsal-banner').hidden = true;
     $('evo-error-copy').textContent = problem;
@@ -213,10 +200,9 @@
     renderUrlState();
     const reals = listData.filter(i => !i.synthetic_rehearsal);
     const rehs = listData.filter(i => i.synthetic_rehearsal);
-    syncList($('evo-real-list'), reals, reals);
-    renderTries(reals);
+    renderList(reals);
     syncList($('evo-rehearsal-list'), rehs, reals);
-    loadExperimentOnly();
+    return loadExperimentOnly();
   }
 
   function el(tag, cls, text) {
@@ -283,8 +269,7 @@
       $('evo-count').textContent = countText;
     }
     $('evo-list-empty').hidden = reals.length > 0;
-    syncList($('evo-real-list'), reals, reals);
-    renderTries(reals);
+    renderList(reals);
     $('evo-rehearsal-drawer').hidden = !rehs.length;
     $('evo-rehearsal-summary').textContent = 'Invented examples (rehearsals, ' + rehs.length + ')';
     syncList($('evo-rehearsal-list'), rehs, reals);
@@ -293,21 +278,21 @@
   function renderStatusStrip(v) {
     const strip = $('status-strip');
     strip.replaceChildren();
-    strip.append(pill(v.state.charAt(0).toUpperCase() + v.state.slice(1).replaceAll('_', ' '), statePillClass(v.state)));
+    // A finished experiment is described by its verdict and its date. The rest is in the full record.
+    if (v.decision?.verdict) {
+      const verdict = { verdict: v.decision.verdict };
+      strip.append(pill(verdictLabelOf(verdict), verdictPillCls(verdict)));
+    }
+    if (v.state !== 'complete' || !v.decision?.verdict) strip.append(pill(v.state.charAt(0).toUpperCase() + v.state.slice(1).replaceAll('_', ' '), statePillClass(v.state)));
     const live = v.state === 'running';
     if (v.is_replay || live) strip.append(pill(v.is_replay ? 'Replay · step ' + v.at_seq + ' of ' + v.max_seq : 'Live · step ' + v.max_seq,
       v.is_replay ? 'pill-replay' : 'pill-live'));
     if (v.last_event_at) {
-      strip.append(pill('Last event ' + new Date(v.last_event_at).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + ' · ' + ageLabel(v.age_seconds)));
+      strip.append(pill((v.state === 'complete' && !v.is_replay ? 'Finished ' : 'Last step ') +
+        new Date(v.last_event_at).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) + ' · ' + ageLabel(v.age_seconds)));
     }
     if (v.is_stale) strip.append(pill('Stale data', 'pill-stale'));
     if (v.gaps?.length) strip.append(pill(v.gaps.length + ' sequence gap' + (v.gaps.length > 1 ? 's' : ''), 'pill-danger'));
-    if (v.duplicates_ignored > 0) strip.append(pill(v.duplicates_ignored + ' dup ignored'));
-    if (v.corrections_count > 0) strip.append(pill(v.corrections_count + ' correction' + (v.corrections_count > 1 ? 's' : ''), 'pill-warn'));
-    if (v.decision?.verdict) {
-      const verdict = { verdict: v.decision.verdict };
-      strip.append(pill('Verdict: ' + verdictLabelOf(verdict).toLowerCase(), verdictPillCls(verdict)));
-    }
   }
 
   function renderReplay(v) {
@@ -357,7 +342,9 @@
 
   function renderHypothesis(v) {
     const m = v.meta || {};
-    $('hypothesis-text').textContent = m.hypothesis || 'No hypothesis recorded yet.';
+    // Older records cut the idea at exactly 280 characters. Those end at a whole word and say there was more.
+    const idea = String(m.hypothesis || '');
+    $('hypothesis-text').textContent = idea.length === 280 && !/[.!?…]$/.test(idea) ? argos.shortIdea(idea, 279) : idea || 'No hypothesis recorded yet.';
     const actors = $('actors-row');
     actors.replaceChildren();
     const a = v.actors || {};
@@ -367,17 +354,25 @@
     const grid = $('meta-grid');
     grid.replaceChildren();
     const cells = [
-      ['Observed weakness', m.weakness || 'Unrecorded'],
-      ['Prediction', m.prediction || 'Unrecorded'],
-      ['Expected metric', m.expected_metric || 'Unrecorded'],
-      ['What might get worse', m.risk || 'Unrecorded'],
-      ['Declared difference', m.declared_difference || 'Unrecorded'],
-      ['Previous comparable best', m.previous_best || 'Unrecorded'],
-      ['Frozen decision rule', m.frozen_rule || 'Unrecorded'],
-      ['Authorized limits', m.authorized_limits || 'Unrecorded'],
-      ['Parent experiment', m.parent_experiment_id || 'None'],
+      ['Observed weakness', m.weakness],
+      ['Prediction', m.prediction],
+      ['Expected metric', m.expected_metric],
+      ['What might get worse', m.risk],
+      ['What was changed', m.declared_difference],
+      ['Best earlier score', m.previous_best],
+      ['Rule set beforehand', m.frozen_rule],
+      ['Limits', m.authorized_limits],
+      ['Experiment before this one', m.parent_experiment_id || 'None'],
+      ['Test', m.suite],
+      ['Recorded name', m.title],
+      ['Record ID', v.experiment_id],
+      ['Corrections to the record', v.corrections_count ? String(v.corrections_count) : 'None'],
+      ['Repeated entries ignored', v.duplicates_ignored ? String(v.duplicates_ignored) : 'None'],
     ];
+    const missing = cells.filter(cell => !cell[1]).map(cell => cell[0].toLowerCase());
+    if (missing.length) cells.push(['Not recorded', missing.join(', ')]);
     for (const [k, val] of cells) {
+      if (!val) continue;
       const c = el('div', 'meta-cell');
       c.append(el('div', 'meta-label', k), el('div', 'meta-val', val));
       grid.append(c);
@@ -867,7 +862,7 @@
     $('evo-open-card').hidden = false;
     $('evo-story').hidden = false;
     $('evo-error-copy').hidden = true;
-    $('evo-drawers').hidden = false;
+    $('evo-record').hidden = false;
     $('arms-drawer').hidden = false;
     $('evo-empty').hidden = true;
     $('rehearsal-banner').hidden = !v.meta?.synthetic_rehearsal;
@@ -884,11 +879,6 @@
       $('evo-answer').textContent = ans;
     }
     $('evo-title').textContent = plainTitleFor(v);
-    const rawParts = [];
-    if (v.meta?.title) rawParts.push(v.meta.title);
-    if (v.experiment_id) rawParts.push('ID: ' + v.experiment_id);
-    if (v.meta?.suite) rawParts.push(v.meta.suite);
-    $('evo-raw-meta').textContent = rawParts.join(' · ');
     renderWhy(v);
     renderBarPanel(v);
     renderStatusStrip(v);
@@ -939,7 +929,7 @@
       } else {
         view = null;
         $('evo-open-card').hidden = true;
-        $('evo-drawers').hidden = true;
+        $('evo-record').hidden = true;
         $('arms-drawer').hidden = true;
         $('evo-empty').hidden = false;
         $('rehearsal-banner').hidden = true;
@@ -947,7 +937,6 @@
         lastAnswer = answerSentence(null);
         $('evo-answer').textContent = lastAnswer;
         $('evo-title').textContent = 'No real experiments recorded yet';
-        $('evo-raw-meta').textContent = '';
         $('evo-why').replaceChildren();
         $('evo-bar-body').replaceChildren();
         $('evo-bar-panel').hidden = true;
@@ -965,7 +954,7 @@
         $('evo-open-card').hidden = false;
         $('evo-story').hidden = true;
         $('evo-bar-panel').hidden = true;
-        $('evo-drawers').hidden = true;
+        $('evo-record').hidden = true;
         $('evo-empty').hidden = true;
         if (listData.length) {
           clearStory('Could not load this experiment', 'Argos will try again in a few seconds. The other experiments can still be opened.');
@@ -1070,6 +1059,7 @@
   });
 
   document.addEventListener('keydown', e => {
+    if (!$('evo-record').open || !$('replay-drawer').open) return; // These keys belong to the timeline.
     if (e.target && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'SUMMARY', 'A'].includes(e.target.tagName)) return;
     if (e.key === 'ArrowLeft') $('btn-prev').click();
     else if (e.key === 'ArrowRight') $('btn-next').click();
@@ -1080,6 +1070,15 @@
 
   const emptyRefresh = $('evo-empty-refresh');
   if (emptyRefresh) emptyRefresh.addEventListener('click', loadAll);
+
+  $('evo-show-all').addEventListener('click', () => {
+    const next = [...$('evo-real-list').children].find(row => row.hidden);
+    showAll = true;
+    renderListLength(listData.filter(i => !i.synthetic_rehearsal));
+    next?.focus();
+  });
+  phone.addEventListener('change', () => renderListLength(listData.filter(i => !i.synthetic_rehearsal)));
+  if (replaySeq !== null) { $('evo-record').open = true; $('replay-drawer').open = true; } // The link points at one step.
 
   loadAll();
   window.setInterval(loadAll, 15000);

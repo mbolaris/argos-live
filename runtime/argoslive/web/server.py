@@ -60,11 +60,7 @@ FILES = {**workspace.ASSETS, '/': ('index.html', 'text/html; charset=utf-8'),
          '/monitor.css': ('monitor.css', 'text/css; charset=utf-8'),
          '/shakedown': ('shakedown.html', 'text/html; charset=utf-8'),
          '/shakedown.js': ('shakedown.js', 'text/javascript; charset=utf-8'),
-         '/shakedown.css': ('shakedown.css', 'text/css; charset=utf-8'),
-         '/prototype': ('prototype.html', 'text/html; charset=utf-8'),
-         '/prototype.html': ('prototype.html', 'text/html; charset=utf-8'),
-         '/prototype.js': ('prototype.js', 'text/javascript; charset=utf-8'),
-         '/prototype.css': ('prototype.css', 'text/css; charset=utf-8')}
+         '/shakedown.css': ('shakedown.css', 'text/css; charset=utf-8')}
 
 
 LIBRARY = 'http://127.0.0.1:8090/'
@@ -678,7 +674,7 @@ class Handler(BaseHTTPRequestHandler):
                 if view:
                     body = body.replace(
                         b'</head>', b'  <link rel="stylesheet" href="/places.css?token=__SESSION_TOKEN__">\n</head>', 1)
-                if path in ('/', '/settings', '/improve', '/home', '/play', '/faceoff', '/tuneup', '/models', '/deck', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/archive', '/archive.html', '/prototype', '/prototype.html', '/shakedown', '/monitor'):
+                if path in ('/', '/settings', '/improve', '/home', '/play', '/faceoff', '/tuneup', '/models', '/deck', '/arena', '/evolution', '/tests', '/atlas', '/practice', '/archive', '/archive.html', '/shakedown', '/monitor'):
                     body = body.replace(b'__SESSION_TOKEN__', quote(self.server.token).encode('ascii'))
                     body = body.replace(b'/navigation.js', b'/workspace.js').replace(b'/navigation.css', b'/workspace.css')
             except OSError:
