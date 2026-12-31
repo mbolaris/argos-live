@@ -312,12 +312,12 @@ body:not([data-view="settings"]) :is(.settings-fold, .settings-section-fold) > s
 body:not([data-view="settings"]) :is(.settings-fold, .settings-section-fold) { border: 0; background: none; padding: 0; margin: 0; }
 body:not([data-view="settings"]) :is(.settings-fold-body, .settings-section-body) { padding: 0; }
 body[data-view="settings"] main > :not(#settings-header, #workbench, #argos-trail, dialog),
-body[data-view="settings"] #workbench > :is(summary, .lab-nav, #improve, [aria-labelledby="benchmarks-title"]) { display: none !important; }
+body[data-view="settings"] #workbench > :is(summary, #improve, [aria-labelledby="benchmarks-title"]) { display: none !important; }
 /* Self-improvement and Model Lab are parts of the same file. Model Lab keeps the live test view. */
 body[data-view="improve"] main > :not(#workbench, #argos-trail, dialog),
 body[data-view="improve"] #workbench > :not(#improve),
-body[data-view="lab"] #workbench > :is(#improve, #settings-remote-section) { display: none !important; }
-body[data-view="improve"] #workbench { border: 0; padding: 0; margin: 0; background: none; }
+body[data-view="lab"] #workbench > :not([aria-labelledby="benchmarks-title"]) { display: none !important; }
+body:is([data-view="improve"], [data-view="lab"]) #workbench { border: 0; padding: 0; margin: 0; background: none; }
 
 @media (min-width: 701px) {
   .argos-workspace-nav { overflow-y: auto; }

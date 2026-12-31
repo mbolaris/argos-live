@@ -1568,7 +1568,7 @@ let labRefreshing = false;
 const labPhases = {idle: 'Ready to measure your model.', pausing: 'Pausing chat and releasing its resources…',
   'model-service': 'Starting the isolated local test service…', speed: 'Measuring model speed…',
   debrief: 'Argos is reflecting on the measured results…', task: 'Reading your document…', ability: 'Testing ability with fixed scored tasks…', documents: 'Reading short documents and answering from them…', cancelling: 'Cancelling; waiting for the current request and cleanup…',
-  completed: 'Baseline saved. Compare the results below.', cancelled: 'Test cancelled. Any completed results remain saved.',
+  completed: 'Saved. It is in the list of saved tests above.', cancelled: 'Test cancelled. Any completed results remain saved.',
   failed: 'Test could not finish. Any completed results remain saved. Check model setup before retrying.'};
 const labFailureMessages = {
   'model-service-unreachable': 'The local model service stopped responding during the trial.',
@@ -1690,7 +1690,7 @@ const watchStatus = {pausing: 'Pausing chat so your AI can focus on the test…'
   documents: 'Reading passages and answering questions. Fixed rules score each answer as it finishes.',
   ability: 'Answering fixed exercises. Fixed rules score each answer as it finishes.',
   debrief: 'Scoring is finished. Your AI is writing its opinion of the results (not scored)…',
-  cancelling: 'Stopping after the current answer…', completed: 'Finished. Your result is ready under Improve.',
+  cancelling: 'Stopping after the current answer…', completed: 'Finished. The result is in the list of saved tests above.',
   cancelled: 'Stopped. Answers scored so far are kept, but an incomplete run cannot qualify.',
   failed: 'The test could not finish. Answers scored so far are kept; check model setup before retrying.'};
 
@@ -1934,7 +1934,7 @@ function renderArenaState(arena, active, phase, model, elapsed) {
         }
         if (nextActionBtn) {
           nextActionBtn.hidden = false;
-          nextActionBtn.textContent = 'See the saved result ↓';
+          nextActionBtn.textContent = 'See the saved result ↑';
           nextActionBtn.onclick = () => focusSection('benchmarks-status');
         }
         headline.textContent = 'Finished and saved';
@@ -2142,7 +2142,7 @@ function applyArenaEvent(ev) {
           }
           if (nextActionBtn) {
             nextActionBtn.hidden = false;
-            nextActionBtn.textContent = 'See the saved result ↓';
+            nextActionBtn.textContent = 'See the saved result ↑';
             nextActionBtn.onclick = () => focusSection('benchmarks-status');
           }
           if (headline) headline.textContent = 'Finished and saved';
@@ -2295,8 +2295,8 @@ async function refreshLab() {
     const progress = value.progress;
     if (value.phase === 'speed' && progress) message += progress.phase === 'warmup' ? ' · Load / warmup sample' : ` · Measured run ${progress.run}/3`;
     if ((value.phase === 'ability' || value.phase === 'documents') && progress) message += ` · ${progress.completed}/${progress.total} tasks scored`;
-    if (value.phase === 'completed' && value.plan === 'documents') message = 'Document trial saved. Compare the results below.' + (value.model ? ' · ' + value.model : '');
-    if (value.resume_requested) message += ' · Assistant restart requested; see assistant status above.';
+    if (value.phase === 'completed' && value.plan === 'documents') message = 'Document test saved. It is in the list of saved tests above.' + (value.model ? ' · ' + value.model : '');
+    if (value.resume_requested) message += ' · The assistant is starting again. Settings shows when it is ready.';
     document.getElementById('lab-status').textContent = message;
     const activeRec = value.selected_recipe;
     const labActiveRecipeEl = document.getElementById('lab-active-recipe');
@@ -2321,7 +2321,7 @@ async function refreshLab() {
         arenaCurrentItemId = null;
         const raw = document.getElementById('arena-current-raw');
         if (raw) raw.textContent = '';
-        document.getElementById('arena-current-stream').textContent = 'Preparing the next mission…';
+        document.getElementById('arena-current-stream').textContent = 'Preparing the next question…';
       }
       renderArenaState(value.arena, value.active, value.phase, value.model, value.elapsed_seconds);
       if (value.active) {
@@ -3006,29 +3006,63 @@ function comparisonQuery(ids) {
   ids.forEach(id => query.append('run', id));
   return query.toString();
 }
+const runTime = value => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'time not recorded' : date.toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+};
+function runScore(run) {
+  if (run.kind === 'ability') {
+    const score = `${run.summary.correct} of ${run.summary.total} correct`;
+    return run.state === 'completed' && run.coverage?.complete !== false ? score : `did not finish, ${score}`;
+  }
+  const speeds = (Array.isArray(run.summary) ? run.summary : []).map(item => item.generation_tokens_per_second?.median).filter(Number.isFinite);
+  return speeds.length ? `${Math.round(speeds.reduce((sum, value) => sum + value, 0) / speeds.length)} tokens a second` : 'speed not recorded';
+}
+function showRunSelection() {
+  const count = selectedRuns.size;
+  document.getElementById('run-compare-actions').hidden = count === 0;
+  document.querySelector('.run-compare').toggleAttribute('data-ticked', count > 0);
+  document.getElementById('compare-runs').disabled = count < 2 || count > 8;
+  document.getElementById('compare-experiment').disabled = count !== 2;
+  document.getElementById('run-compare-hint').textContent = count === 0 ? 'To compare, open a test and tick two to eight of its runs.' :
+    count === 1 ? '1 run ticked. Tick at least one more of the same test.' :
+      count > 8 ? `${count} runs ticked. Eight is the most.` : `${count} runs ticked.`;
+}
 async function refreshBenchmarks() {
   const status = document.getElementById('benchmarks-status');
   const cards = document.getElementById('benchmark-runs');
   try {
     const result = await api('/api/benchmarks');
+    const openGroups = new Set([...cards.querySelectorAll('.run-group[open]')].map(group => group.dataset.test));
+    const openRuns = new Set([...cards.querySelectorAll('.run-more[open]')].map(more => more.dataset.run));
+    const versions = new Map(); const groups = new Map();
+    for (const run of result.runs) {
+      const title = suiteName(run.suite_version || run.kind);
+      if (!versions.has(title)) versions.set(title, new Set());
+      versions.get(title).add(run.suite_version);
+    }
     cards.replaceChildren();
     const existing = new Set(result.runs.map(run => run.id));
     for (const id of selectedRuns) if (!existing.has(id)) selectedRuns.delete(id);
     for (const run of result.runs) {
-      const article = document.createElement('article'); article.className = 'card';
+      const article = document.createElement('article'); article.className = 'card run-row';
       const label = document.createElement('label');
       const input = document.createElement('input'); input.type = 'checkbox'; input.value = run.id;
       input.checked = selectedRuns.has(run.id);
       input.disabled = run.kind === 'ability' && !run.coverage?.complete;
       input.addEventListener('change', () => {
         if (input.checked) selectedRuns.add(run.id); else selectedRuns.delete(run.id);
-        document.getElementById('compare-runs').disabled = selectedRuns.size < 2 || selectedRuns.size > 8;
-        const expBtn = document.getElementById('compare-experiment');
-        if (expBtn) expBtn.disabled = selectedRuns.size !== 2;
+        showRunSelection();
         document.getElementById('download-comparison').disabled = true;
         comparedRuns = [];
       });
-      label.append(input, document.createTextNode(` ${run.model} · ${run.kind}`));
+      const title = suiteName(run.suite_version || run.kind);
+      const when = document.createElement('strong'); when.textContent = runTime(run.created);
+      const score = document.createElement('span'); score.className = 'run-score'; score.textContent = runScore(run);
+      const who = document.createElement('span'); who.className = 'run-model';
+      const version = String(run.suite_version || '').match(/\/([\d.]+)$/)?.[1];
+      who.textContent = [window.argosWorkspace?.friendlyModel?.(run.model) || run.model, version && versions.get(title).size > 1 ? 'version ' + version : ''].filter(Boolean).join(' · ');
+      label.append(input, when, score, who);
       const summary = document.createElement('p');
       summary.textContent = run.kind === 'ability' ?
         `${run.summary.correct}/${run.summary.total} correct · ${run.summary.format_errors} format errors${Number.isInteger(run.summary.no_answers) ? ` · ${run.summary.no_answers} budget no-answers` : ''} · ${run.state}` :
@@ -3103,7 +3137,9 @@ async function refreshBenchmarks() {
           return `${item.size}: first token ${Number.isFinite(first) ? first.toFixed(2) + ' s' : 'unknown'}; input ${Number.isFinite(prefill) ? prefill.toFixed(1) + ' tokens/s' : 'unknown'}`;
         }).join(' · ');
       }
-      const version = document.createElement('p'); version.textContent = `${run.suite_version} · ${run.created}`;
+      const recorded = document.createElement('p'); recorded.textContent = `${run.model} · ${run.suite_version} · ${run.created}`;
+      const more = document.createElement('details'); more.className = 'run-more'; more.dataset.run = run.id; more.open = openRuns.has(run.id);
+      const moreSummary = document.createElement('summary'); moreSummary.textContent = 'Details'; more.append(moreSummary);
       if (run.qualification) {
         const q = run.qualification;
         const verdict = document.createElement('p');
@@ -3112,19 +3148,32 @@ async function refreshBenchmarks() {
           ` · Context ${run.document_context?.context ?? 'unknown'}` +
           (run.document_context?.longest_prompt_tokens_tested ? `, longest prompt ${run.document_context.longest_prompt_tokens_tested} tokens` : '') +
           '. ' + q.scope;
-        article.append(verdict);
+        more.append(verdict);
       }
-      const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Download JSON';
+      const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Download this result';
       button.addEventListener('click', () => download('/api/benchmarks/run/' + run.id, `argos-${run.id}.json`).catch(() => {
         status.textContent = 'Result download unavailable. Refresh and retry.';
       }));
-      article.append(label, summary, version, button); cards.append(article);
+      more.append(summary, recorded, button);
+      article.append(label, more);
+      if (!groups.has(title)) {
+        const group = document.createElement('details'); group.className = 'adv-details adv-fold run-group';
+        group.dataset.test = title; group.open = openGroups.has(title);
+        const head = document.createElement('summary');
+        const name = document.createElement('span'); name.textContent = title;
+        const meta = document.createElement('span'); meta.className = 'adv-summary-meta';
+        const count = result.runs.filter(other => suiteName(other.suite_version || other.kind) === title).length;
+        meta.textContent = `${count === 1 ? '1 run' : count + ' runs'} · latest ${runScore(run)}, ${runTime(run.created)}`;
+        head.append(name, meta);
+        const body = document.createElement('div'); body.className = 'adv-details-body';
+        group.append(head, body); cards.append(group); groups.set(title, body);
+      }
+      groups.get(title).append(article);
     }
-    document.getElementById('compare-runs').disabled = selectedRuns.size < 2 || selectedRuns.size > 8;
-    const expBtn = document.getElementById('compare-experiment');
-    if (expBtn) expBtn.disabled = selectedRuns.size !== 2;
-    status.textContent = result.runs.length ? `${result.runs.length} saved benchmark runs.` : 'No saved benchmarks yet.';
-    if (result.invalid_count || result.truncated) status.textContent += ' Some results need review or were omitted by display limits.';
+    showRunSelection();
+    status.textContent = result.runs.length ? `${result.truncated ? 'The newest ' : ''}${result.runs.length} ${result.runs.length === 1 ? 'run' : 'runs'} of ${groups.size} ${groups.size === 1 ? 'test' : 'different tests'}, newest first.` :
+      'No saved tests yet. Run one below.';
+    if (result.invalid_count) status.textContent += ` ${result.invalid_count} saved ${result.invalid_count === 1 ? 'result' : 'results'} could not be read.`;
 
     // Continuous experiment journey: automatic baseline retention and candidate pairing
     try {
@@ -3222,11 +3271,9 @@ async function refreshBenchmarks() {
     }
   } catch (_) {
     cards.replaceChildren(); selectedRuns.clear(); comparedRuns = [];
-    document.getElementById('compare-runs').disabled = true;
-    const expBtn = document.getElementById('compare-experiment');
-    if (expBtn) expBtn.disabled = true;
+    showRunSelection();
     document.getElementById('download-comparison').disabled = true;
-    status.textContent = 'Saved results unavailable. Refresh to retry.';
+    status.textContent = 'The saved tests could not be loaded. Reload the page to try again.';
   }
 }
 const pct = (v) => v === null || v === undefined ? 'unknown' : (v * 100).toFixed(1) + '%';
@@ -3334,6 +3381,7 @@ document.getElementById('compare-runs').addEventListener('click', async () => {
     renderMatched(output, result);
     document.getElementById('benchmarks-status').textContent = result.limitations;
     comparedRuns = ids; document.getElementById('download-comparison').disabled = false;
+    focusSection('benchmark-comparison');
   } catch (_) {
     document.getElementById('benchmarks-status').textContent = 'Select two to eight complete runs with matching suites and settings.';
   }

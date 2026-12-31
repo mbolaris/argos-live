@@ -1175,3 +1175,55 @@ body[data-view="improve"] #improve .improve-items li span { font-size: 14px; }
 body[data-view="improve"] .proctor-live-step strong { font-size: 14px; }
 body[data-view="improve"] .proctor-live-step span, body[data-view="improve"] .proctor-live-id-details > summary { font-size: 13px; }
 body[data-view="settings"] #ssh-recovery :is(p, strong, span, summary, li) { font-size: 14px; }
+/* Model Lab: one line per test, then one line per run. */
+body[data-view="lab"] main { max-width: 1040px; }
+body[data-view="lab"] #lab-header { display: block; }
+body[data-view="lab"] #workbench h2 { margin: 28px 0 0; font: 600 24px/1.2 var(--serif); }
+body[data-view="lab"] :is(#benchmarks-status, #lab-controls > p, .run-compare p, .adv-details-body > p) { max-width: 68ch; color: var(--soft); font-size: 16px; line-height: 1.5; }
+body[data-view="lab"] #lab-controls { margin-top: 32px; padding: 20px; }
+body[data-view="lab"] #lab-controls h2 { margin: 0; }
+.run-compare { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0; }
+.run-compare p { flex: 1 1 100%; margin: 0; }
+#run-compare-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+#run-compare-actions[hidden], #run-compare-actions button:is(#compare-experiment, #download-comparison):disabled { display: none; }
+#run-compare-actions button { margin: 0; }
+.run-compare[data-ticked] { position: sticky; top: 0; z-index: 3; padding: 10px 0; background: #070d15; }
+.run-groups { display: grid; gap: 8px; }
+.run-groups .run-group { margin: 0; }
+.run-groups .run-group > .adv-details-body { padding: 4px 18px; }
+.run-group > summary .adv-summary-meta { color: #a9bac9; font-size: 14px; font-weight: 400; }
+body[data-view="lab"] .run-group .run-row { padding: 6px 0; border: 0; border-radius: 0; background: none; }
+body[data-view="lab"] .run-group .run-row + .run-row { border-top: 1px solid var(--rule); }
+.run-row label { display: grid; grid-template-columns: 24px 170px 190px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.run-row label input { width: 20px; height: 20px; margin: 0; }
+body[data-view="lab"] .run-row label strong { font: 600 15px/1.4 var(--argos-sans); }
+body[data-view="lab"] .run-row label span { font-size: 15px; }
+body[data-view="lab"] .run-row { display: block; }
+.run-row .run-more { margin: 0; }
+.run-row .run-model { color: #a9bac9; }
+.run-more > summary { display: inline-flex; align-items: center; min-height: 44px; padding-left: 36px; color: var(--amber); font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
+.run-more > summary::-webkit-details-marker { display: none; }
+.run-more > :not(summary) { margin-left: 36px; }
+.run-more p { color: var(--soft); font-size: 14px; line-height: 1.55; }
+.run-more button { margin-top: 12px; margin-bottom: 8px; }
+body[data-view="lab"] :is(#benchmark-comparison, #experiment-comparison) { grid-template-columns: minmax(0, 1fr); gap: 6px; scroll-margin-top: 110px; }
+body[data-view="lab"] #benchmark-comparison table { font-size: 15px; }
+body[data-view="lab"] #benchmark-comparison summary { min-height: 44px; font-size: 15px; font-weight: 500; }
+body[data-view="lab"] :is(#benchmark-comparison, #experiment-comparison):not(:empty) { margin-bottom: 24px; }
+@media (min-width: 701px) {
+  .run-row { position: relative; }
+  .run-row label { padding-right: 90px; }
+  .run-more > summary { position: absolute; top: 6px; right: 0; padding: 0 4px; }
+}
+@media (max-width: 700px) {
+  body[data-view="lab"] main { padding: 20px 16px 110px; }
+  #run-compare-actions button { padding: 0 14px; font-size: 14px; }
+  body[data-view="lab"] #benchmark-comparison table { font-size: 14px; overflow-wrap: normal; }
+  .run-groups .run-group > .adv-details-body { padding: 4px 14px; }
+  .run-row label { grid-template-columns: 24px minmax(0, 1fr); gap: 0 12px; padding-top: 8px; }
+  .run-group > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+  .run-group > summary .adv-summary-meta { grid-column: 1; grid-row: 2; margin: 0; }
+  .run-group > summary::after { grid-column: 2; grid-row: 1 / 3; align-self: center; }
+  .run-row label > span { grid-column: 2; }
+  .run-row label input { grid-row: 1 / 4; align-self: start; }
+}

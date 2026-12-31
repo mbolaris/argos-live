@@ -47,16 +47,22 @@ try {
     value.selected_source = 'bundled';
     await route.fulfill({response, json: value});
   });
-  // One file holds Settings, Self-improvement and Model Lab. Model Lab shows the most of it, already unfolded.
-  const wholePage = url + '&view=lab';
   const at = path => new URL(path + '?token=' + new URL(url).searchParams.get('token'), url).href;
-  const response = await page.goto(wholePage);
+  const modelLab = url + '&view=lab';
+  // Settings folds everything away. These checks look inside, so they open it all.
+  const openSettings = async (go = () => page.goto(at('/settings'))) => {
+    const response = await go();
+    await page.waitForFunction(() => !document.getElementById('refresh').disabled, null, {timeout: 60000});
+    await page.evaluate(() => document.querySelectorAll('#workbench details:not(#catalog-panel)').forEach(fold => { fold.open = true; }));
+    return response;
+  };
+  const response = await openSettings();
   if (response.status() !== 200) throw new Error('Dashboard page did not load');
   await page.getByText('Live measurements refreshed. Missing measurements remain unknown.', {exact: true}).waitFor({timeout: 60000});
   if (await page.locator('#hardware .card').count() !== 8) throw new Error('Missing live status cards');
   if (await page.locator('#capabilities .card').count() !== 10) throw new Error('Missing capability cards');
   await page.waitForFunction(() => document.querySelectorAll('#model-catalog .card').length >= 8, null, {timeout: 60000});
-  await page.locator('#bundled-models').getByText('Bundled starter · qwen3:0.6b', {exact: true}).waitFor();
+  await page.locator('#bundled-models .card').getByText(/qwen3/i).first().waitFor();
   if (!(await page.locator('#bundled-models').textContent()).includes('Selected for this session.')) {
     throw new Error('Bundled source selection was not displayed');
   }
@@ -64,7 +70,10 @@ try {
     throw new Error('Model catalog should be collapsed by default on first load');
   }
   if (!(await page.locator('#chat-fallback').isDisabled())) throw new Error('Unconfigured assistant incorrectly enabled chat');
+  await page.goto(modelLab);
   await page.waitForFunction(() => document.querySelectorAll('#benchmark-runs .card').length === 4);
+  if (await page.locator('#run-compare-actions').isVisible()) throw new Error('Compare buttons showed before a run was ticked');
+  await page.evaluate(() => document.querySelectorAll('#benchmark-runs details').forEach(fold => { fold.open = true; }));
   if (await page.locator('#benchmark-runs b').count()) throw new Error('Result label was treated as markup');
   const runCards = await page.locator('#benchmark-runs .card').all();
   const runInputs = await page.locator('#benchmark-runs input').all();
@@ -119,6 +128,7 @@ try {
   const jsonDownload = await jsonPending;
   if (JSON.parse(await readFile(await jsonDownload.path(), 'utf8')).kind !== 'ability') throw new Error('Result JSON failed');
   await page.unroute('**/api/models');
+  await openSettings();
   await page.waitForFunction(() => !document.getElementById('refresh').disabled, null, {timeout: 60000});
   await page.locator('#refresh').click();
   await page.locator('#refresh').waitFor({state: 'visible'});
@@ -141,7 +151,7 @@ try {
       arena: {total: 20, completed: 1, correct: 1, format_errors: 0, receipts: [{item_id: 'probe-01', category: 'numeric', outcome: 'pass', score: 1}]}};
     await route.fulfill({json: lab});
   });
-  await page.reload();
+  await page.goto(modelLab);
   await page.locator('#lab-controls').waitFor({state: 'visible'});
   await page.locator('#lab-start').click();
   await page.waitForFunction(() => document.getElementById('lab-start').disabled &&
@@ -204,8 +214,9 @@ try {
     storageView = {...storageView, confirmed: true};
     await route.fulfill({json: {changed: false}});
   });
-  await page.reload();
-  await page.locator('#download-controls').waitFor({state: 'visible'});
+  await openSettings();
+  await page.locator('#catalog-panel').waitFor({state: 'visible'});
+  if (await page.locator('#download-controls').isVisible()) throw new Error('Settings showed download controls with no download running');
   if (await page.locator('#catalog-panel').evaluate(panel => panel.open)) {
     throw new Error('Reload should keep model catalog collapsed');
   }
@@ -227,10 +238,10 @@ try {
   if (modelCalls.length) throw new Error('Dismissal started a download');
   await page.locator('#model-catalog button').first().click();
   await page.locator('#download-confirm').click();
-  await page.waitForFunction(() => document.getElementById('download-status').textContent.includes('2.5 MiB/s'));
+  await page.waitForFunction(() => document.getElementById('download-status').textContent.includes('2.6 MB/s'));
   if (!(await page.locator('#lab-start').isDisabled())) throw new Error('Competing lab action enabled');
   await page.locator('#download-pause').click();
-  await page.waitForFunction(() => document.getElementById('download-status').textContent.includes('Paused;'));
+  await page.waitForFunction(() => document.getElementById('download-status').textContent.includes('Paused.'));
   if (modelCalls.join(',') !== 'download,pause') throw new Error('Guided download controls failed');
   await page.locator('#catalog-panel > summary').click();
   await page.locator('section:has(#models-title)').screenshot({path: 'work/dashboard-download-progress.png'});
@@ -254,7 +265,7 @@ try {
     selectionCalls.push('cancel'); selection = {...selection, active: false, phase: 'cancelled'};
     await route.fulfill({json: selection});
   });
-  await page.reload();
+  await openSettings(() => page.reload());
   await page.locator('#installed-models button').waitFor();
   if (await page.locator('#selection-controls').isVisible() || await page.locator('#selection-cancel').isVisible()) {
     throw new Error('Idle selection displays an operation or cancellation control');
@@ -298,7 +309,7 @@ try {
       can_start: action === 'stop', can_stop: action === 'start'};
     await route.fulfill({json: startup});
   });
-  await page.reload();
+  await openSettings(() => page.reload());
   await page.locator('#startup-controls').waitFor({state: 'visible'});
   if (!(await page.locator('#start-assistant').isDisabled()) || await page.locator('#stop-assistant').isDisabled()) {
     throw new Error('Managed warmup controls are incorrect');
@@ -345,18 +356,18 @@ try {
     await route.fulfill({json: {url: 'http://127.0.0.1:18789/chat#token=fixture'}});
   });
   await page.goto(url + '&view=lab#benchmarks-title');
-  await page.getByRole('heading', {name: 'Detailed test records'}).waitFor();
+  await page.getByRole('heading', {name: 'Saved tests'}).waitFor();
   await page.locator('#lab-controls').waitFor({state: 'visible'});
-  await page.getByText('Live measurements refreshed. Missing measurements remain unknown.', {exact: true}).waitFor();
+  await page.waitForFunction(() => document.getElementById('live-status').textContent.startsWith('Live measurements refreshed.'));
   await page.waitForTimeout(3500);
   if (chatHandoffs.length || new URL(page.url()).searchParams.get('view') !== 'lab') {
     throw new Error('Model lab view was redirected into chat');
   }
   await page.screenshot({path: 'work/dashboard-model-lab.png', fullPage: true});
-  await page.goto(wholePage);
+  await page.goto(at('/settings'));
   await page.waitForFunction(() => !document.getElementById('chat-fallback').disabled);
   await page.waitForTimeout(3500);
-  if (chatHandoffs.length || explicitChats.length || page.url() !== wholePage) {
+  if (chatHandoffs.length || explicitChats.length || page.url() !== at('/settings')) {
     throw new Error('Normal startup navigated away from the workspace');
   }
   await page.locator('#chat-fallback').click();
@@ -559,8 +570,8 @@ try {
     await route.fulfill({response, json: {...value, assistant: chatReady ? 'ready' : 'not-configured', chat_available: chatReady}});
   });
   await page.setViewportSize({width: 390, height: 844});
-  await page.goto(wholePage);
-  await page.getByText('Chat setup needed', {exact: true}).first().waitFor();
+  await openSettings();
+  await page.waitForFunction(() => document.getElementById('settings-action-why').textContent.includes('Finish setup'));
   if (await page.locator('#chat-fallback').isEnabled()) throw new Error('Chat opened before it was set up');
   chatReady = true;
   recovery = {available: true, status: {boot_id: recoveryBoot,
@@ -579,7 +590,7 @@ try {
   }]};
   await page.route('**/api/activity', route => route.fulfill({json: activityFixture}));
   await page.setViewportSize({width: 1200, height: 1000});
-  await page.goto(wholePage);
+  await page.goto(modelLab);
   await page.waitForFunction(() => !document.getElementById('chat-fallback')?.disabled &&
     document.querySelector('.workspace-activity')?.dataset.state === 'complete');
   const activityRowText = await page.locator('.workspace-activity-row').textContent();

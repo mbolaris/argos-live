@@ -10,7 +10,6 @@ body { margin: 0; background: radial-gradient(ellipse at 85% 0%, rgba(28, 56, 92
 main { max-width: 1160px; margin: auto; padding: 32px 32px 80px; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 @media (max-width: 640px) { main { padding: 20px 16px 64px; } }
-.header-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .deck-pill { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 9px; border: 1px solid rgba(101, 211, 197, .42); background: rgba(101, 211, 197, .1); color: #edf4fa; font-size: 13px; font-weight: 650; text-decoration: none; }
 .deck-pill:hover { border-color: var(--accent); background: rgba(101, 211, 197, .2); color: #fff; }
 .monitor-link { color: var(--accent); font-size: 13px; font-weight: 650; text-decoration: none; }
@@ -43,8 +42,6 @@ textarea { resize: vertical; }
 details { margin-top: 18px; }
 summary { cursor: pointer; min-height: 44px; display: list-item; align-content: center; font-size: 14px; font-weight: 650; color: var(--muted); }
 progress { display: block; width: 100%; height: 10px; margin-top: 14px; accent-color: var(--accent); }
-.lab-nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; overflow-x: auto; padding: 12px 0; margin: 24px 0; background: var(--canvas); scrollbar-width: thin; }
-.lab-nav a { flex: 0 0 auto; white-space: nowrap; padding: 12px 14px; text-decoration: none; font-size: 13px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; }
 [id$="-title"], #lab-controls { scroll-margin-top: 85px; }
 #stop-assistant, #lab-cancel { background: transparent; color: var(--muted); border-color: #52697b; margin-left: 8px; }
 dialog { width: min(540px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; color: var(--text); background: var(--raised); border: 1px solid #5c7a8d; border-radius: 16px; padding: 24px; }
@@ -53,17 +50,15 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; overflow-wrap: 
 th, td { text-align: left; padding: 10px 6px; border-bottom: 1px solid var(--line); }
 caption { text-align: left; font-weight: 700; padding: 12px 0; }
 #benchmark-comparison { overflow-x: auto; }
-.suite-score-section { margin-top: 26px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: #0d1721; }
-.suite-score-section h3 { margin-top: 0; }
 .suite-score-groups { display: grid; gap: 12px; }
 .suite-score-group { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .suite-score-group h4 { margin: 0 0 8px; }
-.suite-score-meta { margin: 0 0 12px; font-size: 12px; }
+.suite-score-meta { margin: 0 0 12px; font-size: 13px; }
 .suite-score-row { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(160px, 1.2fr) minmax(110px, .7fr) minmax(180px, 1.4fr); gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; }
 .suite-score-row:first-of-type { border-top: 0; }
 .suite-score-bar { height: 8px; overflow: hidden; border-radius: 8px; background: #253342; }
 .suite-score-bar > span { display: block; height: 100%; background: var(--accent); }
-.suite-score-detail { color: var(--muted); font-size: 12px; }
+.suite-score-detail { color: var(--muted); font-size: 13px; }
 @media (max-width: 600px) { .suite-score-row { grid-template-columns: 1fr; gap: 5px; } }
 /* One instrument deck. Accent denotes focus, rather than decorating every card. */
 #command-center { margin-top: 28px; padding: 28px; background: linear-gradient(135deg, #122331, #0e1824 55%); border: 1px solid #334d60; border-radius: 22px; }
@@ -114,7 +109,6 @@ caption { text-align: left; font-weight: 700; padding: 12px 0; }
 /* Live Proving Ground Test Arena */
 .lab-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
 .lab-actions button { margin-top: 0; }
-.lab-footnote { font-size: 12px; color: var(--muted); margin-top: 14px; }
 .arena-deck { margin: 14px 0; padding: 14px; background: linear-gradient(135deg, #111e2a, #0b141d); border: 1px solid #2d4658; border-radius: 14px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4); }
 .arena-hud { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .arena-hud-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -1188,7 +1182,6 @@ dialog.modal-fixed-layout[open] {
 main { max-width: 1080px; }
 h1 { margin-top: 30px; font-size: clamp(32px, 5vw, 52px); }
 .intro { max-width: none; }
-.setup-link { font-size: 13px; text-decoration: none; padding: 12px 0 12px 12px; }
 #command-center { padding: 24px; background: #0e1923; border-color: #263c4b; }
 #cc-title { font-size: 11px; }
 #command-center > details > summary::before {
@@ -1223,7 +1216,7 @@ h1 { margin-top: 30px; font-size: clamp(32px, 5vw, 52px); }
 #command-center[data-watching="true"] > details { display: none; }
 #arena { padding: 0; margin: 0 0 24px; border: 0; background: none; box-shadow: none; }
 .watch-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.watch-heading h3 { margin: 4px 0; font-size: 27px; }
+.watch-heading h2 { margin: 4px 0; font-size: 27px; }
 .watch-heading .mission-label { margin-bottom: 6px; color: var(--accent); }
 .watch-heading #lab-cancel { margin: 0; flex: 0 0 auto; }
 #watch-explainer { font-size: 13px; max-width: 65ch; }
@@ -1243,18 +1236,16 @@ h1 { margin-top: 30px; font-size: clamp(32px, 5vw, 52px); }
 .workbench > summary { color: var(--text); font-size: 16px; }
 .workbench > summary span { display: block; color: var(--muted); font-size: 12px; font-weight: 400; padding: 6px 0 4px; }
 .workbench[open] { padding-bottom: 24px; }
-.workbench .lab-nav { position: static; }
 @media (max-width: 600px) {
   main { padding: 20px 16px 48px; }
   header .brand { font-size: 17px; }
-  .setup-link { font-size: 12px; }
   h1 { margin-top: 24px; }
   .intro { font-size: 14px; }
   #command-center { padding: 18px 14px; margin-top: 24px; }
   #arena .live-card { padding: 16px 12px; }
   #arena .arena-stream-box { padding: 14px 10px; }
   #arena .arena-stream-content { font-size: 14px; max-height: 260px; }
-  .watch-heading h3 { font-size: 22px; }
+  .watch-heading h2 { font-size: 22px; }
   .watch-heading #lab-cancel { padding: 10px 12px; font-size: 12px; }
   .workbench { padding: 10px 16px; }
 }
@@ -1620,19 +1611,6 @@ body:not([data-view="settings"]) .mission-heading {
   line-height: 1.15;
 }
 body:not([data-view="settings"]) main a { color: #f2b45a; }
-body:not([data-view="settings"]) .setup-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid #56708a;
-  border-radius: 10px;
-  color: #edf4fa;
-  font-size: 15px;
-  font-weight: 600;
-  text-decoration: none;
-}
-body:not([data-view="settings"]) .setup-link:hover { background: #16283a; }
 body:not([data-view="settings"]) :is(button, a, summary, input, textarea, select):focus-visible {
   outline: 3px solid #f2b45a;
   outline-offset: 3px;
@@ -1646,7 +1624,6 @@ body:not([data-view="settings"]) #command-center {
   box-shadow: none;
 }
 body:not([data-view="settings"]) .cc-pause-notice,
-body:not([data-view="settings"]) .lab-footnote,
 body:not([data-view="settings"]) .ssh-recovery-measure-note {
   font-size: 13px;
 }
@@ -1674,24 +1651,9 @@ body:not([data-view="settings"]) :is(#chat, .mission-secondary) {
   background: none;
   color: #edf4fa;
 }
-body:not([data-view="settings"]) .lab-nav {
-  background: #070d15;
-  border-bottom: 1px solid #22364a;
-}
-body:not([data-view="settings"]) .lab-nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  background: #101d2b;
-  border-color: #22364a;
-  color: #dce7f0;
-  font-size: 14px;
-}
-body:not([data-view="settings"]) .lab-nav a:hover { background: #16283a; }
 body:not([data-view="settings"]) .card,
 body:not([data-view="settings"]) .notice,
 body:not([data-view="settings"]) .arena-deck,
-body:not([data-view="settings"]) .suite-score-section,
 body:not([data-view="settings"]) .suite-score-group {
   background: #101d2b;
   border-color: #22364a;

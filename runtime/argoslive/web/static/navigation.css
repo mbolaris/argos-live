@@ -6,7 +6,6 @@
 #argos-nav > a {color:#a6bed3;font-size:13px;min-height:28px;overflow-wrap:anywhere;text-align:center}
 #argos-nav > a::before {content:'↗';color:#65e6d1;margin-right:6px}
 html {scroll-padding-top:88px}
-body .lab-nav {position:static}
 body #assistant-status {display:block}
 body .header-actions {flex-wrap:wrap}
 @media(max-width:780px){

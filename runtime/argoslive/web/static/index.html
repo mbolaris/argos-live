@@ -15,7 +15,7 @@
 </head>
 <body>
   <main>
-    <header><h1 class="mission-heading">Model Lab</h1><div class="header-actions"><a class="setup-link" href="#models-title">Models &amp; setup ↗</a></div></header>
+    <header id="lab-header"><h1 class="mission-heading">Model Lab</h1><p class="adv-answer">Every test saved on this computer, plus two quick tests of the chat model.</p></header>
     <header id="settings-header" class="settings-header">
       <h1 class="settings-heading">Settings</h1>
       <p id="settings-answer" class="adv-answer" role="status">Checking which model answers chat…</p>
@@ -62,7 +62,6 @@
       </summary>
       <div id="settings-assistant-section-body" class="settings-section-body"></div>
     </details>
-    <nav class="lab-nav" aria-label="Workspace sections"><a href="/improve?token=__SESSION_TOKEN__">Self-improvement</a><a href="#benchmarks-title">Test performance</a><a href="/shakedown?token=__SESSION_TOKEN__">Run a test</a><a href="#storage-title">Choose model storage</a><a href="#models-title">Explore models</a><a href="#capabilities-title">Add a capability</a><a href="#hardware-title">Hardware details</a></nav>
     <section aria-labelledby="improve-title" id="improve">
       <h1 id="improve-title">Self-improvement</h1>
       <p id="improve-answer" class="adv-answer" role="status">Checking the last campaign…</p>
@@ -191,32 +190,44 @@
       </details>
     </section>
     <section aria-labelledby="benchmarks-title">
-      <h2 id="benchmarks-title">Detailed test records</h2>
-      <p>How fast does it answer, and which fixed probe items does it get right? Use those records to diagnose a specific gap; they do not rank models for your work without a matched owner-task evaluation.</p>
-      <div class="cards">
-        <article class="card"><h3>Responsiveness</h3><p>Output tokens/s measures generation speed. First-token latency measures the wait before an answer starts. Prompt tokens/s measures how quickly it reads input.</p></article>
-        <article class="card"><h3>Tested ability</h3><p>Fixed, scored tasks measure only the behaviors their prompts and scorers specify. Quick and standard provide original probes; challenge adds multi-step tasks; tool-schema checks proposed calls against explicit schemas; tool-plan adds multi-constraint selection; tool-sequence checks ordered calls. Bundled held-out items are internal transfer checks, not independent validation or a test of real tool execution. Uncalibrated Proctor practice is coaching, not ability verification.</p></article>
-        <article class="card"><h3>Improve a useful task</h3><p>1. Name a recurring task and define success. 2. Save a baseline. 3. Change one likely cause. 4. Repeat the same task and compare outcome, time, reliability, and owner effort. Treat synthetic probes as diagnostics, not the goal.</p></article>
+      <h2 id="benchmarks-title" tabindex="-1">Saved tests</h2>
+      <p id="benchmarks-status" role="status">Checking saved tests…</p>
+      <div class="run-compare">
+        <p id="run-compare-hint">To compare, open a test and tick two to eight of its runs.</p>
+        <span id="run-compare-actions" hidden><button id="compare-runs" type="button" disabled>Compare</button>
+        <button id="compare-experiment" type="button" disabled>Check one change</button>
+        <button id="download-comparison" type="button" disabled>Download</button></span>
       </div>
+      <div id="auto-comparison" class="improve-comparison" aria-live="polite"></div>
+      <div id="experiment-comparison" class="cards" aria-live="polite"></div>
+      <div id="benchmark-comparison" class="cards" aria-live="polite"></div>
+      <div id="benchmark-runs" class="run-groups"></div>
+      <p class="improve-links"><a href="/tests?token=__SESSION_TOKEN__">See scores over time →</a></p>
       <div id="lab-controls" class="notice" hidden>
-        <h3>Live proving ground</h3>
-        <p>Chat pauses while this local test runs. Watch your AI answer fixed, observable challenges with real-time streamed responses and scored receipts.</p>
+        <h2>Test the chat model now</h2>
+        <p>These two run without tools or your own instructions, so they show what the model does by itself. Chat pauses until the test ends.</p>
         <div class="lab-actions">
-          <button id="lab-start" type="button">Pause chat and run baseline trial</button>
-          <button id="lab-start-documents" type="button">Pause chat and run the document trial</button>
+          <button id="lab-start" type="button">Run the baseline test</button>
+          <button id="lab-start-documents" type="button">Run the document test</button>
         </div>
-        <p>The document trial gives your model eight short original passages. For each it must answer a question, quote the sentence that supports the answer, and say so when the passage does not contain the answer. It also writes a short summary for you to judge. Scoring is automatic and fixed in advance. It runs speed on short and medium prompts first, and qualifies short-document reading only. It says nothing about longer documents or your own files.</p>
+        <details class="adv-details adv-fold">
+          <summary>What each test checks</summary>
+          <div class="adv-details-body">
+            <p>The baseline test measures speed, then asks short questions with one right answer.</p>
+            <p>The document test measures speed, then gives the model eight short passages. For each it must answer a question, quote the sentence that supports the answer, and say so when the passage has no answer. It also writes a short summary, checked only for its format and key facts.</p>
+            <p>A good score here covers short passages only. It says nothing about long documents or your own files. Each part stops by itself after 15 minutes, and stopping early can take a minute.</p>
+          </div>
+        </details>
         <div id="lab-recipe-bar" class="lab-recipe-bar">
-          <span>Active Lab recipe: <strong id="lab-active-recipe">Standard calibration</strong></span>
+          <span>Test instructions: <strong id="lab-active-recipe">Standard calibration</strong></span>
           <button id="lab-recipe-restore" type="button" class="btn-text-action" hidden>Restore standard</button>
         </div>
         <p id="lab-status" role="status" aria-live="polite">Ready to measure your model.</p>
-        <p class="lab-footnote">Tests use fixed public prompts with tools disabled. Cancellation can take up to a backend request timeout plus cleanup. Each batch has a 15-minute limit.</p>
       </div>
       <div id="arena" class="arena-deck" hidden aria-live="polite">
-        <div class="watch-heading"><div><p class="mission-label">Live mission</p><h3>Watch your AI work</h3></div><button id="lab-cancel" type="button" disabled>Stop test</button></div>
+        <div class="watch-heading"><div><p class="mission-label">Live test</p><h2>Watch the model work</h2></div><button id="lab-cancel" type="button" disabled>Stop test</button></div>
         <p id="watch-status" class="watch-status" role="status">Getting ready…</p>
-        <p id="watch-connection" role="status" hidden>Reconnecting to your mission… Showing the last received progress.</p>
+        <p id="watch-connection" role="status" hidden>Reconnecting to the test… Showing the last received progress.</p>
         <div class="watch-progress">
           <div class="arena-progress-header">
             <span id="arena-progress-label">Starting…</span>
@@ -271,27 +282,26 @@
           <strong id="arena-summary-headline">Trial complete</strong>
           <p id="arena-summary-detail"></p>
           <div class="arena-summary-actions">
-            <button id="arena-next-action" type="button" class="mission-secondary arena-summary-btn">Review result &amp; debrief ↑</button>
+            <button id="arena-next-action" type="button" class="mission-secondary arena-summary-btn">See the saved result ↑</button>
             <button id="arena-secondary-action" type="button" class="mission-secondary arena-summary-btn" hidden>Restore standard</button>
           </div>
         </div>
       </div>
       <p id="lab-unavailable">Open Argos Setup and Assistant to run guided tests in the managed workspace.</p>
-      <p id="benchmarks-status" role="status">Checking saved benchmarks…</p>
-      <div id="benchmark-runs" class="cards"></div>
-      <section id="suite-score-section" class="suite-score-section" aria-labelledby="suite-score-title">
-        <h3 id="suite-score-title">Agent and archive evaluations</h3>
-        <p>Saved suite results by model and test setup. Scores stay separate when their harness, rubric, or review type differs.</p>
-        <p id="suite-score-status" role="status" aria-live="polite">Loading evaluation scores…</p>
+      <details id="suite-score-section" class="adv-details">
+        <summary>Older tests of other models<span id="suite-score-count" class="adv-summary-meta"></span></summary>
+        <div class="adv-details-body">
+        <p id="suite-score-status" role="status" aria-live="polite">Loading scores…</p>
         <div id="suite-score-groups" class="suite-score-groups"></div>
-      </section>
-      <button id="compare-runs" type="button" disabled>Compare selected runs</button>
-      <button id="compare-experiment" type="button" disabled>Controlled experiment comparison</button>
-      <button id="download-comparison" type="button" disabled>Download comparison CSV</button>
-      <div id="auto-comparison" class="improve-comparison" aria-live="polite"></div>
-      <div id="experiment-comparison" class="cards" aria-live="polite"></div>
-      <div id="benchmark-comparison" class="cards" aria-live="polite"></div>
-      <p>Select two to eight completed runs of the same type, suite and settings. Hardware and runtime versions can affect the results. A short startup warmup is shown separately from repeated benchmarks.</p>
+        </div>
+      </details>
+      <details class="adv-details">
+        <summary>What these scores can tell you</summary>
+        <div class="adv-details-body">
+          <p>Each test asks the same questions every time and marks them the same way. That makes it good for one thing: checking whether a change made the model better or worse at that test.</p>
+          <p>A high score on one test does not mean the model is good at your own work. Compare runs of the same test, on the same computer, and look at speed separately.</p>
+        </div>
+      </details>
     </section>
     <details id="settings-models-section" class="settings-section-fold" open>
       <summary class="settings-section-summary">
