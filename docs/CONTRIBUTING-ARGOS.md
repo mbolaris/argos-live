@@ -8,7 +8,7 @@ Start with the [current work order](NOW.md) and [implementation rules](BACKLOG.m
 |---|---|---|
 | Search and read archive guides | [Archive view](../runtime/argoslive/web/archive.py) and [browser UI](../runtime/argoslive/web/static/archive.js) | [Archive page](../tests/test_archive_page.py) |
 | Inspect a saved challenge | [Synthetic log walkthrough](PREPAREDNESS-WORK.md#inspect-a-synthetic-log) and [inspector](../scripts/offline_archive/inspect-challenge-run.py) | [Case selection and receipts](../tests/test_inspect_challenge_run.py) |
-| Review the broad baseline | [Evidence checks](HOUSEHOLD-TRIAL.md#read-only-evidence-checks) and [baseline reviewer](../scripts/review_archive_baseline.py) | [Attempt counts and verdicts](../tests/test_review_archive_baseline.py) |
+| Review the broad baseline | [Review walkthrough](ARCHIVE-BASELINE-REVIEW.md) and [baseline reviewer](../scripts/review_archive_baseline.py) | [Attempt counts and verdicts](../tests/test_review_archive_baseline.py) |
 | Compare practice records | [Ledger comparison](../scripts/check_practice_parity.py) | [Practice parity](../tests/test_practice_parity.py) |
 | Change experiment tools | [Improvement guide](SELF-IMPROVEMENT-GUIDE.md) | [Plugin tests](../tests/test-improvement-plugin.mjs) |
 

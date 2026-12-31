@@ -26,6 +26,7 @@ and they are not descriptions of current behavior.
 ## Measure
 
 - [Ability suites and scoring](ABILITY-BENCHMARK.md): quick, standard, challenge and the tool suites.
+- [Review the archive baseline](ARCHIVE-BASELINE-REVIEW.md) and identify missing evidence.
 - [Speed benchmark](SPEED-BENCHMARK.md).
 - [Saved results and comparisons](BENCHMARK-RESULTS.md).
 - [Owner-task evaluation protocol](OWNER-TASK-EVALUATION.md): when a score says something about your work,
