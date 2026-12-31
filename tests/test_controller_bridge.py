@@ -414,6 +414,141 @@ class ControllerBridgeTests(unittest.TestCase):
                     bridge.dispatch(first)
                 parent.complete()
 
+    def campaign_waiting_on_its_test(self, parent):
+        """A campaign run that ended while the evaluation it started is still running."""
+        bridge = controller_bridge.Bridge(self.home, parent,
+            session_key='agent:main:argos_proctor_improvement_owner-task',
+            task_campaign=True, owner_task_suite='pc-admin', evaluation_limit=4)
+        release, started = threading.Event(), []
+        self.addCleanup(release.set)
+
+        def child(kind, params, on_update=None):
+            started.append(kind)
+            bridge.pending = SimpleNamespace(poll=lambda: None)
+            release.wait(10)
+            bridge.pending = None
+            return {'status': 'completed', 'value': {'result': {
+                'id': 'c' * 32, 'state': 'completed', 'suite': 'openclaw-pc-admin',
+                'suite_version': 'argos-openclaw-ability/pc-admin/1.2.0',
+                'coverage': {'completed': 25, 'total': 25, 'complete': True},
+                'summary': {'correct': 17, 'total': 25, 'format_errors': 3}}, 'path': 'saved.json'}}
+
+        bridge.run_child = child
+        first, turn = self.begin(bridge)
+        bridge.session_id = first['session_id']
+        bridge.worker = SimpleNamespace(poll=lambda: None)
+        begin_evaluation = bridge.start_evaluation
+        bridge.start_evaluation = lambda params, on_update=None: begin_evaluation(
+            params, on_update=on_update, seconds=0)
+        job = bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'start-one', 'kind': 'evaluation', 'params': {}})
+        self.assertEqual(job['status'], 'running')
+        bridge.dispatch({**turn, 'op': 'ended'})
+        return bridge, first, turn, job['job_id'], release, started
+
+    def test_same_run_may_resume_while_the_test_it_started_is_running(self):
+        # Field incident 2026-12-31 (generation 1345): OpenClaw summarized the conversation during
+        # the sixth evaluation. Refusing the resumed run quarantined Toronado with every run saved.
+        for finished_meanwhile in (False, True):
+            with self.subTest(finished_meanwhile=finished_meanwhile), \
+                    workload.reserve(self.home, 'controller') as parent:
+                bridge, first, turn, job_id, release, started = self.campaign_waiting_on_its_test(parent)
+                if finished_meanwhile:
+                    release.set()
+                    bridge.evaluation_job['thread'].join(5)
+
+                resumed = bridge.dispatch(first)
+                self.assertEqual(resumed['status'], 'admitted')
+                self.assertNotEqual(resumed['turn_token'], turn['turn_token'])
+                self.assertEqual(bridge.sdk_runs_started, 2)
+                with self.assertRaises(workload.Busy):
+                    bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'old-attempt', 'kind': 'evaluation_status',
+                                     'params': {}})
+
+                turn = {**turn, 'turn_token': resumed['turn_token']}
+                status = bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'find-job',
+                                          'kind': 'evaluation_status', 'params': {}})
+                self.assertEqual((status.get('value') or status)['job_id'], job_id)
+                with self.assertRaisesRegex(ValueError, 'replayed'):
+                    bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'start-one', 'kind': 'evaluation', 'params': {}})
+                for kind, params in (('evaluation', {}), ('edit', self.EDIT), ('log', {'text': 'A note.'})):
+                    with self.assertRaises(workload.Busy):
+                        bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'second-' + kind,
+                                         'kind': kind, 'params': params})
+                release.set()
+                saved = bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'wait-one', 'kind': 'evaluation_wait',
+                                         'params': {'job_id': job_id}})
+                self.assertEqual(saved['value']['result']['id'], 'c' * 32)
+                self.assertEqual(started, ['evaluation'])
+                self.assertEqual([item['kind'] for item in bridge.outcomes], ['evaluation'])
+                self.assertEqual(bridge.campaign_evaluations_admitted, 1)
+                self.assertFalse(bridge.uncertain)
+                parent.complete()
+
+    def test_running_test_does_not_open_the_guard_for_anything_else(self):
+        def set_job(**fields):
+            return lambda bridge: bridge.evaluation_job.update(fields)
+
+        cases = {
+            'another run': (None, {'run_id': 'framework-run-2'}, 'pending-operation'),
+            'another session': (None, {'session_id': 'other-session'}, 'session-binding-mismatch'),
+            'not its own test': (lambda b: b.active.update(evaluation_calls={'start-one': 'f' * 32}), {},
+                                 'pending-operation'),
+            'no test on record': (lambda b: b.active.pop('evaluation_calls'), {}, 'pending-operation'),
+            'failed test': (set_job(error=workload.Busy(recovery=True)), {}, 'pending-operation'),
+            'finished without a result': (set_job(thread=SimpleNamespace(is_alive=lambda: False), value=None), {},
+                                          'pending-operation'),
+            'finished but its worker is still there': (
+                set_job(thread=SimpleNamespace(is_alive=lambda: False), value={'status': 'completed'}), {},
+                'pending-operation'),
+            'call without a result': (lambda b: b.active.update(host_tool_requests=2), {}, 'same-run-id'),
+            'failed call': (lambda b: b.active.update(
+                host_tool_requests=2, host_tool_failures=[{'kind': 'edit', 'error_class': 'Busy'}]), {},
+                'same-run-id'),
+            'another tool in progress': (lambda b: b.tool_lock.acquire(), {}, 'pending-operation'),
+            'worker gone': (lambda b: setattr(b, 'worker', SimpleNamespace(poll=lambda: 1)), {}, 'worker-not-live'),
+            'too many resumes': (lambda b: setattr(b, 'sdk_runs_started', controller_bridge.MAX_SDK_RUNS_PER_WORKER),
+                                 {}, 'pending-operation'),
+            'not a campaign': (lambda b: setattr(b, 'task_campaign', False), {}, 'not-campaign'),
+            'uncertain outcome': (lambda b: setattr(b, 'uncertain', True), {}, None),
+        }
+        for name, (change, request, reason) in cases.items():
+            with self.subTest(name), workload.reserve(self.home, 'controller') as parent:
+                bridge, first, _turn, _job_id, release, started = self.campaign_waiting_on_its_test(parent)
+                thread = bridge.evaluation_job['thread']
+                if change is not None:
+                    change(bridge)
+                with self.assertRaises(workload.Busy):
+                    bridge.dispatch({**first, **request})
+                self.assertEqual(bridge.last_admission_block_reason, reason)
+                self.assertTrue(bridge.active['ended'])
+                self.assertEqual(started, ['evaluation'])
+                release.set()
+                thread.join(5)
+                parent.complete()
+
+    def test_resumed_run_keeps_its_earlier_work_on_record(self):
+        def settled(bridge):
+            return bridge._campaign_turn_has_only_completed_readonly_calls(bridge.active)
+
+        with workload.reserve(self.home, 'controller') as parent:
+            bridge, first, turn, job_id, release, _started = self.campaign_waiting_on_its_test(parent)
+            turn = {**turn, 'turn_token': bridge.dispatch(first)['turn_token']}
+            release.set()
+            bridge.dispatch({**turn, 'op': 'tool', 'call_id': 'wait-one', 'kind': 'evaluation_wait',
+                             'params': {'job_id': job_id}})
+            self.assertEqual(bridge.active['calls'], {'start-one', 'wait-one'})
+            self.assertEqual(bridge.active['host_tool_requests'], 2)
+            self.assertEqual(sum(row['host_tool_requests'] for row in bridge.sdk_run_history), 0)
+            # The evaluation before the pause still needs its log receipt, and an instruction
+            # change before the pause can never pass as a read-only turn.
+            self.assertFalse(settled(bridge))
+            bridge.outcomes.append({'kind': 'log', 'status': 'appended', 'appended': True,
+                                    'logged_result_ids': ['c' * 32]})
+            self.assertTrue(settled(bridge))
+            bridge.outcomes.append({'kind': 'edit', 'call_id': 'start-one', 'status': 'changed'})
+            self.assertFalse(settled(bridge))
+            parent.complete()
+
     def test_campaign_sdk_run_rotation_requires_ended_live_bounded_idle_turn(self):
         session_key = 'agent:main:argos_proctor_improvement_owner-task'
         for state in ('not-ended', 'worker-exited', 'pending', 'tool-locked', 'run-cap'):
