@@ -466,7 +466,7 @@ function tools(extra) {
   const larger = h('button', {type: 'button', 'aria-label': 'Larger text', onclick: size(.1)}, 'A+');
   const reset = h('button', {type: 'button', title: 'Reset to 100%', onclick: () => { prefs.zoom = 1; applyLook(); }});
   const scale = h('div', {class: 'text-scale', role: 'group', 'aria-label': 'Text size'}, smaller, reset, larger);
-  const node = h('div', {class: 'tools page-tools'}, extra,
+  const node = h('div', {id: 'tools', class: 'tools page-tools'}, extra,
     h('button', {type: 'button', class: 'phone', onclick: () => go('#/')}, 'Shelves and search'),
     hasArgos ? h('a', {class: 'button phone', href: document.querySelector('.bar .argos').getAttribute('href')}, '← Back to Argos') : '',
     h('button', {type: 'button', onclick: () => editNote(app.reader.item)}, 'Note'), scale, night);
