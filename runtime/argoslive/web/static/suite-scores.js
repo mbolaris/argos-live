@@ -20,7 +20,9 @@
       status.textContent = 'No suite scores have been recorded yet.';
       return;
     }
-    status.textContent = `${data.rows.length} saved suite result${data.rows.length === 1 ? '' : 's'}${data.skipped ? ` · ${data.skipped} invalid row${data.skipped === 1 ? '' : 's'} skipped` : ''}.`;
+    const count = document.getElementById('suite-score-count');
+    if (count) count.textContent = data.rows.length === 1 ? '1 result' : `${data.rows.length} results`;
+    status.textContent = `${data.rows.length} saved result${data.rows.length === 1 ? '' : 's'}${data.skipped ? ` · ${data.skipped} invalid row${data.skipped === 1 ? '' : 's'} skipped` : ''}.`;
     const buckets = new Map();
     for (const row of data.rows) {
       const key = [row.suite, row.suite_version, row.rubric_version, row.harness, row.review_kind].join('|');
@@ -41,7 +43,7 @@
         const delta = previous ? pct(row) - pct(previous) : null;
         const line = el('div', 'suite-score-row');
         line.append(el('strong', '', row.model));
-        const score = `${row.pass}/${row.attempts} strict passes · ${row.partial} partial · ${row.fail} failed`;
+        const score = `${row.pass} of ${row.attempts} correct${row.partial ? ` · ${row.partial} partly` : ''}${row.fail ? ` · ${row.fail} wrong` : ''}`;
         line.append(el('span', '', score));
         const visualization = el('div', 'suite-score-bar');
         const fill = el('span'); fill.style.width = `${pct(row)}%`; fill.setAttribute('aria-hidden', 'true');
@@ -52,7 +54,7 @@
           row.timeout_or_run_failure ? `${row.timeout_or_run_failure} timeout/run failure` : '',
           row.offline ? 'network physically disconnected' : 'network connected',
           previous ? `${delta >= 0 ? '+' : ''}${delta} points vs prior best (${previous.model})` :
-            (comparable ? 'no comparable earlier run' : 'comparison unavailable: suite/rubric version not recorded'),
+            (comparable ? 'no comparable earlier run' : 'test version not recorded, so not compared'),
           `run ${row.run_id}`,
         ].filter(Boolean).join(' · ');
         line.append(el('span', 'suite-score-detail', detail));
@@ -60,7 +62,7 @@
       }
       groups.append(group);
     }
-    status.textContent += ' Bars show strict pass rate. Comparisons require matching recorded suite and rubric versions, harness, and review type; partial results are shown separately.';
+    status.textContent += ' Bars show the share of fully correct answers. Runs are compared only when the test and its marking rules are recorded and the same.';
   }
   fetch('/api/suite-scores', {headers: {'X-Argos-Token': token}, cache: 'no-store'})
     .then(response => { if (!response.ok) throw new Error('unavailable'); return response.json(); })

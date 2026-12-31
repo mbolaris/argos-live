@@ -295,7 +295,15 @@ try {
     !document.getElementById('arena-summary-banner').hidden, null, {timeout: 120000});
   await page.locator('#arena-next-action').getByText('See the saved result').click();
   await page.waitForFunction(() => [...document.querySelectorAll('#benchmark-runs .card')].some(card => /\d+\/\d+ correct/.test(card.textContent)), null, {timeout: 30000});
-  console.log('[PASS] Finished run saved and listed');
+  const list = await page.evaluate(() => [...document.querySelectorAll('.run-group')].map(group => ({
+    test: group.dataset.test, runs: group.querySelectorAll('.run-row').length, line: group.querySelector('summary').textContent})));
+  if (!list.length || new Set(list.map(group => group.test)).size !== list.length || list.some(group => !group.runs || !/^.+(1 run|\d+ runs) · latest /.test(group.line))) {
+    fail('Saved tests are not one line per test: ' + JSON.stringify(list));
+  }
+  for (const id of ['settings-models-section', 'settings-storage-section', 'settings-assistant-card']) {
+    if (await page.locator('#' + id).isVisible()) fail(`Model Lab repeats #${id} from Settings`);
+  }
+  console.log('[PASS] Finished run saved and listed, one line per test');
 
   // Test-only instructions can be put back to standard.
   await page.evaluate(() => post('/api/lab/recipe/select', {preset: 'concise'}).then(refreshLab));
