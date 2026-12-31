@@ -166,6 +166,21 @@ def _ended_attempt_calls_settled(active):
             requests == successes + len(failures))
 
 
+def _continued_run_record(prior):
+    """What a resumed run keeps from its ended attempt: every admitted call and its outcome.
+
+    The run is the same, so the checks after it must see its earlier work. Requests the host
+    refused were never admitted; they stay in the run history with their count.
+    """
+    successes = prior.get('host_tool_successes', 0)
+    record = {'calls': set(prior.get('calls', ())), 'host_tool_requests': successes,
+              'host_tool_successes': successes}
+    for key in ('settled_readonly_calls', 'evaluation_calls'):
+        if isinstance(prior.get(key), dict):
+            record[key] = dict(prior[key])
+    return record
+
+
 def _failure_response(error):
     """Socket reply for a request the host refused or could not run.
 
@@ -550,6 +565,10 @@ class Bridge:
                 # attempt ended, every requested host tool completed
                 # successfully or was refused while the host validated it (it
                 # never ran), and all campaign/worker gates are still clear.
+                # One piece of host work may still be open: the evaluation this same
+                # run started. OpenClaw can summarize a long conversation while that
+                # evaluation runs and then resume the run; it may only wait for it,
+                # because tool() refuses everything else until the job is consumed.
                 # The fresh turn token invalidates callbacks from the ended
                 # attempt; unfinished or otherwise failed host work remains blocked.
                 if (self.active['ended'] and
@@ -560,19 +579,22 @@ class Bridge:
                         _ended_attempt_calls_settled(self.active) and self.task_campaign and
                         self.parent.record.get('kind') == 'controller' and
                         self.session_key.startswith(campaign_prefix) and worker_alive and
-                        not self.closed and not self.uncertain and self.pending is None and
-                        not self.tool_lock.locked() and (job is None or job.get('consumed')) and
+                        not self.closed and not self.uncertain and
+                        not self.tool_lock.locked() and
+                        (self._own_evaluation_open() or
+                         self.pending is None and (job is None or job.get('consumed'))) and
                         self.sdk_runs_started < MAX_SDK_RUNS_PER_WORKER):
                     prior = self.active
                     self.sdk_run_history.append({
                         'run_id': prior['run_id'], 'ended': True,
-                        'host_tool_requests': 0,
+                        # Admitted calls move on with the run, so count only refusals here.
+                        'host_tool_requests': len(prior.get('host_tool_failures', [])),
                         'host_tool_failures': len(prior.get('host_tool_failures', [])),
                         'diagnostics': prior.get('diagnostics'),
                     })
                     self.sdk_run_history = self.sdk_run_history[-MAX_WORKER_TURN_RECORDS:]
                     self.active = {key: request[key] for key in ('run_id', 'session_id', 'session_key', 'trigger')}
-                    self.active.update(ended=False, token=secrets.token_hex(32), calls=set())
+                    self.active.update(ended=False, token=secrets.token_hex(32), **_continued_run_record(prior))
                     self.sdk_runs_started += 1
                     self.last_admission_block_reason = None
                     self.publish()
@@ -611,11 +633,28 @@ class Bridge:
             self.publish()
             return {'status': 'admitted', 'turn_token': self.active['token']}
 
+    def _own_evaluation_open(self):
+        """Whether the one unconsumed evaluation belongs to the current run and is healthy.
+
+        It must be a job this run started or waited on. While its thread is alive, `pending`
+        can only be its child: every other child runs under `tool_lock`, which the caller
+        checks. Once the thread ends, it must have left a saved result and no child.
+        """
+        job = self.evaluation_job
+        calls = self.active.get('evaluation_calls') if self.active else None
+        if (job is None or job.get('consumed') or job.get('error') is not None or
+                not isinstance(calls, dict) or job['job_id'] not in calls.values()):
+            return False
+        return job['thread'].is_alive() or self.pending is None and job.get('value') is not None
+
     def _campaign_rotation_block_reason(self, request):
         """Return a closed diagnostic enum for a refused ended-run rotation."""
         if not self.active.get('ended'):
             return 'run-not-ended'
-        if self.active.get('run_id') == request.get('run_id'):
+        # A run resumed under its own ID is refused for its unsettled calls first; with
+        # those settled, name the gate that blocked it.
+        if (self.active.get('run_id') == request.get('run_id') and
+                not _ended_attempt_calls_settled(self.active)):
             return 'same-run-id'
         worker_session = getattr(self, 'session_id', None)
         if (worker_session is None or self.active.get('session_id') != worker_session or
