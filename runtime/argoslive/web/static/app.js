@@ -4310,8 +4310,37 @@ function lastTryAnswer(item) {
   return `${got}. ${why}, so the old instructions went back.`;
 }
 // One plain answer to "what happened last time?". The full record stays below it.
+const roughLeft = seconds => {
+  const minutes = Math.max(5, Math.round(seconds / 300) * 5), hours = Math.floor(minutes / 60);
+  return [hours && `${hours} hr`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' ');
+};
+// Where a running campaign is, from the host's own counts. The time left follows campaign_now in workspace.py.
+function campaignPlace(data) {
+  const progress = data.progress || {}, runs = progress.evaluation_runs || [], run = runs.at(-1);
+  const changed = (progress.campaign_steps || []).some(step => step.tool === 'edit' && step.step_status === 'changed');
+  const limit = data.evaluation_limit, number = run?.round_number || runs.length;
+  const place = {changed, left: null, line: '', done: 0, all: 0};
+  if (!run || !Number.isInteger(run.total) || run.total < 1 || !Number.isInteger(run.completed)) return place;
+  const asking = progress.current?.state === 'thinking' && progress.current.run_id === run.run_id;
+  place.all = (limit || number) * run.total;
+  place.done = Math.min(place.all, (number - 1) * run.total + run.completed);
+  place.line = `Test run ${number}${limit ? ` of up to ${limit}` : ''} · ` + (asking ? `question ${Math.min(run.total, run.completed + 1)} of ${run.total}`
+    : `${run.completed} of ${run.total} questions done`);
+  const share = place.done / place.all;  // The first few questions say little about the pace.
+  if (limit && data.elapsed_seconds > 0 && share >= .08 && share < 1) {
+    place.left = data.elapsed_seconds * (1 - share) / share;
+    place.line += ` · about ${roughLeft(place.left)} left`;
+  }
+  return place;
+}
 function campaignAnswer(data, item = lastTry) {
   if (!data.available) return 'Campaigns are not available here.';
+  if (data.active && data.phase === 'campaign' && data.measurement_suite) {
+    const test = suiteName('argos-openclaw-ability/' + data.measurement_suite + '/'), place = campaignPlace(data);
+    const back = place.left ? new Date(Math.round((Date.now() + place.left * 1000) / 300000) * 300000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : '';
+    return (place.changed ? `Argos is testing a change to its own instructions on ${test}.` : `Argos is measuring itself on ${test} before it changes anything.`) +
+      (back ? ` Chat should be back around ${back}.` : ' Chat comes back when it finishes.');
+  }
   if (data.active) return 'A campaign is running now. Chat comes back when it finishes.';
   if (data.recovery_required || data.can_recover) return 'The last campaign stopped partway. Argos needs to recover before another one can start.';
   if (isUpdateCheck(data)) {
@@ -4364,10 +4393,12 @@ function renderImproveHistory(runs) {
   }
 }
 
+let campaignRunning = false;
 function renderImproveLive(live) {
   const card = document.getElementById('improve-live');
   // A finished test is in the list below; this card is for one that is still going.
-  if (!live || !['starting', 'running', 'stale'].includes(live.phase)) { card.hidden = true; return; }
+  // A campaign's own test is already shown above.
+  if (!live || campaignRunning || !['starting', 'running', 'stale'].includes(live.phase)) { card.hidden = true; return; }
   card.hidden = false;
   const items = live.items || [], total = live.total || items.length || 20;
   const running = live.phase === 'running' || live.phase === 'starting';
@@ -4508,6 +4539,13 @@ function renderProctorCampaignProgress(progress) {
   node.hidden = false;
 }
 
+function elapsedWords(seconds) {
+  const minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60);
+  return minutes < 1 ? 'less than a minute' : [hours && `${hours} hr`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' ');
+}
+function secondsWords(seconds) {
+  return seconds < 60 ? `${Math.round(seconds)} s` : `${Math.floor(Math.round(seconds) / 60)} min ${Math.round(seconds) % 60} s`;
+}
 function humanSuiteLabel(raw) {
   const text = String(raw || '').trim();
   if (!text) return 'Fixed suite';
@@ -4526,6 +4564,30 @@ function humanCategoryLabel(raw) {
   const cleaned = text.replace(/[-_]+/g, ' ').trim();
   return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : 'Challenge';
 }
+// A long-jobs question can run to 60 lines. It starts folded, and stays open for the next one once opened.
+let wholeQuestion = false;
+function foldLongQuestion() {
+  const question = document.getElementById('proctor-live-question'), more = document.getElementById('proctor-live-more');
+  if (!question || !more) return;
+  const long = question.textContent.length > 420 || question.textContent.split('\n').length > 8;
+  question.classList.toggle('is-folded', long && !wholeQuestion);
+  more.hidden = !long;
+  more.setAttribute('aria-expanded', String(wholeQuestion));
+  more.textContent = wholeQuestion ? 'Show less' : 'Show the whole question';
+}
+document.getElementById('proctor-live-more')?.addEventListener('click', () => { wholeQuestion = !wholeQuestion; foldLongQuestion(); });
+// A campaign can collect 144 answers, so the newest few show first.
+const NEWEST_ANSWERS = 5;
+let everyAnswer = false;
+function foldAnswers() {
+  const rows = [...document.querySelectorAll('#proctor-live-results > li')], all = document.getElementById('proctor-live-all');
+  rows.forEach((row, index) => { row.hidden = !everyAnswer && index >= NEWEST_ANSWERS; });
+  if (!all) return;
+  all.hidden = rows.length <= NEWEST_ANSWERS;
+  all.textContent = everyAnswer ? `Show only the newest ${NEWEST_ANSWERS}` : `Show all ${rows.length} answers`;
+}
+document.getElementById('proctor-live-all')?.addEventListener('click', () => { everyAnswer = !everyAnswer; foldAnswers(); });
+let liveResultsSig = '';
 function renderProctorLiveEvaluation(progress) {
   const panel = document.getElementById('proctor-live-evaluation');
   if (!panel) return;
@@ -4539,16 +4601,17 @@ function renderProctorLiveEvaluation(progress) {
   }
   panel.hidden = false;
   const practice = progress?.phase === 'practice';
+  const activeRun = runs.find(run => run.run_id === current?.run_id) || runs.at(-1);
+  const asked = activeRun ? Math.min(activeRun.total, (activeRun.completed || 0) + (current?.state === 'thinking' ? 1 : 0)) : 0;
   const title = document.getElementById('proctor-live-title');
   if (title) title.textContent = practice ? 'Proctor practice · coaching only'
-    : current?.question ? 'Live evaluation · Argos is on the clock' : 'Campaign timeline';
-  const activeRun = runs.find(run => run.run_id === current?.run_id) || runs.at(-1);
+    : current?.question && Number.isInteger(asked) && asked > 0 ? `Question ${asked} of ${activeRun.total}` : current?.question ? 'The question now' : 'Between questions';
   const boundary = document.getElementById('proctor-live-boundary');
   if (boundary) boundary.textContent = practice
     ? 'Practice is coaching only; it does not count as improvement evidence.'
     : activeRun?.suite === 'owner-recovery-decision'
       ? 'Simulated recovery fixture · decision checks only. It does not measure real recovery or owner time.'
-      : 'Fixed-suite score · useful for these questions, but it does not prove the owner’s recurring task got easier.';
+      : 'A better score here is a better score on these questions. It does not prove your own tasks got easier.';
   const timeline = document.getElementById('proctor-live-timeline');
   if (timeline) {
     const names = {inspect: 'Read its instructions', audit: 'Records check',
@@ -4619,7 +4682,7 @@ function renderProctorLiveEvaluation(progress) {
   const count = document.getElementById('proctor-live-count');
   if (count) count.textContent = practice
     ? `${practiceItems.length} practice answers recorded · feedback at the end`
-    : `${activeRun?.completed || 0}/${activeRun?.total || 0} answered · ${roundCorrect}/${roundScored.length} correct this round`;
+    : roundScored.length ? `${roundCorrect} of ${roundScored.length} right in this run` : 'No answers yet in this run';
   const bar = document.getElementById('proctor-live-progress');
   if (bar) {
     bar.hidden = practice;
@@ -4628,7 +4691,10 @@ function renderProctorLiveEvaluation(progress) {
   }
   const rounds = document.getElementById('proctor-live-rounds');
   if (rounds) {
+    const finished = run => Number.isInteger(run.total) && run.total > 0 && run.completed === run.total;
+    document.getElementById('proctor-live-rounds-wrap').hidden = !runs.some(finished);
     rounds.replaceChildren(...runs.map((run, index) => {
+      if (!finished(run)) return null;
       const scored = (run.items || []).filter(item => item.outcome !== 'unscored' && Number.isFinite(item.score));
       const correct = scored.filter(item => item.score === 1).length;
       const previous = runs.slice(0, index).reverse().find(candidate => candidate.suite === run.suite &&
@@ -4639,8 +4705,7 @@ function renderProctorLiveEvaluation(progress) {
       const previousScored = previous?.items?.filter(item => item.outcome !== 'unscored' && Number.isFinite(item.score)) || [];
       const previousCorrect = previousScored.filter(item => item.score === 1).length;
       const delta = previous && run.completed === run.total && run.items?.length === run.total &&
-        scored.length && scored.length === previousScored.length
-        ? ((correct / scored.length) - (previousCorrect / previousScored.length)) * 100 : null;
+        scored.length && scored.length === previousScored.length ? correct - previousCorrect : null;
       const latencies = scored.map(item => item.latency_seconds).filter(Number.isFinite).sort((a, b) => a - b);
       const median = latencies.length
         ? (latencies.length % 2 ? latencies[(latencies.length - 1) / 2]
@@ -4648,17 +4713,17 @@ function renderProctorLiveEvaluation(progress) {
       const card = document.createElement('article');
       card.className = 'proctor-live-round';
       const title = document.createElement('strong');
-      title.textContent = `Round ${run.round_number || index + 1} · ${humanSuiteLabel(run.suite)}`;
+      title.textContent = `Run ${run.round_number || index + 1} · ${humanSuiteLabel(run.suite)}`;
       if (run.suite_version || run.suite) title.title = run.suite_version || run.suite;
       const score = document.createElement('span');
-      score.textContent = `${correct}/${scored.length} correct` +
-        (delta === null ? '' : ` · ${delta > 0 ? '+' : ''}${delta.toFixed(0)} pp vs same test`);
+      score.textContent = `${correct} of ${scored.length} right` +
+        (delta === null ? '' : delta ? ` · ${Math.abs(delta)} ${delta > 0 ? 'more' : 'fewer'} than the run before` : ' · same as the run before');
       const model = document.createElement('small');
       model.textContent = (run.model && run.model !== 'identity pending first OpenClaw turn' ? run.model.replace(/^ollama\//i, '') : 'model identity pending') +
-        (median === null ? '' : ` · median end-to-end reply ${median.toFixed(2)} s`);
+        (median === null ? '' : ` · usually ${secondsWords(median)} an answer`);
       card.append(title, score, model);
       return card;
-    }));
+    }).filter(Boolean));
   }
   const kind = document.getElementById('proctor-live-kind');
   if (kind) {
@@ -4676,6 +4741,7 @@ function renderProctorLiveEvaluation(progress) {
   const question = document.getElementById('proctor-live-question');
   if (question) question.textContent = (current?.question || (current?.state === 'scored' ? 'Last question answered' : 'Waiting for the next question…')) +
     (current?.question_truncated ? '\n[Question excerpt truncated in the live view]' : '');
+  foldLongQuestion();
   const status = document.getElementById('proctor-live-status');
   const answer = document.getElementById('proctor-live-answer');
   const time = document.getElementById('proctor-live-time');
@@ -4719,16 +4785,26 @@ function renderProctorLiveEvaluation(progress) {
     }
   }
   const list = document.getElementById('proctor-live-results');
-  if (list) {
-    list.replaceChildren(...items.map(item => {
+  // The page asks every two seconds. Redraw only for a new answer, and keep the ones being read open.
+  const resultKey = item => [item.round, item.item_id, item.outcome].join('|');
+  const resultsSig = JSON.stringify(items.map(item => [resultKey(item), item.latency_seconds, (item.answer || '').length]));
+  if (list && resultsSig !== liveResultsSig) {
+    liveResultsSig = resultsSig;
+    document.getElementById('proctor-live-scoreboard').hidden = !items.length;
+    const open = new Set([...list.querySelectorAll('details[open]')].map(node => node.dataset.key));
+    const focused = document.activeElement?.closest?.('#proctor-live-results details')?.dataset.key;
+    list.replaceChildren(...[...items].reverse().map(item => {
       const entry = document.createElement('li');
+      const fold = document.createElement('details');
+      fold.dataset.key = resultKey(item);
+      fold.open = open.has(fold.dataset.key);
       entry.className = `proctor-live-result ${item.outcome || 'unscored'}`;
-      const heading = document.createElement('div');
+      const heading = document.createElement('summary');
       heading.className = 'proctor-live-result-heading';
       const verdictText = ({pass: '✓ Correct', wrong_answer: 'Miss', format_error: 'Format miss', unscored: 'Not scored'})[item.outcome] || 'Result';
       const summaryText = document.createElement('span');
-      summaryText.textContent = `${item.round === 'practice' ? 'Practice' : `Round ${item.round}`} · ${humanCategoryLabel(item.category)} · ${item.round === 'practice' ? 'Recorded · pending final feedback' : verdictText}` +
-        (Number.isFinite(item.latency_seconds) ? ` · ${item.latency_seconds.toFixed(2)} s` : '');
+      summaryText.textContent = `${item.round === 'practice' ? 'Practice' : `Run ${item.round}`} · ${humanCategoryLabel(item.category)} · ${item.round === 'practice' ? 'Recorded · pending final feedback' : verdictText}` +
+        (Number.isFinite(item.latency_seconds) ? ` · ${secondsWords(item.latency_seconds)}` : '');
       const idBadge = document.createElement('span');
       idBadge.className = 'proctor-live-id-tag';
       idBadge.textContent = item.item_id || '';
@@ -4742,9 +4818,12 @@ function renderProctorLiveEvaluation(progress) {
       reply.className = 'proctor-live-result-answer';
       reply.textContent = (item.answer || '(No answer text returned)') +
         (item.answer_truncated ? '\n[Response truncated by benchmark capture limit]' : '');
-      entry.append(heading, prompt, reply);
+      fold.append(heading, prompt, reply);
+      entry.append(fold);
       return entry;
     }));
+    foldAnswers();
+    if (focused) [...list.querySelectorAll('details')].find(node => node.dataset.key === focused)?.querySelector('summary').focus();
   }
 }
 
@@ -4760,6 +4839,8 @@ async function refreshProctorCampaign() {
   try {
     const data = await api('/api/proctor-campaign');
     card.hidden = !data.available;
+    campaignRunning = data.active === true;
+    if (campaignRunning) document.getElementById('improve-live').hidden = true;
     // Asked once per visit, and only when an update's check stands where the last campaign was.
     if (isUpdateCheck(data) && !lastTry) await loadLastTry().catch(() => {});
     document.getElementById('improve-answer').textContent = campaignAnswer(data);
@@ -4809,16 +4890,25 @@ async function refreshProctorCampaign() {
       running: 'running', incomplete: 'incomplete', completed: 'completed', idle: 'idle', active: 'active',
     };
     const lifecycleLabel = value => lifecycleLabels[value] || 'unverified';
+    const place = data.active && data.phase === 'campaign' ? campaignPlace(data) : {line: '', all: 0, done: 0};
     // After a finished campaign the answer above says what happened, so this line is only about starting again.
     document.getElementById('proctor-campaign-message').textContent = data.phase === 'completed' && data.can_start
       ? 'Ready to start.' : (data.message || 'Proctor status unavailable.') + measurementNote;
+    document.getElementById('proctor-campaign-message').hidden = Boolean(place.line);
+    const where = document.getElementById('proctor-campaign-place');
+    where.hidden = !place.line;
+    if (where.textContent !== place.line) where.textContent = place.line;
+    const bar = document.getElementById('proctor-campaign-bar');
+    bar.hidden = !place.all;
+    bar.max = place.all || 1;
+    bar.value = place.done;
     const technical = document.getElementById('proctor-campaign-technical');
     technical.textContent = (data.phase === 'completed' ? data.message || '' : '') +
       (data.evaluation_status ? ` Evaluation: ${lifecycleLabel(data.evaluation_status)}. Controller: ${lifecycleLabel(data.controller_status)}. Workload: ${lifecycleLabel(data.reservation_status)}.` : '');
-    technical.hidden = !technical.textContent;
+    technical.hidden = data.active || !technical.textContent;
     document.getElementById('proctor-campaign-elapsed').textContent = data.active && Number.isFinite(data.elapsed_seconds)
-      ? `${Math.floor(data.elapsed_seconds / 60)}m ${data.elapsed_seconds % 60}s` : '';
-    renderProctorCampaignProgress(data.active ? data.progress : null);
+      ? `Running for ${elapsedWords(data.elapsed_seconds)}` : '';
+    renderProctorCampaignProgress(data.active && !place.line ? data.progress : null);
     // The match view (match.js) wraps the live watch with the clock, score reveal,
     // comparison and replay. Without it the plain live watch still renders.
     if (window.proctorMatch) window.proctorMatch.onLive(data);
@@ -4864,7 +4954,8 @@ document.getElementById('proctor-campaign-start')?.addEventListener('click', asy
 document.getElementById('proctor-campaign-stop')?.addEventListener('click', async event => {
   event.currentTarget.disabled = true;
   const message = document.getElementById('proctor-campaign-message');
-  message.textContent = 'Stopping after the current host operation and preserving saved evidence…';
+  message.hidden = false;
+  message.textContent = 'Stopping at the next safe point. Finished test runs stay saved.';
   try {
     const response = await fetch('/api/proctor-campaign/stop', {
       method: 'POST', headers: {'X-Argos-Token': token || ''}, cache: 'no-store'
