@@ -200,7 +200,7 @@
     if (pages[path]) return pages[path];
     if (path === '/controls') return hash === '#message' ? 'chat' : 'settings';
     if (path === '/' || path === '' || path === '/index.html') {
-      return desktopMode && /[?&]view=(lab|missions)\b/.test(window.location.search || '') ? 'modelLab' : 'home';
+      return desktopMode && /[?&]view=lab\b/.test(window.location.search || '') ? 'modelLab' : 'home';
     }
     return '';
   }
@@ -604,7 +604,7 @@
     const targetId = { '#watch': 'arena' }[window.location.hash];
     if (targetId) {
       let target = document.getElementById(targetId);
-      if (target?.hidden) target = document.getElementById('command-center') || document.getElementById('cc-title');
+      if (target?.hidden) target = document.getElementById('lab-controls');
       if (target) target.scrollIntoView({ block: 'start' });
     } else if (window.location.hash === '#chat' || window.location.hash === '#assistant-status' || window.location.hash === '#models-title' || window.location.hash === '#improve-title') {
       const workbench = document.getElementById('workbench');

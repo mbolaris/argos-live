@@ -249,7 +249,6 @@ class HarderPracticeStaticAndScoringTests(unittest.TestCase):
         tests_html = (STATIC_DIR / "tests.html").read_text(encoding="utf-8")
         tests_css = (STATIC_DIR / "tests.css").read_text(encoding="utf-8")
         tests_js = (STATIC_DIR / "tests.js").read_text(encoding="utf-8")
-        index_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
 
         self.assertRegex(tests_html, r'<body[^>]*class="[^"]*\bhp-tests-page\b')
         self.assertLess(tests_html.index('id="harder-practice"'), tests_html.index('id="visuals"'))
@@ -265,21 +264,6 @@ class HarderPracticeStaticAndScoringTests(unittest.TestCase):
         self.assertIsNone(re.search(r"<style\b", tests_html, re.I))
         self.assertIsNone(re.search(r"\bstyle=", tests_html, re.I))
 
-        self.assertEqual(index_html.count("<!-- harder-practice:start -->"), 1)
-        self.assertEqual(index_html.count("<!-- harder-practice:end -->"), 1)
-        ac_start = index_html.index('id="auto-climb"')
-        summary_end = index_html.index("</div>", index_html.index('id="auto-climb-restart-btn"'))
-        ins_start = index_html.index("<!-- harder-practice:start -->")
-        ins_end = index_html.index("<!-- harder-practice:end -->")
-        ac_end = index_html.index("</section>", ins_end)
-        self.assertGreater(ins_start, ac_start)
-        self.assertGreater(ins_start, summary_end)
-        self.assertLess(ins_end, ac_end)
-        insertion = index_html[ins_start:ins_end]
-        self.assertIn('id="hp-climb-focus"', insertion)
-        self.assertIn('/tests.css?token=__SESSION_TOKEN__', insertion)
-        self.assertIn('/tests.js?token=__SESSION_TOKEN__', insertion)
-
         stripped = re.sub(r"/\*.*?\*/", "", tests_css, flags=re.S)
         for line in stripped.splitlines():
             s = line.strip()
@@ -292,24 +276,13 @@ class HarderPracticeStaticAndScoringTests(unittest.TestCase):
                 for part in sel.split(","):
                     p = part.strip()
                     self.assertTrue(
-                        p.startswith(("body.hp-tests-page", ".hp-", "#hp-climb-focus")),
+                        p.startswith(("body.hp-tests-page", ".hp-")),
                         f"unscoped CSS selector in tests.css: {p!r}",
                     )
 
-        hp_manual_code = tests_js.split("function initHarderClimbFocus()", 1)[0]
+        hp_manual_code = tests_js.split("if (byId('harder-practice'))", 1)[0]
         for forbidden in ("localStorage", "sessionStorage", "indexedDB", "fetch(", "XMLHttpRequest", "sendBeacon"):
             self.assertNotIn(forbidden, hp_manual_code, f"unexpected persistence/network call in Harder Practice manual JS: {forbidden}")
-        hp_focus_code = tests_js.split("function initHarderClimbFocus()", 1)[1].split("if (byId('harder-practice'))", 1)[0]
-        self.assertIn("Run harder practice", hp_focus_code)
-        self.assertNotIn("Run harder practice experiment (practice only)", hp_focus_code)
-        self.assertNotIn("setInterval(", hp_focus_code)
-        self.assertNotIn("/api/auto-climb'", hp_focus_code)
-        self.assertNotIn('"/api/auto-climb"', hp_focus_code)
-        self.assertIn("argos-auto-climb-state", hp_focus_code)
-        self.assertIn("/api/auto-climb/start-harder-practice", hp_focus_code)
-        self.assertIn("X-Argos-Token", hp_focus_code)
-        for forbidden in ("localStorage", "sessionStorage", "indexedDB", "XMLHttpRequest", "sendBeacon"):
-            self.assertNotIn(forbidden, hp_focus_code, f"unexpected persistence call in focus launcher JS: {forbidden}")
 
     def test_js_no_global_leaks_and_scorer_parity_with_python(self) -> None:
         node = shutil.which("node")

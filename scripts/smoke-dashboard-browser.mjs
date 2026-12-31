@@ -47,11 +47,10 @@ try {
     value.selected_source = 'bundled';
     await route.fulfill({response, json: value});
   });
-  // One long file holds Settings, Self-improvement and the test records. This view shows all of it.
-  const wholePage = url + '&view=missions';
+  // One file holds Settings, Self-improvement and Model Lab. Model Lab shows the most of it, already unfolded.
+  const wholePage = url + '&view=lab';
   const at = path => new URL(path + '?token=' + new URL(url).searchParams.get('token'), url).href;
   const response = await page.goto(wholePage);
-  await page.locator('#workbench > summary').click();
   if (response.status() !== 200) throw new Error('Dashboard page did not load');
   await page.getByText('Live measurements refreshed. Missing measurements remain unknown.', {exact: true}).waitFor({timeout: 60000});
   if (await page.locator('#hardware .card').count() !== 8) throw new Error('Missing live status cards');
@@ -64,7 +63,7 @@ try {
   if (await page.locator('#catalog-panel').evaluate(panel => panel.open)) {
     throw new Error('Model catalog should be collapsed by default on first load');
   }
-  if (!(await page.locator('#chat').isDisabled())) throw new Error('Unconfigured assistant incorrectly enabled chat');
+  if (!(await page.locator('#chat-fallback').isDisabled())) throw new Error('Unconfigured assistant incorrectly enabled chat');
   await page.waitForFunction(() => document.querySelectorAll('#benchmark-runs .card').length === 4);
   if (await page.locator('#benchmark-runs b').count()) throw new Error('Result label was treated as markup');
   const runCards = await page.locator('#benchmark-runs .card').all();
@@ -143,7 +142,6 @@ try {
     await route.fulfill({json: lab});
   });
   await page.reload();
-  await page.locator('#workbench > summary').click();
   await page.locator('#lab-controls').waitFor({state: 'visible'});
   await page.locator('#lab-start').click();
   await page.waitForFunction(() => document.getElementById('lab-start').disabled &&
@@ -207,7 +205,6 @@ try {
     await route.fulfill({json: {changed: false}});
   });
   await page.reload();
-  await page.locator('#workbench > summary').click();
   await page.locator('#download-controls').waitFor({state: 'visible'});
   if (await page.locator('#catalog-panel').evaluate(panel => panel.open)) {
     throw new Error('Reload should keep model catalog collapsed');
@@ -258,7 +255,6 @@ try {
     await route.fulfill({json: selection});
   });
   await page.reload();
-  await page.locator('#workbench > summary').click();
   await page.locator('#installed-models button').waitFor();
   if (await page.locator('#selection-controls').isVisible() || await page.locator('#selection-cancel').isVisible()) {
     throw new Error('Idle selection displays an operation or cancellation control');
@@ -303,7 +299,6 @@ try {
     await route.fulfill({json: startup});
   });
   await page.reload();
-  await page.locator('#workbench > summary').click();
   await page.locator('#startup-controls').waitFor({state: 'visible'});
   if (!(await page.locator('#start-assistant').isDisabled()) || await page.locator('#stop-assistant').isDisabled()) {
     throw new Error('Managed warmup controls are incorrect');
@@ -359,7 +354,6 @@ try {
   }
   await page.screenshot({path: 'work/dashboard-model-lab.png', fullPage: true});
   await page.goto(wholePage);
-  await page.locator('#workbench > summary').click();
   await page.waitForFunction(() => !document.getElementById('chat-fallback').disabled);
   await page.waitForTimeout(3500);
   if (chatHandoffs.length || explicitChats.length || page.url() !== wholePage) {
@@ -400,7 +394,6 @@ try {
     await route.fulfill({status: 202, json: {schema: 'argos-ssh-recovery-job/1', state: 'running'}});
   });
   await page.route('**/api/ssh-recovery', route => route.fulfill({json: recovery}));
-  await page.route('**/api/command-center', route => route.fulfill({json: {available: false}}));
   // Remote access lives in Settings, folded until it needs the owner.
   const openRecoveryCard = async () => {
     await page.locator('#settings-remote-section').evaluate(fold => { fold.open = true; });
@@ -557,19 +550,7 @@ try {
   }
   await page.screenshot({path: 'work/dashboard-live-proctor-watch.png', fullPage: true});
 
-  // Capture the actual Home layout with deterministic ready and owner-approval
-  // fixtures. These routes affect only this disposable browser page; no host
-  // service action is requested.
-  await page.unroute('**/api/command-center');
-  await page.route('**/api/command-center', route => route.fulfill({json: {
-    schema: 'argos-command-center/1', available: true, name: 'Argos', model: 'fixture:local-model',
-    quiet: false, report: null,
-    next_action: {id: 'baseline', title: 'Run a quick check',
-      reason: 'A short baseline gives this build a starting measurement.', action: 'baseline'},
-    build_path: null, systems: [], skill_map: null, selected_recipe: null,
-    journal: [], moment: null, unseen: 0,
-    scope: 'Fixture only. This screenshot validates layout, not system readiness.'
-  }}));
+  // The same page before and after the assistant is ready, and the summary of the latest run at its top.
   let chatReady = false;
   await page.unroute('**/api/status');
   await page.route('**/api/status', async route => {
@@ -580,10 +561,7 @@ try {
   await page.setViewportSize({width: 390, height: 844});
   await page.goto(wholePage);
   await page.getByText('Chat setup needed', {exact: true}).first().waitFor();
-  await page.locator('.chat-help').click();
-  await page.waitForFunction(() => document.activeElement.id === 'assistant-status' &&
-    document.getElementById('workbench').open);
-  await page.locator('#assistant-status').waitFor({state: 'visible'});
+  if (await page.locator('#chat-fallback').isEnabled()) throw new Error('Chat opened before it was set up');
   chatReady = true;
   recovery = {available: true, status: {boot_id: recoveryBoot,
     persistence_state: 'verified', paired_policy_valid: true, ssh_enabled: true,
@@ -602,8 +580,7 @@ try {
   await page.route('**/api/activity', route => route.fulfill({json: activityFixture}));
   await page.setViewportSize({width: 1200, height: 1000});
   await page.goto(wholePage);
-  await page.waitForFunction(() => !document.getElementById('command-center')?.hidden &&
-    document.getElementById('cc-chat-status')?.textContent === 'Chat ready' &&
+  await page.waitForFunction(() => !document.getElementById('chat-fallback')?.disabled &&
     document.querySelector('.workspace-activity')?.dataset.state === 'complete');
   const activityRowText = await page.locator('.workspace-activity-row').textContent();
   if (!activityRowText.includes('Complete') || !activityRowText.includes('Quick check') ||
@@ -619,41 +596,14 @@ try {
     throw new Error('Activity details did not preserve raw identifiers: ' + activityDetailText);
   }
   await page.locator('.workspace-activity-toggle').click();
-  if (await page.locator('#chat').isDisabled()) throw new Error('Ready Home fixture did not enable chat');
   const desktopActive = await page.locator('#argos-workspace-nav a[aria-current]').evaluateAll(nodes =>
     nodes.map(node => node.dataset.workspaceKey));
   if (desktopActive.join() !== 'models' || !(await page.locator('#argos-trail').textContent()).includes('Model Lab'))
     throw new Error('Model Lab did not say where it is: ' + JSON.stringify(desktopActive));
-  if (await page.locator('#curriculum-map').evaluate(node => node.open) ||
-      await page.locator('#cc-diagnostics-disclosure').evaluate(node => node.open)) {
-    throw new Error('Secondary disclosures should start collapsed');
-  }
-  await page.locator('#curriculum-map > summary').focus();
-  await page.locator('#curriculum-map > summary').press('Enter');
-  if (!(await page.locator('#curriculum-map').evaluate(node => node.open))) {
-    throw new Error('Skill ladder did not open from the keyboard');
-  }
-  await page.locator('#curriculum-map > summary').press('Enter');
-  await page.locator('#cc-diagnostics-disclosure > summary').focus();
-  await page.locator('#cc-diagnostics-disclosure > summary').press('Enter');
-  if (!(await page.locator('#cc-diagnostics-disclosure').evaluate(node => node.open))) {
-    throw new Error('Diagnostic panel did not open from the keyboard');
-  }
-  await page.locator('#cc-diagnostics-disclosure > summary').press('Enter');
-  for (const [width, device] of [[1200, 'desktop'], [820, 'tablet'], [390, 'phone'], [320, 'narrow']]) {
+  for (const width of [1200, 820, 390, 320]) {
     await page.setViewportSize({width, height: 844});
-    const layout = await page.locator('#cc-next').evaluate(node => {
-      const brief = node.querySelector('.mission-brief').getBoundingClientRect();
-      const assistant = node.querySelector('.assistant-brief').getBoundingClientRect();
-      return {overflow: node.scrollWidth > node.clientWidth + 1,
-        stacked: assistant.top >= brief.bottom, adjacent: assistant.left >= brief.right};
-    });
-    if (layout.overflow || !(width > 800 ? layout.adjacent : layout.stacked))
-      throw new Error('Mission layout failed at ' + width);
-    if (!await page.locator('#chat').isVisible() || await page.locator('.chat-help').isVisible())
-      throw new Error('Ready chat action missing or duplicated');
-    if (device === 'desktop' || device === 'phone')
-      await page.locator('#cc-next').screenshot({path: 'work/dashboard-home-ready-' + device + '.png'});
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (over > 1) throw new Error('Model Lab is ' + over + ' px too wide at ' + width);
   }
 
   await page.setViewportSize({width: 1200, height: 1000});

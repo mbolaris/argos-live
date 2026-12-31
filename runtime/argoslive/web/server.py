@@ -663,9 +663,8 @@ class Handler(BaseHTTPRequestHandler):
             view = {'/settings': b'settings', '/improve': b'improve'}.get(path)
             if path == '/':
                 wanted = parse_qs(urlsplit(self.path).query, max_num_fields=20).get('view', [''])[0]
-                # Guided missions is retired; its browser checks still open it by name until its code is removed.
                 view = b'lab' if wanted == 'lab' else None
-                if wanted not in ('lab', 'missions'):
+                if not view:
                     filename, mime = FILES['/home']
             try:
                 body = (ASSETS / filename).read_bytes()

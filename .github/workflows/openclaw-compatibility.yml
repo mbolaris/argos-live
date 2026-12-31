@@ -38,14 +38,13 @@ on:
       - scripts/serve-match-fixture.py
       - runtime/argoslive/proctor_match.py
       - runtime/argoslive/proctor_campaign.py
-      - scripts/smoke-journey-browser.mjs
+      - scripts/smoke-model-lab-browser.mjs
       - scripts/smoke-places-browser.mjs
       - scripts/serve-places-fixture.py
       - scripts/smoke-library-browser.mjs
       - scripts/serve-library-fixture.py
       - scripts/offline_archive/library/**
       - tests/test_archive_library.py
-      - scripts/smoke-mission-first.mjs
       - scripts/serve-journey-fixture.py
       - runtime/argoslive/web/**
       - scripts/update-addons.py
@@ -97,14 +96,13 @@ on:
       - scripts/serve-match-fixture.py
       - runtime/argoslive/proctor_match.py
       - runtime/argoslive/proctor_campaign.py
-      - scripts/smoke-journey-browser.mjs
+      - scripts/smoke-model-lab-browser.mjs
       - scripts/smoke-places-browser.mjs
       - scripts/serve-places-fixture.py
       - scripts/smoke-library-browser.mjs
       - scripts/serve-library-fixture.py
       - scripts/offline_archive/library/**
       - tests/test_archive_library.py
-      - scripts/smoke-mission-first.mjs
       - scripts/serve-journey-fixture.py
       - runtime/argoslive/web/**
       - scripts/update-addons.py
@@ -195,12 +193,9 @@ jobs:
           scripts/ci-annotate-failure.sh 'Dashboard browser smoke' node scripts/smoke-dashboard-browser.mjs
           scripts/ci-annotate-failure.sh 'Proctor match browser smoke' node scripts/smoke-proctor-match.mjs
           scripts/ci-annotate-failure.sh 'Exam room browser smoke' node scripts/smoke-exam-room-browser.mjs
-          scripts/ci-annotate-failure.sh 'Journey browser smoke' node scripts/smoke-journey-browser.mjs
+          scripts/ci-annotate-failure.sh 'Model Lab browser smoke' node scripts/smoke-model-lab-browser.mjs
           scripts/ci-annotate-failure.sh 'Home, Play and Models browser smoke' node scripts/smoke-places-browser.mjs
           scripts/ci-annotate-failure.sh 'Argos Library browser smoke' node scripts/smoke-library-browser.mjs
-          scripts/ci-annotate-failure.sh 'Mission-first browser smoke' node scripts/smoke-mission-first.mjs
-          scripts/ci-annotate-failure.sh 'Focused mission browser smoke' node scripts/smoke-mission-focus.mjs
-          scripts/ci-annotate-failure.sh 'Everyday assistant trial browser smoke' node scripts/smoke-assistant-trial.mjs
       - name: Validate schema and native recovery in disposable state
         shell: bash
         run: |

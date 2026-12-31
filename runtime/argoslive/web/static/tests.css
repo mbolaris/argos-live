@@ -1,4 +1,4 @@
-/* Test results styles (strictly scoped to body.hp-tests-page, .hp-, and #hp-climb-focus so index.html is unaffected). */
+/* Test results styles (strictly scoped to body.hp-tests-page and .hp-). */
 body.hp-tests-page *,body.hp-tests-page *::before,body.hp-tests-page *::after{box-sizing:border-box}
 body.hp-tests-page{color-scheme:dark;--mint:#65d3c5;--amber:#f2b45a;--blue:#9ab6ff;--line:#22364a;--muted:#b9c8d6;margin:0;background:#070d15;color:#edf4fa;font:16px/1.55 var(--argos-sans,system-ui,sans-serif);font-variant-numeric:tabular-nums;min-height:100vh;overflow-wrap:break-word}
 body.hp-tests-page .top,body.hp-tests-page #legend,body.hp-tests-page .bar,body.hp-tests-page .suite{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
@@ -299,37 +299,6 @@ body.hp-tests-page #comparison progress{width:100%;height:12px;accent-color:#65d
 body.hp-tests-page #comparison progress::-webkit-progress-bar{background:#1f3144}
 body.hp-tests-page #comparison progress::-webkit-progress-value{background:#65d3c5}
 
-/* Auto Climb compact Harder Practice Focus panel on index.html (strictly scoped to #hp-climb-focus). */
-#hp-climb-focus{margin:16px 0 0;padding:16px 18px;border:1px solid #22364a;border-radius:14px;background:#101d2b;color:#edf4fa;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-#hp-climb-focus *{box-sizing:border-box}
-#hp-climb-focus .hp-climb-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 12px;margin-bottom:8px}
-#hp-climb-focus .hp-climb-kicker{margin:0 0 2px;font-size:13px;font-weight:600;color:#b9c8d6}
-#hp-climb-focus h5{margin:0;font:600 18px/1.2 var(--serif,Charter,"Bitstream Charter",Georgia,serif);color:#edf4fa}
-#hp-climb-focus .hp-climb-pill{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;border:1px solid #2c6f67;background:#0f2f2c;color:#9fe9de;font-size:13px;font-weight:600;white-space:nowrap}
-#hp-climb-focus .hp-climb-summary{margin:0 0 12px;font-size:14px;color:#b9c8d6;line-height:1.5}
-#hp-climb-focus .hp-climb-queue{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 12px}
-#hp-climb-focus .hp-climb-card{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border:1px solid #22364a;border-radius:12px;background:#0a1420}
-#hp-climb-focus .hp-climb-card-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-#hp-climb-focus .hp-climb-card strong{font-size:14px;color:#edf4fa}
-#hp-climb-focus .hp-climb-count{font-size:13px;font-weight:600;color:#ffd082;white-space:nowrap}
-#hp-climb-focus .hp-climb-card p{margin:0;font-size:13px;color:#b9c8d6;line-height:1.45}
-#hp-climb-focus .hp-climb-ids{display:flex;flex-wrap:wrap;gap:6px}
-#hp-climb-focus .hp-climb-id-link{display:inline-flex;align-items:center;min-height:44px;padding:4px 10px;border-radius:8px;border:1px solid #355066;background:#101d2b;color:#edf4fa;font-size:13px;font-weight:600;text-decoration:none}
-#hp-climb-focus .hp-climb-id-link:hover,#hp-climb-focus .hp-climb-id-link:focus-visible{border-color:#f2b45a;outline:3px solid #f2b45a;outline-offset:2px}
-#hp-climb-focus .hp-climb-card-cta{margin-top:auto;font-size:14px;font-weight:600;color:#f2b45a;text-decoration:underline;text-underline-offset:3px;display:inline-flex;align-items:center;min-height:44px}
-#hp-climb-focus .hp-climb-card-cta:hover,#hp-climb-focus .hp-climb-card-cta:focus-visible{outline:3px solid #f2b45a;outline-offset:2px}
-#hp-climb-focus .hp-climb-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
-#hp-climb-focus .hp-climb-exp{margin:10px 0 10px;padding:12px 14px;border:1px solid #22364a;border-radius:12px;background:#0a1420}
-#hp-climb-focus .hp-climb-exp-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin-bottom:6px}
-#hp-climb-focus .hp-climb-exp-head strong{font-size:14px;color:#edf4fa}
-#hp-climb-focus .hp-climb-exp-copy{margin:0 0 10px;font-size:13px;color:#b9c8d6;line-height:1.45}
-#hp-climb-focus .hp-climb-exp-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-#hp-climb-focus .hp-climb-exp-actions button:disabled{opacity:.55;cursor:not-allowed}
-#hp-climb-focus .hp-climb-exp-status{font-size:13px;color:#b9c8d6}
-#hp-climb-focus .hp-climb-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #56708a;background:none;color:#edf4fa;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer;font-family:inherit}
-#hp-climb-focus .hp-climb-btn-primary{background:#f2b45a;border-color:#f2b45a;color:#1c1406;font-weight:700}
-#hp-climb-focus .hp-climb-btn:hover,#hp-climb-focus .hp-climb-btn:focus-visible{outline:3px solid #f2b45a;outline-offset:2px}
-#hp-climb-focus .hp-climb-note{margin:0;font-size:13px;color:#a9bac9;line-height:1.45}
 
 @media(max-width:960px){
   body.hp-tests-page main{padding:16px 14px 36px}
@@ -365,7 +334,6 @@ body.hp-tests-page #comparison progress::-webkit-progress-value{background:#65d3
   body.hp-tests-page .sh-stretches-panel{padding:14px}
   .hp-grid{grid-template-columns:1fr}
   .hp-drill{position:static}
-  #hp-climb-focus .hp-climb-queue{grid-template-columns:1fr}
 }
 @media(max-width:880px){
   body.hp-tests-page #visuals{grid-template-columns:1fr}
@@ -395,7 +363,7 @@ body.hp-tests-page #comparison progress::-webkit-progress-value{background:#65d3
   .hp-score-cell{min-width:0}
   .hp-root .hp-task-row{grid-template-columns:1fr}
   .hp-row-chips{justify-content:flex-start;max-width:none}
-  .hp-root .hp-pill,.hp-root .hp-select,.hp-root .hp-btn,.hp-root .hp-reset-btn,#hp-climb-focus .hp-climb-btn{min-height:44px}
+  .hp-root .hp-pill,.hp-root .hp-select,.hp-root .hp-btn,.hp-root .hp-reset-btn{min-height:44px}
 }
 body.hp-tests-page .sh-cmp-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:12px;padding-top:12px;border-top:1px solid #22364a}
 body.hp-tests-page .sh-cmp-bar label{font-size:14px;font-weight:600;color:#dce7f0}

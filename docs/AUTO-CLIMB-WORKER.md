@@ -170,10 +170,7 @@ py -m unittest discover -s tests -p 'test_auto_climb*.py' -v
 py -m unittest discover -s tests -p 'test_assistant_trial.py'
 py -m unittest discover -s tests -p 'test_model_selection.py'
 node --check runtime/argoslive/web/static/app.js
-node scripts/smoke-auto-climb.mjs
-node scripts/smoke-assistant-trial.mjs
-node scripts/smoke-mission-first.mjs
-node scripts/smoke-journey-browser.mjs
+node scripts/smoke-model-lab-browser.mjs
 ```
 
 Set `ARGOS_PYTHON` to available Python. Browser scripts resolve Playwright through

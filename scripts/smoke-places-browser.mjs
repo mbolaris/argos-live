@@ -179,7 +179,7 @@ try {
     // Guided missions is retired: its address opens Home, and the parts that moved open where they are now.
     const mission = await open('desktop', '/#mission');
     await mission.locator('#argos-workspace-nav a[aria-current]').getByText('Home').waitFor();
-    check(!await mission.locator('#command-center').count(), 'The old address still opens Guided missions');
+    check(!await mission.locator('#command-center').count(), 'The old address opens something other than Home');
     for (const [old, path] of [['/#improve-title', '/improve'], ['/#models-title', '/settings']]) {
       const moved = await open('desktop', old);
       await moved.waitForURL(url => url.pathname === path);
