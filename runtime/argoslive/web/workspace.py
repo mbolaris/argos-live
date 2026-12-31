@@ -82,6 +82,15 @@ def campaign_now(campaign):
                 seconds_left=left)
 
 
+def experimenting(server):
+    """True while a campaign is measuring a change it made. False when that cannot be read."""
+    try:
+        campaign = server.proctor_campaign.snapshot() if server.proctor_campaign else {}
+        return (campaign_now(campaign) or {}).get('changed') is True
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return False
+
+
 def snapshot(server, watch=None):
     rows = activity.snapshot()['runs']
     gaps = []
@@ -132,7 +141,8 @@ def snapshot(server, watch=None):
     evo_summary = evo_snap = None
     try:
         owner_home = getattr(server, 'owner_home', None)
-        evo_snap = evolution.snapshot(owner_home, include_rehearsals=True)
+        testing = (campaign_now(campaign) or {}).get('changed') is True
+        evo_snap = evolution.snapshot(owner_home, include_rehearsals=True, experimenting=testing)
         exps = evo_snap.get('experiments') or []
         # Tries whose saved runs show both sides of the keep rule. A skipped proposal is not one.
         measured = [item for item in exps if not item.get('synthetic_rehearsal') and item.get('verdict') and item.get('keep_check')]

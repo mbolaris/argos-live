@@ -551,8 +551,11 @@ def _commentary_for(event, comp, decision, recovery, state):
     return f"{event['phase'].title()} event ({kind.replace('_', ' ')}) by {event['actor']['label']}."
 
 
-def project(events, *, experiment_id=None, at_seq=None, now=None, stale_after_s=STALE_AFTER_S):
-    """Derive live OR replay view strictly from append-only events (pure, read-only)."""
+def project(events, *, experiment_id=None, at_seq=None, now=None, stale_after_s=STALE_AFTER_S, live=False):
+    """Derive live OR replay view strictly from append-only events (pure, read-only).
+
+    ``live`` says its campaign is known to be working, so a quiet log is not a stopped one.
+    """
     if experiment_id is not None:
         events = [e for e in events if e['experiment_id'] == experiment_id]
     effective, duplicates, corrections = _dedupe_events(events)
@@ -855,7 +858,7 @@ def project(events, *, experiment_id=None, at_seq=None, now=None, stale_after_s=
     )
     age_s = max(0, int((now_dt - last_dt).total_seconds())) if last_dt else None
     raw_state = current_event['state']
-    is_stale = bool(not is_replay and raw_state == 'running' and age_s is not None and age_s > stale_after_s)
+    is_stale = bool(not live and not is_replay and raw_state == 'running' and age_s is not None and age_s > stale_after_s)
     eff_state = 'stale' if is_stale else raw_state
     if recovery['halted']:
         eff_state = 'interrupted'
@@ -928,15 +931,27 @@ def project(events, *, experiment_id=None, at_seq=None, now=None, stale_after_s=
     }
 
 
-def list_experiments(events, *, now=None):
+def _under_test(projections):
+    """The newest unfinished real experiment that has gone quiet, or None."""
+    quiet = [p for p in projections if p['is_stale'] and not p['meta']['synthetic_rehearsal']]
+    return max(quiet, key=lambda p: p['last_event_at'] or '')['experiment_id'] if quiet else None
+
+
+def list_experiments(events, *, now=None, experimenting=False):
+    """One row per experiment, running ones first.
+
+    The log gains entries when a change is made and when it is decided, which can be hours apart.
+    ``experimenting`` says a campaign is measuring a change right now, so that experiment is running.
+    """
     by_id = {}
     for ev in events:
         by_id.setdefault(ev['experiment_id'], []).append(ev)
+    projections = {exp_id: proj for exp_id, grp in by_id.items() if (proj := project(grp, now=now))}
+    current = _under_test(projections.values()) if experimenting else None
+    if current:
+        projections[current] = project(by_id[current], now=now, live=True)
     items = []
-    for exp_id, grp in by_id.items():
-        proj = project(grp, now=now)
-        if not proj:
-            continue
+    for exp_id, proj in projections.items():
         items.append({
             'experiment_id': exp_id,
             'title': proj['meta']['title'],
@@ -963,7 +978,7 @@ def load_store_events(home=None):
     return EventStore(target).read_all()
 
 
-def snapshot(home=None, *, include_rehearsals=True, now=None):
+def snapshot(home=None, *, include_rehearsals=True, now=None, experimenting=False):
     from . import evolution_rehearsals
     stored, corrupt = load_store_events(home)
     combined = list(stored)
@@ -974,11 +989,11 @@ def snapshot(home=None, *, include_rehearsals=True, now=None):
         'available': True,
         'corrupt_lines': corrupt,
         'has_live_experiments': bool(stored),
-        'experiments': list_experiments(combined, now=now),
+        'experiments': list_experiments(combined, now=now, experimenting=experimenting),
     }
 
 
-def experiment_view(experiment_id, *, home=None, include_rehearsals=True, at_seq=None, now=None):
+def experiment_view(experiment_id, *, home=None, include_rehearsals=True, at_seq=None, now=None, experimenting=False):
     if not _valid_id(experiment_id):
         raise EvolutionError('Invalid experiment_id')
     from . import evolution_rehearsals
@@ -988,4 +1003,7 @@ def experiment_view(experiment_id, *, home=None, include_rehearsals=True, at_seq
         combined = evolution_rehearsals.events_for(experiment_id)
     if not combined:
         return None
-    return project(combined, experiment_id=experiment_id, at_seq=at_seq, now=now)
+    live = experimenting and at_seq is None and any(
+        row['experiment_id'] == experiment_id and row['state'] == 'running'
+        for row in list_experiments(stored, now=now, experimenting=True))
+    return project(combined, experiment_id=experiment_id, at_seq=at_seq, now=now, live=live)
