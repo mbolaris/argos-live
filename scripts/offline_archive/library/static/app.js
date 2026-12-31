@@ -90,6 +90,7 @@ function marked(text, query) {
   return text.split(new RegExp(`(${words.join('|')})`, 'giu')).map((part, i) => i % 2 ? h('mark', {}, part) : part);
 }
 function show(title, ...nodes) {
+  app.reader?.stopFollowing?.();
   app.reader = null;
   document.body.classList.remove('reading');
   document.title = title ? `${title} · Argos Library` : 'Argos Library';
@@ -461,25 +462,87 @@ function tools(extra) {
   const save = h('button', {type: 'button', title: 'Save this page (S)', onclick: toggleSave});
   const night = h('button', {type: 'button', onclick: () => { prefs.night = !prefs.night; applyLook(); }}, 'Night');
   const hasArgos = Boolean(document.querySelector('.bar .argos'));
-  const node = h('div', {class: 'tools', id: 'tools'}, extra,
+  const smaller = h('button', {type: 'button', 'aria-label': 'Smaller text', onclick: size(-.1)}, 'A−');
+  const larger = h('button', {type: 'button', 'aria-label': 'Larger text', onclick: size(.1)}, 'A+');
+  const reset = h('button', {type: 'button', title: 'Reset to 100%', onclick: () => { prefs.zoom = 1; applyLook(); }});
+  const scale = h('div', {class: 'text-scale', role: 'group', 'aria-label': 'Text size'}, smaller, reset, larger);
+  const node = h('div', {class: 'tools page-tools'}, extra,
     h('button', {type: 'button', class: 'phone', onclick: () => go('#/')}, 'Shelves and search'),
     hasArgos ? h('a', {class: 'button phone', href: document.querySelector('.bar .argos').getAttribute('href')}, '← Back to Argos') : '',
-    h('button', {type: 'button', onclick: () => editNote(app.reader.item)}, 'Note'),
-    h('button', {type: 'button', 'aria-label': 'Smaller text', onclick: size(-.1)}, 'A−'),
-    h('button', {type: 'button', 'aria-label': 'Larger text', onclick: size(.1)}, 'A+'), night);
-  const more = h('button', {type: 'button', class: 'phone', 'aria-label': 'Page tools', 'aria-expanded': 'false', 'aria-controls': 'tools', onclick: () => {
-    more.setAttribute('aria-expanded', String(node.classList.toggle('open')));
+    h('button', {type: 'button', onclick: () => editNote(app.reader.item)}, 'Note'), scale, night);
+  // Move the same controls into a native modal on small screens.
+  const drawer = h('dialog', {class: 'page-drawer', 'aria-labelledby': 'tools-title'},
+    h('div', {class: 'drawer-head'}, h('h2', {id: 'tools-title'}, 'Page tools'),
+      h('button', {type: 'button', onclick: () => drawer.close()}, 'Done')));
+  const more = h('button', {type: 'button', class: 'phone', 'aria-label': 'Page tools', 'aria-haspopup': 'dialog', onclick: () => {
+    drawer.append(node);
+    drawer.showModal();
   }}, '⋯');
-  // Text size and night mode stay open, so they can be tried out.
-  node.addEventListener('click', event => { if (!/^(A[−+]|Night)/.test(event.target.textContent)) { node.classList.remove('open'); more.setAttribute('aria-expanded', 'false'); } });
-  return {save, night, nodes: [save, more, node]};
+  drawer.addEventListener('close', () => drawer.before(node));
+  drawer.addEventListener('click', event => {
+    if (event.target === drawer) drawer.close();
+    const action = event.target.closest('button, a');
+    if (action && node.contains(action) && !scale.contains(action) && action !== night) drawer.close();
+  }, true);
+  return {save, more, night, smaller, larger, reset, nodes: [save, more, node, drawer]};
+}
+PHONE.addEventListener('change', () => document.querySelector('.page-drawer[open]')?.close());
+// Keep the same block under the reading line when a guide reflows. Store only
+// its index and relative position, never the text or a reference to a past page.
+function readingIndex(blocks, line) {
+  let low = 0, high = blocks.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (blocks[mid].getBoundingClientRect().top <= line) low = mid + 1;
+    else high = mid;
+  }
+  return low - 1;
+}
+function guideLine() {
+  const header = document.querySelector('.bar').offsetHeight;
+  const picker = NARROW.matches ? document.querySelector('.contents summary') : null;
+  return header + (picker?.offsetHeight || 0) + 32;
+}
+function rememberPlace() {
+  const place = {y: scrollY};
+  const blocks = app.reader?.blocks;
+  if (!blocks || !scrollY) return place;
+  const line = guideLine();
+  const index = readingIndex(blocks, line);
+  if (index < 0) return place;
+  const {top, height} = blocks[index].getBoundingClientRect();
+  const offset = line - top;
+  const fixed = offset <= 20 || !height;
+  // Keep headings near the top steady. Farther into a paragraph, track the
+  // fraction read as lines wrap. Preserve gaps between blocks in pixels.
+  place.block = {index, fraction: fixed ? 0 : Math.min(1, offset / height),
+    gap: fixed ? offset : Math.max(0, offset - height)};
+  return place;
+}
+function restorePlace(place) {
+  const block = place.block && app.reader?.blocks?.[place.block.index];
+  if (!block) return scrollTo(0, place.y);
+  const {top, height} = block.getBoundingClientRect();
+  scrollBy(0, top + height * place.block.fraction + place.block.gap - guideLine());
 }
 function applyLook() {
   const reader = app.reader;
   if (!reader) return;
-  reader.tools.night.setAttribute('aria-pressed', String(prefs.night));
+  const {night, smaller, larger, reset} = reader.tools;
+  const percent = Math.round(prefs.zoom * 100);
+  reset.textContent = `${percent}%`;
+  reset.setAttribute('aria-label', `Text size ${percent}%, reset to 100%`);
+  smaller.disabled = percent <= 70;
+  larger.disabled = percent >= 200;
+  night.setAttribute('aria-pressed', String(prefs.night));
   if (reader.frame) reader.frame.contentWindow?.postMessage({library: 1, type: 'look', night: prefs.night, zoom: prefs.zoom}, app.pages);
-  else { reader.paper.style.fontSize = `${prefs.zoom}em`; reader.paper.classList.toggle('dark', prefs.night); }
+  else {
+    const size = `${prefs.zoom}em`;
+    const place = reader.paper.style.fontSize && reader.paper.style.fontSize !== size && rememberPlace();
+    reader.paper.style.fontSize = size;
+    reader.paper.classList.toggle('dark', prefs.night);
+    if (place) restorePlace(place);
+  }
 }
 function paintSave() {
   if (!app.reader) return;
@@ -680,31 +743,93 @@ async function guide(path, at) {
   const bar = tools([h('button', {type: 'button', onclick: () => print()}, 'Print'), entry.pdf ? h('a', {class: 'button', href: `#/pdf/${segments(entry.pdf)}`}, 'Original PDF') : '']);
   const list = heads.filter(x => x.level > 1 && x.level < 4 && x.text.length > 2).slice(0, 250);
   const paper = h('article', {class: 'paper'}, nodes, entry.truncated ? h('p', {}, 'This document is cut off here. Open the original PDF for the rest.') : '');
-  const jumps = list.map(x => h('button', {type: 'button', class: x.level > 2 ? 'sub' : null, onclick: () => x.node.scrollIntoView()}, x.text));
+  const contents = h('details', {class: 'contents'});
+  const current = h('span', {class: 'current-section'});
+  const jumps = list.map(x => h('button', {type: 'button', class: x.level > 2 ? 'sub' : null, onclick: () => {
+    if (NARROW.matches) contents.open = false;
+    x.node.tabIndex = -1;
+    x.node.focus({preventScroll: true});
+    x.node.scrollIntoView();
+  }}, x.text));
+  contents.append(h('summary', {}, 'On this page', current), h('nav', {'aria-label': 'On this page'}, jumps));
   const about = h('dl', {class: 'about'}, h('dt', {}, 'Source'), h('dd', {}, inline(entry.source || 'Given in the document')), h('dt', {}, 'License'), h('dd', {}, entry.license || 'Given in the document'),
     entry.changed ? [h('dt', {}, 'Last changed'), h('dd', {}, longDay(entry.changed))] : '');
-  const aside = h('aside', {}, entry.kind === 'historical' ? h('p', {class: 'caution'}, 'This is an old cookbook. Use the field guides for food safety and preserving.') : '',
-    list.length > 2 ? h('details', {class: 'contents', open: !NARROW.matches}, h('summary', {}, 'On this page'), h('nav', {'aria-label': 'On this page'}, jumps)) : '',
-    NARROW.matches ? '' : about);
-  if (NARROW.matches) paper.append(about);
-  show(entry.title, h('div', {class: 'guidebar'}, backButton(), bar.nodes), h('div', {class: 'desk'}, paper, aside));
-  app.reader = {item, paper, tools: bar};
+  const caution = entry.kind === 'historical' ? h('p', {class: 'caution'}, 'This is an old cookbook. Use the field guides for food safety and preserving.') : null;
+  const toolbar = h('div', {class: 'guidebar'}, backButton(), bar.nodes);
+  const aside = h('aside', {}, list.length > 2 ? contents : '');
+  if (list.length > 2) {
+    // Keep the same dialog trigger beside the section picker as the guide scrolls.
+    bar.more.textContent = 'Aa';
+    aside.append(bar.more);
+  }
+  function layout() {
+    contents.open = !NARROW.matches;
+    const info = NARROW.matches ? paper : aside;
+    if (caution) info.prepend(caution);
+    info.append(about);
+  }
+  layout();
+  show(entry.title, toolbar, h('div', {class: 'desk'}, paper, aside));
+  const events = new AbortController();
+  const {signal} = events;
+  app.reader = {item, paper, blocks: nodes, tools: bar, stopFollowing: () => events.abort()};
+  NARROW.addEventListener('change', layout, {signal});
   paintSave(); applyLook();
-  followReading(list, jumps);
+  if (list.length > 2) followReading(list, jumps, contents, current, signal);
   if (at) heads.find(x => x.text === at)?.node.scrollIntoView();
   change({action: 'visit', item}).then(paintSave);
 }
-let watch;
-function followReading(list, jumps) {
-  // Mark the section at the top of the screen in the list beside the page.
-  watch?.disconnect();
-  if (NARROW.matches || !jumps.length) return;
-  const mark = () => {
-    const now = Math.max(0, list.findLastIndex(x => x.node.getBoundingClientRect().top < 140));
-    jumps.forEach((jump, i) => { if (i === now) jump.setAttribute('aria-current', 'true'); else jump.removeAttribute('aria-current'); });
-  };
-  watch = new IntersectionObserver(mark, {rootMargin: '-100px 0px -60% 0px'});
-  list.forEach(x => watch.observe(x.node));
+function followReading(list, jumps, contents, current, signal) {
+  const header = document.querySelector('.bar');
+  const desk = contents.closest('.desk');
+  const summary = contents.querySelector('summary');
+  const headings = list.map(x => x.node);
+  let active = -1, frame, headerHeight;
+  function mark() {
+    frame = null;
+    const top = header.offsetHeight;
+    if (top !== headerHeight) {
+      headerHeight = top;
+      desk.style.setProperty('--header-height', top + 'px');
+    }
+    const line = guideLine();
+    const atEnd = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
+    const next = atEnd ? list.length - 1 : readingIndex(headings, line);
+    if (active === next) return;
+    jumps[active]?.removeAttribute('aria-current');
+    active = next;
+    current.textContent = list[active]?.text || '';
+    jumps[active]?.setAttribute('aria-current', 'location');
+    if (!NARROW.matches && contents.open && active >= 0) {
+      const sidebar = contents.parentElement;
+      const button = jumps[active];
+      const bottom = button.offsetTop + button.offsetHeight;
+      if (button.offsetTop < sidebar.scrollTop || bottom > sidebar.scrollTop + sidebar.clientHeight) {
+        sidebar.scrollTop = button.offsetTop - sidebar.clientHeight / 2;
+      }
+    }
+  }
+  const update = () => { frame ??= requestAnimationFrame(mark); };
+  addEventListener('scroll', update, {passive: true, signal});
+  addEventListener('resize', update, {signal});
+  const observer = new ResizeObserver(update);
+  observer.observe(header);
+  observer.observe(desk);
+  signal.addEventListener('abort', () => { observer.disconnect(); cancelAnimationFrame(frame); });
+  contents.addEventListener('toggle', () => {
+    if (!contents.open || !NARROW.matches) return;
+    const nav = contents.querySelector('nav');
+    nav.scrollTop = active < 0 ? 0 : jumps[active].offsetTop - nav.clientHeight / 2;
+  });
+  contents.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !contents.open) return;
+    event.stopPropagation();
+    contents.open = false;
+    summary.focus();
+  });
+  document.addEventListener('pointerdown', event => {
+    if (NARROW.matches && !contents.contains(event.target)) contents.open = false;
+  }, {signal});
   mark();
 }
 function pdf(path) {
@@ -850,20 +975,20 @@ history.scrollRestoration = 'manual';
 const places = new Map();
 let stop = 0, stops = Date.now();
 function arriveAt() {
-  places.set(stop, scrollY);
+  places.set(stop, rememberPlace());
   const known = history.state?.stop;
   stop = known ?? ++stops;
   if (known === undefined) history.replaceState({...history.state, stop}, '');
-  return known === undefined ? 0 : places.get(stop) || 0;
+  return places.get(stop);
 }
 async function route() {
   const run = ++app.run, place = arriveAt();
-  const isReturning = place > 0;
-  await openView();
+  // An explicit heading starts a fresh visit. Back and Forward use the saved passage.
+  await openView(Boolean(place));
   // Only if the reader has not started scrolling while the page was loading.
   if (run === app.run) {
-    if (isReturning) {
-      requestAnimationFrame(() => { if (run === app.run && scrollY < 5) scrollTo(0, place); });
+    if (place) {
+      requestAnimationFrame(() => { if (run === app.run && scrollY < 5) restorePlace(place); });
     } else if (location.hash.startsWith('#/search?')) {
       scrollTo(0, 0);
     }
@@ -871,9 +996,9 @@ async function route() {
 }
 document.addEventListener('click', event => {
   const a = event.target.closest?.('a[href^="#/"]');
-  if (a) places.set(stop, scrollY);
+  if (a) places.set(stop, rememberPlace());
 });
-function openView() {
+function openView(restoring) {
   $('toast').hidden = true;
   closeHints();
   const [path, search = ''] = (location.hash.slice(1) || '/').split('?');
@@ -892,7 +1017,7 @@ function openView() {
   if (view !== 'search') box.value = '';
   if (view !== 'read' && app.race) endRace();
   const views = {
-    search: () => results(params), read: () => read(rest[0], rest.slice(1).join('/'), params.get('at') || ''), guide: () => guide(rest.join('/'), params.get('at') || ''),
+    search: () => results(params), read: () => read(rest[0], rest.slice(1).join('/'), params.get('at') || ''), guide: () => guide(rest.join('/'), restoring ? '' : params.get('at') || ''),
     pdf: () => pdf(rest.join('/')), shelf: () => shelf(rest[0], params.get('topic')), cook: () => cook(params), race: raceHome, saved, trail,
   };
   return (Object.hasOwn(views, view) ? views[view] : home)();

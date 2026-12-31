@@ -132,3 +132,63 @@ test('atlas helpers produce readable counts, metadata, and combined topic/type/t
   assert.equal(filtered.rows.length, 1);
   assert.equal(filtered.rows[0].item.path, 'core/water/emergency-water.md');
 });
+
+const readerSource = readFileSync(new URL('../scripts/offline_archive/library/static/app.js', import.meta.url), 'utf8');
+function readerFixture() {
+  const history = {state: null, replaceState(state) { this.state = state; }};
+  const browser = {
+    history, location: {hash: '#/guide/sky?at=Stars'}, scrollY: 0,
+    app: {run: 0, reader: null}, NARROW: {matches: true}, URLSearchParams,
+    document: {
+      querySelector: selector => ({offsetHeight: selector === '.bar' ? 62 : 44}),
+      querySelectorAll: () => [], addEventListener() {},
+    },
+    requestAnimationFrame: fn => fn(),
+    scrollTo: (_, y) => { browser.scrollY = y; },
+    scrollBy: (_, dy) => { browser.scrollY += dy; },
+    $: () => ({}), box: {}, closeHints() {}, raceHome() {}, trail() {},
+    saved() { browser.app.reader = null; browser.scrollY = 0; },
+    guide(path, at) {
+      browser.app.reader = {blocks: browser.blocks};
+      browser.scrollY = at === 'Stars' ? 300 : 0;
+    },
+  };
+  browser.blocks = [100, 400, 900].map(top => ({
+    top, height: 400,
+    getBoundingClientRect() { return {top: this.top - browser.scrollY, height: this.height}; },
+  }));
+  const helpers = readerSource.slice(readerSource.indexOf('function readingIndex('), readerSource.indexOf('function applyLook('));
+  const routing = readerSource.slice(readerSource.indexOf('const places = new Map()'), readerSource.indexOf('function takeLibrary('));
+  return runInNewContext(helpers + routing + '\n({route, rememberPlace, restorePlace, browser: globalThis})', browser);
+}
+
+test('a heading link starts at its target but Back restores the later passage after reflow', async () => {
+  const {route, browser} = readerFixture();
+  await route();
+  assert.equal(browser.scrollY, 300);
+  const visit = browser.history.state;
+  browser.scrollY = 962; // The reading line is halfway through the third paragraph.
+  browser.history.state = null;
+  browser.location.hash = '#/saved';
+  await route();
+  browser.blocks[2].top = 1200;
+  browser.blocks[2].height = 600;
+  browser.history.state = visit;
+  browser.location.hash = '#/guide/sky?at=Stars';
+  await route();
+  assert.equal(browser.scrollY, 1200 + 300 - 138);
+});
+
+test('zoom keeps a heading steady and preserves a deliberate return to the top', async () => {
+  const {route, browser, rememberPlace, restorePlace} = readerFixture();
+  await route();
+  browser.scrollY = 778;
+  const place = rememberPlace();
+  browser.blocks[2].top = 1450;
+  browser.blocks[2].height *= 2;
+  restorePlace(place);
+  assert.equal(browser.blocks[2].getBoundingClientRect().top, 122);
+  browser.scrollY = 0;
+  await route();
+  assert.equal(browser.scrollY, 0);
+});
