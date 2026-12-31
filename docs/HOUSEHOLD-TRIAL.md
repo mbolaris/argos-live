@@ -69,6 +69,9 @@ python3 scripts/review_archive_baseline.py content-aware-audit.json --reviews re
 python3 scripts/check_practice_parity.py workstation.jsonl device.jsonl
 ```
 
+See the [baseline review walkthrough](ARCHIVE-BASELINE-REVIEW.md) for a synthetic run,
+exit codes and a sample verdict file.
+
 The first tool expects the frozen three-model audit with cases Q01 through Q50.
 The optional review file is a JSON array with model, case_id and verdict (pass,
 partial or fail) for each reviewed case. Keep the review rationale and source

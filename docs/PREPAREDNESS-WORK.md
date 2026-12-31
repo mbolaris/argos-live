@@ -2,7 +2,7 @@
 
 Use this walkthrough to check case selection and tool receipts before reviewing answers.
 For priorities see [Now](NOW.md). For the separate 150-attempt baseline, use the
-[read-only evidence checks](HOUSEHOLD-TRIAL.md#read-only-evidence-checks).
+[baseline review walkthrough](ARCHIVE-BASELINE-REVIEW.md).
 
 The [inspector](../scripts/offline_archive/inspect-challenge-run.py) prints one JSON line per matching record. Use a saved JSON file with a top-level `records` array. A log path alone shows every record. With no arguments the inspector uses two archive SSD logs and a preset subset of challenge cases.
 
