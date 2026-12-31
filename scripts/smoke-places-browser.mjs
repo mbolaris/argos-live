@@ -186,7 +186,7 @@ try {
     }
     const results = await open('desktop', '/tests');
     // Another check may have a run going on this shared server, and the page looks again only every 30 seconds.
-    const lastTest = results.locator('#tests-last').getByText('Last test: Quick check with');
+    const lastTest = results.locator('#tests-last').getByText('Last test: Long jobs with Chat Model');
     for (let tries = 0; tries < 8 && !await lastTest.waitFor({timeout: 5000}).then(() => true, () => false); tries++) await results.reload();
     await lastTest.waitFor({timeout: 5000}).catch(async () => check(false, 'The last test is not named: ' + await results.locator('#tests-last').textContent()));
     // Default on desktop opens the first row of Room to improve (lowest score first: Quick check) without changing the URL.

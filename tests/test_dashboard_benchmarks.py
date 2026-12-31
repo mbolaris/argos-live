@@ -1,6 +1,7 @@
 import http.client
 from contextlib import closing
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -135,6 +136,19 @@ class DashboardBenchmarkTests(unittest.TestCase):
             self.assertTrue(rows[run['id']]['qualification']['qualified'])
             self.assertEqual(rows[run['id']]['document_context']['context'], 4096)
             self.assertNotIn('qualification', rows[plain['id']])
+
+    def test_saved_runs_are_listed_by_their_own_date_not_the_file_date(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store, runs = Store(temp), []
+            for day in (3, 1, 2):
+                run = ability_result()
+                run['created'] = f'2026-12-0{day}T12:00:00+00:00'
+                store.save(run)
+                runs.append(run)
+            for run in runs:  # As if copied back from a backup: the oldest run has the newest file.
+                stamp = 2_000_000_000 - int(run['created'][8:10]) * 1000
+                os.utime(store.path(run['id']), (stamp, stamp))
+            self.assertEqual([row['created'][8:10] for row in View(store).listing()['runs']], ['03', '02', '01'])
 
     def test_bounded_read_only_projection_comparison_and_download(self):
         with tempfile.TemporaryDirectory() as temp:
