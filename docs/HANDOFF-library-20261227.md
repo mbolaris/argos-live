@@ -110,3 +110,11 @@ This closes the known gap above. The Library remembers which books it last saw o
 - An open page looks again when the owner moves to another view or comes back to the tab, at most twice a minute.
 
 Checked with stand-in drives only. The restart rule was tried read-only on the archive computer: it found no difference with both drives connected. Not checked: unplugging a real drive.
+
+## Keeping your place in a guide (Codex, version 1.4.0)
+
+Codex wrote the reader change in PR 397. This change only raises the version so it can be installed.
+
+- Changing the text size, or going back to a guide, keeps the same passage under the reading line.
+- The section list and page tools stay in reach while a guide scrolls. On a small screen the tools open as a drawer.
+- The current text size is shown as a percentage. Selecting it returns to 100%.
