@@ -40,12 +40,15 @@
         <h2 id="evo-list-title" class="evo-list-heading">All experiments</h2>
         <p id="evo-count" class="evo-count">Checking saved experiments…</p>
         <p id="evo-list-empty" class="evo-list-empty" hidden>No real experiments recorded yet. Argos creates an experiment when it tries a change to its own instructions during a self-improvement run.</p>
+        <div id="evo-key" hidden>
+          <p class="tries-key" aria-hidden="true"><span class="tries-dot is-before"></span>Before <span class="tries-dot is-after"></span>With the change <span class="tries-need"></span>Needed</p>
+        </div>
         <div id="evo-real-list" class="evo-list" role="group" aria-labelledby="evo-list-title"></div>
-        <details id="evo-rehearsal-drawer" class="adv-details adv-fold evo-rehearsals">
-          <summary><span id="evo-rehearsal-summary">Invented examples (rehearsals)</span></summary>
+        <button id="evo-show-all" class="adv-btn" type="button" hidden>Show all</button>
+        <details id="tries-help" class="adv-details adv-fold evo-rehearsals" hidden>
+          <summary><span>How to read the lines</span></summary>
           <div class="adv-details-body">
-            <p class="evo-rehearsal-note">Invented examples that test these screens offline. Never mixed with real results.</p>
-            <div id="evo-rehearsal-list" class="evo-list" role="group" aria-labelledby="evo-rehearsal-summary"></div>
+            <p class="tries-note">Share of practice questions right, from none to all. To be kept, a change has to reach the white line without doing worse on the held-out questions or adding format errors. Tries before Dec 29 show their best run before and their lowest run after.</p>
           </div>
         </details>
       </aside>
@@ -54,28 +57,27 @@
         <section id="evo-open-card" class="adv-panel evo-summary-card" aria-labelledby="evo-title">
           <div class="evo-title-block">
             <h2 id="evo-title">Loading experiment…</h2>
-            <p id="evo-raw-meta" class="evo-raw-meta"></p>
             <p id="evo-subtitle" class="adv-muted" hidden></p>
           </div>
           <div id="status-strip" class="status-strip" aria-label="Experiment state and details"></div>
           <div id="evo-story" class="evo-story">
             <div class="evo-story-part">
-              <h3 class="evo-kicker">The idea <span class="evo-kicker-note">(the experiment’s own words)</span></h3>
-              <p id="hypothesis-text" class="hypothesis-lead">—</p>
-            </div>
-            <div class="evo-story-part">
               <h3 class="evo-kicker">Result</h3>
               <p id="evo-answer" class="evo-result" role="status">Checking saved experiments…</p>
             </div>
+            <section id="evo-bar-panel" class="evo-bar-panel" aria-label="Scores of each run" hidden>
+              <div id="evo-bar-body"></div>
+              <p id="settings-note" class="evo-settings-note"></p>
+            </section>
             <div class="evo-story-part">
               <h3 class="evo-kicker">Why it was or was not kept</h3>
               <div id="evo-why" class="evo-why"></div>
             </div>
+            <div class="evo-story-part">
+              <h3 class="evo-kicker">The idea <span class="evo-kicker-note">(the experiment’s own words)</span></h3>
+              <p id="hypothesis-text" class="hypothesis-lead">—</p>
+            </div>
           </div>
-          <section id="evo-bar-panel" class="evo-bar-panel" aria-label="Scores of each run" hidden>
-            <div id="evo-bar-body"></div>
-            <p id="settings-note" class="evo-settings-note"></p>
-          </section>
           <p id="evo-error-copy" class="evo-error-copy" hidden></p>
           <div id="connection-bar" class="connection-bar" aria-live="polite">
             <span id="connection-dot" aria-hidden="true"></span>
@@ -83,18 +85,108 @@
           </div>
         </section>
 
-        <details id="tries" class="adv-details" hidden>
-          <summary><span>How close each try came</span></summary>
+        <details id="evo-record" class="adv-details evo-record">
+        <summary><span class="evo-record-name">Full record</span><span class="adv-status">Run counts, timeline, every question and the event log</span></summary>
+        <div class="adv-details-body">
+        <div id="evo-drawers" class="evo-drawers">
+        <details class="adv-details" id="arms-drawer">
+          <summary>
+            <span id="arms-title">Detailed run counts</span>
+            <span id="settings-badge" class="pill">Checking settings…</span>
+          </summary>
           <div class="adv-details-body">
-            <p class="tries-note">Share of practice questions right, from none to all. To be kept, a change has to reach the white line without doing worse on the held-out questions or adding format errors. Tries before Dec 29 show their best run before and their lowest run after.</p>
-            <p class="tries-key" aria-hidden="true"><span class="tries-dot is-before"></span>Before <span class="tries-dot is-after"></span>With the change <span class="tries-need"></span>Needed</p>
-            <div id="tries-list"></div>
+            <div id="arms-grid" class="arms-grid"></div>
+            <div id="compare-banner" class="compare-banner" aria-live="polite"></div>
           </div>
+        </details>
+
+        <details class="adv-details replay-panel" id="replay-drawer">
+          <summary>
+            <span id="replay-title">Step through the timeline</span>
+            <span class="replay-summary-meta"><span id="mode-pill" class="pill pill-live">Live</span> <span id="replay-pos" class="adv-status">0 / 0</span></span>
+          </summary>
+          <div class="adv-details-body">
+            <div class="replay-controls">
+              <button id="btn-prev" class="adv-btn btn-sq" type="button" aria-label="Previous step">‹</button>
+              <button id="btn-play" class="adv-btn adv-btn-primary" type="button" aria-pressed="false">Play</button>
+              <button id="btn-next" class="adv-btn btn-sq" type="button" aria-label="Next step">›</button>
+              <button id="btn-speed" class="adv-btn" type="button" aria-label="Toggle playback speed">1×</button>
+              <button id="btn-turn" class="adv-btn" type="button">Turning point</button>
+              <button id="btn-live" class="adv-btn" type="button">Return to live</button>
+              <input id="replay-scrub" type="range" min="0" max="0" value="0" aria-label="Select event position">
+            </div>
+            <div id="turning-points" class="tp-row" role="group" aria-label="Jump to turning points"></div>
+            <p id="commentary" class="commentary" aria-live="polite">Waiting for events…</p>
+            <ol id="stepper" class="stepper" aria-label="Experiment stages"></ol>
+          </div>
+        </details>
+
+        <details class="adv-details" id="cases-drawer">
+          <summary><span id="cases-title">Question-by-question comparison</span><span class="adv-status">Practice and validation kept separate</span></summary>
+          <div class="adv-details-body">
+            <p class="hint">Select any row to inspect reviewer notes, evidence links, comparability, and safety status. Pending questions never count as wins or losses. Held-out question ids are hidden.</p>
+            <div class="table-wrap" role="region" aria-label="Paired questions table" tabindex="0">
+              <table class="case-table">
+                <thead>
+                  <tr>
+                    <th>Question</th>
+                    <th>Stage</th>
+                    <th><span class="swatch sw-base"></span>Before</th>
+                    <th><span class="swatch sw-chall"></span>With the change</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="cases-body"></tbody>
+              </table>
+            </div>
+            <div id="case-detail" class="case-detail" aria-live="polite" hidden></div>
+          </div>
+        </details>
+
+        <details class="adv-details" id="meta-drawer">
+          <summary><span>What was planned, and who ran it</span></summary>
+          <div class="adv-details-body">
+            <div id="actors-row" class="pill-row"></div>
+            <div id="meta-grid" class="meta-grid"></div>
+          </div>
+        </details>
+
+        <details class="adv-details" id="checks-drawer">
+          <summary><span>Rule, restore check and lesson</span></summary>
+          <div class="adv-details-body">
+            <div class="tri-grid">
+              <article class="adv-inset" aria-labelledby="transfer-title">
+                <h3 id="transfer-title">Separate validation check</h3>
+                <div id="transfer-body" class="kv-list"></div>
+              </article>
+              <article class="adv-inset" aria-labelledby="decision-title">
+                <h3 id="decision-title">Rule, verdict and restore</h3>
+                <div id="decision-body" class="kv-list"></div>
+              </article>
+              <article class="adv-inset" aria-labelledby="memory-title">
+                <h3 id="memory-title">Lesson and next question</h3>
+                <div id="memory-body" class="kv-list"></div>
+              </article>
+            </div>
+          </div>
+        </details>
+
+        <details id="event-log-drawer" class="adv-details drawer">
+          <summary>
+            <span>Full event log</span>
+            <span id="event-log-count" class="pill">0</span>
+          </summary>
+          <div class="adv-details-body">
+            <div id="event-log-list" class="event-log-list"></div>
+          </div>
+        </details>
+        </div>
+        </div>
         </details>
 
         <div id="evo-empty" class="adv-empty evo-empty" hidden>
           <strong>No real experiments recorded yet.</strong>
-          <p>Argos creates an experiment when it tries a change to its own instructions during a self-improvement run. Invented examples stay in the closed section beside or above this card.</p>
+          <p>Argos creates an experiment when it tries a change to its own instructions during a self-improvement run. Invented examples stay in the closed section at the bottom of this page.</p>
           <div class="adv-actions">
             <button id="evo-empty-refresh" class="adv-btn" type="button">Check again</button>
           </div>
@@ -102,99 +194,13 @@
       </div>
     </div>
 
-    <div id="evo-drawers" class="evo-drawers">
-    <details class="adv-details" id="arms-drawer">
-      <summary>
-        <span id="arms-title">Detailed run counts</span>
-        <span id="settings-badge" class="pill">Checking settings…</span>
-      </summary>
+    <details id="evo-rehearsal-drawer" class="adv-details adv-fold evo-rehearsals">
+      <summary><span id="evo-rehearsal-summary">Invented examples (rehearsals)</span></summary>
       <div class="adv-details-body">
-        <div id="arms-grid" class="arms-grid"></div>
-        <div id="compare-banner" class="compare-banner" aria-live="polite"></div>
+        <p class="evo-rehearsal-note">Invented examples that test these screens offline. Never mixed with real results.</p>
+        <div id="evo-rehearsal-list" class="evo-list" role="group" aria-labelledby="evo-rehearsal-summary"></div>
       </div>
     </details>
-
-    <details class="adv-details replay-panel" id="replay-drawer">
-      <summary>
-        <span id="replay-title">Step through the timeline</span>
-        <span class="replay-summary-meta"><span id="mode-pill" class="pill pill-live">Live</span> <span id="replay-pos" class="adv-status">0 / 0</span></span>
-      </summary>
-      <div class="adv-details-body">
-        <div class="replay-controls">
-          <button id="btn-prev" class="adv-btn btn-sq" type="button" aria-label="Previous step">‹</button>
-          <button id="btn-play" class="adv-btn adv-btn-primary" type="button" aria-pressed="false">Play</button>
-          <button id="btn-next" class="adv-btn btn-sq" type="button" aria-label="Next step">›</button>
-          <button id="btn-speed" class="adv-btn" type="button" aria-label="Toggle playback speed">1×</button>
-          <button id="btn-turn" class="adv-btn" type="button">Turning point</button>
-          <button id="btn-live" class="adv-btn" type="button">Return to live</button>
-          <input id="replay-scrub" type="range" min="0" max="0" value="0" aria-label="Select event position">
-        </div>
-        <div id="turning-points" class="tp-row" role="group" aria-label="Jump to turning points"></div>
-        <p id="commentary" class="commentary" aria-live="polite">Waiting for events…</p>
-        <ol id="stepper" class="stepper" aria-label="Experiment stages"></ol>
-      </div>
-    </details>
-
-    <details class="adv-details" id="cases-drawer">
-      <summary><span id="cases-title">Question-by-question comparison</span><span class="adv-status">Practice and validation kept separate</span></summary>
-      <div class="adv-details-body">
-        <p class="hint">Select any row to inspect reviewer notes, evidence links, comparability, and safety status. Pending questions never count as wins or losses. Held-out question ids are hidden.</p>
-        <div class="table-wrap" role="region" aria-label="Paired questions table" tabindex="0">
-          <table class="case-table">
-            <thead>
-              <tr>
-                <th>Question</th>
-                <th>Stage</th>
-                <th><span class="swatch sw-base"></span>Before</th>
-                <th><span class="swatch sw-chall"></span>With the change</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody id="cases-body"></tbody>
-          </table>
-        </div>
-        <div id="case-detail" class="case-detail" aria-live="polite" hidden></div>
-      </div>
-    </details>
-
-    <details class="adv-details" id="meta-drawer">
-      <summary><span>Hypothesis details and who ran what</span></summary>
-      <div class="adv-details-body">
-        <div id="actors-row" class="pill-row"></div>
-        <div id="meta-grid" class="meta-grid"></div>
-      </div>
-    </details>
-
-    <details class="adv-details" id="checks-drawer">
-      <summary><span>Validation, decision rule and next question</span></summary>
-      <div class="adv-details-body">
-        <div class="tri-grid">
-          <article class="adv-inset" aria-labelledby="transfer-title">
-            <h3 id="transfer-title">Separate validation check</h3>
-            <div id="transfer-body" class="kv-list"></div>
-          </article>
-          <article class="adv-inset" aria-labelledby="decision-title">
-            <h3 id="decision-title">Rule, verdict and restore</h3>
-            <div id="decision-body" class="kv-list"></div>
-          </article>
-          <article class="adv-inset" aria-labelledby="memory-title">
-            <h3 id="memory-title">Lesson and next question</h3>
-            <div id="memory-body" class="kv-list"></div>
-          </article>
-        </div>
-      </div>
-    </details>
-
-    <details id="event-log-drawer" class="adv-details drawer">
-      <summary>
-        <span>Full event log</span>
-        <span id="event-log-count" class="pill">0</span>
-      </summary>
-      <div class="adv-details-body">
-        <div id="event-log-list" class="event-log-list"></div>
-      </div>
-    </details>
-    </div>
 
     <footer class="adv-note">
       Playback is read-only and never runs tools or changes settings.

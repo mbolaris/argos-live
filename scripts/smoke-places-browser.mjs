@@ -188,7 +188,7 @@ try {
     // Another check may have a run going on this shared server, and the page looks again only every 30 seconds.
     const lastTest = results.locator('#tests-last').getByText('Last test: Quick check with');
     for (let tries = 0; tries < 8 && !await lastTest.waitFor({timeout: 5000}).then(() => true, () => false); tries++) await results.reload();
-    await lastTest.waitFor({timeout: 5000});
+    await lastTest.waitFor({timeout: 5000}).catch(async () => check(false, 'The last test is not named: ' + await results.locator('#tests-last').textContent()));
     // Default on desktop opens the first row of Room to improve (lowest score first: Quick check) without changing the URL.
     await results.locator('#sh-headline').getByText('Quick check: 13 of 20 on the latest run. The best run before it was 20.', {exact: true}).waitFor();
     check(!results.url().includes('test='), 'Desktop default selection changed the URL');
@@ -1224,9 +1224,10 @@ try {
       const hyp = document.getElementById('hypothesis-text');
       const res = document.getElementById('evo-answer');
       const why = document.getElementById('evo-why');
-      return Boolean((hyp.compareDocumentPosition(res) & 4) && (res.compareDocumentPosition(why) & 4));
+      return Boolean((res.compareDocumentPosition(document.getElementById('evo-bar-panel')) & 4) &&
+        (document.getElementById('evo-bar-panel').compareDocumentPosition(why) & 4) && (why.compareDocumentPosition(hyp) & 4));
     });
-    check(orderOk, 'Top story is not ordered Idea -> Result -> Why');
+    check(orderOk, 'Top story is not ordered Result -> Scores -> Why -> Idea');
     const whyText = await page.locator('#evo-why').textContent();
     check(whyText.includes('at least 10 practice questions right. Its runs got 10 and 8.') && whyText.includes('below 6 held-out questions right'), 'Missing keep_check explanation');
     check((await page.locator('#evo-bar-panel').textContent()).includes('10 of 12 · met') && (await page.locator('#evo-bar-panel').textContent()).includes('8 of 12 · short'), 'Bar rows missing text met/short');
@@ -1235,27 +1236,39 @@ try {
     // The total was higher and the change was still put back: both facts, and why the total did not decide it.
     check(whyText.includes('All runs together: 33 of 48 right with the change, 26 of 48 before. The rule looks at each run, not at the total.'), 'The totals were left unexplained');
     const strip = await page.locator('#status-strip').innerText();
-    check(strip.includes('Verdict: put back') && !/live/i.test(strip) && await page.locator('#mode-pill').textContent() === 'Newest step', 'A finished experiment was called live, or its verdict had two names: ' + strip);
+    check(/^Put back\s+Finished Dec 27/.test(strip) && !/live|complete|correction/i.test(strip) && await page.locator('#mode-pill').textContent() === 'Newest step', 'A finished experiment was called live, or its verdict had two names: ' + strip);
     check(!/All passed/.test(await page.locator('#arms-grid').textContent()), '26 of 48 was labelled as all passed');
     check(await page.locator('#evo-real-list').getByRole('button').count() === 5, 'Experiments are not announced as buttons');
-    // Every measured try on one scale. Its row says the numbers and opens the experiment.
+    // Every measured try is drawn on one scale in its own row. The row says the numbers and opens the experiment.
     const measured = listItems.filter(item => !item.synthetic_rehearsal && item.keep_check);
-    check(await page.locator('.tries-row').count() === measured.length && measured.length > 1, 'The chart does not show each measured try');
-    check(/^Long jobs · Dec 27.*8 of 12, needed 10$/.test(await page.locator('.tries-row').first().innerText().then(t => t.replace(/\s+/g, ' ').trim())), 'Chart row: ' + await page.locator('.tries-row').first().innerText());
-    check((await page.locator('.tries-row').first().getAttribute('aria-label')).includes('Lowest run with the change: 8. Needed: 10 of 12. Put back.'), 'Chart row is not explained to screen readers');
-    await page.locator('.tries-row').nth(1).click();
-    check(await page.locator('.tries-row').nth(1).getAttribute('aria-current') === 'true', 'The chart does not mark the open experiment');
-    await page.locator('.tries-row').first().click();
+    const rows = page.locator('#evo-real-list .evo-item');
+    check(await page.locator('#evo-real-list .tries-track:visible').count() === measured.length && measured.length > 1, 'The list does not draw each measured try');
+    check(/^Long jobs · Dec 27 Put back 8 of 12, needed 10$/.test((await rows.first().innerText()).replace(/\s+/g, ' ').trim()), 'List row: ' + await rows.first().innerText());
+    check((await rows.first().getAttribute('aria-label')).includes('Lowest run with the change: 8. Needed: 10 of 12. Put back.'), 'List row is not explained to screen readers');
+    check((await rows.nth(3).innerText()).includes('No scores in this record') && await rows.nth(3).getAttribute('aria-label') === null, 'A record without scores does not say so');
+    const place = name => rows.first().locator('.tries-' + name).evaluate(el => parseFloat(el.style.left));
+    check(await place('dot.is-before') < await place('need') && await place('dot.is-after') < await place('need') && await page.locator('#evo-key').isVisible(), 'A change that fell short is drawn at or past the line it needed');
+    await rows.nth(1).click();
+    check(await rows.nth(1).getAttribute('aria-current') === 'true' && await page.locator('#evo-real-list [aria-current]').count() === 1, 'The list does not mark the open experiment');
+    await rows.first().click();
     await page.locator('#evo-title').getByText('New instructions for Long jobs · Dec 27').waitFor();
+    // Names and ids for the record stay in the record, which starts closed. Its keys do nothing until its timeline is open.
+    check(await page.locator('#evo-record').evaluate(el => !el.open) && !(await page.locator('#evo-open-card').innerText()).includes('exp-short-a'), 'The page starts with record ids');
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('Space');
+    check(await page.locator('#btn-play').textContent() === 'Play' && !page.url().includes('seq='), 'Space played a timeline nobody had opened');
+    await page.locator('#evo-record > summary').click();
     // Space opens the section in focus instead of starting playback.
     await page.locator('#meta-drawer > summary').focus();
     await page.keyboard.press('Space');
     check(await page.locator('#meta-drawer').evaluate(el => el.open) && await page.locator('#btn-play').textContent() === 'Play', 'Space did not open the section');
+    check((await page.locator('#meta-grid').innerText()).includes('exp-short-a') && (await page.locator('#meta-grid').innerText()).includes('Not recorded') && !(await page.locator('#meta-grid').innerText()).includes('Unrecorded'), 'The record lost its id or lists empty entries one by one');
     await page.keyboard.press('Space');
+    await page.locator('#evo-record > summary').click();
     const visibleText = (await page.locator('#evo-open-card').innerText()) + ' ' + (await page.locator('.evo-list-panel').innerText());
     check(!/\b(helped|caused|would have been kept|qualified|baseline|challenger)\b/i.test(visibleText), 'Forbidden wording on /evolution: ' + visibleText);
     check(!visibleText.includes('secret-held-id-99'), 'Held-out question id leaked');
-    check(await page.locator('#evo-open-card [style], .evo-list-panel [style]').count() === 0, 'Inline style found on /evolution');
+    check(await page.locator('#evo-open-card [style], .evo-list-panel [style]:not(.tries-track > *)').count() === 0, 'Inline style found on /evolution');
     const deskH = await page.evaluate(() => document.documentElement.scrollHeight);
     check(deskH < 1720, `Desktop /evolution too tall: ${deskH}px (limit 1720px)`);
     await fits(page, 'desktop /evolution');
@@ -1281,6 +1294,7 @@ try {
     check(twins[0] !== twins[1], 'Two experiments from the same minute got one title');
 
     // Held-out id is masked even inside the closed question-by-question table.
+    await page.locator('#evo-record > summary').click();
     await page.locator('#cases-drawer > summary').click();
     check(!(await page.locator('#cases-body').innerText()).includes('secret-held-id-99') && (await page.locator('#cases-body').innerText()).includes('Held-out question (run 1)'),
       'Held-out id leaked in cases table');
@@ -1329,7 +1343,7 @@ try {
     await page.route('**/api/evolution/exp-kept-b', r => r.fulfill({status: 500, json: {}}));
     await rowBtn.click();
     await page.locator('#evo-title').getByText('Could not load this experiment').waitFor();
-    check(await page.locator('#evo-story').isHidden() && await page.locator('#evo-drawers').isHidden(), 'The earlier experiment stayed under the new name');
+    check(await page.locator('#evo-story').isHidden() && await page.locator('#evo-record').isHidden(), 'The earlier experiment stayed under the new name');
     await page.unroute('**/api/evolution/exp-kept-b');
     await page.locator('.evo-item[data-exp-id="exp-both-c"]').click();
     await page.locator('#evo-title').getByText('New instructions for Documents long').waitFor();
@@ -1384,8 +1398,21 @@ try {
     await phoneEvo.locator('#evo-title').getByText('New instructions for Long jobs · Dec 27').waitFor();
     await fits(phoneEvo, 'phone /evolution');
     check(await phoneEvo.locator('.evo-item').evaluateAll(rows => rows.filter(r => r.offsetParent).every(r => r.scrollHeight <= r.clientHeight + 1)), 'Phone list cuts its rows off');
+    // The phone starts with the newest four, and opening one brings it into view.
+    const many = Array.from({length: 7}, (_, i) => ({...listItems[0], experiment_id: 'exp-many-' + i, last_event_at: `2026-12-${26 - i}T12:00:00Z`}));
     const phoneEvoH = await phoneEvo.evaluate(() => document.documentElement.scrollHeight);
     check(phoneEvoH < 2220, `Phone /evolution too tall: ${phoneEvoH}px (limit 2220px)`);
+    check(await phoneEvo.locator('#evo-real-list .evo-item:visible').count() === 5 && await phoneEvo.locator('#evo-show-all').isHidden(), 'A button hides a single row');
+    curList = many;
+    await phoneEvo.goto(new URL(`/evolution?token=${info.token}`, phoneEvo.url()).href, {waitUntil: 'networkidle'});
+    check(await phoneEvo.locator('#evo-real-list .evo-item:visible').count() === 4, 'The phone does not start with four experiments');
+    await phoneEvo.getByRole('button', {name: 'Show all 7'}).click();
+    check(await phoneEvo.locator('#evo-real-list .evo-item:visible').count() === 7 && await phoneEvo.evaluate(() => document.activeElement.dataset.expId) === 'exp-many-4', 'Show all lost rows or the keyboard place');
+    await phoneEvo.locator('.evo-item[data-exp-id="exp-many-2"]').click();
+    await phoneEvo.waitForFunction(() => Math.abs(document.getElementById('evo-open-card').getBoundingClientRect().top) < 60);
+    await phoneEvo.goto(new URL(`/evolution?token=${info.token}&id=exp-many-6`, phoneEvo.url()).href, {waitUntil: 'networkidle'});
+    check(await phoneEvo.locator('.evo-item[data-exp-id="exp-many-6"]').isVisible(), 'A linked experiment is missing from the list');
+    await fits(phoneEvo, 'phone /evolution with many experiments');
     await phoneEvo.unrouteAll({behavior: 'ignoreErrors'});
 
     // Home uses the same plain experiment title and links to ?id=.
