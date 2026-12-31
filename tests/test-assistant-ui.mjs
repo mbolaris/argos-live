@@ -331,3 +331,10 @@ test('formatSelectionDialogContent keeps exact tags, sources, unavailable state,
   assert.ok(!missingFit.lead.toLowerCase().includes('verified local files'));
   assert.equal(missingFit.confirmLabel, 'Restore and test startup');
 });
+
+test('only a model change asked for here can move the page', () => {
+  const reveal = runInNewContext(source.slice(source.indexOf('function shouldRevealModelProgress('), source.indexOf('async function refreshSelection(')) + '\nshouldRevealModelProgress');
+  assert.equal(reveal(null, false), false);
+  assert.equal(reveal({kind: 'switch'}, false), true);
+  assert.equal(reveal({kind: 'switch'}, true), false);
+});

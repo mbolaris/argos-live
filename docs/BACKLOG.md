@@ -652,7 +652,7 @@ For each item, compare before and after using the same browser fixture and
 viewport. Include a narrow and a desktop screenshot in the PR. Verify that the
 primary action or status is visible, keyboard users can reach the details, and
 polling preserves focus and the user's expanded or collapsed state. Existing
-browser coverage includes the [mission view](../scripts/smoke-mission-first.mjs)
+browser coverage includes the [Model Lab](../scripts/smoke-model-lab-browser.mjs)
 and [Proctor watch and replay](../scripts/smoke-proctor-match.mjs).
 
 ### W1 Server skeleton — `done ([PR #20](https://github.com/mbolaris/argos-live/pull/20))`

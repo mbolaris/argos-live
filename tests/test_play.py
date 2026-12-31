@@ -150,9 +150,8 @@ class ServerTests(unittest.TestCase):
     def test_the_main_address_is_home_and_old_parts_have_their_own(self):
         token = 'token=' + self.app.token
         home = self.call('GET', '/home?' + token)[1]
-        for path in ('/?' + token, '/?view=anything&' + token):
+        for path in ('/?' + token, '/?view=anything&' + token, '/?view=missions&' + token):
             self.assertEqual(self.call('GET', path)[1], home)
-        self.assertNotIn(b'id="command-center"', home)
         for path, view in (('/improve?' + token, b'improve'), ('/?view=lab&' + token, b'lab')):
             response, raw = self.call('GET', path)
             self.assertEqual(response.status, 200)

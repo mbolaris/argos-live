@@ -150,7 +150,7 @@ the original Yugo checkout. Never discard it or regenerate suite criteria silent
 Run meaningful unit tests for event bounds/cursor gaps/stale run isolation/cancel,
 privacy filtering, adversarial escaped output and preserved score comparability.
 Run `bash scripts/check.sh` on Linux; report root-only skips honestly. Existing
-`scripts/smoke-dashboard-browser.mjs` and `smoke-journey-browser.mjs` are Chromium
+`scripts/smoke-dashboard-browser.mjs` and `smoke-model-lab-browser.mjs` are Chromium
 fixture tests, not shipped Firefox or real inference. Add assertions for live
 updates and 320/390/768px layouts, inspect screenshots and keyboard/Stop behavior.
 Then exercise a real pinned local model. Native/model CI triggers must cover changed

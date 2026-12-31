@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Serve the real dashboard, controllers and storage code over fixture hardware and a fixture model.
 
-Used by smoke-journey-browser.mjs. Real: HTTP routes, session token, storage choice and write
+Used by smoke-model-lab-browser.mjs. Real: HTTP routes, session token, storage choice and write
 check, trial runners and scoring, results store, journal, Command Center. Simulated: mountinfo and
 lsblk, and the model backend (a fixture that answers from the suite's own references).
 Prints the tokenized URL on the first line.
