@@ -1403,6 +1403,20 @@ try {
     await page.reload({waitUntil: 'networkidle'});
     check(await page.locator('#halt-banner').isVisible() && (await page.locator('#halt-copy').textContent()).includes('aaaa11112222'), 'Failed restore banner missing');
 
+    // A change being tested right now, then the same record after its campaign ended without a result.
+    for (const [state, word, answer, more] of [
+      ['running', 'Running', 'This experiment is running right now.', 'appear here when it ends'],
+      ['stale', 'Updates stopped', 'This experiment stopped before it recorded a result.', 'does not hold each run’s score']]) {
+      viewOverride = (id) => makeView(id, {state, reported_state: 'running', is_stale: state === 'stale', keep_check: null, decision: {verdict: null, rule: null}});
+      curList = [{...listItems[0], state, verdict: null, keep_check: null}, ...listItems.slice(1)];
+      await page.reload({waitUntil: 'networkidle'});
+      const row = await page.locator('#evo-real-list .evo-item').first().innerText();
+      check(row.includes(word) && (await page.locator('#evo-count').textContent()).includes('1 ' + word.toLowerCase()), `A ${state} experiment is listed as: ${row}`);
+      check(await page.locator('#evo-answer').textContent() === answer && (await page.locator('#evo-why').textContent()).includes(more), `A ${state} experiment explains itself wrongly`);
+      check(await page.locator('#evo-why a').count() === (state === 'running' ? 1 : 0), `Unexpected live link on a ${state} experiment`);
+      check(!/stale/i.test(await page.locator('main').innerText()), 'Server jargon is on Argos experiments');
+    }
+
     // Only rehearsals: real empty state explains how one starts; rehearsals stay closed.
     viewOverride = null;
     curList = [listItems.at(-1)];

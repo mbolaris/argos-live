@@ -39,6 +39,7 @@
     inconclusive: 'inconclusive',
     awaiting_owner: 'waiting for you',
     interrupted: 'stopped early',
+    stale: 'updates stopped',
   };
   function verdictKeyOf(item) {
     if (item.verdict) return String(item.verdict);
@@ -283,7 +284,7 @@
       const verdict = { verdict: v.decision.verdict };
       strip.append(pill(verdictLabelOf(verdict), verdictPillCls(verdict)));
     }
-    if (v.state !== 'complete' || !v.decision?.verdict) strip.append(pill(v.state.charAt(0).toUpperCase() + v.state.slice(1).replaceAll('_', ' '), statePillClass(v.state)));
+    if (v.state !== 'complete' || !v.decision?.verdict) strip.append(pill(verdictLabelOf({ state: v.state }), statePillClass(v.state)));
     const live = v.state === 'running';
     if (v.is_replay || live) strip.append(pill(v.is_replay ? 'Replay · step ' + v.at_seq + ' of ' + v.max_seq : 'Live · step ' + v.max_seq,
       v.is_replay ? 'pill-replay' : 'pill-live'));
@@ -291,7 +292,6 @@
       strip.append(pill((v.state === 'complete' && !v.is_replay ? 'Finished ' : 'Last step ') +
         new Date(v.last_event_at).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) + ' · ' + ageLabel(v.age_seconds)));
     }
-    if (v.is_stale) strip.append(pill('Stale data', 'pill-stale'));
     if (v.gaps?.length) strip.append(pill(v.gaps.length + ' sequence gap' + (v.gaps.length > 1 ? 's' : ''), 'pill-danger'));
   }
 
@@ -796,6 +796,7 @@
     if (v.decision?.verdict) return 'Verdict recorded: ' + String(v.decision.verdict).replaceAll('_', ' ') + '.';
     if (v.is_replay) return 'No verdict yet at step ' + v.at_seq + '.';
     if (v.state === 'running') return 'This experiment is running right now.';
+    if (v.state === 'stale') return 'This experiment stopped before it recorded a result.';
     return 'No verdict is recorded.';
   }
   function renderWhy(v) {
@@ -842,7 +843,14 @@
     } else if (v.is_replay && !v.decision?.verdict) {
       lines.push(el('p', '', 'Score checks are not recorded yet at step ' + v.at_seq + '.'));
     } else if (v.state === 'running' && !v.decision?.verdict) {
-      lines.push(el('p', '', 'This experiment is still running, so the final rule check is not ready yet.'));
+      // The record is written when a change is made and again when it is decided, not after each run.
+      const line = el('p', '', 'This experiment is still running. The rest of its scores and the rule check appear here when it ends.');
+      if (!v.meta?.synthetic_rehearsal) {
+        const link = el('a', '', 'Watch it live');
+        link.href = argos.href('selfImprove');
+        line.append(' ', link);
+      }
+      lines.push(line);
     } else {
       const held = [];
       const b = v.arms?.baseline, c = v.arms?.challenger;

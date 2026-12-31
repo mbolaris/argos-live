@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import json
 from http.client import HTTPConnection
 from pathlib import Path
@@ -5,6 +6,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'runtime'))
 from argoslive import evolution, evolution_rehearsals
@@ -160,6 +162,33 @@ class EvolutionEngineTests(unittest.TestCase):
             stale_view = evolution.project(reloaded, now=1797769000.0, stale_after_s=300)
             self.assertTrue(stale_view['is_stale'])
             self.assertEqual(stale_view['state'], 'stale')
+
+    def test_a_quiet_log_is_running_only_while_its_campaign_works(self):
+        # Entries arrive when a change is made and when it is decided, so hours of silence are normal in a campaign.
+        def step(exp_id, seq, time, state='running'):
+            return evolution_rehearsals._ev(exp_id, seq, time, 'running', state, 'case_result', 'host', 'Host', {
+                'arm': 'baseline', 'case_id': f'q-{seq}', 'outcome': 'pass'})
+        now = datetime(2026, 12, 20, 14, tzinfo=timezone.utc)
+        events = [step('exp-old', 1, '2026-12-18T10:00:00Z'), step('exp-now', 1, '2026-12-20T12:00:00Z'),
+                  step('exp-done', 1, '2026-12-20T13:00:00Z', 'complete')]
+        for event in events:
+            event['facts']['synthetic_rehearsal'] = False
+
+        def states(**kwargs):
+            return {row['experiment_id']: row['state'] for row in evolution.list_experiments(events, now=now, **kwargs)}
+        self.assertEqual(states(), {'exp-old': 'stale', 'exp-now': 'stale', 'exp-done': 'complete'})
+        # Only the newest unfinished one is under test. An older abandoned one stays stopped.
+        self.assertEqual(states(experimenting=True), {'exp-old': 'stale', 'exp-now': 'running', 'exp-done': 'complete'})
+        self.assertEqual(evolution.list_experiments(events, now=now, experimenting=True)[0]['experiment_id'], 'exp-now')
+
+        with patch.object(evolution, 'load_store_events', return_value=(events, 0)):
+            def view(exp_id, **kwargs):
+                shown = evolution.experiment_view(exp_id, now=now, **kwargs)
+                return shown['state'], shown['is_stale']
+            self.assertEqual(view('exp-now'), ('stale', True))
+            self.assertEqual(view('exp-now', experimenting=True), ('running', False))
+            self.assertEqual(view('exp-old', experimenting=True), ('stale', True))
+            self.assertEqual(view('exp-done', experimenting=True), ('complete', False))
 
     def test_mismatched_settings_suppress_delta(self):
         evs = [
@@ -358,9 +387,6 @@ class EvolutionServerTests(unittest.TestCase):
                     finally:
                         app.shutdown()
                         t.join()
-
-
-from unittest.mock import patch
 
 
 def patch_login(value):

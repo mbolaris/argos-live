@@ -4,6 +4,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from datetime import datetime, timezone
 from http.client import HTTPConnection
 from pathlib import Path
 from types import SimpleNamespace
@@ -219,6 +220,31 @@ class WorkspaceTests(unittest.TestCase):
         self.assertFalse(workspace.campaign_now(early)['changed'])
         for odd in (None, [], {'evaluation_runs': [None], 'campaign_steps': 'x'}, {'evaluation_runs': [dict(round_number=9, completed=1, total=24)]}):
             self.assertIsNone(workspace.campaign_now(dict(campaign, progress=odd))['seconds_left'])
+
+    def test_a_campaign_testing_a_change_raises_no_false_alarm(self):
+        quiet = dict(experiment_id='exp-now', title='Instruction change', state='stale', verdict=None, keep_check=None,
+                     restore_verified=None, last_event_at=datetime.now(timezone.utc).isoformat())
+
+        def evolution_snapshot(home, *, include_rehearsals, experimenting):
+            return {'experiments': [quiet | {'state': 'running' if experimenting else 'stale'}], 'corrupt_lines': 0}
+
+        def problems(active, step):
+            campaign = dict(active=active, recovery_required=active, progress=dict(campaign_steps=[dict(tool='edit', step_status=step)]))
+            app = SimpleNamespace(owner_home=Path('no-such-home'), startup=None,
+                                  proctor_campaign=SimpleNamespace(snapshot=lambda: campaign))
+            with patch.object(workspace.activity, 'snapshot', return_value={'runs': []}), patch.object(
+                    workspace.evolution, 'snapshot', side_effect=evolution_snapshot):
+                self.assertEqual(workspace.experimenting(app), active and step == 'changed')
+                return workspace.snapshot(app, lambda _: {})['health']['count']
+        self.assertEqual(problems(True, 'changed'), 0)
+        # The campaign ended without a result, or never changed anything: the stopped experiment still shows.
+        self.assertEqual(problems(False, 'changed'), 1)
+        self.assertEqual(problems(True, 'rejected'), 1)
+
+        def broken():
+            raise OSError('unreadable')
+        self.assertFalse(workspace.experimenting(SimpleNamespace(proctor_campaign=SimpleNamespace(snapshot=broken))))
+        self.assertFalse(workspace.experimenting(SimpleNamespace(proctor_campaign=None)))
 
     def test_measured_tries_leave_out_rehearsals_and_skipped_proposals(self):
         def item(at, verdict='restored', check=True, **more):

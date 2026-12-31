@@ -260,7 +260,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(400, {'error': 'Unknown evolution parameter'}, head=head)
                     return
                 if path == '/api/evolution':
-                    self.reply(200, evolution.snapshot(self.server.owner_home, include_rehearsals=True), head=head)
+                    self.reply(200, evolution.snapshot(
+                        self.server.owner_home, include_rehearsals=True,
+                        experimenting=workspace.experimenting(self.server)), head=head)
                 else:
                     # Argos's own experiment ids contain a colon, which browsers send as %3A.
                     exp_id = unquote(path.removeprefix('/api/evolution/'))
@@ -272,7 +274,8 @@ class Handler(BaseHTTPRequestHandler):
                             return
                         at_seq = int(raw_seq)
                     view = evolution.experiment_view(exp_id, home=self.server.owner_home,
-                                                     include_rehearsals=True, at_seq=at_seq)
+                                                     include_rehearsals=True, at_seq=at_seq,
+                                                     experimenting=workspace.experimenting(self.server))
                     if view is None:
                         self.reply(404, {'error': 'Experiment not found'}, head=head)
                     else:

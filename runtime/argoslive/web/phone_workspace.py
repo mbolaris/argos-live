@@ -51,7 +51,8 @@ def install(server):
                 try:
                     owner_home = getattr(self.server, 'owner_home', None)
                     if path == '/api/evolution':
-                        return self.reply(200, evolution.snapshot(owner_home, include_rehearsals=True))
+                        return self.reply(200, evolution.snapshot(
+                            owner_home, include_rehearsals=True, experimenting=workspace.experimenting(self.server)))
                     exp_id = unquote(path.removeprefix('/api/evolution/'))
                     raw_seq = query.get('at_seq', [None])[0]
                     at_seq = None
@@ -59,7 +60,8 @@ def install(server):
                         if not raw_seq.isdigit() or int(raw_seq) < 1:
                             return self.reply(400, {'error': 'Invalid at_seq parameter'})
                         at_seq = int(raw_seq)
-                    view = evolution.experiment_view(exp_id, home=owner_home, include_rehearsals=True, at_seq=at_seq)
+                    view = evolution.experiment_view(exp_id, home=owner_home, include_rehearsals=True, at_seq=at_seq,
+                                                     experimenting=workspace.experimenting(self.server))
                     if view is None:
                         return self.reply(404, {'error': 'Experiment not found'})
                     return self.reply(200, view)
