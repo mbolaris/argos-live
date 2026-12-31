@@ -1193,6 +1193,7 @@ body[data-view="improve"] :is(.proctor-live-timeline-wrap, .proctor-live-rounds-
 body[data-view="improve"] .proctor-live-current h5 { font-size: 15px; font-weight: 500; }
 .proctor-live-current h5.is-folded { max-height: 9em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 65%, transparent); mask-image: linear-gradient(#000 65%, transparent); }
 .proctor-live-more { min-height: 44px; margin: 0 0 6px; padding: 0 16px; }
+.proctor-live-scoreboard .proctor-live-more { margin: 10px 0 0; }
 .proctor-live-more[hidden] { display: none; }
 body[data-view="improve"] .proctor-live-scoreboard ol { max-height: none; }
 body[data-view="improve"] .proctor-live-result { padding: 0 12px; }
