@@ -13,8 +13,8 @@ about how a round is run, scored, or kept.
   the campaign time beside it.
 - **Question pips**: one per question; correct, miss, not scored, not asked yet.
 - **Answer**: shown when it lands, with the saved verdict and a one-line reason.
-  The pinned OpenClaw CLI returns an answer only when the turn finishes, so the
-  page says so and does not imitate typing. The controller accepts bounded
+  The pinned OpenClaw CLI returns an answer only when the turn finishes, so it
+  lands all at once and the page does not imitate typing. The controller accepts bounded
   visible-answer snapshots (`evaluation-answer-partial`, 8,192 characters, only
   for the question on the clock); nothing in the shipped runner sends them yet.
 - **Score reveal**: the saved score, median reply time, the saved run ID, and

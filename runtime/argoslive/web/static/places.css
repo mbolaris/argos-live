@@ -1172,6 +1172,36 @@ body[data-view="improve"] #improve .improve-items li span { font-size: 14px; }
   body[data-view="improve"] main { padding: 20px 16px 110px; }
   .improve-form-row { grid-template-columns: minmax(0, 1fr); }
 }
+#proctor-campaign-bar { display: block; box-sizing: border-box; width: 100%; height: 10px; margin: 12px 0 0; border: 0; border-radius: 99px; overflow: hidden; background: #1f3144; }
+#proctor-campaign-bar[hidden] { display: none; }
+#proctor-campaign-bar::-webkit-progress-bar { background: #1f3144; }
+#proctor-campaign-bar::-webkit-progress-value { background: #65d3c5; }
+#proctor-campaign-bar::-moz-progress-bar { background: #65d3c5; }
+body[data-view="improve"] .proctor-campaign-actions span { font-size: 15px; }
+body[data-view="improve"] .proctor-campaign-actions button { margin-top: 0; }
+.proctor-live-result[hidden] { display: none; }
+/* The ids stay in the page for a replay link and for support, not for reading. */
+body[data-view="improve"] :is(#proctor-match-run, .proctor-live-id-tag, #proctor-live-progress) { display: none; }
+/* Earlier rounds can wait until this one is over. */
+#improve-watch[data-live="true"] #proctor-match-replays { display: none; }
+body[data-view="improve"] #proctor-campaign-place { margin: 14px 0 0; color: #edf4fa; font-size: 17px; font-variant-numeric: tabular-nums; }
+body[data-view="improve"] .proctor-live-evaluation { margin: 0; padding: 0; border: 0; background: none; }
+body[data-view="improve"] .proctor-live-header h4 { font-size: 18px; }
+body[data-view="improve"] :is(.proctor-live-count, .proctor-match-clock-wrap span:last-child, .proctor-live-meta, .proctor-live-current > p[role="status"], .proctor-live-rounds-wrap > p, .proctor-live-round small, .proctor-live-result-heading, .proctor-match-notice, .proctor-match-reason, .proctor-match-stages li) { font-size: 14px; }
+body[data-view="improve"] .proctor-live-meta { text-transform: none; letter-spacing: 0; }
+body[data-view="improve"] :is(.proctor-live-timeline-wrap, .proctor-live-rounds-wrap, .proctor-live-scoreboard) > h5 { color: #edf4fa; font-size: 15px; }
+body[data-view="improve"] .proctor-live-current h5 { font-size: 15px; font-weight: 500; }
+.proctor-live-current h5.is-folded { max-height: 9em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 65%, transparent); mask-image: linear-gradient(#000 65%, transparent); }
+.proctor-live-more { min-height: 44px; margin: 0 0 6px; padding: 0 16px; }
+.proctor-live-scoreboard .proctor-live-more { margin: 10px 0 0; }
+.proctor-live-more[hidden] { display: none; }
+body[data-view="improve"] .proctor-live-scoreboard ol { max-height: none; }
+body[data-view="improve"] .proctor-live-result { padding: 0 12px; }
+body[data-view="improve"] .proctor-live-result-heading { align-items: center; min-height: 48px; margin: 0; padding: 0; cursor: pointer; }
+body[data-view="improve"] .proctor-live-result details { margin: 0; padding: 0; border: 0; }
+body[data-view="improve"] .proctor-live-result-heading::after { content: "+"; margin-left: auto; color: var(--amber); font-size: 18px; }
+body[data-view="improve"] details[open] > .proctor-live-result-heading::after { content: "−"; }
+body[data-view="improve"] .proctor-live-result-answer { margin-bottom: 12px; font-size: 14px; }
 body[data-view="improve"] .proctor-live-step strong { font-size: 14px; }
 body[data-view="improve"] .proctor-live-step span, body[data-view="improve"] .proctor-live-id-details > summary { font-size: 13px; }
 body[data-view="settings"] #ssh-recovery :is(p, strong, span, summary, li) { font-size: 14px; }

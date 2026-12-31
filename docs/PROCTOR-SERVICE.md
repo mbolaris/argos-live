@@ -134,7 +134,7 @@ time to the later observation. This is not total time from boot or dashboard
 opening, and the page cannot count terminal commands outside itself. An already
 ready status is never counted as a recovery success.
 
-During an owner-started campaign, the local dashboard's Live test floor shows
+During an owner-started campaign, the local dashboard's Self-improvement page shows
 the current fixed-suite question while Argos is answering, an elapsed timer,
 and each completed response with its host-scored outcome and measured latency.
 The live board retains the four most recent runs for the campaign.

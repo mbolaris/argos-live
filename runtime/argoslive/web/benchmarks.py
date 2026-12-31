@@ -89,6 +89,8 @@ class View:
                 rows.append(row)
             except (ValueError, OSError):
                 invalid += 1
+        # The file time only picks which files to read. A copied or restored file has a new one, so order by the run's own date.
+        rows.sort(key=lambda row: (row['created'], row['id']), reverse=True)
         return {'runs': rows, 'invalid_count': invalid, 'truncated': truncated}
 
     def load(self, run_id):

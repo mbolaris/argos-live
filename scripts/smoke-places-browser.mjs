@@ -186,7 +186,7 @@ try {
     }
     const results = await open('desktop', '/tests');
     // Another check may have a run going on this shared server, and the page looks again only every 30 seconds.
-    const lastTest = results.locator('#tests-last').getByText('Last test: Quick check with');
+    const lastTest = results.locator('#tests-last').getByText('Last test: Long jobs with Chat Model');
     for (let tries = 0; tries < 8 && !await lastTest.waitFor({timeout: 5000}).then(() => true, () => false); tries++) await results.reload();
     await lastTest.waitFor({timeout: 5000}).catch(async () => check(false, 'The last test is not named: ' + await results.locator('#tests-last').textContent()));
     // Default on desktop opens the first row of Room to improve (lowest score first: Quick check) without changing the URL.
@@ -306,7 +306,34 @@ try {
     campaign = {...campaign, result: {...campaign.result, owner_task: 'Runtime update health check only. Run one test.', measurement_suite: 'quick'}};
     await answer.getByText('The last change Argos tried, on Long jobs, scored 32 of 48. It needed 38, so the old instructions went back. An update has run its own short check since, which passed.', {exact: true}).waitFor();
     campaign = {...campaign, active: true, phase: 'campaign', can_start: false, result: null, measurement_suite: 'long-jobs', evaluation_limit: 6};
-    await answer.getByText('A campaign is running now.').waitFor();
+    await answer.getByText('Argos is measuring itself on Long jobs before it changes anything. Chat comes back when it finishes.', {exact: true}).waitFor();
+    // Early on there is no pace to go by, so no time left. A long question starts folded, and old answers do too.
+    const item = (n, extra = {}) => ({item_id: `queue-${n}`, category: 'queue', question: `Question ${n}`, answer: 'A', outcome: 'pass', score: 1, latency_seconds: 117, ...extra});
+    const run = (n, done) => ({run_id: `run-${n}`, round_number: n, suite: 'long-jobs', suite_version: 'long-jobs/1.3.0', model: 'ollama/qwen3.8:27b', total: 24, completed: done, items: Array.from({length: done}, (_, i) => item(i + 1))});
+    const live = (runs, seconds, steps = []) => ({...campaign, elapsed_seconds: seconds, progress: {phase: 'campaign', stage: 'evaluation-question', campaign_steps: steps, evaluation_runs: runs,
+      current: {run_id: runs.at(-1).run_id, item_id: 'shelf-01', category: 'shelf', state: 'thinking', question: Array.from({length: 40}, (_, i) => `${i + 1}. Move a box`).join('\n')}, current_elapsed_seconds: 41}});
+    campaign = live([run(1, 1)], 234);
+    const place = page.locator('#proctor-campaign-place');
+    await place.getByText('Test run 1 of up to 6 · question 2 of 24', {exact: true}).waitFor();
+    const question = page.locator('#proctor-live-question'), whole = page.locator('#proctor-live-more');
+    const folded = (await question.boundingBox()).height;
+    await whole.click();
+    check((await question.boundingBox()).height > folded * 2 && await whole.getAttribute('aria-expanded') === 'true', 'The whole question did not open');
+    await page.waitForTimeout(2500);
+    check((await question.boundingBox()).height > folded * 2, 'The next refresh folded a question being read');
+    check(await page.locator('#proctor-live-rounds-wrap').isHidden(), 'An unfinished run is listed as finished');
+    const row = page.locator('#proctor-live-results details').first();
+    await row.locator('summary').click();
+    campaign = live([run(1, 24), run(2, 10)], 3300, [{tool: 'edit', status: 'completed', step_status: 'changed'}]);
+    await place.getByText('Test run 2 of up to 6 · question 11 of 24 · about 3 hr left', {exact: true}).waitFor();
+    await answer.getByText(/^Argos is testing a change to its own instructions on Long jobs\. Chat should be back around \d/).waitFor();
+    check(await page.locator('#proctor-campaign-bar').evaluate(node => node.value === 34 && node.max === 144), 'The campaign bar is wrong');
+    check(await page.locator('#proctor-live-rounds .proctor-live-round').count() === 1, 'Finished runs are listed wrongly');
+    const rows = page.locator('#proctor-live-results > li');
+    check(await rows.count() === 34 && await rows.nth(4).isVisible() && await rows.nth(5).isHidden(), 'The newest five answers do not come first');
+    await page.locator('#proctor-live-all').click();
+    check(await rows.nth(33).isVisible() && await rows.nth(33).locator('details').evaluate(node => node.open), 'An open answer closed when new ones arrived');
+    check(await page.locator('#improve-live').isHidden() && await page.locator('#proctor-match-replays').isHidden() && await page.locator('#proctor-campaign-progress').isHidden(), 'A running campaign shows its counts twice');
     check(await page.locator('#proctor-campaign-stop').isVisible() && !await page.locator('#proctor-campaign-form').isVisible(), 'A running campaign still shows the start form');
     check(await page.locator('#improve-watch').evaluate(node => node.open), 'A running campaign did not open its live view');
     await fits(page, 'Self-improvement');

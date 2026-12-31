@@ -356,9 +356,6 @@
     } else if (data.active && data.phase === 'restarting') {
       kind = 'info';
       notice = 'Wrapping up: restarting Argos and checking that its model replies.';
-    } else if (data.active && watch && !watch.answer_streaming && current?.state === 'thinking') {
-      kind = 'info';
-      notice = 'This runtime returns each answer when the turn finishes, so the answer appears all at once. The clock is live.';
     }
     setNotice(kind, showing || !state.connected ? notice : '');
     state.lastPoll = performance.now();
